@@ -17,10 +17,10 @@ jest.mock('hooks/useIsSignInRequiredToDownload', () => ({
   useIsSignInRequiredToDownload: jest.fn(),
 }));
 
-jest.mock('components/DownloadSignInDialog/DownloadSignInDialog', () => ({
-  DownloadSignInDialog: ({ visible, onClose }: any) =>
+jest.mock('components/SignInDialog/SignInDialog', () => ({
+  SignInDialog: ({ visible, onClose }: any) =>
     visible ? (
-      <div data-testid="download-sign-in-dialog">
+      <div data-testid="sign-in-dialog">
         <button onClick={onClose}>cancel sign-in</button>
       </div>
     ) : null,
@@ -231,7 +231,7 @@ describe('DatasetsSidebar', () => {
     (useNavigate as jest.Mock).mockReturnValue(navigateMockFn);
 
     render(<DatasetsSidebar isOpened={true} onClose={() => {}} />);
-    expect(screen.queryByTestId('download-sign-in-dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sign-in-dialog')).not.toBeInTheDocument();
 
     const downloadButton = screen.getByRole('button', { name: /download/i });
     expect(downloadButton).toBeEnabled();
@@ -239,10 +239,10 @@ describe('DatasetsSidebar', () => {
 
     // The sign-in comes back to the map, where the signed-in user clicks Download again
     expect(navigateMockFn).not.toHaveBeenCalled();
-    expect(screen.getByTestId('download-sign-in-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('sign-in-dialog')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'cancel sign-in' }));
-    expect(screen.queryByTestId('download-sign-in-dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sign-in-dialog')).not.toBeInTheDocument();
     expect(navigateMockFn).not.toHaveBeenCalled();
   });
 

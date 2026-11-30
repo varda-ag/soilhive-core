@@ -29,8 +29,8 @@ jest.mock('hooks/useIsSignInRequiredToDownload', () => ({
   useIsSignInRequiredToDownload: jest.fn().mockReturnValue(false),
 }));
 
-jest.mock('components/DownloadSignInDialog/DownloadSignInDialog', () => ({
-  DownloadSignInDialog: () => null,
+jest.mock('components/SignInDialog/SignInDialog', () => ({
+  SignInDialog: () => null,
 }));
 
 jest.mock('primereact/datatable', () => {

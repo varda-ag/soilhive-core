@@ -23,7 +23,7 @@ import { useDownloadPreview } from 'hooks/useDownloadPreview';
 import useDevice from 'hooks/useDevice';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
 import { useGoBack } from 'hooks/useGoBack';
-import { DownloadSignInDialog } from 'components/DownloadSignInDialog/DownloadSignInDialog';
+import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { VardaFoundationAttribution } from 'components/VardaFoundationAttribution/VardaFoundationAttribution';
 import { ANALYTICS_CLICKS } from 'configuration/analytics';
 
@@ -272,7 +272,7 @@ function DownloadPreview() {
           {t('download_preview.tab_table')}
         </Button>
       </div>
-      <DownloadSignInDialog visible={isSignInDialogOpen} onClose={() => setIsSignInDialogOpen(false)} />
+      <SignInDialog visible={isSignInDialogOpen} onClose={() => setIsSignInDialogOpen(false)} />
     </div>
   );
 }
