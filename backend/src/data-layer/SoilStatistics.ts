@@ -13,6 +13,8 @@ export interface SoilStatisticsOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
+  /** True when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
+  splitAoi?: boolean | undefined;
   /** Dataset slugs to aggregate: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** A Soil Property's Observations or a Soil Index Run's scores. */
@@ -113,7 +115,7 @@ export const computeSoilStatistics = async (
   entityManager: EntityManager,
   options: SoilStatisticsOptions,
 ): Promise<SoilStatisticsResult> => {
-  const { filter, unitIds, datasetSlugs, variable, timeAggregation, depthRanges, maxRows } = options;
+  const { filter, unitIds, splitAoi, datasetSlugs, variable, timeAggregation, depthRanges, maxRows } = options;
   const progress = options.onPhase ?? (async () => undefined);
   const checkCancelled = options.assertNotCancelled ?? (async () => undefined);
 
@@ -125,7 +127,7 @@ export const computeSoilStatistics = async (
     await em.query(`SET LOCAL work_mem = '${options.workMem}'`);
     await em.query(`SET LOCAL statement_timeout = ${Math.trunc(options.statementTimeoutMs)}`);
 
-    await stageVariable(em, { filter, unitIds, datasetSlugs, variable, onPhase: progress, assertNotCancelled: checkCancelled });
+    await stageVariable(em, { filter, unitIds, splitAoi, datasetSlugs, variable, onPhase: progress, assertNotCancelled: checkCancelled });
 
     const columns = `o.*, ${yearStartSql(timeAggregation)} AS year_start, ${depthStartSql(depthRanges)} AS depth_start`;
     // `overall` reads pre-fan-out, so overlapping units don't count a value twice.

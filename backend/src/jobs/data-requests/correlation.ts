@@ -17,7 +17,7 @@ import { CORRELATION_MAX_POINTS, CORRELATION_MIN_POINTS, CorrelationOutput } fro
 
 /** The `correlation` Statistics Type: how two Soil Properties vary together at the same locations. */
 export async function runCorrelation(ctx: RunContext, data: DataRequestJob): Promise<CorrelationOutput> {
-  const { jobId, entityManager, units, unitIds, report, assertNotCancelled } = ctx;
+  const { jobId, entityManager, units, unitIds, splitAoi, report, assertNotCancelled } = ctx;
 
   // Re-checked: a processor must not trust job data.
   const problem = parametersProblem(data);
@@ -47,6 +47,7 @@ export async function runCorrelation(ctx: RunContext, data: DataRequestJob): Pro
   const { overall, results } = await computeCorrelation(entityManager, {
     filter: effectiveFilterOf(ctx),
     unitIds,
+    splitAoi,
     datasetSlugs,
     x: x.slug,
     y: y.slug,

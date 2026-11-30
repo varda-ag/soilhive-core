@@ -6,7 +6,10 @@ import { Geometry, MultiPolygon, Polygon } from 'geojson';
 import FileService from '../../services/FileService';
 import FilterService from '../../services/FilterService';
 import { RequestData } from '../../interfaces/RequestData';
-import { FilterCriteria } from '../../interfaces/DatasetFilter';
+import { DataFilter, FilterCriteria } from '../../interfaces/DatasetFilter';
+import RasterFilterEntity from '../../entities/RasterFilter';
+import { existingRelations, withEnabled } from '../../data-layer/EnabledRasterFilters';
+import { rasterFilterTables, selectRasterUnitLevel } from '../../utils/raster';
 import { VectorFileMetadata } from '../../interfaces/File';
 import { JobError } from '../../errors/JobError';
 import { ErrorResponse } from '../../utils/error';
@@ -21,9 +24,12 @@ const fileService = new FileService();
 export interface ExtractedUnits {
   units: AggregationUnit[];
   unitIds: string[];
-  /** Null for the no-file case, where the units are the source Filter's own geometries. */
+  /** Null when the units are the source Filter's own geometries: no file and no Raster Filter. */
   derivedFilterId: string | null;
 }
+
+/** The Raster Filter fields of a unit from a File or from the Filter's own geometries (docs/adr/0083). */
+const NOT_FROM_A_RASTER_FILTER = { raster_filter_id: null, pixel_value: null, raster_resolution_m: null } as const;
 
 const isPolygonal = (geometry: Geometry | null): geometry is Polygon | MultiPolygon =>
   geometry !== null && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon');
@@ -156,7 +162,7 @@ export const extractUnitsFromFile = async (
   const derivedFilter = await filterService.createDerivedFilter(requestData, {
     geometryIds: unitIds,
     parameters,
-    sourceFileId: fileEntity.id,
+    source: { fileId: fileEntity.id },
     name: fileEntity.name,
   });
 
@@ -178,9 +184,158 @@ export const extractUnitsFromFile = async (
         record_ids: entry.record_ids,
         area_m2: round3(entry.area_m2),
         raster_filtered: false,
+        ...NOT_FROM_A_RASTER_FILTER,
       };
     }),
   };
+};
+
+/** `parameters` without `rasterFilterId` among its `raster_filters`, and without the key once none is left. */
+export const withoutRasterFilter = (parameters: FilterCriteria, rasterFilterId: string): FilterCriteria => {
+  const { raster_filters: rasterFilters, ...rest } = parameters;
+  const others = Object.entries(rasterFilters ?? {}).filter(([id]) => id !== rasterFilterId);
+  return others.length > 0 ? { ...rest, raster_filters: Object.fromEntries(others) } : rest;
+};
+
+/**
+ * Raster Filter case (docs/adr/0083): each labelled pixel value of the Raster Filter found in the
+ * Filter's AOI becomes one Aggregation Unit, the pixels holding it inside the AOI made into a
+ * MultiPolygon, linked to a new Derived Filter.
+ *
+ * The pixels are read at one level for the whole AOI: the finest that covers it in at most
+ * `maxPixels` pixels. The polygons are never simplified, so a map drawing them shows exactly the
+ * areas the Run counted. As in extractUnitsFromFile, everything that can reject the input is
+ * checked before a row is written.
+ *
+ * A pixel region inside one AOI piece is kept whole, and one crossing a piece's edge is cut by the
+ * pieces it meets, as getVectorMaskCtes does for the raster mask. Regions of one value only touch
+ * at corners, so collecting them gives a valid MultiPolygon without a union.
+ */
+export const unitsFromRasterFilter = async (
+  requestData: RequestData,
+  input: { filter: DataFilter; rasterFilterId: string; maxUnits: number; maxPixels: number },
+): Promise<ExtractedUnits> => {
+  const { filter, rasterFilterId, maxUnits, maxPixels } = input;
+  const { entityManager } = requestData;
+  const schema = process.env.POSTGRES_SCHEMA;
+  if (filter.geometryIds.length === 0) {
+    throw new JobError('RUN_NO_GEOMETRIES');
+  }
+
+  // Re-checked here even though the enqueue path validates it: the Raster Filter can be
+  // deactivated or deleted while the job waits. The mappings are read once, so every Unit's
+  // label comes from the same version of them, and later changes never reach this Run.
+  const entity = await entityManager.getRepository(RasterFilterEntity).findOneBy({ id: rasterFilterId });
+  const [rasterFilter] = entity ? await withEnabled(entityManager, [entity]) : [];
+  if (!rasterFilter || !rasterFilter.active || !rasterFilter.enabled) {
+    throw new JobError('RUN_RASTER_FILTER_UNAVAILABLE', { raster_filter_id: rasterFilterId });
+  }
+  const labels = new Map(Object.entries(rasterFilter.mappings ?? {}).map(([value, label]) => [Number(value), label]));
+  // Values with no label make no Unit. When the Filter selects values of this Raster Filter, only
+  // those do: it is not also applied as a mask (see withoutRasterFilter).
+  const selected = filter.parameters.raster_filters?.[rasterFilterId]?.map(Number) ?? [];
+  const values = [...labels.keys()].filter(value => selected.length === 0 || selected.includes(value));
+  if (values.length === 0) {
+    throw new JobError('RUN_NO_RASTER_UNITS', { raster_filter_id: rasterFilterId });
+  }
+
+  // Overlapping geometries count twice, which errs towards a coarser level, never past the budget.
+  const [aoi]: { area_deg2: number | null }[] = await entityManager.query(
+    `SELECT SUM(ST_Area(ugs.geom)) AS area_deg2
+     FROM ${schema}.user_geometry_subdivisions ugs
+     WHERE ugs.user_geometry_id = ANY($1::uuid[])`,
+    [filter.geometryIds],
+  );
+  const [basePixel]: { width: number; height: number }[] = await entityManager.query(
+    `SELECT ST_ScaleX(rast) AS width, ST_ScaleY(rast) AS height FROM ${schema}.${rasterFilterId} LIMIT 1`,
+  );
+  if (!basePixel) {
+    throw new JobError('RUN_NO_RASTER_UNITS', { raster_filter_id: rasterFilterId });
+  }
+  const level = selectRasterUnitLevel(
+    rasterFilterId,
+    await existingRelations(entityManager, rasterFilterTables(rasterFilterId)),
+    aoi?.area_deg2 ?? 0,
+    [basePixel.width, basePixel.height],
+    maxPixels,
+  );
+  if (!level) {
+    throw new JobError('RUN_RASTER_UNITS_AOI_TOO_LARGE', { raster_filter_id: rasterFilterId, max_pixels: maxPixels });
+  }
+
+  const rows: { pixel_value: number; geojson: string }[] = await entityManager.query(
+    `WITH pieces AS MATERIALIZED (
+       SELECT ugs.geom
+       FROM ${schema}.user_geometry_subdivisions ugs
+       WHERE ugs.user_geometry_id = ANY($1::uuid[])
+     ), clipped AS MATERIALIZED (
+       SELECT ST_Union(ST_Clip(rr.rast, pieces.geom, touched => TRUE)) AS rast
+       FROM ${schema}.${level.table} rr
+       JOIN pieces ON ST_Intersects(rr.rast, pieces.geom)
+     ), regions AS MATERIALIZED (
+       SELECT dp.val AS pixel_value, dp.geom
+       FROM clipped
+       CROSS JOIN LATERAL ST_DumpAsPolygons(clipped.rast, 1, TRUE) dp
+       WHERE dp.val = ANY($2::float8[])
+     ), in_aoi AS (
+       SELECT r.pixel_value,
+              CASE WHEN EXISTS (SELECT 1 FROM pieces p WHERE ST_Covers(p.geom, r.geom)) THEN r.geom
+              ELSE (SELECT ST_Union(ST_MakeValid(ST_Intersection(p.geom, r.geom), 'method=structure'))
+                    FROM pieces p WHERE p.geom && r.geom)
+              END AS geom
+       FROM regions r
+     ), units AS (
+       SELECT pixel_value, ST_Multi(ST_CollectionExtract(ST_Collect(geom), 3)) AS geom
+       FROM in_aoi
+       GROUP BY pixel_value
+     )
+     SELECT pixel_value, ST_AsGeoJSON(geom) AS geojson
+     FROM units
+     WHERE NOT ST_IsEmpty(geom)
+     ORDER BY pixel_value`,
+    [filter.geometryIds, values],
+  );
+
+  if (rows.length === 0) {
+    throw new JobError('RUN_NO_RASTER_UNITS', { raster_filter_id: rasterFilterId });
+  }
+  if (rows.length > maxUnits) {
+    throw new JobError('RUN_TOO_MANY_UNITS', { max_units: maxUnits });
+  }
+
+  // Values cover disjoint pixels, so no two of them canonicalise to the same UserGeometry.
+  const units: AggregationUnit[] = [];
+  for (const row of rows) {
+    const { id, area } = await filterService.insertUserGeometry(requestData, JSON.parse(row.geojson) as MultiPolygon);
+    units.push({
+      unit_id: id,
+      label: labels.get(row.pixel_value) ?? null,
+      record_ids: [],
+      area_m2: round3(area),
+      raster_filtered: false,
+      raster_filter_id: rasterFilterId,
+      pixel_value: row.pixel_value,
+      raster_resolution_m: level.resolutionM,
+    });
+  }
+
+  const unitIds = units.map(unit => unit.unit_id);
+  const derivedFilter = await filterService.createDerivedFilter(requestData, {
+    geometryIds: unitIds,
+    parameters: withoutRasterFilter(filter.parameters, rasterFilterId),
+    source: { rasterFilterId },
+    name: rasterFilter.name,
+  });
+
+  log.info('Aggregation units made from raster filter', {
+    raster_filter_id: rasterFilterId,
+    table: level.table,
+    resolution_m: level.resolutionM,
+    units: unitIds.length,
+    derived_filter_id: derivedFilter.id,
+  });
+
+  return { unitIds, derivedFilterId: derivedFilter.id, units };
 };
 
 /** No-file case: the Aggregation Units are the source Filter's own UserGeometries. */
@@ -203,6 +358,7 @@ export const unitsFromFilter = async (requestData: RequestData, geometryIds: str
       record_ids: [],
       area_m2: row.area !== null ? round3(Number(row.area)) : null,
       raster_filtered: false,
+      ...NOT_FROM_A_RASTER_FILTER,
     })),
   };
 };

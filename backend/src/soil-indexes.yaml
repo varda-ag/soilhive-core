@@ -25,7 +25,8 @@ components:
           format: uuid
           description: >-
             Filter supplying the aggregation areas, unless file_id is given — in which case the
-            filter's own geometries are not used. Of its criteria only min_sampling_date and
+            filter's own geometries are not used. With unit_raster_filter_id, its geometries are
+            the area of interest the areas are cut to. Of its criteria only min_sampling_date and
             max_sampling_date apply: scores whose year falls outside them are dropped. The rest are
             ignored.
         file_id:
@@ -37,6 +38,14 @@ components:
         label_field:
           type: string
           description: Optional field of file_id whose value labels each aggregation area.
+        unit_raster_filter_id:
+          type: string
+          description: >-
+            Optional map-based filter (raster filter id) whose values make the aggregation areas:
+            each pixel value with a label found inside the filter's area of interest becomes one
+            area, so the filter still needs geometries. Each score then belongs to exactly one
+            area. Must be active and have labels. Cannot be combined with file_id or label_field.
+            Not accepted yet: submitting it is refused until support for it is complete.
         config_id:
           type: string
           description: >-
@@ -63,6 +72,8 @@ components:
           type: string
         label_field:
           type: string
+        unit_raster_filter_id:
+          type: string
         config_id:
           type: string
         min_sampling_date:
@@ -79,7 +90,9 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: Filter holding the aggregation areas taken from file_id; null without one.
+          description: >-
+            Filter holding the aggregation areas taken from file_id or unit_raster_filter_id; null
+            without either.
         unit_count:
           type: integer
         units:

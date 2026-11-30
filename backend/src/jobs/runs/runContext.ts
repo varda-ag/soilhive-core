@@ -10,8 +10,8 @@ import FilterService from '../../services/FilterService';
 import { hasRasterFilters } from '../../data-layer/SoilDataStorage';
 import { JobError } from '../../errors/JobError';
 import { log } from '../../utils/logger';
-import { getMaxAggregationUnits } from '../../utils/utils';
-import { extractUnitsFromFile, unitsFromFilter, ExtractedUnits } from './extractUnits';
+import { getMaxAggregationUnits, getMaxRasterUnitPixels } from '../../utils/utils';
+import { extractUnitsFromFile, unitsFromFilter, unitsFromRasterFilter, withoutRasterFilter, ExtractedUnits } from './extractUnits';
 import { AggregationUnit } from './types';
 
 class JobCancelled extends Error {}
@@ -36,11 +36,20 @@ export interface RunContext {
   entityManager: EntityManager;
   /** Carries the entitlements re-derived inside the processor; see processRun. */
   requestData: RequestData;
-  /** Resolved `filter_id`: always the criteria, and the AOI too when no `file_id` is given. */
+  /**
+   * Resolved `filter_id`: always the criteria, and the AOI too when no `file_id` is given. Without
+   * `unit_raster_filter_id` among its `raster_filters`, since that Raster Filter made the Units.
+   */
   filter: DataFilter;
   /** The resolved Aggregation Units, already written into job data. */
   units: AggregationUnit[];
   unitIds: string[];
+  /**
+   * True when the Units split the AOI, so a Feature or score belongs to exactly one of them rather
+   * than to every Unit it meets (docs/adr/0083). Products hand it on to the membership step and
+   * never decide membership themselves.
+   */
+  splitAoi: boolean;
   /** Filter holding the Units; null when they are `filter_id`'s own geometries. */
   derivedFilterId: string | null;
   report: (description: string, percentage: number) => Promise<void>;
@@ -80,7 +89,8 @@ export interface RunProduct<T extends RunJobData, P = void> {
  * Scope of the two inputs, which is easy to get backwards: `filter_id` always supplies the
  * criteria, and supplies the area of interest ONLY when `file_id` is absent. With a file, its
  * geometries become the Aggregation Units and the Filter's own geometries are ignored - so a
- * mandatory parameter is deliberately part-unused.
+ * mandatory parameter is deliberately part-unused. With `unit_raster_filter_id`, the Filter's
+ * geometries are the AOI its pixel values are cut to, and each value found there is one Unit.
  *
  * `derived_filter_id`, `unit_count` and `units[]` are written here and nowhere else. Every Run
  * promises a caller those three fields; writing them in the one place every Run passes through is
@@ -96,7 +106,7 @@ export async function processRun<T extends RunJobData, P = void>(
   selectProduct: (data: T) => RunProduct<T, P>,
 ): Promise<P | undefined> {
   const { id: jobId, data } = job;
-  const { filter_id, file_id, label_field } = data;
+  const { filter_id, file_id, label_field, unit_raster_filter_id } = data;
 
   // Selected before anything expensive runs, and re-checked even though the enqueue path validates
   // it: a processor must not trust job data, which outlives the request that produced it.
@@ -121,9 +131,24 @@ export async function processRun<T extends RunJobData, P = void>(
     const filter = await filterService.getFilterById(requestData, filter_id);
 
     const maxUnits = getMaxAggregationUnits();
-    const extracted: ExtractedUnits = file_id
-      ? await extractUnitsFromFile(requestData, { fileId: file_id, parameters: filter.parameters, labelField: label_field, maxUnits })
-      : await unitsFromFilter(requestData, filter.geometryIds);
+    let extracted: ExtractedUnits;
+    if (unit_raster_filter_id !== undefined) {
+      extracted = await unitsFromRasterFilter(requestData, {
+        filter,
+        rasterFilterId: unit_raster_filter_id,
+        maxUnits,
+        maxPixels: getMaxRasterUnitPixels(),
+      });
+    } else if (file_id) {
+      extracted = await extractUnitsFromFile(requestData, {
+        fileId: file_id,
+        parameters: filter.parameters,
+        labelField: label_field,
+        maxUnits,
+      });
+    } else {
+      extracted = await unitsFromFilter(requestData, filter.geometryIds);
+    }
 
     // extractUnitsFromFile enforces the cap on the file's own features; this covers the no-file
     // path, where the Units come from a Filter that was never capped when it was saved.
@@ -131,11 +156,18 @@ export async function processRun<T extends RunJobData, P = void>(
       throw new JobError('RUN_TOO_MANY_UNITS', { max_units: maxUnits });
     }
 
+    // The Raster Filter that made the Units is not also a mask: its selected values already chose
+    // which Units exist, and each Unit is exactly its pixels (docs/adr/0083).
+    const productFilter: DataFilter =
+      unit_raster_filter_id !== undefined
+        ? { ...filter, parameters: withoutRasterFilter(filter.parameters, unit_raster_filter_id) }
+        : filter;
+
     // Raster filters mask which Features count, but never clip a unit's geometry, so the recorded
     // area overstates what the product actually covers. Flagged, not silently corrected: computing
     // the true masked area costs a full vector-mask pass. Set from the criterion being present,
     // which can over-warn if no raster table is enabled - the safe direction for a caveat about area.
-    const rasterFiltered = product.appliesRasterMask && hasRasterFilters(filter.parameters);
+    const rasterFiltered = product.appliesRasterMask && hasRasterFilters(productFilter.parameters);
     const units = extracted.units.map(unit => ({ ...unit, raster_filtered: rasterFiltered }));
 
     // Written to the job row *and* to the copy this process holds. updateJobState is a SQL
@@ -159,9 +191,12 @@ export async function processRun<T extends RunJobData, P = void>(
         jobId: jobId!,
         entityManager,
         requestData,
-        filter,
+        filter: productFilter,
         units,
         unitIds: extracted.unitIds,
+        // Units from a File or from the Filter's own geometries may overlap, and a Feature in two of
+        // them belongs to both. Units from a Raster Filter split the AOI (docs/adr/0083).
+        splitAoi: unit_raster_filter_id !== undefined,
         derivedFilterId: extracted.derivedFilterId,
         report,
         assertNotCancelled,

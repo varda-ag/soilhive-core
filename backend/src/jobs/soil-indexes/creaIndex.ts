@@ -3,6 +3,7 @@ import { SoilIndexFeature } from './types';
 import { RunContext } from '../runs/runContext';
 import { getMockSoilIndexDataUrl, getSoilIndexMockScores } from '../../utils/utils';
 import { readMockSoilIndexData } from './mockSoilIndexData';
+import { unitMembershipSql, unitPiecesSql } from '../../data-layer/UnitMembership';
 
 const FIRST_YEAR = 2015;
 const YEARS = 10;
@@ -32,20 +33,22 @@ async function scoreFromMockData(ctx: RunContext, url: string): Promise<SoilInde
   await assertNotCancelled();
 
   await report(`Scoring ${unitIds.length} area(s)...`, 40);
-  const located: { id: number; unit_id: string }[] = await entityManager.query(
-    `SELECT DISTINCT ON (source.id) source.id, piece.user_geometry_id AS unit_id
-     FROM jsonb_to_recordset($2::jsonb) AS source(id integer, lon float8, lat float8)
-     JOIN ${process.env.POSTGRES_SCHEMA}.user_geometry_subdivisions piece
-       ON piece.user_geometry_id = ANY($1::uuid[])
-      AND ST_Intersects(ST_SetSRID(ST_MakePoint(source.lon, source.lat), 4326), piece.geom)
-     ORDER BY source.id, piece.user_geometry_id`,
+  // Ordered by the row's id: the membership SQL sorts by item first.
+  const located: { item_id: number; unit_id: string }[] = await entityManager.query(
+    unitMembershipSql({
+      items: 'jsonb_to_recordset($2::jsonb) AS source(id integer, lon float8, lat float8)',
+      itemId: 'source.id',
+      itemGeom: 'ST_SetSRID(ST_MakePoint(source.lon, source.lat), 4326)',
+      pieces: `(${unitPiecesSql('$1')})`,
+      oneUnitPerItem: true,
+    }),
     [unitIds, JSON.stringify(rows.map(({ id, lon, lat }) => ({ id, lon, lat })))],
   );
 
   await assertNotCancelled();
 
   const byId = new Map(rows.map(row => [row.id, row]));
-  return located.map(({ id, unit_id }) => {
+  return located.map(({ item_id: id, unit_id }) => {
     const row = byId.get(id)!;
     return {
       type: 'Feature' as const,

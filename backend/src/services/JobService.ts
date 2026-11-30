@@ -35,6 +35,8 @@ import { checkExportLimitsAtSubmission } from '../jobs/soil-export/submissionChe
 import { getExportLimits } from '../jobs/soil-export/exportLimits';
 import DatasetEntity from '../entities/Dataset';
 import FileEntity from '../entities/File';
+import RasterFilterEntity from '../entities/RasterFilter';
+import { withEnabled } from '../data-layer/EnabledRasterFilters';
 import { EntityType, IngestionStatus } from '../types/data';
 
 const entitlementService = new EntitlementService();
@@ -384,6 +386,11 @@ export default class JobService {
     // Throws 404 when the filter does not exist.
     const filter = await filterService.getFilterById(requestData, data.filter_id);
 
+    if (data.unit_raster_filter_id !== undefined) {
+      await this.validateUnitRasterFilter(requestData, data);
+    }
+
+    // Units from a Raster Filter are cut to the Filter's AOI, so only a file_id does without one.
     if (!data.file_id && filter.geometryIds.length === 0) {
       throw new ErrorResponse(
         `Filter '${data.filter_id}' has no geometries: supply a file_id or a filter with an area of interest`,
@@ -406,6 +413,30 @@ export default class JobService {
     }
 
     return filter;
+  };
+
+  /**
+   * `unit_raster_filter_id` (docs/adr/0083): a Raster Filter users can select, in place of a File.
+   * Checked again when the Run starts, since it can be deactivated or deleted while the job waits.
+   */
+  private validateUnitRasterFilter = async (requestData: RequestData, data: RunJobData): Promise<void> => {
+    const id = data.unit_raster_filter_id!;
+    // Checked first, so label_field gets this message rather than "requires file_id".
+    if (data.file_id !== undefined || data.label_field !== undefined) {
+      throw new ErrorResponse('Parameter unit_raster_filter_id cannot be combined with file_id or label_field', StatusCodes.BAD_REQUEST);
+    }
+    const entity = await requestData.entityManager.getRepository(RasterFilterEntity).findOneBy({ id });
+    if (!entity) {
+      throw new ErrorResponse(`Raster filter '${id}' not found`, StatusCodes.NOT_FOUND);
+    }
+    const [rasterFilter] = await withEnabled(requestData.entityManager, [entity]);
+    if (!rasterFilter!.active || !rasterFilter!.enabled) {
+      throw new ErrorResponse(`Raster filter '${id}' not found`, StatusCodes.NOT_FOUND);
+    }
+    // Until a Feature on the edge between two Raster Filter Units counts in only one of them
+    // (docs/adr/0083, step 4). processRun already resolves the Units; a Run taking them now would
+    // count edge Features twice.
+    throw new ErrorResponse('Parameter unit_raster_filter_id is not supported yet', StatusCodes.BAD_REQUEST);
   };
 
   /**

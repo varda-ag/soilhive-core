@@ -73,8 +73,19 @@ export const computeFilterHash = (userGeometryIds: string[], parameters: FilterC
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 };
 
-/** Namespace applied to a Derived Filter's content identity. */
-export const derivedFilterNamespace = (sourceFileId: string): string => `source_file:${sourceFileId}`;
+/** Where a Derived Filter's UserGeometries came from: a File's geometries, or a Raster Filter's pixel values (docs/adr/0083). */
+export type DerivedFilterSource = { fileId: string } | { rasterFilterId: string };
+
+/**
+ * Namespace applied to a Derived Filter's content identity. One per kind of source, so a File and a
+ * Raster Filter that happen to share an id can never share a Derived Filter.
+ */
+export const derivedFilterNamespace = (source: DerivedFilterSource): string =>
+  'fileId' in source ? `source_file:${source.fileId}` : `source_raster_filter:${source.rasterFilterId}`;
+
+/** The key the stored `filter` jsonb names its source with, in place of geometries. */
+const derivedFilterSourceKey = (source: DerivedFilterSource): Record<string, string> =>
+  'fileId' in source ? { source_file_id: source.fileId } : { source_raster_filter_id: source.rasterFilterId };
 
 export default class FilterService {
   insertUserGeometry = async (requestData: RequestData, geometry: Polygon | MultiPolygon): Promise<{ id: string; area: number }> => {
@@ -173,15 +184,16 @@ export default class FilterService {
   };
 
   /**
-   * Creates a Derived Filter: a Filter whose UserGeometries come from a source file
-   * rather than a client submission, carrying a copy of the originating Filter's
-   * criteria. Its Aggregation Units are simply its UserGeometries, which is what lets
-   * GET /data-filters/{id}/geometries serve the file and no-file cases alike.
+   * Creates a Derived Filter: a Filter whose UserGeometries come from a source file or
+   * Raster Filter rather than a client submission, carrying a copy of the originating
+   * Filter's criteria. Its Aggregation Units are simply its UserGeometries, which is what
+   * lets GET /data-filters/{id}/geometries serve every case alike.
    *
    * Two deliberate departures from createFilter, both load-bearing (docs/adr/0020):
-   *  - the stored `filter` jsonb holds NO geometries, only `source_file_id`. The
-   *    junction already holds them and inlining them would make the row huge.
-   *  - the hash is namespaced by the source file, so this row can never be handed back
+   *  - the stored `filter` jsonb holds NO geometries, only `source_file_id` or
+   *    `source_raster_filter_id`. The junction already holds them and inlining them
+   *    would make the row huge.
+   *  - the hash is namespaced by the source, so this row can never be handed back
    *    to a user who later POSTs the same geometries and criteria — which would give
    *    them a Filter whose `geometries` is empty and make the AOI vanish from the UI.
    *    Re-running the same job stays idempotent because the namespaced hash still
@@ -189,11 +201,11 @@ export default class FilterService {
    */
   createDerivedFilter = async (
     requestData: RequestData,
-    input: { geometryIds: string[]; parameters: FilterCriteria; sourceFileId: string; name?: string },
+    input: { geometryIds: string[]; parameters: FilterCriteria; source: DerivedFilterSource; name?: string },
   ): Promise<DataFilterEntity> => {
-    const { geometryIds, parameters, sourceFileId, name } = input;
+    const { geometryIds, parameters, source, name } = input;
     const owner = requestData.token?.sub || null;
-    const filterHash = computeFilterHash(geometryIds, parameters, derivedFilterNamespace(sourceFileId));
+    const filterHash = computeFilterHash(geometryIds, parameters, derivedFilterNamespace(source));
     const schema = process.env.POSTGRES_SCHEMA;
 
     const rows: DataFilterEntity[] = await requestData.entityManager.query(
@@ -202,7 +214,7 @@ export default class FilterService {
        ON CONFLICT ("owner", "filter_hash") WHERE deleted_at IS NULL AND filter_hash IS NOT NULL
        DO UPDATE SET updated_at = now()
        RETURNING id, created_at, updated_at, deleted_at, filter, persistent, name, owner`,
-      [JSON.stringify({ geometries: [], parameters, source_file_id: sourceFileId }), filterHash, owner, name ?? null],
+      [JSON.stringify({ geometries: [], parameters, ...derivedFilterSourceKey(source) }), filterHash, owner, name ?? null],
     );
     const savedFilter = rows[0]!;
 

@@ -20,6 +20,8 @@ export interface CorrelationOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
+  /** True when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
+  splitAoi?: boolean | undefined;
   /** Dataset slugs to pair within: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** Soil Property slugs of the two axes. */
@@ -98,7 +100,7 @@ const POINTS = `
 
 /** The `correlation` product: per-unit rows with sampled points, plus pre-fan-out `overall` rows. */
 export const computeCorrelation = async (entityManager: EntityManager, options: CorrelationOptions): Promise<CorrelationResult> => {
-  const { filter, unitIds, datasetSlugs, x, y, measure, timeAggregation, maxRows, maxTotalPoints } = options;
+  const { filter, unitIds, splitAoi, datasetSlugs, x, y, measure, timeAggregation, maxRows, maxTotalPoints } = options;
   const progress = options.onPhase ?? (async () => undefined);
   const checkCancelled = options.assertNotCancelled ?? (async () => undefined);
 
@@ -113,6 +115,7 @@ export const computeCorrelation = async (entityManager: EntityManager, options: 
     await stageObservations(em, {
       filter,
       unitIds,
+      splitAoi,
       datasetSlugs,
       soilPropertySlugs: [x, y],
       onPhase: progress,

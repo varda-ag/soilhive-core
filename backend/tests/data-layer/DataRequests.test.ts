@@ -175,4 +175,40 @@ describe('stageObservations', () => {
       { soil_property_slug: soc!.slug, value: 2 },
     ]);
   });
+
+  // docs/adr/0083: overlapping Units share a Feature; Units that split the AOI never do.
+  it('puts a Feature in every Unit it meets, or in exactly one when the Units split the AOI', async () => {
+    const dataset = await addDataset('stage-split-ds', [-1, -1, 5, 5], GISDataType.POINT);
+    const category = await addCategory('stage-split-cat');
+    const property = await addSoilProperty('stage-split-clay', category.id);
+    const [feature] = await addFeatures(GISDataType.POINT, [[1.5, 1.5]]);
+    const layer = await addLayer(undefined, '2020', 0, 30, 'stage-split-h');
+    const procedure = await addProcedure('stage-split-proc');
+    const datasetLayer = await addDatasetLayer(dataset.id, layer.id, feature!.id, property.id);
+    await addObservations([1], procedure.id, datasetLayer.id);
+
+    const entityManager = await getEntityManager();
+    const requestData = { entityManager, entitlements: {} } as RequestData;
+    const unitIds = [
+      (await new FilterService().insertUserGeometry(requestData, getPolygonFromBbox([0, 0, 2, 2]))).id,
+      (await new FilterService().insertUserGeometry(requestData, getPolygonFromBbox([1, 1, 3, 3]))).id,
+    ];
+
+    const membership = (splitAoi: boolean) =>
+      entityManager.transaction(async em => {
+        await stageObservations(em, {
+          filter: { geometryIds: unitIds, parameters: {}, area: 0 },
+          unitIds,
+          splitAoi,
+          datasetSlugs: [dataset.slug],
+          onPhase: async () => undefined,
+          assertNotCancelled: async () => undefined,
+        });
+        return em.query('SELECT unit_id FROM sst_unit_features ORDER BY unit_id');
+      });
+
+    const sorted = [...unitIds].sort();
+    expect(await membership(false)).toEqual(sorted.map(unit_id => ({ unit_id })));
+    expect(await membership(true)).toEqual([{ unit_id: sorted[0] }]);
+  });
 });
