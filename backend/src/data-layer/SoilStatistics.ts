@@ -8,13 +8,14 @@ import { log } from '../utils/logger';
 import { round3 } from '../utils/utils';
 import { nothingToStage, StagedVariable, stageVariable } from './DataRequests';
 import { bucketKeys, depthStartSql, valueCount, yearStartSql } from './Buckets';
+import { UnitRanks } from './UnitMembership';
 
 export interface SoilStatisticsOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
-  /** True when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
-  splitAoi?: boolean | undefined;
+  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
+  splitAoi?: UnitRanks | undefined;
   /** Dataset slugs to aggregate: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** A Soil Property's Observations or a Soil Index Run's scores. */

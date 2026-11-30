@@ -13,6 +13,7 @@ import { log } from '../../utils/logger';
 import { getMaxAggregationUnits, getMaxRasterUnitPixels } from '../../utils/utils';
 import { extractUnitsFromFile, unitsFromFilter, unitsFromRasterFilter, withoutRasterFilter, ExtractedUnits } from './extractUnits';
 import { AggregationUnit } from './types';
+import { UnitRanks } from '../../data-layer/UnitMembership';
 
 class JobCancelled extends Error {}
 
@@ -21,6 +22,10 @@ const isJobCancelled = async (jobId: string): Promise<boolean> => {
   const result = await boss.getDb().executeSql(`SELECT state FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [jobId]);
   return result.rows[0]?.state === 'cancelled';
 };
+
+/** Raster Filter Units ranked by pixel value: of two Units an item meets equally, the lower value takes it. */
+const pixelValueRanks = (units: AggregationUnit[]): UnitRanks =>
+  new Map(units.flatMap(unit => (unit.pixel_value === null ? [] : [[unit.unit_id, unit.pixel_value] as const])));
 
 /**
  * Everything a Run's product is handed, and the whole of what the two queues share.
@@ -45,11 +50,12 @@ export interface RunContext {
   units: AggregationUnit[];
   unitIds: string[];
   /**
-   * True when the Units split the AOI, so a Feature or score belongs to exactly one of them rather
-   * than to every Unit it meets (docs/adr/0083). Products hand it on to the membership step and
-   * never decide membership themselves.
+   * Set when the Units split the AOI, so a Feature or score belongs to exactly one of them rather
+   * than to every Unit it meets (docs/adr/0083); undefined when they may overlap. Each Unit's rank
+   * is its pixel value. Products hand it on to the membership step and never decide membership
+   * themselves.
    */
-  splitAoi: boolean;
+  splitAoi: UnitRanks | undefined;
   /** Filter holding the Units; null when they are `filter_id`'s own geometries. */
   derivedFilterId: string | null;
   report: (description: string, percentage: number) => Promise<void>;
@@ -196,7 +202,7 @@ export async function processRun<T extends RunJobData, P = void>(
         unitIds: extracted.unitIds,
         // Units from a File or from the Filter's own geometries may overlap, and a Feature in two of
         // them belongs to both. Units from a Raster Filter split the AOI (docs/adr/0083).
-        splitAoi: unit_raster_filter_id !== undefined,
+        splitAoi: unit_raster_filter_id !== undefined ? pixelValueRanks(units) : undefined,
         derivedFilterId: extracted.derivedFilterId,
         report,
         assertNotCancelled,

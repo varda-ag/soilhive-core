@@ -146,7 +146,7 @@ describe('Testing /data-requests routes', () => {
       expect(res.body.detail).toContain('label_field requires file_id');
     });
 
-    it('checks unit_raster_filter_id, and refuses it until edge Features count once', async () => {
+    it('checks unit_raster_filter_id', async () => {
       await addLabelledRasterFilter('dr_unit_rf_on', true);
       await addLabelledRasterFilter('dr_unit_rf_off', false);
       const filterId = await createFilter([polygon]);
@@ -164,8 +164,8 @@ describe('Testing /data-requests routes', () => {
       expect(inactive.body.detail).toContain('not found');
 
       const usable = await withRasterFilter({ unit_raster_filter_id: 'dr_unit_rf_on' });
-      expect(usable.statusCode).toBe(400);
-      expect(usable.body.detail).toContain('not supported yet');
+      expect(usable.statusCode).toBe(201);
+      expect(usable.body.request.unit_raster_filter_id).toBe('dr_unit_rf_on');
     });
 
     // Its units and labels would publish the Dataset's data (docs/adr/0072)

@@ -1,5 +1,10 @@
 import { describe, it, expect } from '@jest/globals';
-import { stageObservations, toDataRequestParameters } from '../../src/data-layer/DataRequests';
+import { v4 as uuidv4 } from 'uuid';
+import { stageObservations, stageScores, toDataRequestParameters } from '../../src/data-layer/DataRequests';
+import { UnitRanks } from '../../src/data-layer/UnitMembership';
+import { writeSoilIndexRun } from '../../src/data-layer/SoilIndex';
+import { samplingRangeOf } from '../../src/jobs/soil-indexes/samplingRange';
+import { SoilIndexFeature } from '../../src/jobs/soil-indexes/types';
 import { getEntityManager } from '../../src/utils/data-source';
 import { getPolygonFromBbox } from '../../src/utils/geometry';
 import {
@@ -16,7 +21,16 @@ import FilterService from '../../src/services/FilterService';
 import { GISDataType } from '../../src/types/data';
 import { RequestData } from '../../src/interfaces/RequestData';
 import { DataRequestJob } from '../../src/interfaces/Job';
-import { ClassMethod, CorrelationMeasure, DepthRanges, JobQueues, StatisticsType, ValueType, VariableType } from '../../src/types/enums';
+import {
+  ClassMethod,
+  CorrelationMeasure,
+  DepthRanges,
+  JobQueues,
+  SoilIndexType,
+  StatisticsType,
+  ValueType,
+  VariableType,
+} from '../../src/types/enums';
 
 // The one mapping from job data to what a caller reads back, shared by the row the processor writes
 // and the response served while the job lives (docs/adr/0037).
@@ -179,13 +193,7 @@ describe('stageObservations', () => {
   // docs/adr/0083: overlapping Units share a Feature; Units that split the AOI never do.
   it('puts a Feature in every Unit it meets, or in exactly one when the Units split the AOI', async () => {
     const dataset = await addDataset('stage-split-ds', [-1, -1, 5, 5], GISDataType.POINT);
-    const category = await addCategory('stage-split-cat');
-    const property = await addSoilProperty('stage-split-clay', category.id);
     const [feature] = await addFeatures(GISDataType.POINT, [[1.5, 1.5]]);
-    const layer = await addLayer(undefined, '2020', 0, 30, 'stage-split-h');
-    const procedure = await addProcedure('stage-split-proc');
-    const datasetLayer = await addDatasetLayer(dataset.id, layer.id, feature!.id, property.id);
-    await addObservations([1], procedure.id, datasetLayer.id);
 
     const entityManager = await getEntityManager();
     const requestData = { entityManager, entitlements: {} } as RequestData;
@@ -193,8 +201,9 @@ describe('stageObservations', () => {
       (await new FilterService().insertUserGeometry(requestData, getPolygonFromBbox([0, 0, 2, 2]))).id,
       (await new FilterService().insertUserGeometry(requestData, getPolygonFromBbox([1, 1, 3, 3]))).id,
     ];
+    const sorted = [...unitIds].sort();
 
-    const membership = (splitAoi: boolean) =>
+    const membership = (splitAoi: UnitRanks | undefined) =>
       entityManager.transaction(async em => {
         await stageObservations(em, {
           filter: { geometryIds: unitIds, parameters: {}, area: 0 },
@@ -204,11 +213,103 @@ describe('stageObservations', () => {
           onPhase: async () => undefined,
           assertNotCancelled: async () => undefined,
         });
-        return em.query('SELECT unit_id FROM sst_unit_features ORDER BY unit_id');
+        return em.query('SELECT unit_id FROM sst_unit_features WHERE feature_id = $1 ORDER BY unit_id', [feature!.id]);
       });
 
-    const sorted = [...unitIds].sort();
-    expect(await membership(false)).toEqual(sorted.map(unit_id => ({ unit_id })));
-    expect(await membership(true)).toEqual([{ unit_id: sorted[0] }]);
+    expect(await membership(undefined)).toEqual(sorted.map(unit_id => ({ unit_id })));
+    // The rank decides, not the unit_id
+    expect(
+      await membership(
+        new Map([
+          [sorted[0]!, 2],
+          [sorted[1]!, 1],
+        ]),
+      ),
+    ).toEqual([{ unit_id: sorted[1] }]);
+  });
+});
+
+// Two Units side by side, as two pixel values of one Raster Filter: A, value 20, west of x = 2, and
+// B, value 10, east of it.
+describe('when the Units split the AOI', () => {
+  const splitUnits = async () => {
+    const entityManager = await getEntityManager();
+    const requestData = { entityManager, entitlements: {} } as RequestData;
+    const a = (await new FilterService().insertUserGeometry(requestData, getPolygonFromBbox([0, 0, 2, 2]))).id;
+    const b = (await new FilterService().insertUserGeometry(requestData, getPolygonFromBbox([2, 0, 4, 2]))).id;
+    const ranks: UnitRanks = new Map([
+      [a, 20],
+      [b, 10],
+    ]);
+    return { entityManager, a, b, unitIds: [a, b], ranks };
+  };
+
+  it('puts a point on the edge in the lower pixel value, and a polygon in the Unit it overlaps most', async () => {
+    const { entityManager, a, b, unitIds, ranks } = await splitUnits();
+    const dataset = await addDataset('stage-edge-ds', [-1, -1, 5, 5], GISDataType.POINT);
+    const [onEdge, inA] = await addFeatures(GISDataType.POINT, [
+      [2, 0.75],
+      [1.25, 0.75],
+    ]);
+    const [mostlyInA, touchingB] = await addFeatures(GISDataType.POLYGONAL, [
+      getPolygonFromBbox([1.5, 0.25, 2.2, 0.5]).coordinates,
+      getPolygonFromBbox([1, 1.25, 2, 1.5]).coordinates,
+    ]);
+    const featureIds = [onEdge, inA, mostlyInA, touchingB].map(feature => feature!.id);
+
+    const staged: { unit_id: string; feature_id: string }[] = await entityManager.transaction(async em => {
+      await stageObservations(em, {
+        filter: { geometryIds: unitIds, parameters: {}, area: 0 },
+        unitIds,
+        splitAoi: ranks,
+        datasetSlugs: [dataset.slug],
+        onPhase: async () => undefined,
+        assertNotCancelled: async () => undefined,
+      });
+      return em.query('SELECT unit_id, feature_id FROM sst_unit_features WHERE feature_id = ANY($1::uuid[])', [featureIds]);
+    });
+
+    const unitOf = new Map(staged.map(row => [row.feature_id, row.unit_id]));
+    expect(staged).toHaveLength(4);
+    expect(unitOf.get(onEdge!.id)).toBe(b);
+    expect(unitOf.get(inA!.id)).toBe(a);
+    // Though B has the lower value: overlap comes first
+    expect(unitOf.get(mostlyInA!.id)).toBe(a);
+    // Touching B's edge is no overlap with B
+    expect(unitOf.get(touchingB!.id)).toBe(a);
+  });
+
+  it('places a score on the edge by the same rules', async () => {
+    const { entityManager, a, b, unitIds, ranks } = await splitUnits();
+    const run = uuidv4();
+    const score = (lon: number, lat: number): SoilIndexFeature => ({
+      type: 'Feature',
+      id: a,
+      geometry: { type: 'Point', coordinates: [lon, lat] },
+      properties: { value: 0.5, year: 2020 },
+    });
+    await writeSoilIndexRun(entityManager, run, SoilIndexType.CREA_INDEX, [score(2, 1), score(1, 1), score(3, 1)]);
+
+    const staged = await entityManager.transaction(async em => {
+      await stageScores(em, {
+        run,
+        unitIds,
+        splitAoi: ranks,
+        samplingRange: samplingRangeOf({}),
+        onPhase: async () => undefined,
+        assertNotCancelled: async () => undefined,
+      });
+      return em.query(
+        `SELECT ST_X(s.pt) AS lon, u.unit_id
+         FROM sst_unit_features u JOIN sst_scores s ON s.score_id = u.feature_id
+         ORDER BY lon`,
+      );
+    });
+
+    expect(staged).toEqual([
+      { lon: 1, unit_id: a },
+      { lon: 2, unit_id: b },
+      { lon: 3, unit_id: b },
+    ]);
   });
 });

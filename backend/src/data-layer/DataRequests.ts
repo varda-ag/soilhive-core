@@ -9,7 +9,7 @@ import { PG_BOSS_SCHEMA } from '../utils/pgBossSchema';
 import { DataRequestParameters } from '../interfaces/DataRequest';
 import { DataRequestJob } from '../interfaces/Job';
 import { SamplingRange, samplingRangeOf, yearInSamplingRangeSql } from '../jobs/soil-indexes/samplingRange';
-import { unitMembershipSql, unitPiecesSql } from './UnitMembership';
+import { UnitRanks, unitMembershipSql, unitPiecesSql, unitRanksParams, unitRanksSql } from './UnitMembership';
 
 /** One row per Observation (or score), before any fan-out across units. */
 const SST_OBS_DDL = `CREATE TEMP TABLE sst_obs (
@@ -31,8 +31,8 @@ export interface StageObservationsOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
-  /** True when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
-  splitAoi?: boolean | undefined;
+  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
+  splitAoi?: UnitRanks | undefined;
   /** Dataset slugs to aggregate: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** Narrows to these Soil Properties, in addition to the Filter's own criteria. */
@@ -68,9 +68,9 @@ export const stageObservations = async (
        itemId: 'f.id',
        itemGeom: 'f.geom',
        pieces: 'aoi',
-       oneUnitPerItem: options.splitAoi ?? false,
+       rule: options.splitAoi ? { ranks: unitRanksSql('$2', '$3') } : 'every',
      })}`,
-    [unitIds],
+    [unitIds, ...(options.splitAoi ? unitRanksParams(options.splitAoi) : [])],
   );
   await em.query('CREATE INDEX ON sst_unit_features (feature_id)');
   await em.query('ANALYZE sst_unit_features');
@@ -146,8 +146,8 @@ export interface StageScoresOptions {
   run: string;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
-  /** True when the Units split the AOI, so a score belongs to exactly one (docs/adr/0083). */
-  splitAoi?: boolean | undefined;
+  /** Set when the Units split the AOI, so a score belongs to exactly one (docs/adr/0083). */
+  splitAoi?: UnitRanks | undefined;
   /** The Filter's only criteria that apply to scores (docs/adr/0058). */
   samplingRange: SamplingRange;
   onPhase: (description: string, percentage: number) => Promise<void>;
@@ -186,9 +186,9 @@ export const stageScores = async (em: EntityManager, options: StageScoresOptions
        itemId: 's.score_id',
        itemGeom: 's.pt',
        pieces: `(${unitPiecesSql('$1')})`,
-       oneUnitPerItem: options.splitAoi ?? false,
+       rule: options.splitAoi ? { ranks: unitRanksSql('$2', '$3') } : 'every',
      })}`,
-    [unitIds],
+    [unitIds, ...(options.splitAoi ? unitRanksParams(options.splitAoi) : [])],
   );
   await em.query('CREATE INDEX ON sst_unit_features (feature_id)');
   await em.query('ANALYZE sst_unit_features');
@@ -212,7 +212,7 @@ export type StagedVariable = { soilPropertySlug: string } | { soilIndexRun: stri
 export interface StageVariableOptions {
   filter: DataFilter;
   unitIds: string[];
-  splitAoi?: boolean | undefined;
+  splitAoi?: UnitRanks | undefined;
   /** Ignored for a Soil Index Run. */
   datasetSlugs: string[];
   variable: StagedVariable;

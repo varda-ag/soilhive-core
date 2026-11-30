@@ -3,7 +3,7 @@ import { SoilIndexFeature } from './types';
 import { RunContext } from '../runs/runContext';
 import { getMockSoilIndexDataUrl, getSoilIndexMockScores } from '../../utils/utils';
 import { readMockSoilIndexData } from './mockSoilIndexData';
-import { unitMembershipSql, unitPiecesSql } from '../../data-layer/UnitMembership';
+import { unitMembershipSql, unitPiecesSql, unitRanksParams, unitRanksSql } from '../../data-layer/UnitMembership';
 
 const FIRST_YEAR = 2015;
 const YEARS = 10;
@@ -22,11 +22,12 @@ export async function runCreaIndex(ctx: RunContext, _data: SoilIndexJob): Promis
 
 /**
  * One score per CSV row inside at least one of the Run's Aggregation Units, attributed to the
- * lowest such unit_id: the same row stored once per unit would be counted twice by statistics
- * over the Run. Ordered by the row's `id`, so a re-sorted file scores identically.
+ * lowest such unit_id, or to the lowest pixel value when the Units split the AOI: the same row
+ * stored once per unit would be counted twice by statistics over the Run. Ordered by the row's
+ * `id`, so a re-sorted file scores identically.
  */
 async function scoreFromMockData(ctx: RunContext, url: string): Promise<SoilIndexFeature[]> {
-  const { entityManager, unitIds, report, assertNotCancelled } = ctx;
+  const { entityManager, unitIds, splitAoi, report, assertNotCancelled } = ctx;
 
   await report('Loading soil index data...', 20);
   const rows = await readMockSoilIndexData(url);
@@ -40,9 +41,9 @@ async function scoreFromMockData(ctx: RunContext, url: string): Promise<SoilInde
       itemId: 'source.id',
       itemGeom: 'ST_SetSRID(ST_MakePoint(source.lon, source.lat), 4326)',
       pieces: `(${unitPiecesSql('$1')})`,
-      oneUnitPerItem: true,
+      rule: splitAoi ? { ranks: unitRanksSql('$3', '$4') } : 'lowest-unit-id',
     }),
-    [unitIds, JSON.stringify(rows.map(({ id, lon, lat }) => ({ id, lon, lat })))],
+    [unitIds, JSON.stringify(rows.map(({ id, lon, lat }) => ({ id, lon, lat }))), ...(splitAoi ? unitRanksParams(splitAoi) : [])],
   );
 
   await assertNotCancelled();

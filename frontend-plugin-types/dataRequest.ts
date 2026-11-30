@@ -26,7 +26,7 @@ interface PluginDataRequestSubmissionBase {
   dataset_ids?: string[]; // rejected for a soil-index variable
   file_id?: string;
   label_field?: string;
-  unit_raster_filter_id?: string; // one area per labelled pixel value in the filter's AOI; never with file_id or label_field. Refused until supported
+  unit_raster_filter_id?: string; // one area per labelled pixel value in the filter's AOI; never with file_id or label_field
 }
 
 export interface PluginDescriptiveSubmission extends PluginDataRequestSubmissionBase {

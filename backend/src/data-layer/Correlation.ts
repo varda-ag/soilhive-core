@@ -15,13 +15,14 @@ import { log } from '../utils/logger';
 import { round3 } from '../utils/utils';
 import { stageObservations } from './DataRequests';
 import { bucketKeys, depthStartSql, yearStartSql } from './Buckets';
+import { UnitRanks } from './UnitMembership';
 
 export interface CorrelationOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
-  /** True when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
-  splitAoi?: boolean | undefined;
+  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
+  splitAoi?: UnitRanks | undefined;
   /** Dataset slugs to pair within: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** Soil Property slugs of the two axes. */

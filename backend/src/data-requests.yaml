@@ -137,7 +137,7 @@ components:
             each pixel value with a label found inside the filter's area of interest becomes one
             area, so the filter still needs geometries. Each observation then counts in exactly
             one area. Must be active and have labels. Cannot be combined with file_id or
-            label_field. Not accepted yet: submitting it is refused until support for it is complete.
+            label_field.
         config_id:
           type: string
           description: >-

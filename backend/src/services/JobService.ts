@@ -433,10 +433,6 @@ export default class JobService {
     if (!rasterFilter!.active || !rasterFilter!.enabled) {
       throw new ErrorResponse(`Raster filter '${id}' not found`, StatusCodes.NOT_FOUND);
     }
-    // Until a Feature on the edge between two Raster Filter Units counts in only one of them
-    // (docs/adr/0083, step 4). processRun already resolves the Units; a Run taking them now would
-    // count edge Features twice.
-    throw new ErrorResponse('Parameter unit_raster_filter_id is not supported yet', StatusCodes.BAD_REQUEST);
   };
 
   /**

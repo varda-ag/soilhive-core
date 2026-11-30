@@ -209,7 +209,7 @@ describe('Soil Index Runs', () => {
       await submit(await crea({ label_field: 'name' })).expect(400);
     });
 
-    it('checks unit_raster_filter_id, and refuses it until edge Features count once', async () => {
+    it('checks unit_raster_filter_id', async () => {
       await addLabelledRasterFilter('si_unit_rf_on', true);
       await addLabelledRasterFilter('si_unit_rf_off', false);
 
@@ -218,8 +218,8 @@ describe('Soil Index Runs', () => {
       await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_unknown' })).expect(404);
       // Answered like an unknown one, as GET /raster-filters/{id} answers a caller who is not Privileged
       await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_off' })).expect(404);
-      const usable = await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_on' })).expect(400);
-      expect(usable.body.detail).toContain('not supported yet');
+      const usable = await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_on' })).expect(201);
+      expect(usable.body.request.unit_raster_filter_id).toBe('si_unit_rf_on');
     });
 
     it('rejects a job type, which belongs to POST /jobs', async () => {
