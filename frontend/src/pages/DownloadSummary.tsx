@@ -18,7 +18,7 @@ import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
 import useDownloads from 'hooks/useDownloads';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
-import { DownloadSignInDialog } from 'components/DownloadSignInDialog/DownloadSignInDialog';
+import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { useOnceDefined } from 'hooks/useOnceDefined';
 import { useGoBack } from 'hooks/useGoBack';
 import { useRestoredPageState } from '../auth/signinPageState';
@@ -328,7 +328,7 @@ function DownloadSummary() {
           </div>
         </div>
       </div>
-      <DownloadSignInDialog
+      <SignInDialog
         visible={isSignInDialogOpen}
         pageState={{
           [DOWNLOAD_SUMMARY_SIGNIN_STATE_KEY]: {

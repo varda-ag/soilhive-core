@@ -4,7 +4,7 @@ import { useAvailabilitySigninState } from 'hooks/useAvailabilitySigninState';
 import { useAuthContext } from '../../auth/AuthContextProvider';
 import type { SigninPageState } from '../../auth/signinPageState';
 
-import styles from './DownloadSignInDialog.module.scss';
+import styles from './SignInDialog.module.scss';
 
 interface Props {
   visible: boolean;
@@ -16,12 +16,12 @@ interface Props {
 }
 
 /**
- * Asks a signed-out visitor to log in before downloading, as the legacy platform did (docs/adr/0075).
- * Like it, the sign-in brings them back to the page they were on, the map's selection and filters with
- * them, and they click Download again. Also used before other actions that need a sign-in, with a
- * `message` of their own.
+ * Asks a signed-out visitor to log in before an action that needs a sign-in, as the legacy platform did
+ * before a download (docs/adr/0075). Like it, the sign-in brings them back to the page they were on, the
+ * map's selection and filters with them, and they take the action again. The action is downloading
+ * unless a `message` names another.
  */
-export function DownloadSignInDialog({ visible, pageState, message, onClose }: Props) {
+export function SignInDialog({ visible, pageState, message, onClose }: Props) {
   const { t } = useTranslation('common');
   const shownMessage = message ?? t('auth.sign_in_to_download');
   const { login } = useAuthContext();
@@ -38,7 +38,7 @@ export function DownloadSignInDialog({ visible, pageState, message, onClose }: P
       ariaLabel={shownMessage}
       secondaryText={t('auth.cancel')}
       primaryText={t('auth.login')}
-      className={styles.DownloadSignInDialog}
+      className={styles.SignInDialog}
       contentClassName={styles.Content}
       closeOnOverlay={true}
       onPrimary={onLogin}

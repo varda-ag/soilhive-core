@@ -10,8 +10,8 @@ jest.mock('../../../src/auth/AuthContextProvider', () => ({
 jest.mock('hooks/useAccessRequestCreate', () => ({ useAccessRequestCreate: jest.fn() }));
 jest.mock('hooks/useMyAccessRequests', () => ({ useMyAccessRequests: jest.fn() }));
 
-jest.mock('components/DownloadSignInDialog/DownloadSignInDialog', () => ({
-  DownloadSignInDialog: ({ message, onClose }: any) => (
+jest.mock('components/SignInDialog/SignInDialog', () => ({
+  SignInDialog: ({ message, onClose }: any) => (
     <div data-testid="sign-in-dialog" onClick={onClose}>
       {message}
     </div>

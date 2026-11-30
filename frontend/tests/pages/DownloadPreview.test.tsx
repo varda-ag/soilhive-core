@@ -12,8 +12,8 @@ jest.mock('hooks/useIsSignInRequiredToDownload', () => ({
   useIsSignInRequiredToDownload: jest.fn(),
 }));
 
-jest.mock('components/DownloadSignInDialog/DownloadSignInDialog', () => ({
-  DownloadSignInDialog: ({ visible }: any) => (visible ? <div data-testid="download-sign-in-dialog" /> : null),
+jest.mock('components/SignInDialog/SignInDialog', () => ({
+  SignInDialog: ({ visible }: any) => (visible ? <div data-testid="sign-in-dialog" /> : null),
 }));
 
 jest.mock('hooks/useDataFilterQuery', () => {
@@ -109,7 +109,7 @@ describe('DownloadPreview', () => {
 
     // The sign-in comes back to this page, where the signed-in user clicks Download data again
     expect(navigateMockFn).not.toHaveBeenCalled();
-    expect(screen.getByTestId('download-sign-in-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('sign-in-dialog')).toBeInTheDocument();
   });
 
   it('calls navigate when clicking on download button on desktop', async () => {

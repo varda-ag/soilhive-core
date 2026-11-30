@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PluginAccessRequestCapability, PluginAccessRequestError } from 'frontend-plugin-types';
 
-import { DownloadSignInDialog } from 'components/DownloadSignInDialog/DownloadSignInDialog';
+import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { useAccessRequestCreate } from 'hooks/useAccessRequestCreate';
 import { useMyAccessRequests } from 'hooks/useMyAccessRequests';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
@@ -26,7 +26,7 @@ export function DatasetAccessRequest({ dataset, onClose }: Props) {
   const { isAuthenticated } = useAuthContext();
 
   if (!isAuthenticated) {
-    return <DownloadSignInDialog visible message={t('access_request.sign_in')} onClose={onClose} />;
+    return <SignInDialog visible message={t('access_request.sign_in')} onClose={onClose} />;
   }
   return <SignedInDatasetAccessRequest dataset={dataset} onClose={onClose} />;
 }

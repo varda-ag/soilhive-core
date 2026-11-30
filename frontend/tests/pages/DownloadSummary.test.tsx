@@ -52,9 +52,8 @@ jest.mock('hooks/useIsSignInRequiredToDownload', () => ({
   useIsSignInRequiredToDownload: jest.fn(),
 }));
 
-jest.mock('components/DownloadSignInDialog/DownloadSignInDialog', () => ({
-  DownloadSignInDialog: ({ visible, pageState }: any) =>
-    visible ? <div data-testid="download-sign-in-dialog">{JSON.stringify(pageState)}</div> : null,
+jest.mock('components/SignInDialog/SignInDialog', () => ({
+  SignInDialog: ({ visible, pageState }: any) => (visible ? <div data-testid="sign-in-dialog">{JSON.stringify(pageState)}</div> : null),
 }));
 
 jest.mock('primereact/checkbox', () => {
@@ -327,7 +326,7 @@ describe('DownloadSummary', () => {
 
       expect(startDownload).not.toHaveBeenCalled();
       // The sign-in comes back to this page, with the Datasets and the format chosen here
-      expect(JSON.parse(screen.getByTestId('download-sign-in-dialog').textContent!)).toEqual({
+      expect(JSON.parse(screen.getByTestId('sign-in-dialog').textContent!)).toEqual({
         downloadSummary: { datasetIds: ['v1'], format: 'csv' },
       });
     });
