@@ -58,6 +58,14 @@ describe('AdminHeader', () => {
     expect(container).toMatchSnapshot();
   });
 
+  it.each([`${ADMIN_ROOT}/user-requests`, `${ADMIN_ROOT}/user-requests/private-datasets`])('titles %s User requests', pathname => {
+    (useLocation as jest.Mock).mockReturnValue({ pathname });
+
+    render(<AdminHeader />);
+
+    expect(screen.getByRole('heading', { name: 'User requests' })).toBeInTheDocument();
+  });
+
   it('calls logout and navigates to homepage on logout click', () => {
     render(<AdminHeader />);
 

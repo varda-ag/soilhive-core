@@ -23,6 +23,9 @@ jest.mock('primereact/datatable', () => ({
     scrollable,
     onSort,
     onPage,
+    dataKey,
+    expandedRows,
+    rowExpansionTemplate,
   }: any) => {
     if (ref) ref.current = { resetColumnOrder: mockResetColumnOrder, getElement: mockGetElement };
     return (
@@ -41,6 +44,13 @@ jest.mock('primereact/datatable', () => ({
         <div data-testid="mock-sort-desc">{sortIcon?.({ sorted: true, sortOrder: -1, iconProps: { className: '' } })}</div>
         <button data-testid="trigger-sort" onClick={() => onSort?.({ sortField: 'name', sortOrder: 1 })} />
         <button data-testid="trigger-page" onClick={() => onPage?.({ page: 2 })} />
+        {value
+          .filter((row: any) => expandedRows?.[row[dataKey]])
+          .map((row: any) => (
+            <div key={row[dataKey]} data-testid="mock-row-expansion">
+              {rowExpansionTemplate(row)}
+            </div>
+          ))}
       </div>
     );
   },
@@ -276,6 +286,20 @@ describe('Table component', () => {
 
     act(() => intersectCallback([{ isIntersecting: true }]));
     expect(onScrollNearBottom).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows what the expanded rows show below them', () => {
+    render(
+      <Table
+        value={rows}
+        columns={columns}
+        dataKey="id"
+        expandedRows={{ '2': true }}
+        rowExpansionTemplate={row => `Details of ${row.name}`}
+      />,
+    );
+
+    expect(screen.getAllByTestId('mock-row-expansion').map(expansion => expansion.textContent)).toEqual(['Details of Beta']);
   });
 
   it('matches snapshot', () => {

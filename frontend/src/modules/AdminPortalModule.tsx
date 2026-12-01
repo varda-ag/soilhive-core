@@ -10,6 +10,7 @@ import {
   MapSettings,
   NotificationBanner,
   PrivacyPolicy,
+  UserRequests,
 } from '../pages/AdminPortal';
 import { ADMIN_ROOT, ADMIN_ROUTES, FILTERS_ROUTES } from '../configuration/admin';
 import { ADMIN_PORTAL_DATA_MENU, ADMIN_PORTAL_UI_MENU, useEntitlements } from 'hooks/useEntitlementsHook';
@@ -212,6 +213,15 @@ export function AdminPortalModule() {
                 <>
                   <PageTitle title={t('page_titles.export_settings')} />
                   <ExportSettings />
+                </>
+              }
+            />
+            <Route
+              path={`${ADMIN_ROUTES.USER_REQUESTS}/*`}
+              element={
+                <>
+                  <PageTitle title={t('page_titles.user_requests')} />
+                  <UserRequests />
                 </>
               }
             />

@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useRef, type ReactNode, type RefObject } from 'react';
 import classnames from 'classnames';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
@@ -36,6 +36,9 @@ interface Props<T extends object> {
   onSort?: (field: string, order: SortOrder) => void; // SortOrder = 1 | -1 | 0 | null | undefined
   onScrollNearBottom?: () => void;
   tableRef?: RefObject<TableHandle | null>;
+  // The rows shown expanded, keyed by their `dataKey` value, with what each one shows below it
+  expandedRows?: Record<string, boolean>;
+  rowExpansionTemplate?: (row: T) => ReactNode;
 }
 
 export function Table<T extends object>({
@@ -59,6 +62,8 @@ export function Table<T extends object>({
   onSort,
   onScrollNearBottom,
   tableRef,
+  expandedRows,
+  rowExpansionTemplate,
 }: Props<T>) {
   const internalRef = useRef<DataTable<T[]>>(null);
 
@@ -121,6 +126,8 @@ export function Table<T extends object>({
       totalRecords={totalRecords}
       onPage={onPage ? (e: DataTablePageEvent) => onPage(e.page ?? 0) : undefined}
       onSort={onSort ? (e: DataTableSortEvent) => onSort(e.sortField, e.sortOrder) : undefined}
+      expandedRows={expandedRows}
+      rowExpansionTemplate={rowExpansionTemplate}
     >
       {columns.map(
         ({ name, value: field, sortable, reorderable, headerTooltip, bodyTemplate, bodyClassName, sortFunction, frozen, alignFrozen }) => (

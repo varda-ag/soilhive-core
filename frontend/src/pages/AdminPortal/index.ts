@@ -6,3 +6,4 @@ export * from './DatasetsPublication/DatasetsPublication';
 export * from './MapBasedFilters/MapBasedFilters';
 export * from './ExportSettings/ExportSettings';
 export * from './PrivacyPolicy/PrivacyPolicy';
+export * from './UserRequests/UserRequests';

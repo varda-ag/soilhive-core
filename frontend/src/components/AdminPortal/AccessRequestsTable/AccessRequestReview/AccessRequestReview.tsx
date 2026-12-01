@@ -1,0 +1,214 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { Trans, useTranslation } from 'react-i18next';
+
+import CopyIcon from 'assets/icons/small-copy-icon.svg?react';
+import InfoIcon from 'assets/icons/small-info-icon.svg?react';
+import { Button, FormMessage, TextArea } from 'components/UI';
+import { datasetSettingsPath } from 'configuration/admin';
+import { useAccessRequestDecision } from 'hooks/useAccessRequestDecision';
+import type { AccessRequestRow } from 'hooks/useAdminAccessRequests';
+import useNotifications from 'hooks/useNotifications';
+
+import styles from './AccessRequestReview.module.scss';
+
+// As long as what the requester may write about their intended use (RequestAccessDialog)
+export const DECISION_MESSAGE_MAX_LENGTH = 180;
+
+// The backend only keeps an http(s) address, but the page should not trust that to make a link
+const isWebAddress = (value: string | null): value is string => !!value && /^https?:\/\//i.test(value);
+
+interface Props {
+  row: AccessRequestRow;
+}
+
+// What a row of the access requests table shows when it's expanded: who asked and why, and, while
+// it's pending, the admin's message and decision
+export function AccessRequestReview({ row }: Props) {
+  const { t, i18n } = useTranslation('admin');
+  const { showNotification } = useNotifications();
+  const { decide } = useAccessRequestDecision(row.requestId);
+  const [message, setMessage] = useState('');
+  // From the click until the list is read again, so the row can't be decided twice in between
+  const [isSaving, setIsSaving] = useState(false);
+
+  const countryName = useMemo(() => {
+    if (!row.country) return null;
+    try {
+      return new Intl.DisplayNames([i18n.resolvedLanguage ?? 'en', 'en'], { type: 'region' }).of(row.country) ?? row.country;
+    } catch {
+      return row.country;
+    }
+  }, [i18n.resolvedLanguage, row.country]);
+
+  const field = (key: string) => t(`user_requests.private_datasets.review_panel.fields.${key}`);
+
+  // The requester's details as plain text, for an admin to send on to the data owner
+  const handleCopy = async () => {
+    const lines = [
+      [field('name'), row.requesterName],
+      [field('email'), row.email],
+      [field('country'), countryName],
+      [field('organisation'), row.organisation],
+      [field('organisation_website'), row.organisationWebsite],
+      [field('dataset'), row.datasetName],
+      [field('intended_use'), row.message],
+    ]
+      .filter(([, value]) => !!value)
+      .map(([label, value]) => `${label}: ${value}`);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showNotification({
+        id: 'access-request-copied',
+        type: 'success',
+        title: t('user_requests.private_datasets.review_panel.copied_title'),
+        message: t('user_requests.private_datasets.review_panel.copied_message'),
+      });
+    } catch {
+      showNotification({
+        id: 'access-request-copy-failed',
+        type: 'error',
+        title: t('user_requests.private_datasets.review_panel.copy_failed_title'),
+        message: t('user_requests.private_datasets.review_panel.copy_failed_message'),
+      });
+    }
+  };
+
+  const handleDecision = async (approve: boolean) => {
+    setIsSaving(true);
+    try {
+      await decide({ datasetSlug: row.datasetSlug, approve, reason: message });
+    } catch (error) {
+      // The backend's reason when it refused (a 4xx), e.g. another admin decided first. Not for a
+      // 401, whose text ("Authorization header required") means nothing to the admin, nor for a
+      // server error: a proxy's page has no text ("Unknown error"), and a 500 gives the database's.
+      const { status, message: reason } = (error ?? {}) as { status?: number; message?: string };
+      const isRefusal = !!status && status >= 400 && status < 500 && status !== 401;
+      // One id per row: a toast whose id is already shown is dropped, and the admin may decide
+      // another row while this one's toast is still up
+      showNotification({
+        id: `access-request-decision-failed-${row.id}`,
+        type: 'error',
+        title: t('user_requests.private_datasets.review_panel.decision_failed_title'),
+        message: isRefusal && reason ? reason : t('user_requests.private_datasets.review_panel.decision_failed_message'),
+      });
+      return;
+    } finally {
+      // decide() has read the list again by now, so a decided row no longer shows the buttons. If
+      // that read failed or came back with the row still pending, the buttons work again instead of
+      // staying disabled, and a second decision gets the backend's "already decided".
+      setIsSaving(false);
+    }
+    const outcome = approve ? 'accepted' : 'declined';
+    showNotification({
+      id: `access-request-decided-${row.id}`,
+      type: 'success',
+      title: t(`user_requests.private_datasets.review_panel.${outcome}_title`),
+      message: t(`user_requests.private_datasets.review_panel.${outcome}_message`, { name: row.requesterName, dataset: row.datasetName }),
+    });
+  };
+
+  const isDecided = row.status === 'approved' || row.status === 'denied';
+
+  return (
+    <div data-testid="sh-access-request-review" className={styles.Review}>
+      <p className={styles.Manage}>
+        <InfoIcon className={styles.ManageIcon} aria-hidden />
+        <span>
+          {/* A deleted Dataset's settings page can't load it */}
+          {row.isDatasetArchived ? (
+            t('user_requests.private_datasets.review_panel.manage_archived')
+          ) : (
+            <Trans
+              t={t}
+              i18nKey={`user_requests.private_datasets.review_panel.${row.status === 'pending' ? 'manage_pending' : 'manage_decided'}`}
+              components={{ a: <Link className={styles.Link} to={datasetSettingsPath(row.datasetSlug)} /> }}
+            />
+          )}
+        </span>
+      </p>
+
+      <div className={styles.Requester}>
+        <h3 className={styles.Name}>{row.requesterName}</h3>
+        <button
+          type="button"
+          data-testid="sh-access-request-copy"
+          className={styles.CopyButton}
+          aria-label={t('user_requests.private_datasets.review_panel.copy')}
+          title={t('user_requests.private_datasets.review_panel.copy')}
+          onClick={handleCopy}
+        >
+          <CopyIcon aria-hidden />
+        </button>
+      </div>
+
+      <dl className={styles.Fields}>
+        <div className={styles.Field}>
+          <dt>{field('email')}</dt>
+          <dd>{row.email}</dd>
+        </div>
+        <div className={styles.Field}>
+          <dt>{field('country')}</dt>
+          <dd>{countryName ?? '—'}</dd>
+        </div>
+        <div className={styles.Field}>
+          <dt>{field('organisation')}</dt>
+          <dd>
+            {isWebAddress(row.organisationWebsite) ? (
+              <a className={styles.Link} href={row.organisationWebsite} target="_blank" rel="noopener noreferrer">
+                {row.organisation ?? row.organisationWebsite}
+              </a>
+            ) : (
+              (row.organisation ?? '—')
+            )}
+          </dd>
+        </div>
+        <div className={styles.WideField}>
+          <dt>{field('intended_use')}</dt>
+          <dd>{row.message ?? '—'}</dd>
+        </div>
+        {isDecided && !!row.reason && (
+          <div className={styles.WideField}>
+            <dt>{t('user_requests.private_datasets.review_panel.sent_message_label')}</dt>
+            <dd>{row.reason}</dd>
+          </div>
+        )}
+      </dl>
+
+      {row.status === 'withdrawn' && <p className={styles.Note}>{t('user_requests.private_datasets.review_panel.withdrawn')}</p>}
+
+      {row.status === 'pending' && (
+        <>
+          <TextArea
+            name="message"
+            label={t('user_requests.private_datasets.review_panel.message_label')}
+            placeholder={t('user_requests.private_datasets.review_panel.message_placeholder')}
+            value={message}
+            rows={4}
+            maxLength={DECISION_MESSAGE_MAX_LENGTH}
+            showCounter
+            symbolsLeftText={t('user_requests.private_datasets.review_panel.symbols_left')}
+            isDisabled={isSaving}
+            onChange={setMessage}
+          />
+          {!row.isApprovable && (
+            <FormMessage type="warning" withBackground message={t('user_requests.private_datasets.review_panel.not_approvable')} />
+          )}
+          <div className={styles.Actions}>
+            <Button
+              dataTestId="sh-access-request-accept"
+              type="primary"
+              isDisabled={isSaving || !row.isApprovable}
+              onClick={() => handleDecision(true)}
+            >
+              {t('user_requests.private_datasets.review_panel.accept')}
+            </Button>
+            <Button dataTestId="sh-access-request-decline" type="secondary" isDisabled={isSaving} onClick={() => handleDecision(false)}>
+              {t('user_requests.private_datasets.review_panel.decline')}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
