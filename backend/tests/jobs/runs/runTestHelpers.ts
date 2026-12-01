@@ -26,6 +26,18 @@ export const DATASET_BBOX = [-1, -1, 5, 5];
 export const UNIT_A = getPolygonFromBbox([0, 0, 2, 2]);
 export const UNIT_B = getPolygonFromBbox([2.5, 2.5, 4, 4]);
 
+/**
+ * A categorical Raster Filter to take Units from (docs/adr/0083), for `addCategoricalRasterFilter`:
+ * 1° pixels over [0, 4] × [0, 2], 10 west of x = 2 and 20 east of it, so the two Units share the
+ * edge x = 2. The AOI cuts both.
+ */
+export const RASTER_UNITS_GRID = [
+  [10, 10, 20, 20],
+  [10, 10, 20, 20],
+];
+export const RASTER_UNITS_MAPPINGS = { '10': 'Cropland', '20': 'Grassland' };
+export const RASTER_UNITS_AOI = getPolygonFromBbox([0.5, 0.5, 3.5, 1.5]);
+
 export const featureCollection = (features: { geometry: unknown; properties?: Record<string, unknown> }[]) => ({
   type: 'FeatureCollection',
   features: features.map(feature => ({ type: 'Feature', geometry: feature.geometry, properties: feature.properties ?? {} })),

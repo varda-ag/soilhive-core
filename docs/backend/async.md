@@ -206,11 +206,25 @@ POST /data-requests
 Statistics are grouped by **aggregation unit**, and each unit is one stored filter geometry:
 
 - **without `file_id`** — one unit per geometry of `filter_id`;
-- **with `file_id`** — one unit per geometry in that file. **The filter's own geometries are then not used**: `filter_id` contributes only its criteria. The file's geometries are stored and attached to a new *derived* filter, whose id is returned as `derived_filter_id`.
+- **with `file_id`** — one unit per geometry in that file. **The filter's own geometries are then not used**: `filter_id` contributes only its criteria. The file's geometries are stored and attached to a new *derived* filter, whose id is returned as `derived_filter_id`;
+- **with `unit_raster_filter_id`** — one unit per labelled pixel value of that map-based filter found in `filter_id`'s geometries. See [Units from a map-based filter](#units-from-a-map-based-filter).
 
 Either way the geometries are read back from `GET /data-filters/{filterId}/geometries`, which returns one GeoJSON Feature per unit whose `id` is the `unit_id` used throughout the output. A derived filter stores no geometries inline, so that endpoint is the only way to read them. It pages with an opaque `cursor`: pass the previous response's `next_cursor` until it comes back `null`.
 
 A file supplying units must be a spatial vector file with a known EPSG code and only polygon or multipolygon geometries; a multipolygon counts as **one** unit. Equivalent geometries collapse into one unit that keeps every source `record_id`. The number of units is capped by `MAX_AGGREGATION_UNITS` (default 2000; `DATA_REQUESTS_MAX_UNITS` is the deprecated former name, still honoured) and the job fails above it rather than dropping areas silently.
+
+#### Units from a map-based filter
+
+`unit_raster_filter_id` names a map-based filter (a raster filter, docs/adr/0083) whose classes become the units. It cannot be combined with `file_id` or `label_field`, and the filter must be active and labelled: otherwise submission answers `404`, and a run whose filter was turned off since fails at start with `RUN_RASTER_FILTER_UNAVAILABLE`.
+
+- **One unit per pixel value**, not per label: the pixels holding that value inside `filter_id`'s geometries (the area of interest), made into polygons when the run starts. Values with no label are left out. `RUN_NO_RASTER_UNITS` fails a run that finds no labelled value in the area. The cap counts the values found.
+- **The filter's own `raster_filters`.** When it selects values of the same map-based filter, only those become units, and that filter is not also applied as a mask. Other map-based filters in it still mask, and set `raster_filtered`.
+- **Accuracy.** The pixels are read at the finest level whose pixel count over the area stays under `MAX_RASTER_UNIT_PIXELS`: the full resolution, then overviews 2 to 32 times coarser. A larger area therefore gets coarser units. The polygons are never simplified. `RUN_RASTER_UNITS_AOI_TOO_LARGE` fails a run whose area is over the budget even at the coarsest level.
+- **The units split the area.** Each observation or score counts in exactly one of them: a point on the edge between two units goes to the lower pixel value, and a polygon to the unit it overlaps most, then to the lower pixel value. Units from a file or from the filter's geometries may overlap instead, and a feature in two of them counts in both.
+- **What each unit records.** `pixel_value`, `raster_filter_id`, and `raster_resolution_m`, the pixel size it was made from; all three are `null` on other units. `label` is the value's label when the run started, so two units may share one, and later label changes never reach a run. `area_m2` is the area of its pixels inside the area of interest.
+- **The derived filter** holds the units like a file's, is named after the map-based filter, and records it as `source_raster_filter_id`.
+
+While a run that takes its units from a map-based filter is queued or running, the filter cannot be deleted, turned off, or have all its labels removed: each answers `409`. A finished run holds nothing back, since its units are stored geometries.
 
 All of the above holds for **every** product on **either** queue, cap included: the output of each grows with the number of units, so the same ceiling applies. `derived_filter_id`, `unit_count` and `units[]` are likewise always written — by the shared run machinery, before the product runs, so no product can omit them.
 
@@ -247,9 +261,9 @@ Identical to `GET /data-filters/{filterId}/coverage`, including raster filters, 
 
 **Sequence of operations**
 
-1. Resolve the filter and build the aggregation units, creating the derived filter when `file_id` is given.
+1. Resolve the filter and build the aggregation units, creating the derived filter when `file_id` or `unit_raster_filter_id` is given.
 2. Select the datasets the filter matches, applying `PREVIEW`.
-3. Resolve the units to sampling locations (features) intersecting them.
+3. Resolve the units to sampling locations (features) intersecting them: each to exactly one unit when the units come from a map-based filter.
 4. Collect the matching observations into a staging table, one row per observation.
 5. Aggregate: `overall` per (dataset, bucket) over the whole request, then per (dataset, unit, bucket).
 6. Write progress into the job data.
@@ -450,7 +464,7 @@ Computes a **soil index** — a set of scored geometries from a named methodolog
 
 | `soil_index_type` | Product |
 |---|---|
-| `crea-index` | **Mock:** 50,000 scored points spread over the areas in proportion to their size, each with a value in [0, 1) to 3 decimals and a year from 2015 to 2024. Seeded by area, so the same areas always get the same points. When `MOCK_SOIL_INDEX_DATA` is set, the mock scores that CSV's rows inside the areas instead: one score per row, even where areas overlap, numbered in the file's `id` order. The rest of each row is kept as the score's `metadata`. |
+| `crea-index` | **Mock:** 50,000 scored points spread over the areas in proportion to their size, each with a value in [0, 1) to 3 decimals and a year from 2015 to 2024. Seeded by area, so the same areas always get the same points. When `MOCK_SOIL_INDEX_DATA` is set, the mock scores that CSV's rows inside the areas instead: one score per row, even where areas overlap or meet, numbered in the file's `id` order. The rest of each row is kept as the score's `metadata`. |
 
 > Not to be confused with the **DAI**, which is also an index but scores *data availability* per map cell and is computed by the `refresh-dai-stats` job. The two share nothing.
 
@@ -481,7 +495,7 @@ This queue runs **one job at a time per node** (`SOIL_INDEXES_CONCURRENCY`), whi
 
 **Sequence of operations**
 
-1. Resolve the filter and build the aggregation units, creating the derived filter when `file_id` is given, and write `derived_filter_id`, `unit_count` and `units[]`.
+1. Resolve the filter and build the aggregation units, creating the derived filter when `file_id` or `unit_raster_filter_id` is given, and write `derived_filter_id`, `unit_count` and `units[]`.
 2. Generate the scores, and drop those whose year falls outside the filter's `min_sampling_date`/`max_sampling_date`, which are copied into `request`. The filter's other criteria are ignored (docs/adr/0058).
 3. In one transaction: lock the job, and stop if it was cancelled; write the scores, numbered 1..n, into a fresh partition for the run; record the run as completed in `soil_index_runs`, with its bounds and detail zoom; attach the partition.
 4. Mark the job complete, and enqueue `soil-index-tiles` for the run.

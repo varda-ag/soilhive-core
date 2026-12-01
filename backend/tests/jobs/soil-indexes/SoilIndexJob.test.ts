@@ -10,6 +10,9 @@ import { getPolygonFromBbox } from '../../../src/utils/geometry';
 import { getSoilIndexMockScores, sleep } from '../../../src/utils/utils';
 import { MOCK_SOIL_INDEX_COLUMNS } from '../../../src/jobs/soil-indexes/mockSoilIndexData';
 import {
+  RASTER_UNITS_AOI,
+  RASTER_UNITS_GRID,
+  RASTER_UNITS_MAPPINGS,
   UNIT_A,
   UNIT_B,
   addVectorFileWithGeometries,
@@ -20,6 +23,13 @@ import {
   setJobState,
 } from '../runs/runTestHelpers';
 import { mockCsv, mockDataServer, mockRow } from './mockDataServer';
+import { addCategoricalRasterFilter } from '../../helper';
+import { AggregationUnit } from '../../../src/jobs/runs/types';
+
+const RASTER_FILTER = 'si_raster_units';
+
+/** The unit of `pixelValue` among a Run's units from RASTER_FILTER. */
+const unitOf = (units: AggregationUnit[], pixelValue: number): string => units.find(unit => unit.pixel_value === pixelValue)!.unit_id;
 
 // 500 under the test environment; the same as the job uses, whatever it is set to.
 const MOCK_SCORES = getSoilIndexMockScores();
@@ -206,6 +216,28 @@ describe('soil-indexes job', () => {
       // No raster mask is applied by this type, so the area caveat cannot arise.
       expect(stored.units.every(unit => unit.raster_filtered === false)).toBe(true);
     });
+
+    // docs/adr/0083
+    it('takes one area per labelled pixel value of a raster filter, and scores each point in one of them', async () => {
+      await addCategoricalRasterFilter(RASTER_FILTER, RASTER_UNITS_GRID, RASTER_UNITS_MAPPINGS);
+
+      const run = await runCrea(await createFilter([RASTER_UNITS_AOI]), { unit_raster_filter_id: RASTER_FILTER });
+
+      const stored = await readJobData<SoilIndexJob>(run);
+      expect(stored.derived_filter_id).not.toBeNull();
+      expect(stored.units.map(({ pixel_value, label, raster_filter_id }) => ({ pixel_value, label, raster_filter_id }))).toEqual([
+        { pixel_value: 10, label: 'Cropland', raster_filter_id: RASTER_FILTER },
+        { pixel_value: 20, label: 'Grassland', raster_filter_id: RASTER_FILTER },
+      ]);
+      expect((await summarise(run)).count).toBe(MOCK_SCORES);
+      // The AOI is cut 1.5° into 10 and 1.5° into 20, so each gets about half the points
+      const counts = await countByUnit(run);
+      for (const pixelValue of [10, 20]) {
+        expect(Math.abs(counts.get(unitOf(stored.units, pixelValue))! - MOCK_SCORES / 2)).toBeLessThanOrEqual(2);
+      }
+      const record = await findSoilIndexRun(await getEntityManager(), run);
+      expect(record!.request).toMatchObject({ unit_raster_filter_id: RASTER_FILTER, unit_count: 2 });
+    });
   });
 
   describe("the filter's sampling dates", () => {
@@ -295,6 +327,29 @@ describe('soil-indexes job', () => {
       const rows = await scores(run);
       expect(rows).toHaveLength(1);
       expect(rows[0].metadata.unit_id).toBe(units.map(unit => unit.unit_id).sort()[0]);
+    });
+
+    // docs/adr/0083: the units split the AOI, so the lower pixel value takes a row on their edge
+    it('scores a row on the edge between two raster filter units once, under the lower pixel value', async () => {
+      await addCategoricalRasterFilter(RASTER_FILTER, RASTER_UNITS_GRID, RASTER_UNITS_MAPPINGS);
+      server.serve(
+        mockCsv(
+          mockRow({ id: 1, lon: 1, lat: 1 }), // in 10
+          mockRow({ id: 2, lon: 2, lat: 1 }), // on the edge
+          mockRow({ id: 3, lon: 3, lat: 1 }), // in 20
+          mockRow({ id: 4, lon: 3.8, lat: 1 }), // outside the AOI
+        ),
+      );
+
+      const run = await runCrea(await createFilter([RASTER_UNITS_AOI]), { unit_raster_filter_id: RASTER_FILTER });
+
+      const { units } = await readJobData<SoilIndexJob>(run);
+      const rows = await scores(run);
+      expect(rows.map((row: { metadata: { id: number; unit_id: string } }) => [row.metadata.id, row.metadata.unit_id])).toEqual([
+        [1, unitOf(units, 10)],
+        [2, unitOf(units, 10)],
+        [3, unitOf(units, 20)],
+      ]);
     });
 
     it('stores the point as given, index_value to 3 decimals, and the other columns as metadata', async () => {

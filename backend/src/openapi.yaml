@@ -3373,6 +3373,9 @@ paths:
       x-eov-operation-handler: controllers/raster-filters
       x-eov-operation-id: patchRasterFilter
       summary: Update a raster filter's active status, name or description
+      description: >-
+        Deactivating is refused while a queued or running data request or soil index takes its aggregation
+        areas from the raster filter (`unit_raster_filter_id`).
       tags:
         - raster-filters
       security:
@@ -3394,13 +3397,20 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Deactivating while queued or running jobs take their aggregation areas from the raster filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       x-eov-operation-handler: controllers/raster-filters
       x-eov-operation-id: deleteRasterFilter
       summary: Delete a raster filter and drop its tables
       description: >-
-        Refused while the raster filter is active, so deactivate it first, and while its installation is
-        queued or running. Filters saved with its values keep them, but they no longer apply. Its id is
+        Refused while the raster filter is active, so deactivate it first, while its installation is
+        queued or running, and while a queued or running data request or soil index takes its aggregation
+        areas from it (`unit_raster_filter_id`). Filters saved with its values keep them, but they no longer apply. Its id is
         never reissued: a new raster filter of the same name gets a suffixed one.
       tags:
         - raster-filters
@@ -3416,7 +3426,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The raster filter is active, its installation is unfinished, or a query is still reading its tables
+          description: >-
+            The raster filter is active, its installation is unfinished, queued or running jobs take their
+            aggregation areas from it, or a query is still reading its tables
           content:
             application/json:
               schema:
@@ -3436,7 +3448,9 @@ paths:
       summary: Replace a raster filter's labels
       description: >-
         Labels pixel values of the installed raster (see `pixel_values`); several values may share a label. A
-        raster filter is enabled once it has labels; an empty object removes them all and disables it.
+        raster filter is enabled once it has labels; an empty object removes them all and disables it, which is
+        refused while a queued or running data request or soil index takes its aggregation areas from it
+        (`unit_raster_filter_id`). Other labels are accepted: such a job reads them once, when it starts.
       tags:
         - raster-filters
       security:
@@ -3463,7 +3477,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The raster filter is not installed
+          description: >-
+            The raster filter is not installed, or the labels would disable it while queued or running jobs
+            take their aggregation areas from it
           content:
             application/json:
               schema:
