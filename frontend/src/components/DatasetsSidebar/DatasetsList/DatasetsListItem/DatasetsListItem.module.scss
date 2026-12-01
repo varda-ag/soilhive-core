@@ -86,11 +86,9 @@
       grid-auto-columns: minmax(0, 1fr);
       gap: 0.5rem;
       width: fit-content;
-      max-width: 100%;
 
       > .MetadataButton,
       > .AccessButton {
-        min-width: 0;
         white-space: nowrap;
 
         > svg {
