@@ -141,6 +141,18 @@ function MyMapPage() {
 
 `SoilhiveMap` is a fully controlled component. It owns no state of its own. It only uses the props you pass it. `selectionState` is required. Every other prop, including the `dai` prop group, is optional. See `frontend/src/components/Map/SoilhiveMap.tsx` for the full prop reference once it is synced.
 
+### Showing the map's messages
+
+The draw tool refuses a polygon whose outline crosses itself, and tells the visitor why with a toast. `Map/` can't reach the host's notifications by itself, so pass it yours through the `showNotification` prop:
+
+```tsx
+const { showNotification } = context.useNotifications('my-plugin');
+
+<SoilhiveMap showNotification={showNotification} /* ...selectionState, onSelectionChange, etc. */ />;
+```
+
+The toast's text comes from the host's `common` namespace, the same way the rest of `Map/`'s text does (see [`Map/`'s translations](#maps-translations)). Without this prop, the polygon is still refused, but the visitor sees no message and drawing just goes on.
+
 ### Where `Map/`'s supporting files live
 
 Every file `Map/` needs from outside its own folder — `DrawControl`, `useDevice`, the map utilities, `types/backend`, `configuration/layout`, its icons and the continent boundaries — lands nested under `Map/_shared/`. It does not sit flat at the plugin root.
@@ -153,7 +165,7 @@ Treat `Map/_shared/` the same way you treat `Map/` itself: host-authoritative, n
 
 ### `Map/`'s translations
 
-`Map/`'s own text — the toolbar, the selection bar, the DAI widget — is translated with `useTranslation('availability')`, the same way the host translates it. The CLI does not vendor a copy of the translation data.
+`Map/`'s own text — the toolbar, the selection bar, the DAI widget — is translated with `useTranslation('availability')`, the same way the host translates it. The draw tool's error toast uses `useTranslation('common')`. The CLI does not vendor a copy of the translation data.
 
 Instead, `i18next` and `react-i18next` are shared as module-federation singletons. The plugin scaffold declares this sharing unconditionally, in every plugin's `module-federation.config.ts`, whether or not the plugin uses `--with-map` (see [`frontend/src/utilities/moduleFederation.ts`](../../frontend/src/utilities/moduleFederation.ts) for the host side). `module-federation.config.ts` is copied once, then yours to edit, so declaring the sharing upfront means adding `--with-map` later never requires you to edit this file.
 
@@ -207,7 +219,7 @@ For an "upload via a button" flow instead of drag-and-drop, use the `onUploadCli
 
 Your exposed page component receives a `context: PluginContext` prop, typed through `frontend-plugin-types` (synced in as described above). It gives you access to host data and hooks: theme colors, soil data queries, coverage and filter queries, stored filters by id, the logged-in user, your plugin's own persisted config, dataset metadata URLs, and a client for your plugin's own backend.
 
-See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example that uses every field. See [Module Federation § Building a remote module](./module-federation.md#building-a-remote-module) for the exact export shape the host expects: named exports `pluginId`, `name`, `route`, `type`, and `Page`, plus an optional `requiresAuth`.
+See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example that uses every field. See [Module Federation § Building a remote module](./module-federation.md#building-a-remote-module) for the exact export shape the host expects: named exports `pluginId`, `name`, `route`, `type`, and `Page`, plus an optional `requiresAuth` and `LoginPage`.
 
 ### Persisting your plugin's own config
 
@@ -252,25 +264,90 @@ await setEntitlements({ ...entitlements, everyone: ['read'] });
 
 Use `['read', 'write']` instead of `['read']` if every user should be able to edit the config, not just view it.
 
+#### Sharing a config through a link
+
+To share a config with someone whose email you don't know, create an **Invite** with `context.usePluginConfigInviteCreate`. It holds the grants back until someone opens the link and redeems it (see ADR 0082). Only a caller with `write` on the config can create one, so show the share action only to them.
+
+```tsx
+const { mutateAsync: createInvite } = context.usePluginConfigInviteCreate(pluginId, 'dashboards:abc');
+
+const { token } = await createInvite({ capabilities: ['read'], reusable: false, expiresInDays: 7 });
+const link = `${window.location.origin}${window.location.pathname}#invite=${token}`;
+```
+
+- `reusable` left out means single use: the first person who redeems it uses it up.
+- `expiresInDays` is 1 to 30, 7 when left out.
+- `recipient` limits it to the person signed in with that email, and can't go with `reusable`.
+- The token comes back only here: the backend keeps only its hash, so the same link can't be read again. Put it in the fragment (`#...`), so servers never log it.
+
+When the link is opened, redeem the token with `context.useInviteRedeem()` before you read the config. `mutateAsync` resolves once the user's grants and config reads are refetched, so the read that follows sees the new access:
+
+```tsx
+const { mutateAsync: redeem } = context.useInviteRedeem();
+
+try {
+  await redeem({ token });
+} catch (error) {
+  // { status, body }: 404 unknown or withdrawn, 410 used up or expired, 403 for another account
+  // (`recipient_hint`), a sign-in with no email (`email_required`) or a creator who can no longer share it.
+}
+```
+
+The host shows no toast for a refused redemption: say what went wrong yourself. Redeeming needs a signed-in user whose sign-in carries an email (ADR 0081), so put the link on a page that requires auth: the token in the fragment stays in the address through the sign-in.
+
+#### Asking for access to private Datasets
+
+A user who can't read a dashboard because of its private Datasets (a 403 with `datasets`, ADR 0079) can ask admins for access with `context.useAccessRequestCreate()`. It names the Datasets by the slugs from that 403:
+
+```tsx
+const { mutateAsync: requestAccess, isPending } = context.useAccessRequestCreate();
+
+await requestAccess({
+  datasets: ['ds-x'],
+  capabilities: ['preview'],
+  message: 'Why I need it',
+  requesterName: 'Jane Doe',
+  country: 'NL',
+  organisation: 'WUR',
+  organisationWebsite: 'wur.nl', // optional
+});
+```
+
+- `capabilities` is `preview`, `download` or both. Opening a dashboard needs `preview`.
+- `message`, `requesterName`, `country`, `organisation` and `organisationWebsite` are what the user says about themselves, shown to admins as they are: nothing checks them against the sign-in. Text is trimmed, and a required field that is blank is a 400.
+- `message` is up to 1000 characters, `requesterName` and `organisation` up to 200.
+- `country` is a `PluginCountryCode`, an ISO 3166-1 alpha-2 code: the country the user lives or works in. Show the codes by name with `Intl.DisplayNames`.
+- `organisationWebsite` is an http(s) address, and a bare domain gets `https://`. Leave it out, or blank, when the user gives none.
+- The request is keyed by the email of the user's sign-in (ADR 0081): one whose sign-in carries no email gets a 403 with `email_required`.
+- The host shows no toast for a refusal: say what went wrong yourself. `mutateAsync` rejects with a `PluginAccessRequestError`: the response's `status` (`0` when there was no response) and its JSON `body`. For example, a Dataset already in one of the user's pending requests is a 409 with `pending_request_id`, one that is public or already readable is a 400, one that doesn't take access requests (an admin turns that on per Dataset with `allow_access_requests`) is a 400 too, and one that is unknown or unpublished is a 404. One such Dataset fails the whole request.
+- A Dataset can stop taking access requests between the 403 and the request, so be ready for that 400 even when the 403 lists only Datasets that take them. Once it does, an empty `datasets` in the 403 means there is nothing to ask for: don't offer the form then.
+
+`context.useMyAccessRequests()` lists the user's own Access Requests, newest first, each with the `slug`, `name` and `status` of its Datasets. A Dataset in an item that is still `pending` can't be asked for again: a request that names one gets the 409. Leave those out of the request, or say the access is already asked for. It is read again each time a component starts using it, since an admin may have decided meanwhile, and until then `isLoading` stays `true` and `data` is `undefined`, so a list read earlier never shows, nor after a failed read (`isError`). It is also refetched after each request the user sends.
+
+```tsx
+const { data: myRequests } = context.useMyAccessRequests();
+const pending = new Set(myRequests?.flatMap(({ items }) => items.filter(({ status }) => status === 'pending').map(({ dataset }) => dataset.slug)));
+const toAskFor = deniedSlugs.filter(slug => !pending.has(slug));
+```
+
 #### Config Kinds
 
 Give an id a `{kind}:` prefix to mark what it represents, e.g. `dashboards:{id}` for a dashboard. `context.usePluginUserEntitlements(pluginId, 'dashboards')` lists only your ids of that kind, with the `dashboards:` prefix kept, so they can be passed straight back to `usePluginConfig`/`usePluginConfigs`.
 
 #### Deleting a config
 
-`context.usePluginConfigDelete(pluginId)` deletes a config for everyone. Its grants and its attached Data Requests go with it, and nobody can save under that id again. Delete from a list, not from the config's own open page:
+`context.usePluginConfigDelete(pluginId)` **leaves** a config: it removes the user's own grants, `read` or `write`, and the config stays for everyone else it is shared with. When the user is the last one holding a grant of their own, or is an admin, it **deletes** the config for everyone: its grants, attached Data Requests and Soil Index Runs go with it, and nobody can save under that id again (ADR 0083). Leave from a list, not from the config's own open page:
 
 ```tsx
 const { data: dashboards } = context.usePluginUserEntitlements(pluginId, 'dashboards');
-const { mutateAsync: deleteConfig } = context.usePluginConfigDelete(pluginId);
+const { mutateAsync: leaveConfig } = context.usePluginConfigDelete(pluginId);
 
-// Only callers with write can delete, so show the button only to them.
-Object.entries(dashboards ?? {})
-  .filter(([, capabilities]) => capabilities.includes('write'))
-  .map(([id]) => <button onClick={() => deleteConfig({ id })}>Delete</button>);
+// Readers can leave too. An admin's delete is for everyone, so say so.
+const label = context.user?.isAdmin ? 'Delete for everyone' : 'Remove';
+Object.keys(dashboards ?? {}).map(id => <button onClick={() => leaveConfig({ id })}>{label}</button>);
 ```
 
-`mutateAsync` resolves once the config has left every listing. It also resolves when there is nothing you can delete (already deleted, or no `write`), and rejects only on a server or network error.
+`mutateAsync` resolves once the config has left the user's listings. It also resolves when the user holds nothing on it. It rejects with a `PluginConfigError` of status 409 and `shared_with_everyone: true` in its body when the config is shared with everyone, so it would stay in the user's listings; otherwise it rejects only on a server or network error. A dashboard shared with everyone has `shared_with_everyone: true` in its `usePluginConfigs` entry, so hide the button for it.
 
 ### Batch-fetching multiple config ids
 
@@ -298,11 +375,15 @@ const filterId = new URLSearchParams(window.location.search).get('filterId') ?? 
 const { data } = context.useFilter(filterId);
 ```
 
+### Moving between pages
+
+The host may be served under a path, such as `/app` (`APP_BASE_PATH`, [ADR 0084](../adr/0084-the-app-is-served-under-a-base-path-set-at-container-start.md)). Move between pages only through the host's router: `useNavigate` or `<Link>` from `react-router` with paths like `/dashboards/new`, or `context.navigateToOwnPage` on the map info card. The router puts the base path in front. Never write an app path into an `href` or `window.location` yourself: it would miss the base path.
+
 ### Linking to a dataset's metadata page
 
 Call `context.metadataUrl(datasetId)` to get the absolute URL of a dataset's metadata page. Use the dataset `id` exactly as it arrives from `context.useFilteredCoverageQuery` — it is the dataset slug, which is what the metadata route expects.
 
-The host builds the URL because the origin comes from its runtime configuration (`APP_BASE_URL`), which a remote plugin cannot read. It is a plain function, not a hook, so you can call it inside a loop or a render callback:
+The host builds the URL because the origin and path come from its runtime configuration (`APP_BASE_URL`, `APP_BASE_PATH`), which a remote plugin cannot read. It is a plain function, not a hook, so you can call it inside a loop or a render callback:
 
 ```tsx
 const Page: React.FC<{ context: PluginContext }> = ({ context }) => {

@@ -337,7 +337,9 @@ describe('Soil Index Runs', () => {
     // ADR-0079: the route loads no entitlements, so the check loads the caller's own.
     it("gates the record by preview on its dashboard's private Datasets, but not its scores and tiles", async () => {
       const dataset = await addDataset('si-dashboard-private', [0, 0, 1, 1]);
-      await (await getEntityManager()).query(`UPDATE datasets SET visibility = 'private' WHERE id = $1`, [dataset.id]);
+      // Taking Access Requests, so the 403 lists it (ADR-0079)
+      const takesAccessRequests = `UPDATE datasets SET visibility = 'private', allow_access_requests = true WHERE id = $1`;
+      await (await getEntityManager()).query(takesAccessRequests, [dataset.id]);
       const configId = await claimConfig({ widgets: [], datasets: [dataset.slug] });
       const id = await createAttached(configId);
       await finishRun(id, configId);
@@ -369,6 +371,8 @@ describe('Soil Index Runs', () => {
       const unattached = (await submit(await crea()).expect(201)).body.id as string;
       await finishRun(unattached);
 
+      // The reader leaves, then the author's Leave, the last, Deletes the item (docs/adr/0083)
+      await request(app).delete(`/configs/${configId}`).set('Authorization', `Bearer ${reader()}`).expect(204);
       await request(app).delete(`/configs/${configId}`).set('Authorization', `Bearer ${author()}`).expect(204);
 
       await request(app).get(`/soil-indexes/${pending}`).set('Authorization', `Bearer ${author()}`).expect(404);
@@ -377,6 +381,17 @@ describe('Soil Index Runs', () => {
       expect(await tableExists(soilIndexPartition(completed))).toBe(false);
       expect(await tableExists(soilIndexTilesPartition(completed))).toBe(false);
       await request(app).get(`/soil-indexes/${unattached}`).expect(200);
+    });
+
+    it('outlives a Leave of its config item while someone still holds the item', async () => {
+      const configId = await claimConfig();
+      const id = await createAttached(configId);
+      await finishRun(id, configId);
+
+      await request(app).delete(`/configs/${configId}`).set('Authorization', `Bearer ${author()}`).expect(204);
+
+      await request(app).get(`/soil-indexes/${id}`).set('Authorization', `Bearer ${reader()}`).expect(200);
+      await request(app).get(`/soil-indexes/${id}/tiles`).expect(200);
     });
   });
 });

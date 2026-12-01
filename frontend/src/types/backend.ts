@@ -55,6 +55,8 @@ export interface FilteredDatasetSummary extends FilterCriteria {
   name: string;
   data_type: GISDataType;
   visibility: 'public' | 'private';
+  // Whether an Access Request may name it; only a private, published dataset takes one either way
+  allow_access_requests?: boolean;
   // PUBLISHED, or LOADED for a data administrator, who is shown loaded datasets before they're published
   status?: IngestionStatus;
   dataset_layer_count: number;
@@ -71,6 +73,8 @@ export interface FilteredDataset {
   name: string;
   data_type: GISDataType;
   visibility: string;
+  // As in FilteredDatasetSummary
+  allow_access_requests?: boolean;
   // As in FilteredDatasetSummary
   status?: IngestionStatus;
 }
@@ -172,6 +176,8 @@ export interface Dataset {
   service_location?: string | null;
   capabilities?: Capability[];
   visibility: 'public' | 'private';
+  // Whether users may file an Access Request for it; only a private, published dataset takes them
+  allow_access_requests?: boolean;
   inferred_properties?: InferredProperty[] | null;
   preprocessing_steps?: string | null;
   related_resources?: string[] | null;
@@ -363,6 +369,48 @@ export interface SavedConfig<T> {
 
 export type ConfigEntitlementCapability = 'read' | 'write';
 export type ConfigEntitlements = Record<string, ConfigEntitlementCapability[]>;
+
+// `POST /invites` (backend/src/types/Invites.ts). Only config grants are sent from here: a Dataset
+// Invite needs an admin and is not made from a plugin.
+export interface InviteCreateBody {
+  grants: { configs: ConfigEntitlements };
+  recipient?: string;
+  reusable?: boolean;
+  expires_in_days?: number;
+}
+
+// The token comes back only once, on creation: the backend keeps only its hash.
+export interface InviteCreated {
+  id: string;
+  token: string;
+  expires_at: string;
+}
+
+// `POST /access-requests` (backend/src/types/AccessRequests.ts).
+export interface AccessRequestCreateBody {
+  datasets: string[];
+  capabilities: ('preview' | 'download')[];
+  message: string;
+  requester_name: string;
+  country: string;
+  organisation: string;
+  organisation_website?: string;
+}
+
+// Only what the plugins read of an Access Request view.
+export interface AccessRequestCreated {
+  id: string;
+  status: 'pending' | 'finished' | 'withdrawn';
+  created_at: string;
+}
+
+// GET /access-requests/mine: the caller's own view, with each Dataset's item.
+export interface AccessRequestOwn extends AccessRequestCreated {
+  items: {
+    dataset: { slug: string; name: string };
+    status: 'pending' | 'approved' | 'denied' | 'withdrawn';
+  }[];
+}
 
 /**
  * Namespace `GET /entitlements`'s mandatory `scope` query param selects (see backend ADR-0032).

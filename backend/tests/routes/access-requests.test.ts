@@ -12,11 +12,17 @@ import { getMachineToken, getSuperAdminToken, getUserToken, getUserTokenWithoutE
 
 const JANE = 'jane@example.com';
 
+const ABOUT_REQUESTER = { message: 'For my thesis', requester_name: 'Jane Doe', country: 'NL', organisation: 'Wageningen University' };
+
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+const allowAccessRequests = async (dataset: DatasetEntity, allow: boolean) =>
+  (await getEntityManager()).getRepository(DatasetEntity).update({ id: dataset.id }, { allow_access_requests: allow });
 
 const addPrivateDataset = async (name: string): Promise<DatasetEntity> => {
   const dataset = await addDataset(name, [0, 0, 1, 1]);
   await (await getEntityManager()).getRepository(DatasetEntity).update({ id: dataset.id }, { visibility: 'private' });
+  await allowAccessRequests(dataset, true);
   return dataset;
 };
 
@@ -41,8 +47,12 @@ describe('Access Requests', () => {
     b = await addPrivateDataset('Bravo');
   });
 
-  const ask = (token: string, body: object) => request(app).post('/access-requests').set(auth(token)).send(body);
-  const askForBoth = () => ask(janeToken, { datasets: [a.slug, b.slug], capabilities: ['preview', 'download'], message: 'For my thesis' });
+  const ask = (token: string, body: object) =>
+    request(app)
+      .post('/access-requests')
+      .set(auth(token))
+      .send({ ...ABOUT_REQUESTER, ...body });
+  const askForBoth = () => ask(janeToken, { datasets: [a.slug, b.slug], capabilities: ['preview', 'download'] });
   const decide = (id: string, decisions: object[]) =>
     request(app).post(`/access-requests/${id}/decisions`).set(auth(adminToken)).send({ decisions });
 
@@ -64,11 +74,60 @@ describe('Access Requests', () => {
       expect(res.body.items[0].decided_by).toBeUndefined();
     });
 
-    it('refuses a public Dataset, an unknown one, and an admin', async () => {
+    it('returns what the requester said about themselves, to them and to admins', async () => {
+      const { id } = (
+        await ask(janeToken, {
+          datasets: [a.slug],
+          capabilities: ['preview'],
+          requester_name: ' Jane Doe ',
+          organisation_website: 'wur.nl',
+        })
+      ).body;
+
+      const about = { id, ...ABOUT_REQUESTER, organisation_website: 'https://wur.nl/' };
+      const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      expect(mine.body[0]).toMatchObject(about);
+      const admin = await request(app).get('/access-requests').set(auth(adminToken)).expect(StatusCodes.OK);
+      expect(admin.body[0]).toMatchObject(about);
+    });
+
+    it.each([
+      ['wur.nl', 'https://wur.nl/'],
+      ['http://example.org/team', 'http://example.org/team'],
+      ['HTTPS://Example.org', 'https://example.org/'],
+      ['  ', null],
+    ])('stores the website %p as %p', async (given, stored) => {
+      const res = await ask(janeToken, { datasets: [a.slug], capabilities: ['preview'], organisation_website: given });
+      expect(res.statusCode).toBe(StatusCodes.CREATED);
+      expect(res.body.organisation_website).toBe(stored);
+    });
+
+    it.each([
+      ['no requester_name', { requester_name: undefined }],
+      ['a blank requester_name', { requester_name: '  ' }],
+      ['no country', { country: undefined }],
+      ['a 3-letter country code', { country: 'NLD' }],
+      ['a code that is no country', { country: 'EU' }],
+      ['no organisation', { organisation: undefined }],
+      ['no message', { message: undefined }],
+      ['a blank message', { message: ' ' }],
+      ['a script as the website', { organisation_website: 'javascript:alert(1)' }],
+      ['a website with no dot', { organisation_website: 'localhost' }],
+      ['a website of another scheme', { organisation_website: 'ftp://example.org' }],
+    ])('refuses %s', async (_label, details) => {
+      const res = await ask(janeToken, { datasets: [a.slug], capabilities: ['preview'], ...details });
+      expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+    });
+
+    it('refuses a public Dataset, an unknown or unpublished one, and an admin', async () => {
       const open = await addDataset('Open', [0, 0, 1, 1]);
       expect((await ask(janeToken, { datasets: [open.slug], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.BAD_REQUEST);
       expect((await ask(janeToken, { datasets: ['no-such-dataset'], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.NOT_FOUND);
       expect((await ask(adminToken, { datasets: [a.slug], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+
+      // Private and taking requests, but an unpublished Dataset reads as an unknown one (docs/adr/0057)
+      await (await getEntityManager()).getRepository(DatasetEntity).update({ id: b.id }, { status: IngestionStatus.LOADED });
+      expect((await ask(janeToken, { datasets: [b.slug], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.NOT_FOUND);
     });
 
     it('refuses asking for what the requester already holds, but not for more', async () => {
@@ -90,6 +149,15 @@ describe('Access Requests', () => {
       expect(again.body.pending_request_id).toBe(first.id);
 
       await request(app).delete(`/access-requests/${first.id}`).set(auth(janeToken)).expect(StatusCodes.NO_CONTENT);
+      expect((await ask(janeToken, { datasets: [b.slug], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.CREATED);
+    });
+
+    it('refuses a Dataset that takes no access requests', async () => {
+      await allowAccessRequests(a, false);
+
+      const refused = await ask(janeToken, { datasets: [a.slug, b.slug], capabilities: ['preview'] });
+      expect(refused.statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect(refused.body.detail).toContain("doesn't take access requests");
       expect((await ask(janeToken, { datasets: [b.slug], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.CREATED);
     });
 
@@ -122,6 +190,29 @@ describe('Access Requests', () => {
       expect(mine.body[0].items[1].decided_by).toBeUndefined();
 
       expect((await ask(janeToken, { datasets: [b.slug], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.CREATED);
+    });
+
+    it("keeps the admin's message on an approval too, and shows it to the requester", async () => {
+      const { id } = (await askForBoth()).body;
+
+      const res = await decide(id, [
+        { dataset: a.slug, approve: true, reason: '  Granted for your thesis  ' },
+        { dataset: b.slug, approve: true, reason: ' ' },
+      ]);
+      expect(res.statusCode).toBe(StatusCodes.OK);
+      expect(res.body.items.map((item: { reason: string | null }) => item.reason)).toEqual(['Granted for your thesis', null]);
+
+      const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      expect(mine.body[0].items[0]).toMatchObject({ status: 'approved', reason: 'Granted for your thesis' });
+      expect(mine.body[0].items[1]).toMatchObject({ status: 'approved', reason: null });
+    });
+
+    it('still approves a pending request after its Dataset stops taking new ones', async () => {
+      const { id } = (await ask(janeToken, { datasets: [a.slug], capabilities: ['preview'] })).body;
+      await allowAccessRequests(a, false);
+
+      await decide(id, [{ dataset: a.slug, approve: true }]).expect(StatusCodes.OK);
+      expect(await datasetGrantsOf(JANE)).toEqual({ [a.slug]: ['preview'] });
     });
 
     it('lets each Dataset be decided once', async () => {

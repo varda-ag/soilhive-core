@@ -26,6 +26,7 @@ interface DatasetRow {
   name: string;
   visibility: 'public' | 'private';
   status: IngestionStatus;
+  allow_access_requests: boolean;
 }
 
 interface ItemRow {
@@ -48,6 +49,32 @@ const conflict = (message: string) => new ErrorResponse(message, StatusCodes.CON
 const invalid = (message: string) => new ErrorResponse(message, StatusCodes.BAD_REQUEST);
 
 const notFound = () => new ErrorResponse('Access request not found', StatusCodes.NOT_FOUND);
+
+const requiredText = (value: string, field: string): string => {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    throw invalid(`${field} must not be blank`);
+  }
+  return trimmed;
+};
+
+/** Admins open it as a link, so only http(s) with a dotted host; a bare domain gets `https://`. */
+const websiteOf = (value: string | undefined): string | null => {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  let url: URL | undefined;
+  try {
+    url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  } catch {
+    // Left undefined, refused below
+  }
+  if (!url || !['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.')) {
+    throw invalid('organisation_website must be a website address');
+  }
+  return url.href;
+};
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -72,6 +99,14 @@ export default class AccessRequestService {
     if (capabilities.length === 0 || !capabilities.every(c => ACCESS_REQUEST_CAPABILITIES.includes(c))) {
       throw invalid(`An access request asks for ${ACCESS_REQUEST_CAPABILITIES.join(' or ')}`);
     }
+    // access-requests.yaml checks presence, lengths and the country code
+    const details = {
+      message: requiredText(body.message, 'message'),
+      requester_name: requiredText(body.requester_name, 'requester_name'),
+      country: body.country,
+      organisation: requiredText(body.organisation, 'organisation'),
+      organisation_website: websiteOf(body.organisation_website),
+    };
 
     const byName = await this.findDatasets(requestData, body.datasets);
     const datasets = new Map<string, DatasetRow>();
@@ -83,6 +118,10 @@ export default class AccessRequestService {
       }
       if (dataset.visibility === 'public') {
         throw invalid(`'${dataset.name}' is public and needs no access`);
+      }
+      // Only new requests: pending ones stay decidable when it's turned off
+      if (!dataset.allow_access_requests) {
+        throw invalid(`'${dataset.name}' doesn't take access requests`);
       }
       const held = datasetCapabilities(requestData, dataset);
       if (capabilities.every(capability => held.includes(capability))) {
@@ -98,7 +137,7 @@ export default class AccessRequestService {
       .createQueryBuilder()
       .insert()
       .into(AccessRequestEntity)
-      .values({ requested_by: subject, capabilities, message: body.message?.trim() || null })
+      .values({ requested_by: subject, capabilities, ...details })
       .returning('*')
       .execute();
     const request = raw[0] as AccessRequestEntity;
@@ -143,7 +182,8 @@ export default class AccessRequestService {
   /**
    * Decides some of a request's Datasets. An approval grants to the requester's Subject straight
    * away, and only on a Dataset still published, private and not archived; a denial always goes
-   * through. A Dataset already decided is a 409, so two admins can't both decide it.
+   * through. Either one keeps the admin's `reason` for the requester. A Dataset already decided is
+   * a 409, so two admins can't both decide it.
    */
   decide = async (requestData: RequestData, id: string, decisions: AccessRequestDecision[]): Promise<AccessRequestView> => {
     const manager = requestData.entityManager;
@@ -173,7 +213,7 @@ export default class AccessRequestService {
           item.dataset_id,
           decision.approve ? 'approved' : 'denied',
           granted ? JSON.stringify(granted) : null,
-          decision.approve ? null : decision.reason?.trim() || null,
+          decision.reason?.trim() || null,
           decidedBy,
         ],
       );
@@ -232,7 +272,7 @@ export default class AccessRequestService {
   /** Each named slug that names a Dataset existing for the caller, with any old slug resolved (docs/adr/0057, 0071). */
   private findDatasets = async (requestData: RequestData, slugs: string[]): Promise<Map<string, DatasetRow>> => {
     const rows: DatasetRow[] = await requestData.entityManager.query(
-      `SELECT sh.slug AS named, d.id, d.slug, d.name, d.visibility, d.status
+      `SELECT sh.slug AS named, d.id, d.slug, d.name, d.visibility, d.status, d.allow_access_requests
        FROM slug_history sh
        JOIN datasets d ON d.id = sh.entity_id AND d.deleted_at IS NULL
        WHERE sh.slug = ANY($1::text[])`,
@@ -305,6 +345,10 @@ export default class AccessRequestService {
         requested_by: request.requested_by,
         capabilities: request.capabilities,
         message: request.message,
+        requester_name: request.requester_name,
+        country: request.country,
+        organisation: request.organisation,
+        organisation_website: request.organisation_website,
         status: requestStatus(own),
         created_at: request.created_at.toISOString(),
         items: own.map(item => ({

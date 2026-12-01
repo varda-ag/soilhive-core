@@ -26,7 +26,7 @@ import { CACHE_TTL_SPATIAL_MS, cachedCompute } from '../utils/query-cache';
 import { DaiPointRow, getDaiPointDataPrecomputed, isPrecomputableDaiParameters } from '../data-layer/DaiStats';
 import { GISDataType } from '../types/data';
 import { getEntityManager } from '../utils/data-source';
-import { listedDatasetStatuses } from '../utils/auth';
+import { listedDatasetStatuses, subjectOf } from '../utils/auth';
 
 const sds = new SoilDataStorage();
 
@@ -150,7 +150,7 @@ export default class FilterService {
     }
     const geometryIds = [...new Set(insertedGeometryIds)];
 
-    const owner = requestData.token?.sub || null;
+    const owner = subjectOf(requestData) ?? null;
     const filterHash = computeFilterHash(geometryIds, filter.parameters);
     const schema = process.env.POSTGRES_SCHEMA;
     // Upsert on canonical content identity: resubmitting an equivalent filter returns
@@ -165,7 +165,7 @@ export default class FilterService {
        VALUES ($1::jsonb, $2, $3)
        ON CONFLICT ("owner", "filter_hash") WHERE deleted_at IS NULL AND filter_hash IS NOT NULL
        DO UPDATE SET updated_at = now()
-       RETURNING id, created_at, updated_at, deleted_at, filter, persistent, name, owner`,
+       RETURNING id, created_at, updated_at, deleted_at, filter, persistent, name`,
       [JSON.stringify(filter), filterHash, owner],
     );
     const savedFilter = rows[0]!;
@@ -204,7 +204,7 @@ export default class FilterService {
     input: { geometryIds: string[]; parameters: FilterCriteria; source: DerivedFilterSource; name?: string },
   ): Promise<DataFilterEntity> => {
     const { geometryIds, parameters, source, name } = input;
-    const owner = requestData.token?.sub || null;
+    const owner = subjectOf(requestData) ?? null;
     const filterHash = computeFilterHash(geometryIds, parameters, derivedFilterNamespace(source));
     const schema = process.env.POSTGRES_SCHEMA;
 
@@ -213,7 +213,7 @@ export default class FilterService {
        VALUES ($1::jsonb, $2, $3, $4)
        ON CONFLICT ("owner", "filter_hash") WHERE deleted_at IS NULL AND filter_hash IS NOT NULL
        DO UPDATE SET updated_at = now()
-       RETURNING id, created_at, updated_at, deleted_at, filter, persistent, name, owner`,
+       RETURNING id, created_at, updated_at, deleted_at, filter, persistent, name`,
       [JSON.stringify({ geometries: [], parameters, ...derivedFilterSourceKey(source) }), filterHash, owner, name ?? null],
     );
     const savedFilter = rows[0]!;
@@ -304,7 +304,8 @@ export default class FilterService {
   };
 
   getFilters = async (requestData: RequestData): Promise<DataFilterEntity[]> => {
-    const owner = requestData.token?.sub;
+    // Rows from before docs/adr/0085 hold the raw `sub` and are not listed.
+    const owner = subjectOf(requestData);
     if (!owner) {
       throw new ErrorResponse('Cannot retrieve filters for unauthenticated user', StatusCodes.UNAUTHORIZED);
     }
@@ -376,9 +377,16 @@ export default class FilterService {
     const pooledEntityManager = await getEntityManager();
     const [vectorDatasets, rasterDatasets] = await Promise.all([
       sds.filterVectorDatasets(pooledEntityManager, filter, requestData.signal, statuses),
-      sds
-        .filterRaster(pooledEntityManager, filter, requestData.signal, statuses)
-        .then(results => results.map(({ id, name, data_type, visibility, status }) => ({ id, name, data_type, visibility, status }))),
+      sds.filterRaster(pooledEntityManager, filter, requestData.signal, statuses).then(results =>
+        results.map(({ id, name, data_type, visibility, allow_access_requests, status }) => ({
+          id,
+          name,
+          data_type,
+          visibility,
+          allow_access_requests,
+          status,
+        })),
+      ),
     ]);
     return [...vectorDatasets, ...rasterDatasets];
   };

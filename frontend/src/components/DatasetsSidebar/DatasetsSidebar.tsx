@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Capability, EntitlementScope } from 'types/backend';
 import { useEntitlements } from 'hooks/useEntitlementsHook';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
-import { DownloadSignInDialog } from 'components/DownloadSignInDialog/DownloadSignInDialog';
+import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 
 import styles from './DatasetsSidebar.module.scss';
 import { ANALYTICS_CLICKS } from 'configuration/analytics';
@@ -117,7 +117,7 @@ export function DatasetsSidebar({ isOpened, onClose }: Props) {
           </Button>
         </div>
       </div>
-      <DownloadSignInDialog visible={isSignInDialogOpen} onClose={() => setIsSignInDialogOpen(false)} />
+      <SignInDialog visible={isSignInDialogOpen} onClose={() => setIsSignInDialogOpen(false)} />
     </PageSidebar>
   );
 }

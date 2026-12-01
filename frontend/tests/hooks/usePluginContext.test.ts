@@ -4,6 +4,10 @@ import usePluginConfig from 'hooks/usePluginConfig';
 import usePluginConfigs from 'hooks/usePluginConfigs';
 import usePluginConfigDelete from 'hooks/usePluginConfigDelete';
 import { usePluginConfigEntitlements, usePluginConfigEntitlementsMutation } from 'hooks/usePluginConfigEntitlements';
+import { usePluginConfigInviteCreate } from 'hooks/usePluginConfigInvite';
+import { useInviteRedeem } from 'hooks/useInviteRedeem';
+import { useAccessRequestCreate } from 'hooks/useAccessRequestCreate';
+import { useMyAccessRequests } from 'hooks/useMyAccessRequests';
 import { usePluginUserEntitlements } from 'hooks/usePluginUserEntitlements';
 import { useFilter } from 'hooks/useFilter';
 import useTheme from 'hooks/useTheme';
@@ -42,6 +46,10 @@ jest.mock('hooks/usePluginConfigEntitlements', () => ({
   usePluginConfigEntitlements: jest.fn(),
   usePluginConfigEntitlementsMutation: jest.fn(),
 }));
+jest.mock('hooks/usePluginConfigInvite', () => ({ usePluginConfigInviteCreate: jest.fn() }));
+jest.mock('hooks/useInviteRedeem', () => ({ useInviteRedeem: jest.fn() }));
+jest.mock('hooks/useAccessRequestCreate', () => ({ useAccessRequestCreate: jest.fn() }));
+jest.mock('hooks/useMyAccessRequests', () => ({ useMyAccessRequests: jest.fn() }));
 jest.mock('hooks/usePluginUserEntitlements', () => ({ usePluginUserEntitlements: jest.fn() }));
 jest.mock('hooks/useFilter', () => ({ useFilter: jest.fn() }));
 jest.mock('hooks/usePluginDataRequest', () => ({
@@ -74,6 +82,7 @@ const MOCK_AUTH_CONTEXT = {
   isAuthenticated: false,
   isLoading: false,
   login: jest.fn(),
+  signup: jest.fn(),
   logout: jest.fn(),
   authMode: 'NONE',
 };
@@ -112,6 +121,30 @@ describe('usePluginContext', () => {
     const { result } = renderHook(() => usePluginContext());
 
     expect(result.current.usePluginConfigEntitlementsMutation).toBe(usePluginConfigEntitlementsMutation);
+  });
+
+  it('passes usePluginConfigInviteCreate through unchanged, since its signature already matches PluginContext', () => {
+    const { result } = renderHook(() => usePluginContext());
+
+    expect(result.current.usePluginConfigInviteCreate).toBe(usePluginConfigInviteCreate);
+  });
+
+  it('passes useInviteRedeem through unchanged, since its signature already matches PluginContext', () => {
+    const { result } = renderHook(() => usePluginContext());
+
+    expect(result.current.useInviteRedeem).toBe(useInviteRedeem);
+  });
+
+  it('passes useAccessRequestCreate through unchanged, since its signature already matches PluginContext', () => {
+    const { result } = renderHook(() => usePluginContext());
+
+    expect(result.current.useAccessRequestCreate).toBe(useAccessRequestCreate);
+  });
+
+  it('passes useMyAccessRequests through unchanged, since its signature already matches PluginContext', () => {
+    const { result } = renderHook(() => usePluginContext());
+
+    expect(result.current.useMyAccessRequests).toBe(useMyAccessRequests);
   });
 
   it('passes usePluginUserEntitlements through unchanged, since its signature already matches PluginContext', () => {
@@ -282,8 +315,25 @@ describe('usePluginContext', () => {
 
     const { result } = renderHook(() => usePluginContext());
 
-    expect(result.current.user).toEqual({ profile: { name: 'Ada Lovelace', email: 'ada@example.com' } });
+    expect(result.current.user).toEqual({ profile: { name: 'Ada Lovelace', email: 'ada@example.com' }, isAdmin: false });
     expect(JSON.stringify(result.current.user)).not.toContain('secret-');
+  });
+
+  it.each([
+    ['openid data-admin', true],
+    ['openid super-admin', true],
+    ['openid email', false],
+  ])('sets isAdmin from the access token scope %s', (scope, isAdmin) => {
+    const payload = btoa(JSON.stringify({ scope }));
+    useAuthContextMock.mockReturnValue({
+      ...MOCK_AUTH_CONTEXT,
+      isAuthenticated: true,
+      user: { access_token: `header.${payload}.signature`, profile: { name: 'Ada Lovelace', email: 'ada@example.com' } },
+    });
+
+    const { result } = renderHook(() => usePluginContext());
+
+    expect(result.current.user?.isAdmin).toBe(isAdmin);
   });
 
   it('does not expose mapSelection: plugins read a stored filter by id via useFilter instead', () => {

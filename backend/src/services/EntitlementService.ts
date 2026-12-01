@@ -11,7 +11,7 @@ import { isCacheBypassed } from '../utils/cache-bypass';
 import { ErrorResponse, getErrorMessage } from '../utils/error';
 import { log } from '../utils/logger';
 import { existingDatasets, existingDatasetsByName, getEntitySlugs } from '../utils/slugs';
-import { datasetCapabilities, getSubject, isPrivilegedCaller, subjectOf } from '../utils/auth';
+import { datasetCapabilities, getSubject, isPrivilegedCaller, normalizeSubject, subjectOf } from '../utils/auth';
 import { getEntitlementsCacheTtlMs } from '../utils/utils';
 import { JsonStorage } from '../entities/JsonStorage';
 
@@ -78,6 +78,16 @@ const dashboardDatasetSlugs = (data: unknown): string[] => {
 /** De-duplicated, sorted union of two capability lists. */
 const mergeCapabilities = (existing: Capability[] | undefined, incoming: Capability[]): Capability[] =>
   Array.from(new Set([...(existing ?? []), ...incoming])).sort();
+
+/** Grants keyed by Subject with each key normalized; two keys that normalize alike are merged (docs/adr/0085). */
+const normalizeSubjectKeys = (grants: CapabilityGrants): CapabilityGrants => {
+  const normalized = grantsMap();
+  for (const [subject, capabilities] of Object.entries(grants)) {
+    const key = normalizeSubject(subject);
+    normalized[key] = key in normalized ? mergeCapabilities(normalized[key], capabilities) : capabilities;
+  }
+  return normalized;
+};
 
 /** One entry of the external provider's reply: a plain object whose own values are all capability lists. */
 const isEntitlementsEntry = (entry: unknown): entry is CapabilityGrants =>
@@ -164,8 +174,9 @@ export default class EntitlementService {
     requestData: RequestData,
     scope: EntitlementScope,
     slug: string,
-    entitlements: CapabilityGrants,
+    grants: CapabilityGrants,
   ): Promise<CapabilityGrants> => {
+    const entitlements = normalizeSubjectKeys(grants);
     // 1. Remove all entitlements
     await this.deleteEntityEntitlements(requestData, scope, slug);
     // 2. Group user IDs
@@ -459,9 +470,42 @@ export default class EntitlementService {
     return grantsConfig(capabilities, capability);
   };
 
+  /** The Subjects, EVERYONE included, whose own local grant lets them read config `key`. */
+  configHolders = async (requestData: RequestData, key: string): Promise<string[]> => {
+    const rows: { id: string; capabilities: unknown }[] = await requestData.entityManager.query(
+      `SELECT "id", "data"->'configs'->$1::text AS capabilities FROM "entitlements" WHERE "data"->'configs' ? $1::text AND "deleted_at" IS NULL`,
+      [key],
+    );
+    return rows
+      .filter(row => Array.isArray(row.capabilities) && grantsConfig(row.capabilities as Capability[], Capability.READ))
+      .map(row => row.id);
+  };
+
+  /** The config keys EVERYONE's local grant lets anyone read. */
+  configsSharedWithEveryone = async (requestData: RequestData): Promise<Set<string>> => {
+    const rows: { configs: Record<string, unknown> | null }[] = await requestData.entityManager.query(
+      `SELECT "data"->'configs' AS configs FROM "entitlements" WHERE "id" = $1 AND "deleted_at" IS NULL`,
+      [EVERYONE],
+    );
+    const configs = Object.entries(rows[0]?.configs ?? {});
+    return new Set(
+      configs
+        .filter(([, capabilities]) => Array.isArray(capabilities) && grantsConfig(capabilities as Capability[], Capability.READ))
+        .map(([key]) => key),
+    );
+  };
+
+  /** Removes `subject`'s own grant on config `key`, every Capability at once (docs/adr/0083). */
+  revokeConfig = async (requestData: RequestData, subject: string, key: string): Promise<void> => {
+    await requestData.entityManager.query(
+      `UPDATE "entitlements" SET "data" = jsonb_set("data", '{configs}', ("data"->'configs') - $2::text) WHERE "id" = $1 AND "data"->'configs' ? $2::text`,
+      [subject, key],
+    );
+  };
+
   /**
-   * Self-grants `WRITE` on `key` after `ConfigService.putConfig` wins a first-access race (ADR
-   * 0054). Assumes `requestData.token` is set; its one caller sits behind mandatory `bearerAuth`.
+   * Self-grants `WRITE` on `key` when `ConfigService.putConfig` creates a plugin item (ADR 0054,
+   * 0083). Assumes `requestData.token` is set; its one caller sits behind mandatory `bearerAuth`.
    */
   grantSelfConfigWrite = async (requestData: RequestData, key: string): Promise<void> =>
     this.grantSelf(requestData, { [EntitlementScope.CONFIGS]: { [key]: [Capability.WRITE] } });
@@ -571,10 +615,11 @@ export default class EntitlementService {
   /**
    * The configs among `configs` that the dashboard dataset check blocks for the caller, each mapped
    * to what blocks it (ADR-0079). Checks only `dashboards` Config Kind ids, and a Privileged caller
-   * passes. `datasets` names the private Datasets without `preview` by current slug. An unpublished
-   * or deleted Dataset sets only `has_unavailable_datasets`, so its id is not revealed
-   * (docs/adr/0057). Looks up the Datasets of all configs in one query, and loads the caller's own
-   * grants once when a Dataset is private, as some routes that call it load none.
+   * passes. `datasets` names, by current slug, the private Datasets without `preview` that take
+   * Access Requests: one that doesn't still blocks, but isn't listed. An unpublished or deleted
+   * Dataset sets only `has_unavailable_datasets`, so its id is not revealed (docs/adr/0057). Looks
+   * up the Datasets of all configs in one query, and loads the caller's own grants once when a
+   * Dataset is private, as some routes that call it load none.
    */
   async configDatasetsDenials(
     requestData: RequestData,
@@ -591,15 +636,14 @@ export default class EntitlementService {
     const denials = new Map<string, DashboardDatasetsDenial>();
     for (const { id, slugs } of checked) {
       const hasUnavailable = slugs.some(slug => !datasetByName.has(slug));
-      // In the dashboard's order, once each
-      const denied = new Set(
-        slugs.flatMap(slug => {
-          const dataset = datasetByName.get(slug);
-          return dataset && !datasetCapabilities(caller, dataset).includes(Capability.PREVIEW) ? [dataset.slug] : [];
-        }),
-      );
-      if (denied.size > 0 || hasUnavailable) {
-        denials.set(id, { datasets: [...denied], has_unavailable_datasets: hasUnavailable });
+      const denied = slugs.flatMap(slug => {
+        const dataset = datasetByName.get(slug);
+        return dataset && !datasetCapabilities(caller, dataset).includes(Capability.PREVIEW) ? [dataset] : [];
+      });
+      if (denied.length > 0 || hasUnavailable) {
+        // Only those the caller can ask for, in the dashboard's order and once each; the others still block it
+        const requestable = new Set(denied.filter(dataset => dataset.allow_access_requests).map(dataset => dataset.slug));
+        denials.set(id, { datasets: [...requestable], has_unavailable_datasets: hasUnavailable });
       }
     }
     return denials;

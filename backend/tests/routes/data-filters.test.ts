@@ -7,7 +7,7 @@ import { FilteredDatasetSummary, FilteredData, FilteredDataset } from '../../src
 import { getDataSource } from '../../src/utils/data-source';
 import * as RasterUtilsModule from '../../src/utils/raster';
 import { addRasterData, addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
-import { addRasterFilterData, addRasterFilterMappings, getDataAdminToken, getSuperAdminToken } from '../helper';
+import { addRasterFilterData, addRasterFilterMappings, getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
 import { StatusCodes } from 'http-status-codes';
 import { IngestionStatus } from '../../src/types/data';
 import * as computeRasterFootprints from '../../src/scripts/computeRasterFootprints';
@@ -251,6 +251,38 @@ describe('Testing /data-filters routes', () => {
     expect(resAnon2.body.id).toBe(resAnon1.body.id);
   });
 
+  it('Filters are owned by the normalized Subject, not the sub (docs/adr/0085)', async () => {
+    // Same email in two spellings, two subs: one Subject, so one Filter and one listing
+    const first = { Authorization: `Bearer ${getUserToken('filter-owner-sub-a', 'Filter.Owner@Example.com')}` };
+    const second = { Authorization: `Bearer ${getUserToken('filter-owner-sub-b', 'filter.owner@example.com')}` };
+    const payload = { parameters: { min_depth: 42 }, geometries: [filteringPolygon] };
+    const res1 = await request(app).post('/data-filters').set(first).send(payload);
+    const res2 = await request(app).post('/data-filters').set(second).send(payload);
+    expect(res2.body.id).toBe(res1.body.id);
+    const list = await request(app).get('/data-filters').set(second);
+    expect(list.statusCode).toBe(StatusCodes.OK);
+    expect(list.body.map((filter: { id: string }) => filter.id)).toEqual([res1.body.id]);
+  });
+
+  it("Never shows a Filter's owner, which is often an email (docs/adr/0085)", async () => {
+    const auth = { Authorization: `Bearer ${getUserToken('filter-hidden-owner-sub', 'Hidden.Owner@Example.com')}` };
+    const created = await request(app)
+      .post('/data-filters')
+      .set(auth)
+      .send({ parameters: { min_depth: 43 }, geometries: [filteringPolygon] });
+    expect(created.statusCode).toBe(StatusCodes.CREATED);
+    expect(created.body).not.toHaveProperty('owner');
+
+    // A Filter id travels in shared links, and this read needs no token
+    const anonymous = await request(app).get(`/data-filters/${created.body.id}`);
+    expect(anonymous.statusCode).toBe(StatusCodes.OK);
+    expect(anonymous.body).not.toHaveProperty('owner');
+
+    const list = await request(app).get('/data-filters').set(auth);
+    expect(list.body.map((filter: { id: string }) => filter.id)).toEqual([created.body.id]);
+    expect(list.body[0]).not.toHaveProperty('owner');
+  });
+
   it('A null parameter is a different filter from an absent one', async () => {
     // min_depth: null means "layers with no recorded depth"; omitting it means unconstrained
     const resNull = await request(app)
@@ -394,6 +426,31 @@ describe('Testing /data-filters routes', () => {
     expect(resultDatasets.length).toBe(1);
     expect(resultDatasets[0].id).toBe(dataset.slug);
     expect(resultDatasets[0].visibility).toBe('private');
+  });
+
+  it('Coverage and datasets say which datasets take Access Requests, for the "Access" button (SP-5991)', async () => {
+    const { dataset: requestable } = await addSyntheticData({ ...syntheticDataOptions, id: 70, soilPropertyNames: ['prop_requestable'] });
+    const { dataset: closed } = await addSyntheticData({ ...syntheticDataOptions, id: 71, soilPropertyNames: ['prop_closed'] });
+    const auth = { Authorization: `Bearer ${await getDataAdminToken()}` };
+    await request(app)
+      .patch(`/datasets/${requestable.slug}`)
+      .set(auth)
+      .send({ visibility: 'private', allow_access_requests: true })
+      .expect(StatusCodes.OK);
+    await request(app).patch(`/datasets/${closed.slug}`).set(auth).send({ visibility: 'private' }).expect(StatusCodes.OK);
+
+    // Signed out: the map lists private datasets to everyone
+    const resPost = await request(app)
+      .post('/data-filters')
+      .send({ parameters: {}, geometries: [filteringPolygon] });
+    const resCoverage = await request(app).get(`/data-filters/${resPost.body.id}/coverage`).expect(StatusCodes.OK);
+    const resDatasets = await request(app).get(`/data-filters/${resPost.body.id}/datasets`).expect(StatusCodes.OK);
+
+    const flagById = (datasets: (FilteredDatasetSummary | FilteredDataset)[]) =>
+      Object.fromEntries(datasets.map(ds => [ds.id, ds.allow_access_requests]));
+    const expected = { [requestable.slug]: true, [closed.slug]: false };
+    expect(flagById((resCoverage.body as FilteredData).datasets)).toEqual(expected);
+    expect(flagById(resDatasets.body as FilteredDataset[])).toEqual(expected);
   });
 
   it('Coverage with a visibility criterion only returns matching datasets', async () => {
@@ -592,8 +649,10 @@ describe('Testing /data-filters routes', () => {
     expect(ids).not.toContain(dataset.slug);
   });
 
-  it('Datasets endpoint includes visibility for raster datasets', async () => {
-    await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'private' });
+  it('Datasets endpoint includes visibility and allow_access_requests for raster datasets', async () => {
+    const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'private' });
+    const dataSource = await getDataSource();
+    await dataSource.query(`UPDATE datasets SET allow_access_requests = true WHERE id = $1`, [layer.dataset_id]);
     const rasterPolygon = {
       type: 'Polygon',
       coordinates: [
@@ -615,6 +674,7 @@ describe('Testing /data-filters routes', () => {
     expect(datasets.length).toBeGreaterThan(0);
     expect(datasets.every(ds => ds.data_type === 'raster')).toBe(true);
     datasets.forEach(ds => expect(ds.visibility).toBe('private'));
+    datasets.forEach(ds => expect(ds.allow_access_requests).toBe(true));
   });
 
   describe('LOADED datasets', () => {

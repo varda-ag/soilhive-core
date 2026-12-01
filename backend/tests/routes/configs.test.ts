@@ -207,6 +207,36 @@ describe('Testing /configs/{id} routes', () => {
     const row = await getTestConfigFromDBById('theme');
     expect(row).toBeNull();
   });
+
+  // ADR 0083: an admin's item must not be Deleted when the last person it was shared with leaves
+  it('PUT by a Privileged caller that creates a plugin: config grants it WRITE', async () => {
+    const pluginConfigId = 'plugin:acme:widget';
+
+    await request(app).put(`/configs/${pluginConfigId}`).set(superAdminAuthHeader).send({ setting: 1 }).expect(200);
+
+    expect(Object.values(await getConfigGrants())).toEqual([{ [pluginConfigId]: ['write'] }]);
+  });
+
+  it('PUT by a Privileged caller that brings back a deleted plugin: config grants it WRITE', async () => {
+    const pluginConfigId = 'plugin:acme:widget';
+    const repo = (await getDataSource()).getRepository('JsonStorage');
+    await repo.save({ id: pluginConfigId, data: {} });
+    await repo.softDelete({ id: pluginConfigId });
+
+    await request(app).put(`/configs/${pluginConfigId}`).set(superAdminAuthHeader).send({ setting: 1 }).expect(200);
+
+    expect(Object.values(await getConfigGrants())).toEqual([{ [pluginConfigId]: ['write'] }]);
+  });
+
+  it('PUT by a Privileged caller on an existing plugin: config, or on a host config, grants nothing', async () => {
+    const pluginConfigId = 'plugin:acme:widget';
+    await (await getDataSource()).getRepository('JsonStorage').save({ id: pluginConfigId, data: {} });
+
+    await request(app).put(`/configs/${pluginConfigId}`).set(superAdminAuthHeader).send({ setting: 2 }).expect(200);
+    await request(app).put('/configs/theme').set(superAdminAuthHeader).send({ mode: 'dark' }).expect(200);
+
+    expect(await getConfigGrants()).toEqual({});
+  });
 });
 
 describe('Testing GET /configs routes', () => {
@@ -296,6 +326,18 @@ describe('Testing GET /configs routes', () => {
       await request(app).put('/configs/dashboards:1').set(superAdminAuthHeader).send({ name: 'D', widgets: [] });
       const res = await request(app).get('/configs').query({ ids: 'dashboards:1' }).set(superAdminAuthHeader);
       expect(res.body['dashboards:1'].data).toStrictEqual({ name: 'D' });
+    });
+
+    // ADR-0083: the plugin offers no Remove on it, since a Leave would be refused
+    it('marks a dashboard EVERYONE holds a grant on as shared_with_everyone', async () => {
+      await request(app).put('/configs/dashboards:1').set(superAdminAuthHeader).send({ name: 'D' });
+      await request(app).put('/configs/dashboards:2').set(superAdminAuthHeader).send({ name: 'E' });
+      await grantConfigCapability(EVERYONE, 'dashboards:1', ['read']);
+
+      const res = await request(app).get('/configs').query({ ids: 'dashboards:1,dashboards:2' }).set(superAdminAuthHeader);
+
+      expect(res.body['dashboards:1'].data).toStrictEqual({ name: 'D', shared_with_everyone: true });
+      expect(res.body['dashboards:2'].data).toStrictEqual({ name: 'E' });
     });
 
     describe('for a caller the dashboard dataset check blocks', () => {
@@ -409,10 +451,10 @@ const getConfigGrants = async (): Promise<Record<string, unknown>> => {
   return Object.fromEntries(rows.map(({ id, configs }) => [id, configs]));
 };
 
-/** A published Dataset that only grant holders may see. */
+/** A published Dataset that only grant holders may see. It takes Access Requests, so a dashboard 403 lists it (ADR-0079). */
 const addPrivateDataset = async (slug: string) => {
   await addDataset(slug, [0, 0, 1, 1]);
-  await (await getDataSource()).getRepository(DatasetEntity).update({ slug }, { visibility: 'private' });
+  await (await getDataSource()).getRepository(DatasetEntity).update({ slug }, { visibility: 'private', allow_access_requests: true });
 };
 
 /** Merges `{capabilities}` under `data.configs[configId]` for `subject`, on top of any existing grants. */

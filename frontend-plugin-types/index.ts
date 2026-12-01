@@ -1,7 +1,10 @@
+import type { PluginAccessRequest, PluginAccessRequestInput, PluginOwnAccessRequest } from './accessRequest';
 import type { PluginApi, PluginApiClientOptions } from './api';
 import type {
   PluginConfigEntitlements,
   PluginConfigEntry,
+  PluginConfigInvite,
+  PluginConfigInviteInput,
   PluginConfigResult,
   PluginEntitlementScope,
   PluginMutationResult,
@@ -38,6 +41,8 @@ export * from './dataRequest';
 export * from './notification';
 export * from './soilIndex';
 export * from './api';
+export * from './loginPage';
+export * from './accessRequest';
 
 export interface PluginContext {
   user?: PluginUser | null;
@@ -57,17 +62,35 @@ export interface PluginContext {
   // parallel requests of up to 100. Each id maps to its config and the time of its last save;
   // missing ids are simply absent from the returned map.
   usePluginConfigs: <T>(pluginId: string, ids: string[], polling?: number) => PluginQueryResult<Record<string, PluginConfigEntry<T>>>;
-  // Deletes a config item for everyone, with its entitlements, attached Data Requests and attached
-  // Soil Index Runs (one still in progress is cancelled, see ADR 0044); final.
-  // Resolves once the item has left every listing, and also when there is nothing the caller may
-  // delete (already gone, or no write: show the button only with write). Rejects on server or
-  // network errors.
+  // Leaves a config item: removes the caller's own grants, read or write, and the item stays for
+  // the others (ADR 0083). Deletes it, final and for everyone, with its entitlements, attached
+  // Data Requests and attached Soil Index Runs (one in progress is cancelled, ADR 0044), when the
+  // caller is an admin or its last holder. Resolves once the item has left the caller's listings,
+  // and also when the caller holds nothing on it. Rejects with a PluginConfigError of status 409
+  // and `shared_with_everyone: true` in its body when the item is shared with everyone, so it would
+  // stay in the caller's listings; else on server or network errors. A dashboard's entry in
+  // usePluginConfigs carries `shared_with_everyone: true` then, so the plugin can hide its button.
   usePluginConfigDelete: (pluginId: string) => PluginMutationResult<{ id: string }, void>;
   usePluginConfigEntitlements: (pluginId: string, configId: string) => PluginQueryResult<PluginConfigEntitlements>;
   usePluginConfigEntitlementsMutation: (
     pluginId: string,
     configId: string,
   ) => PluginMutationResult<PluginConfigEntitlements, PluginConfigEntitlements>;
+  // Holds back grants on one of the plugin's config items until someone opens the link and redeems
+  // it (see ADR 0082). Needs write on the item; the token comes back once, in the result.
+  usePluginConfigInviteCreate: (pluginId: string, configId: string) => PluginMutationResult<PluginConfigInviteInput, PluginConfigInvite>;
+  // Redeems the token of an Invite link for the signed-in user. Resolves once their grants and config
+  // reads are refetched, so what it granted can be read right after. Never toasts: a refusal rejects
+  // with a PluginInviteRedeemError. Redeeming again what the same user already redeemed resolves.
+  useInviteRedeem: () => PluginMutationResult<{ token: string }, void>;
+  // Asks admins for access to private Datasets for the signed-in user, keyed by the email of their
+  // sign-in (see ADR 0081, 0082). No toast: a refusal rejects with a PluginAccessRequestError, e.g. a
+  // Dataset already asked for (409), and the plugin says what went wrong.
+  useAccessRequestCreate: () => PluginMutationResult<PluginAccessRequestInput, PluginAccessRequest>;
+  // The signed-in user's own Access Requests, newest first. A Dataset already in a pending item can't
+  // be asked for again: useAccessRequestCreate refuses it with a 409. Read again, loading meanwhile,
+  // each time a component starts using it, and refetched after each one sent.
+  useMyAccessRequests: () => PluginQueryResult<PluginOwnAccessRequest[]>;
   // Filtered to the calling plugin's own plugin:{pluginId}: namespace and unprefixed
   // (see ADR 0036) — a plugin never sees another plugin's or the host's entitlements.
   usePluginUserEntitlements: (pluginId: string, scope: PluginEntitlementScope) => PluginQueryResult<PluginConfigEntitlements>;

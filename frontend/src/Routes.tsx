@@ -6,6 +6,7 @@ import PageTitle from './components/PageTitle';
 import { PluginPage } from './components/PluginPage/PluginPage';
 import PluginErrorPage from './components/PluginErrorPage/PluginErrorPage';
 import { ADMIN_ROOT } from './configuration/admin';
+import { ROUTER_BASENAME } from './configuration/basePath';
 import { METADATA_ROUTE, PRIVACY_POLICY_ROUTE, TERMS_OF_USE_ROUTE } from './configuration/routes';
 import { AdminPortalGuard } from './guards/AdminPortalGuard';
 import useRemotes from './hooks/useRemotes';
@@ -67,7 +68,7 @@ function AppRoutes() {
                 </>
               }
             />
-            {pluginRoutes.map(({ name, route, requiresAuth, Page }) => (
+            {pluginRoutes.map(({ name, route, requiresAuth, Page, LoginPage }) => (
               // Trailing "/*" delegates matching of every nested path (e.g. `/dashboards/list`,
               // `/dashboards/:id`) to the plugin's own router. Without it, react-router only
               // matches the exact `/${route}` URL, so any deeper/direct-linked plugin URL falls
@@ -78,7 +79,7 @@ function AppRoutes() {
                 element={
                   <>
                     <PageTitle title={`SoilHive - ${name}`} />
-                    <PluginPage name={name} requiresAuth={requiresAuth} Page={Page} />
+                    <PluginPage name={name} requiresAuth={requiresAuth} Page={Page} LoginPage={LoginPage} />
                   </>
                 }
                 // Contains an error thrown while rendering the plugin to its own route, instead of
@@ -92,6 +93,7 @@ function AppRoutes() {
           </Route>
         </>,
       ),
+      { basename: ROUTER_BASENAME },
     );
   }, [isLoadingThemeConfig, isLoadingRemotes, pluginRoutes, t, themeConfig.termsAndConditionsHtml, themeConfig.privacyPolicyHtml]);
 

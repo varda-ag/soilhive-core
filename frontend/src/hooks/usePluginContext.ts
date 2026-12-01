@@ -19,6 +19,7 @@ import type {
 import type { DataFilterDTO, GISDataType } from 'types/backend';
 import type { PluginContext } from 'types/plugins';
 import { useAuthContext } from '../auth/AuthContextProvider';
+import { isAdminToken } from '../auth/tokenScopes';
 import { useDataFilterQuery as useHostDataFilterQuery } from './useDataFilterQuery';
 import { useFilter as useHostFilter } from './useFilter';
 import { useFilteredCoverageQuery as useHostFilteredCoverageQuery } from './useFilteredCoverageQuery';
@@ -33,6 +34,10 @@ import usePluginConfig from './usePluginConfig';
 import usePluginConfigs from './usePluginConfigs';
 import usePluginConfigDelete from './usePluginConfigDelete';
 import { usePluginConfigEntitlements, usePluginConfigEntitlementsMutation } from './usePluginConfigEntitlements';
+import { usePluginConfigInviteCreate } from './usePluginConfigInvite';
+import { useInviteRedeem } from './useInviteRedeem';
+import { useAccessRequestCreate } from './useAccessRequestCreate';
+import { useMyAccessRequests } from './useMyAccessRequests';
 import { usePluginUserEntitlements } from './usePluginUserEntitlements';
 import { usePluginDataRequest, usePluginDataRequestDelete, usePluginDataRequestSubmit } from './usePluginDataRequest';
 import { useSoilIndexScore, useSoilIndexTileSource } from './useSoilIndexTiles';
@@ -140,7 +145,9 @@ export function usePluginContext(): PluginContext {
       // Narrow explicitly rather than passing `user` through as-is: it
       // carries access_token/refresh_token/id_token, which PluginContext's
       // thin contract must not leak to plugins.
-      user: user ? { profile: { name: user.profile?.name, email: user.profile?.email } } : user,
+      user: user
+        ? { profile: { name: user.profile?.name, email: user.profile?.email }, isAdmin: isAdminToken(user.access_token ?? '') }
+        : user,
       useTheme: usePluginTheme,
       useDataFilterQuery: usePluginDataFilterQuery,
       useFilteredCoverageQuery: usePluginFilteredCoverageQuery,
@@ -159,6 +166,12 @@ export function usePluginContext(): PluginContext {
       // through directly, same as usePluginConfig/usePluginConfigs above.
       usePluginConfigEntitlements,
       usePluginConfigEntitlementsMutation,
+      usePluginConfigInviteCreate,
+      // Not namespaced by plugin: an Invite's token is the whole permission.
+      useInviteRedeem,
+      // Not namespaced by plugin either: it names Datasets, which are the host's.
+      useAccessRequestCreate,
+      useMyAccessRequests,
       usePluginUserEntitlements,
       useDataRequestSubmit: usePluginDataRequestSubmit,
       useDataRequest: usePluginDataRequest,
