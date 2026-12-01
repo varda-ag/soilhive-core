@@ -27,6 +27,9 @@ import { getDataSource, getEntityManager } from '../../../src/utils/data-source'
 import { getPolygonFromBbox } from '../../../src/utils/geometry';
 import {
   DATASET_BBOX,
+  RASTER_UNITS_AOI,
+  RASTER_UNITS_GRID,
+  RASTER_UNITS_MAPPINGS,
   UNIT_A,
   UNIT_B,
   addVectorFileWithGeometries,
@@ -53,7 +56,9 @@ import {
 } from '../../../src/utils/mock';
 import ProcedureEntity from '../../../src/entities/Procedure';
 import SoilPropertyEntity from '../../../src/entities/SoilProperty';
-import { getDataAdminToken, getUserToken } from '../../helper';
+import { addCategoricalRasterFilter, getDataAdminToken, getUserToken } from '../../helper';
+import { geographicResolutionM } from '../../../src/utils/raster';
+import { AggregationUnit } from '../../../src/jobs/runs/types';
 
 /** One Soil Property shared by every seeded Dataset, so a default job always has a variable. */
 const sharedProperty = async () => {
@@ -282,6 +287,230 @@ describe('processDataRequest', () => {
       expect(result.derived_filter_id).toBeNull();
       expect(result.unit_count).toBe(2);
       expect(result.progress_percentage).toBe(100);
+    });
+  });
+
+  describe('aggregation units from a raster filter', () => {
+    const RASTER_FILTER = 'dr_raster_units';
+
+    /** Clay and SOC (3 × clay) at each location, in a Dataset of their own. */
+    const seedLocations = async (prefix: string, locations: { coordinates: [number, number]; clay: number }[]) => {
+      const dataset = await addDataset(prefix, DATASET_BBOX, GISDataType.POINT);
+      const category = await addCategory(`${prefix}-cat`);
+      const clay = await addSoilProperty(`${prefix}-clay`, category.id, '%');
+      const soc = await addSoilProperty(`${prefix}-soc`, category.id, 'g/kg');
+      const procedure = await addProcedure(`${prefix}-proc`);
+      for (const [i, location] of locations.entries()) {
+        const [feature] = await addFeatures(GISDataType.POINT, [location.coordinates]);
+        const layer = await addLayer(undefined, '2020-06-01', 0, 30, `${prefix}-${i}`);
+        for (const [property, value] of [
+          [clay, location.clay],
+          [soc, 3 * location.clay],
+        ] as const) {
+          const datasetLayer = await addDatasetLayer(dataset.id, layer.id, feature.id, property.id);
+          await addObservations([value], procedure.id, datasetLayer.id);
+        }
+      }
+      return { dataset, clay, soc };
+    };
+
+    // Clay 1 and 3 inside the Units of 10 and 20, and clay 2 on the edge between them
+    const seedRasterUnits = async (prefix: string, parameters: object = {}) => {
+      await addCategoricalRasterFilter(RASTER_FILTER, RASTER_UNITS_GRID, RASTER_UNITS_MAPPINGS);
+      const seeded = await seedLocations(prefix, [
+        { coordinates: [1, 0.7], clay: 1 },
+        { coordinates: [2, 0.7], clay: 2 },
+        { coordinates: [3, 0.7], clay: 3 },
+      ]);
+      return { ...seeded, filterId: await createFilter([RASTER_UNITS_AOI], parameters) };
+    };
+
+    /** A Run over the units of RASTER_FILTER in the filter's AOI, descriptive and with the years pooled unless `data` says otherwise. */
+    const runOver = async (filterId: string, data: Partial<DataRequestJob>) => {
+      const { jobId, job } = await createActiveRunJob<DataRequestJob>(JobQueues.DATA_REQUESTS, {
+        statistics_type: StatisticsType.DESCRIPTIVE,
+        time_aggregation: 'none',
+        filter_id: filterId,
+        unit_raster_filter_id: RASTER_FILTER,
+        ...data,
+      });
+      await processDataRequest(job);
+      const entityManager = await getEntityManager();
+      const [record] = await entityManager.query(`SELECT * FROM data_requests WHERE id = $1`, [jobId]);
+      return record;
+    };
+
+    /** A figure of each result row, keyed by the pixel value of its unit. */
+    const byPixelValue = (units: AggregationUnit[], rows: { unit_id: string }[], figure: (row: any) => unknown) =>
+      Object.fromEntries(rows.map(row => [units.find(unit => unit.unit_id === row.unit_id)!.pixel_value, figure(row)]));
+
+    it('makes one unit per labelled pixel value, and counts a Feature on their edge once, in the lower value', async () => {
+      const { dataset, clay, filterId } = await seedRasterUnits('rfu-descriptive');
+
+      const record = await runOver(filterId, {
+        dataset_ids: [dataset.slug],
+        variable: { type: VariableType.SOIL_PROPERTY, id: clay.slug },
+      });
+
+      expect(record.status).toBe('completed');
+      expect(record.request).toMatchObject({ unit_raster_filter_id: RASTER_FILTER, derived_filter_id: expect.any(String), unit_count: 2 });
+      const { units } = record.request;
+      expect(
+        units.map(({ pixel_value, label, raster_filter_id, raster_resolution_m, raster_filtered }: AggregationUnit) => ({
+          pixel_value,
+          label,
+          raster_filter_id,
+          raster_resolution_m,
+          raster_filtered,
+        })),
+      ).toEqual(
+        [
+          [10, 'Cropland'],
+          [20, 'Grassland'],
+        ].map(([pixel_value, label]) => ({
+          pixel_value,
+          label,
+          raster_filter_id: RASTER_FILTER,
+          raster_resolution_m: geographicResolutionM(1),
+          raster_filtered: false,
+        })),
+      );
+      expect(byPixelValue(units, record.data.results, row => [row.n_observations, row.min, row.max])).toEqual({
+        10: [2, 1, 2],
+        20: [1, 3, 3],
+      });
+
+      // Each unit is a stored geometry of its derived filter, as a file's units are
+      const geometries = await request(app).get(`/data-filters/${record.request.derived_filter_id}/geometries`).expect(200);
+      expect(geometries.body.total).toBe(2);
+    });
+
+    it('runs every other Statistics Type over them, counting the edge Feature once', async () => {
+      const { dataset, clay, soc, filterId } = await seedRasterUnits('rfu-types');
+      const classes = await runOver(filterId, {
+        dataset_ids: [dataset.slug],
+        statistics_type: StatisticsType.CLASS_DISTRIBUTION,
+        value_type: ValueType.COUNT,
+        variable: { type: VariableType.SOIL_PROPERTY, id: clay.slug },
+        classes: [{ name: 'All', min: 0 }],
+      });
+      expect(classes.status).toBe('completed');
+      expect(
+        byPixelValue(
+          classes.request.units,
+          classes.data.results,
+          row => row.classes.find((entry: { name: string }) => entry.name === 'All').value,
+        ),
+      ).toEqual({ 10: 2, 20: 1 });
+
+      const range = await runOver(filterId, {
+        dataset_ids: [dataset.slug],
+        statistics_type: StatisticsType.VALUE_RANGE,
+        variable: { type: VariableType.SOIL_PROPERTY, id: clay.slug },
+      });
+      expect(range.status).toBe('completed');
+      expect(range.data).toMatchObject({ n_observations: 3, n_features: 3, min: 1, max: 3 });
+
+      const correlation = await runOver(filterId, {
+        dataset_ids: [dataset.slug],
+        statistics_type: StatisticsType.CORRELATION,
+        variable_x: { type: VariableType.SOIL_PROPERTY, id: clay.slug },
+        variable_y: { type: VariableType.SOIL_PROPERTY, id: soc.slug },
+        measure: CorrelationMeasure.MEAN,
+        depth_ranges: DepthRanges.STANDARD,
+      });
+      expect(correlation.status).toBe('completed');
+      expect(byPixelValue(correlation.request.units, correlation.data.results, row => row.n_points)).toEqual({ 10: 2, 20: 1 });
+    });
+
+    it('distributes a soil index run over them, placing a score on their edge by the same rule', async () => {
+      await addCategoricalRasterFilter(RASTER_FILTER, RASTER_UNITS_GRID, RASTER_UNITS_MAPPINGS);
+      const run = uuidv4();
+      await writeSoilIndexRun(
+        await getEntityManager(),
+        run,
+        SoilIndexType.CREA_INDEX,
+        [
+          [1, 0.2],
+          [2, 0.5],
+          [3, 0.8],
+        ].map(([lon, value]) => ({
+          type: 'Feature' as const,
+          id: uuidv4(),
+          geometry: { type: 'Point' as const, coordinates: [lon!, 1] },
+          properties: { value: value! },
+        })),
+      );
+
+      const record = await runOver(await createFilter([RASTER_UNITS_AOI]), {
+        statistics_type: StatisticsType.VALUE_RANGE,
+        variable: { type: VariableType.SOIL_INDEX, id: run },
+      });
+
+      expect(record.status).toBe('completed');
+      expect(record.data).toMatchObject({ run, n_scores: 3, min: 0.2, max: 0.8 });
+      const descriptive = await runOver(await createFilter([RASTER_UNITS_AOI]), { variable: { type: VariableType.SOIL_INDEX, id: run } });
+      expect(byPixelValue(descriptive.request.units, descriptive.data.results, row => [row.n_scores, row.max])).toEqual({
+        10: [2, 0.5],
+        20: [1, 0.8],
+      });
+    });
+
+    it("lets the filter's selected values choose the units, and flags raster_filtered only for another raster filter", async () => {
+      await addCategoricalRasterFilter(
+        'dr_raster_units_mask',
+        [
+          [5, 5, 5, 5],
+          [5, 5, 5, 5],
+        ],
+        { '5': 'Everywhere' },
+      );
+      const { dataset, clay, filterId } = await seedRasterUnits('rfu-selected', {
+        raster_filters: { [RASTER_FILTER]: [20], dr_raster_units_mask: [5] },
+      });
+      const data = { dataset_ids: [dataset.slug], variable: { type: VariableType.SOIL_PROPERTY, id: clay.slug } };
+
+      const masked = await runOver(filterId, data);
+      expect(masked.status).toBe('completed');
+      expect(masked.request.units).toHaveLength(1);
+      expect(masked.request.units[0]).toMatchObject({ pixel_value: 20, raster_filtered: true });
+
+      // Its own raster filter alone is not a mask
+      const unmasked = await runOver(await createFilter([RASTER_UNITS_AOI], { raster_filters: { [RASTER_FILTER]: [20] } }), data);
+      expect(unmasked.request.units).toHaveLength(1);
+      expect(unmasked.request.units[0]).toMatchObject({ pixel_value: 20, raster_filtered: false });
+    });
+
+    it('keeps the units and labels it resolved when the mappings change afterwards', async () => {
+      const { dataset, clay, filterId } = await seedRasterUnits('rfu-relabelled');
+      const data = { dataset_ids: [dataset.slug], variable: { type: VariableType.SOIL_PROPERTY, id: clay.slug } };
+      const before = await runOver(filterId, data);
+
+      const entityManager = await getEntityManager();
+      await entityManager.query(`UPDATE raster_filters SET mappings = '{"10": "Forest", "20": "Grassland"}' WHERE id = $1`, [
+        RASTER_FILTER,
+      ]);
+
+      const [kept] = await entityManager.query(`SELECT request FROM data_requests WHERE id = $1`, [before.id]);
+      expect(kept.request.units.map((unit: AggregationUnit) => unit.label)).toEqual(['Cropland', 'Grassland']);
+      const geometries = await request(app).get(`/data-filters/${before.request.derived_filter_id}/geometries`).expect(200);
+      expect(geometries.body.total).toBe(2);
+
+      // A later Run reads the new labels
+      const after = await runOver(filterId, data);
+      expect(after.request.units.map((unit: AggregationUnit) => unit.label)).toEqual(['Forest', 'Grassland']);
+    });
+
+    it('fails at start when the raster filter was deactivated after submission', async () => {
+      const { filterId } = await seedRasterUnits('rfu-deactivated');
+      await (await getEntityManager()).query(`UPDATE raster_filters SET active = false WHERE id = $1`, [RASTER_FILTER]);
+
+      const { jobId, job } = await createActiveJob({ filter_id: filterId, unit_raster_filter_id: RASTER_FILTER });
+      await expect(processDataRequest(job)).rejects.toMatchObject({ code: 'RUN_RASTER_FILTER_UNAVAILABLE' });
+
+      const [record] = await (await getEntityManager()).query(`SELECT * FROM data_requests WHERE id = $1`, [jobId]);
+      expect(record.status).toBe('failed');
+      expect(record.message).toBeTruthy();
     });
   });
 

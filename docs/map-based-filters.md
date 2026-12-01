@@ -21,6 +21,7 @@ A filter reaches users once it is installed, labelled and active.
 - **The filtering sidebar.** Each filter is a list named after it, with a search box and one checkbox per label.
 - **Only the classes in the area.** A list offers only the classes found in the drawn area, and reads *No filter is available* when there are none.
 - **What a selection does.** The area of interest becomes the drawn area clipped to the selected classes' pixels: any selected class within one filter, and every filter that has a selection. The narrower area applies to the dataset list and coverage, the Data Availability Index (DAI), the Data Explorer, and exports, whose readme names the filters and classes.
+- **Areas to report on.** A data request or soil index can report on one area per class of a filter found in the drawn area, in place of areas from a file (`unit_raster_filter_id`, see [Asynchronous Jobs](backend/async.md#units-from-a-map-based-filter)).
 
 ## Adding a filter
 
@@ -101,15 +102,17 @@ The Admin console's **Map-based filters** page lists every filter. Its **Status*
 
 ## Turning filters on and off
 
-Users see a filter only when it is both enabled and active. Flip its toggle in the list, or call `PATCH /raster-filters/{id}` with `active`. The change applies at once. Turning a filter off does **not** delete its data.
+Users see a filter only when it is both enabled and active. Flip its toggle in the list, or call `PATCH /raster-filters/{id}` with `active`. The change applies at once. Turning a filter off does **not** delete its data. It is refused with `409` while a data request or soil index that takes its areas from the filter is queued or running: try again once they finish.
 
 ## Editing a filter
 
 Click an installed filter's edit icon to change its name, description or labels, then click **Save**. Through the API, use `PATCH /raster-filters/{id}` and `PUT /raster-filters/{id}/mappings`. Renaming keeps the filter's `id`.
 
+Removing all of a filter's labels disables it, so it is refused with `409` in the same case as turning it off. Other label changes are allowed at any time: a data request or soil index reads the labels once, when it starts, and keeps them, so later changes never relabel its areas.
+
 ## Deleting a filter
 
-Click its delete icon and confirm. The Admin console deactivates it first. Through the API, deactivate it, then call `DELETE /raster-filters/{id}`. A filter can't be deleted while it installs. Deleting drops its tables. Filters users saved with its classes keep them, but they no longer apply. Its `id` is never used again, so those classes can never select another filter's pixels: a new filter of the same name gets `<id>_2`.
+Click its delete icon and confirm. The Admin console deactivates it first. Through the API, deactivate it, then call `DELETE /raster-filters/{id}`. A filter can't be deleted while it installs, or while a data request or soil index that takes its areas from it is queued or running. Deleting drops its tables. Filters users saved with its classes keep them, but they no longer apply. Its `id` is never used again, so those classes can never select another filter's pixels: a new filter of the same name gets `<id>_2`.
 
 ## Licences and attribution
 
@@ -345,4 +348,5 @@ Each filter has a GeoTIFF package under https://static.soilhive.ag/map-based-fil
 - **`RFI_NOT_GEOREFERENCED`.** The raster lacks a geotransform, or has no CRS and none was chosen. If only the CRS is missing, choose one when you upload it again, or set it in the file: `gdal_edit.py -a_srs EPSG:4326 filter.tif`.
 - **An error about a missing codec, such as LERC.** The server's GDAL cannot decompress the file. The Docker image reads LERC, but other GDAL builds may not. Re-save the file: `gdal_translate -co COMPRESS=DEFLATE in.tif out.tif`.
 - **`POST /files` is refused as too large.** Raise `MAX_UPLOAD_SIZE_MB`, and the body size limit of any reverse proxy in front of the backend.
+- **`409` with "makes the aggregation areas of … job(s)" when turning off, unlabelling or deleting a filter.** Data requests or soil indexes take their areas from the filter and have not finished. Try again once they finish. A finished one doesn't block anything: its areas are stored apart from the filter.
 - **`RFI_DB_LOAD_FAILED`.** The database user needs permission to create tables in the application schema, and the database needs room for the filter, which takes several times the size of its compressed GeoTIFF.

@@ -64,6 +64,7 @@ The `data-requests` and `soil-indexes` jobs ignore `JOB_LOCAL_CONCURRENCY` and s
 
 Shared by both, since both resolve their aggregation areas the same way:
 - `MAX_AGGREGATION_UNITS` (default `2000`): most aggregation areas a single job will report on. The job fails above this rather than dropping areas. `DATA_REQUESTS_MAX_UNITS` is the deprecated former name and is still honoured.
+- `MAX_RASTER_UNIT_PIXELS` (default `250000`): most pixels of a map-based filter a job reads over the bounding box of its area of interest when the areas come from `unit_raster_filter_id` (ADR 0086). The finest overview level under this is used, so a larger or more spread-out area of interest gets coarser areas. The job fails when even the coarsest level is over it. Lowering it trades accuracy for speed.
 
 `soil-indexes` only:
 - `SOIL_INDEX_MOCK_SCORES` (default `50000`): points the mock `crea-index` generates per run. The test environment sets `500`.

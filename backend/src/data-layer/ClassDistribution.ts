@@ -9,11 +9,14 @@ import { round3 } from '../utils/utils';
 import { nothingToStage, StagedVariable, stageVariable } from './DataRequests';
 import { bucketKeys, depthStartSql, valueCount, yearStartSql } from './Buckets';
 import { generateClasses, percentilesFor } from '../jobs/data-requests/generateClasses';
+import { UnitRanks } from './UnitMembership';
 
 export interface ClassDistributionOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
+  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0086). */
+  splitAoi?: UnitRanks | undefined;
   /** Dataset slugs to aggregate: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** A Soil Property's Observations or a Soil Index Run's scores. */
@@ -58,7 +61,7 @@ export const computeClassDistribution = async (
   entityManager: EntityManager,
   options: ClassDistributionOptions,
 ): Promise<ClassDistributionResult> => {
-  const { filter, unitIds, datasetSlugs, variable, classSource, timeAggregation, depthRanges, maxClassEntries } = options;
+  const { filter, unitIds, splitAoi, datasetSlugs, variable, classSource, timeAggregation, depthRanges, maxClassEntries } = options;
   const progress = options.onPhase ?? (async () => undefined);
   const checkCancelled = options.assertNotCancelled ?? (async () => undefined);
   const nothing: ClassDistributionResult = {
@@ -81,6 +84,7 @@ export const computeClassDistribution = async (
     await stageVariable(em, {
       filter,
       unitIds,
+      splitAoi,
       datasetSlugs,
       variable,
       onPhase: progress,

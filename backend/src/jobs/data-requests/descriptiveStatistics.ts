@@ -12,7 +12,7 @@ import { SoilStatisticsOutput } from './types';
 
 /** The `descriptive` Statistics Type: Soil Statistics in the CONTEXT.md sense. */
 export async function runDescriptiveStatistics(ctx: RunContext, data: DataRequestJob): Promise<SoilStatisticsOutput> {
-  const { jobId, entityManager, units, unitIds, report, assertNotCancelled } = ctx;
+  const { jobId, entityManager, units, unitIds, splitAoi, report, assertNotCancelled } = ctx;
 
   // Re-checked: a processor must not trust job data.
   const problem = parametersProblem(data);
@@ -37,6 +37,7 @@ export async function runDescriptiveStatistics(ctx: RunContext, data: DataReques
   const { overall, results } = await computeSoilStatistics(entityManager, {
     filter: effectiveFilterOf(ctx),
     unitIds,
+    splitAoi,
     datasetSlugs: variable.datasetSlugs,
     variable: variable.staged,
     timeAggregation,

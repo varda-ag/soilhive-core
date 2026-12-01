@@ -30,6 +30,7 @@ export const toSoilIndexRunParameters = (data: SoilIndexJob): SoilIndexRunParame
   filter_id: data.filter_id,
   ...(data.file_id !== undefined ? { file_id: data.file_id } : {}),
   ...(data.label_field !== undefined ? { label_field: data.label_field } : {}),
+  ...(data.unit_raster_filter_id !== undefined ? { unit_raster_filter_id: data.unit_raster_filter_id } : {}),
   ...(data.config_id !== undefined ? { config_id: data.config_id } : {}),
   ...samplingRangeOf(data),
   derived_filter_id: data.derived_filter_id ?? null,

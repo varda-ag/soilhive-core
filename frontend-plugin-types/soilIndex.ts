@@ -40,6 +40,7 @@ export interface PluginSoilIndexSubmission {
   filter_id: string; // supplies the aggregation areas, unless file_id is given
   file_id?: string;
   label_field?: string; // requires file_id
+  unit_raster_filter_id?: string; // one area per labelled pixel value in the filter's AOI; never with file_id or label_field
 }
 
 // What was asked, plus the aggregation areas it resolved to.

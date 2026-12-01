@@ -310,9 +310,9 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     actions: ['Check the file contains polygon boundaries, then start the job again.'],
   },
   RUN_TOO_MANY_UNITS: {
-    message: 'The file contains more than {max_units} boundaries, which is the most this job can report on.',
+    message: 'This job would report on more than {max_units} aggregation areas, which is the most one job can report on.',
     actions: [
-      'Split the file into batches of at most {max_units} boundaries and run one job per batch.',
+      'Use fewer areas: split the file or the drawn areas into batches of at most {max_units} and run one job per batch, or select fewer values of the map-based filter.',
       'Alternatively, ask your administrator to raise the limit.',
     ],
   },
@@ -323,6 +323,28 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
   RUN_NO_GEOMETRIES: {
     message: 'The selected filter has no area of interest, so there is nothing to aggregate over.',
     actions: ['Draw or upload an area of interest, save the filter, then start the job again.'],
+  },
+  // Aggregation areas from a map-based filter (docs/adr/0086)
+  RUN_RASTER_FILTER_UNAVAILABLE: {
+    message: "Map-based filter '{raster_filter_id}' is no longer available, so no aggregation areas can be made from it.",
+    actions: [
+      'Choose another map-based filter and start the job again.',
+      'Alternatively, ask your administrator to activate this one and give it labels.',
+    ],
+  },
+  RUN_RASTER_UNITS_AOI_TOO_LARGE: {
+    message:
+      "The area of interest is too large or too spread out to make aggregation areas from map-based filter '{raster_filter_id}': the box around it covers more than {max_pixels} of its pixels, even at its coarsest level.",
+    actions: [
+      'Draw a smaller area of interest, or keep its areas closer together, and start the job again.',
+      'Alternatively, ask your administrator to raise the limit.',
+    ],
+  },
+  RUN_NO_RASTER_UNITS: {
+    message: "Map-based filter '{raster_filter_id}' has no labelled values inside the area of interest.",
+    actions: [
+      'Check that the area of interest overlaps the map-based filter, and that your filter does not exclude every value found there, then start the job again.',
+    ],
   },
   DR_DATASET_NOT_ENTITLED: {
     message: "You do not have preview access to dataset '{dataset_id}'.",
