@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { writeSoilIndexRun } from '../../src/data-layer/SoilIndex';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
 import { sleep } from '../../src/utils/utils';
-import { getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
+import { addLabelledRasterFilter, getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
 import { EVERYONE } from '../../src/constants/constants';
 import * as BulkLoaderModule from '../../src/jobs/bulk-load/BulkLoader';
 import { addCategory, addDataset, addFile, addSoilProperty, addUnpublishedDataset, linkMapping } from '../../src/utils/mock';
@@ -144,6 +144,28 @@ describe('Testing /data-requests routes', () => {
       const res = await submit(await descriptive(filterId, { label_field: 'field_name' }));
       expect(res.statusCode).toBe(400);
       expect(res.body.detail).toContain('label_field requires file_id');
+    });
+
+    it('checks unit_raster_filter_id', async () => {
+      await addLabelledRasterFilter('dr_unit_rf_on', true);
+      await addLabelledRasterFilter('dr_unit_rf_off', false);
+      const filterId = await createFilter([polygon]);
+      const withRasterFilter = async (extra: object) => submit(await descriptive(filterId, extra));
+
+      for (const extra of [{ file_id: 'some-file' }, { label_field: 'name' }]) {
+        const res = await withRasterFilter({ unit_raster_filter_id: 'dr_unit_rf_on', ...extra });
+        expect(res.statusCode).toBe(400);
+        expect(res.body.detail).toContain('cannot be combined with file_id or label_field');
+      }
+      expect((await withRasterFilter({ unit_raster_filter_id: 'dr_unit_rf_unknown' })).statusCode).toBe(404);
+
+      const inactive = await withRasterFilter({ unit_raster_filter_id: 'dr_unit_rf_off' });
+      expect(inactive.statusCode).toBe(404);
+      expect(inactive.body.detail).toContain('not found');
+
+      const usable = await withRasterFilter({ unit_raster_filter_id: 'dr_unit_rf_on' });
+      expect(usable.statusCode).toBe(201);
+      expect(usable.body.request.unit_raster_filter_id).toBe('dr_unit_rf_on');
     });
 
     // Its units and labels would publish the Dataset's data (docs/adr/0072)

@@ -329,3 +329,47 @@ export const selectOverviewTable = (table: string, aoiAreaM2: number, baseResolu
 
   return table;
 };
+
+/** The table a Run reads a Raster Filter's pixels from to make Aggregation Units, and its pixel size. */
+export interface RasterUnitLevel {
+  table: string;
+  resolutionM: number;
+}
+
+/**
+ * The finest of a Raster Filter's tables (base, then `o_2` to `o_32`) that covers the AOI's bounding
+ * box in at most `maxPixels` pixels; undefined when even the coarsest is over (docs/adr/0086). Unlike
+ * selectOverviewTable, which aims at a few hundred pixels to mask, this aims at the most pixels the
+ * budget allows: a Unit must place a sampling point, not just tell where data may be.
+ *
+ * The box, not the AOI's own area: the tiles the AOI touches are merged into one raster over the
+ * box, so two small geometries far apart read every pixel between them. Counting the area would
+ * pick the finest level for them, then build a raster thousands of times over the budget, or one
+ * past PostGIS's 65535 pixels a side, which fails with no clear error.
+ *
+ * Counted in square degrees, as the tables are in EPSG:4326: a pixel's ground area shrinks away
+ * from the equator, so counting in square metres would read too many pixels at high latitudes.
+ *
+ * @param table             - the Raster Filter's id, which is its base table
+ * @param existing          - the tables that exist: an install may lack some overviews
+ * @param extentAreaDeg2    - the area of the AOI's bounding box in square degrees
+ * @param basePixelDeg      - [width, height] of a base pixel in degrees
+ * @param maxPixels         - MAX_RASTER_UNIT_PIXELS
+ */
+export const selectRasterUnitLevel = (
+  table: string,
+  existing: Set<string>,
+  extentAreaDeg2: number,
+  [baseWidthDeg, baseHeightDeg]: [number, number],
+  maxPixels: number,
+): RasterUnitLevel | undefined => {
+  for (const factor of [1, ...RASTER_FILTER_OVERVIEW_FACTORS]) {
+    const name = factor === 1 ? table : `o_${factor}_${table}`;
+    if (!existing.has(name)) continue;
+    const pixelAreaDeg2 = Math.abs(baseWidthDeg * baseHeightDeg) * factor ** 2;
+    if (extentAreaDeg2 / pixelAreaDeg2 <= maxPixels) {
+      return { table: name, resolutionM: geographicResolutionM(baseWidthDeg * factor) };
+    }
+  }
+  return undefined;
+};

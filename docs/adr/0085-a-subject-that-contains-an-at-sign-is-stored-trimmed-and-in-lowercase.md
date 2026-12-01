@@ -1,6 +1,6 @@
 # A Subject that contains `@` is stored trimmed and in lowercase
 
-**Status:** Proposed (SP-6055)
+**Status:** Accepted (SP-6055)
 
 The same person could be stored under two strings: a grant typed as `Jane.Doe@example.com` didn't match a token carrying `jane.doe@example.com`, and two `entitlements` rows could differ only in case. `normalizeSubject` (`src/utils/auth.ts`) now trims and lowercases any Subject that contains `@`, whichever claim supplied it, and leaves every other Subject as the token spells it. It runs in `getSubject`, on the grant keys of `PUT /datasets/{datasetId}/entitlements` and `PUT /configs/{configId}/entitlements`, and on an Invite's recipient. Typed values are normalized without comment: the response shows the stored form, and two keys in one body that normalize alike have their capabilities merged.
 

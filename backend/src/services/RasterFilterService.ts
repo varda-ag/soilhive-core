@@ -17,6 +17,7 @@ import { bumpCacheEpoch } from '../utils/cache-epoch';
 import { rasterFilterId, rasterFilterTables } from '../utils/raster';
 import { assertNoUnfinishedInstall, getInstallStates, takenRasterFilterNames } from '../data-layer/RasterFilterInstalls';
 import { getActiveRasterFilters, withEnabled } from '../data-layer/EnabledRasterFilters';
+import { assertNoRunUsing } from '../data-layer/RasterFilterRuns';
 import JobService from './JobService';
 
 // Seconds before an install job becomes visible to workers, so the POST that enqueued it has committed
@@ -103,11 +104,17 @@ export default class RasterFilterService {
     return (await this.getRasterFilter(requestData, id)) as AdminRasterFilter;
   };
 
-  /** Updates the admin-editable fields. The id is the table name, so it never changes, even when the name does. */
+  /**
+   * Updates the admin-editable fields. The id is the table name, so it never changes, even when the
+   * name does. Deactivating is refused while Runs take their Aggregation Units from it.
+   */
   patchRasterFilter = async (requestData: RequestData, id: string, input: PatchRasterFilterInput): Promise<AdminRasterFilter> => {
     const repo = requestData.entityManager.getRepository(RasterFilterEntity);
     const entity = await this.findRasterFilter(requestData, id);
     const activeChanged = input.active !== undefined && input.active !== entity.active;
+    if (activeChanged && !input.active) {
+      await assertNoRunUsing(requestData.entityManager, id);
+    }
     repo.merge(entity, {
       ...(input.active !== undefined && { active: input.active }),
       ...(input.name !== undefined && { name: input.name }),
@@ -125,7 +132,8 @@ export default class RasterFilterService {
    * Replaces a Raster Filter's labels: `{ pixel value: label }`, so several values may share a label
    * (docs/adr/0068). Only an installed filter can be labelled, and only with values its raster holds.
    * The CLI's filters have no recorded values, so theirs go unchecked. An empty object unlabels the
-   * filter, which disables it.
+   * filter, which disables it, and is refused while Runs take their Aggregation Units from it. Other
+   * labels are not: a Run reads them once, when it starts (docs/adr/0086).
    */
   putMappings = async (requestData: RequestData, id: string, mappings: Record<string, string>): Promise<AdminRasterFilter> => {
     const repo = requestData.entityManager.getRepository(RasterFilterEntity);
@@ -151,6 +159,11 @@ export default class RasterFilterService {
       }
     }
 
+    // Installed, so the table exists: no labels is the only way these leave it not enabled
+    if (values.length === 0) {
+      await assertNoRunUsing(requestData.entityManager, id);
+    }
+
     entity.mappings = mappings;
     await repo.save(entity);
     // The first labels enable the filter, and an empty object disables it
@@ -159,14 +172,15 @@ export default class RasterFilterService {
   };
 
   /**
-   * Drops a Raster Filter's tables and soft-deletes it. Refused while it is active, so no node is still
-   * querying its tables, and while an install is unfinished. Filters saved with its values keep them:
-   * they are ignored once it is no longer enabled. The source File of a failed install is left for
-   * orphan cleanup.
+   * Drops a Raster Filter's tables and soft-deletes it. Refused while Runs take their Aggregation Units
+   * from it, while it is active, so no node is still querying its tables, and while an install is
+   * unfinished. Filters saved with its values keep them: they are ignored once it is no longer
+   * enabled. The source File of a failed install is left for orphan cleanup.
    */
   deleteRasterFilter = async (requestData: RequestData, id: string): Promise<void> => {
     const { entityManager } = requestData;
     const entity = await this.findRasterFilter(requestData, id);
+    await assertNoRunUsing(entityManager, id);
     if (entity.active) {
       throw new ErrorResponse(`Raster filter '${id}' is active: deactivate it before deleting it`, StatusCodes.CONFLICT);
     }

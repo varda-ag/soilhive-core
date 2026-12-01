@@ -22,6 +22,11 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+// useSignInEmail.test.tsx covers GET and PUT /me
+jest.mock('../../src/auth/useSignInEmail', () => ({
+  useSignInEmail: () => ({ email: null, isHoldingApp: false }),
+}));
+
 const AUTHORITY = 'https://idp.example.com/realms/soilhive';
 const CLIENT_ID = 'soilhive';
 const TOKEN_ENDPOINT = `${AUTHORITY}/protocol/openid-connect/token`;

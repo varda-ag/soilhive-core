@@ -36,7 +36,8 @@ components:
           format: uuid
           description: >-
             Filter supplying the criteria. Also supplies the aggregation areas, unless
-            file_id is given — in which case the filter's own geometries are not used.
+            file_id is given — in which case the filter's own geometries are not used. With
+            unit_raster_filter_id, its geometries are the area of interest the areas are cut to.
         file_id:
           type: string
           description: >-
@@ -129,6 +130,14 @@ components:
           description: >-
             Optional field of file_id whose value labels each aggregation area. Must name
             an existing field of that file.
+        unit_raster_filter_id:
+          type: string
+          description: >-
+            Optional map-based filter (raster filter id) whose values make the aggregation areas:
+            each pixel value with a label found inside the filter's area of interest becomes one
+            area, so the filter still needs geometries. Each observation then counts in exactly
+            one area. Must be active and have labels. Cannot be combined with file_id or
+            label_field.
         config_id:
           type: string
           description: >-
@@ -193,6 +202,8 @@ components:
           enum: [percentage, count]
         label_field:
           type: string
+        unit_raster_filter_id:
+          type: string
         config_id:
           type: string
         derived_filter_id:
@@ -200,8 +211,8 @@ components:
           format: uuid
           nullable: true
           description: >-
-            Filter holding the aggregation areas when they came from file_id; null when they are
-            the filter's own geometries.
+            Filter holding the aggregation areas when they came from file_id or
+            unit_raster_filter_id; null when they are the filter's own geometries.
         unit_count:
           type: integer
           description: Number of aggregation areas resolved.
@@ -227,7 +238,10 @@ components:
         label:
           type: string
           nullable: true
-          description: Value of label_field for the source row, when one was given.
+          description: >-
+            Value of label_field for the source row, when one was given. For an area from
+            unit_raster_filter_id, the label of its pixel value when the job ran: it may differ
+            from the map-based filter's current labels, and two areas may share it.
         record_ids:
           type: array
           items:
@@ -241,6 +255,26 @@ components:
           description: >-
             True when raster filters applied. The area is unchanged by them, so the effective area
             the statistics cover is smaller than area_m2.
+        raster_filter_id:
+          type: string
+          nullable: true
+          description: >-
+            The map-based filter this area is one pixel value of (unit_raster_filter_id); null for
+            areas from file_id or from the filter's own geometries. Absent from requests made
+            before this field existed.
+        pixel_value:
+          type: number
+          nullable: true
+          description: >-
+            The pixel value whose pixels inside the area of interest make up this area; null
+            unless raster_filter_id is set.
+        raster_resolution_m:
+          type: number
+          nullable: true
+          description: >-
+            Size in metres of the pixels this area was made from; null unless raster_filter_id
+            is set. A larger or more spread-out area of interest is read at a coarser level, so
+            its areas have coarser edges.
 
     DataRequest:
       type: object

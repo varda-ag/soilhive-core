@@ -289,6 +289,56 @@ export const addRasterFilters = async (): Promise<void> => {
     `);
 };
 
+/**
+ * A Raster Filter with one label and an empty table of its name: enabled, and active when `active`.
+ * Enough for checks that read the catalog, not for reading pixels.
+ */
+export const addLabelledRasterFilter = async (id: string, active: boolean): Promise<void> => {
+  const dataSource = await getDataSource();
+  await dataSource.query(
+    `INSERT INTO "raster_filters" (id, name, description, active, mappings)
+     VALUES ($1, $1, '', $2, '{"1": "Cropland"}') ON CONFLICT (id) DO NOTHING`,
+    [id, active],
+  );
+  await dataSource.query(`CREATE TABLE IF NOT EXISTS "${id}" ()`);
+};
+
+/**
+ * An active categorical Raster Filter over `grid`, a raster of 1° pixels in EPSG:4326 whose
+ * top-left corner is (0, number of rows), with 0 as nodata. Each of `overviews` gets an `o_<f>_`
+ * table of pixels f times larger, holding the top-left value of each f × f block.
+ */
+export const addCategoricalRasterFilter = async (
+  id: string,
+  grid: number[][],
+  mappings: Record<string, string>,
+  overviews: number[] = [],
+): Promise<void> => {
+  const dataSource = await getDataSource();
+  const coarsen = (factor: number) => grid.filter((_, r) => r % factor === 0).map(row => row.filter((_, c) => c % factor === 0));
+  const tables: [string, number, number[][]][] = [
+    [id, 1, grid],
+    ...overviews.map((f): [string, number, number[][]] => [`o_${f}_${id}`, f, coarsen(f)]),
+  ];
+  for (const [table, factor, values] of tables) {
+    await dataSource.query(`DROP TABLE IF EXISTS "${table}"`);
+    await dataSource.query(`CREATE TABLE "${table}" (rid serial PRIMARY KEY, rast raster)`);
+    await dataSource.query(
+      `INSERT INTO "${table}" (rast)
+       SELECT ST_SetValues(
+         ST_AddBand(ST_MakeEmptyRaster($1, $2, 0, $3, $4, -$4::float8, 0, 0, 4326), '8BUI'::text, 0, 0),
+         1, 1, 1, $5::float8[])`,
+      [values[0]!.length, values.length, grid.length, factor, values],
+    );
+  }
+  await dataSource.query(
+    `INSERT INTO "raster_filters" (id, name, description, active, mappings, resolution_m)
+     VALUES ($1, $1, '', true, $2::jsonb, 111320)
+     ON CONFLICT (id) DO UPDATE SET active = true, mappings = EXCLUDED.mappings`,
+    [id, JSON.stringify(mappings)],
+  );
+};
+
 /** Builds a DataFilter for `geometry`, storing it through the same path as a real filter submission. */
 export const makeFilter = async (
   entityManager: EntityManager,

@@ -79,19 +79,28 @@ export const isMachineCaller = (token?: Token): boolean => token?.gty === CLIENT
 export const normalizeSubject = (subject: string): string => (subject.includes('@') ? subject.trim().toLowerCase() : subject);
 
 /**
- * A person's access token `email`, normalized. Undefined for a Machine caller, and when the
- * claim is absent or blank: taken as it is, every person whose token carries a blank one would
- * share the Subject `''`, and each other's grants.
+ * The token's `email`, normalized, or undefined when absent or blank. If we kept a blank one, every
+ * person whose token has one would share the Subject `''`, and each other's grants.
  */
-const personEmail = (token?: Token): string | undefined => {
+export const emailClaim = (token?: { email?: unknown }): string | undefined => {
   const email = token?.email;
-  return !isMachineCaller(token) && typeof email === 'string' && email.trim() ? normalizeSubject(email) : undefined;
+  return typeof email === 'string' && email.trim() ? normalizeSubject(email) : undefined;
 };
+
+/** Whether the token check must look up a Sign-in email: a person's token with no `email` claim (docs/adr/0086). */
+export const needsSignInEmail = (token: Token): boolean => !isMachineCaller(token) && !emailClaim(token);
+
+/**
+ * A person's email: the access token's `email`, else their Sign-in email (docs/adr/0086).
+ * Undefined for a Machine caller, and for a person with neither.
+ */
+export const personEmail = (token?: Token): string | undefined =>
+  isMachineCaller(token) ? undefined : (emailClaim(token) ?? token?.signInEmail);
 
 /**
  * Resolves the caller's Subject: Entitlements and every `created_by` will take this value:
  * - A **Machine caller** (`gty` equals client-credentials grant) is its `client_id`.
- * - Everyone else is their `email`, else `sub`. A blank `email` counts as none (see personEmail).
+ * - Everyone else is their email (see personEmail), else `sub`.
  * The result is normalized (see normalizeSubject).
  * Note the ordering: `requireSub` runs first, so a token carrying `client_id` but no `sub` is
  * still a 401 rather than resolving to the client.
@@ -105,10 +114,10 @@ export const getSubject = (requestData: RequestData): string => {
 };
 
 /**
- * The caller's Subject, which must be their email: a person whose access token carries one. A 403
- * with `email_required` for a Machine caller, and for a person whose token has no `email`, whose
- * Subject is then their `sub`. For the flows that grant to the caller and must not grant to a
- * `sub` (docs/adr/0081). `action` completes the message, e.g. "redeem an Invite".
+ * The caller's Subject, which must be their email (see personEmail). A 403 with `email_required`
+ * for a Machine caller, and for a person with no email, whose Subject is then their `sub`. For the
+ * flows that grant to the caller and must not grant to a `sub` (docs/adr/0081). `action` completes
+ * the message, e.g. "redeem an Invite".
  */
 export const requireEmailSubject = (requestData: RequestData, action: string): string => {
   requireSub(requestData);

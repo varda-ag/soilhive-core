@@ -26,6 +26,7 @@ interface PluginDataRequestSubmissionBase {
   dataset_ids?: string[]; // rejected for a soil-index variable
   file_id?: string;
   label_field?: string;
+  unit_raster_filter_id?: string; // one area per labelled pixel value in the filter's AOI; never with file_id or label_field
 }
 
 export interface PluginDescriptiveSubmission extends PluginDataRequestSubmissionBase {
@@ -209,10 +210,14 @@ export type PluginDataRequestData<S extends PluginDataRequestSubmission> = S ext
 // One aggregation area. The results only carry its unit_id: this is where its label and area are.
 export interface PluginAggregationUnit {
   unit_id: string;
-  label: string | null; // value of label_field, when one was given
+  label: string | null; // value of label_field, or of pixel_value's label when the Run resolved it: may repeat
   record_ids: number[];
   area_m2: number | null;
   raster_filtered: boolean; // raster filters applied, so the effective area is below area_m2
+  // The three below are null unless the area came from unit_raster_filter_id, and absent from Runs made before them
+  raster_filter_id?: string | null;
+  pixel_value?: number | null;
+  raster_resolution_m?: number | null; // pixel size the area was made from: coarser for a larger or more spread-out AOI
 }
 
 // What was asked, plus the aggregation areas it resolved to.

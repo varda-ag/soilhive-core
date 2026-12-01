@@ -12,7 +12,7 @@ import { ClassDistributionOutput } from './types';
 
 /** The `class-distribution` Statistics Type: a Class Distribution in the CONTEXT.md sense. */
 export async function runClassDistribution(ctx: RunContext, data: DataRequestJob): Promise<ClassDistributionOutput> {
-  const { jobId, entityManager, units, unitIds, report, assertNotCancelled } = ctx;
+  const { jobId, entityManager, units, unitIds, splitAoi, report, assertNotCancelled } = ctx;
 
   // Re-checked: a processor must not trust job data.
   const problem = parametersProblem(data);
@@ -44,6 +44,7 @@ export async function runClassDistribution(ctx: RunContext, data: DataRequestJob
   } = await computeClassDistribution(entityManager, {
     filter: effectiveFilterOf(ctx),
     unitIds,
+    splitAoi,
     datasetSlugs: resolved.datasetSlugs,
     variable: resolved.staged,
     classSource,

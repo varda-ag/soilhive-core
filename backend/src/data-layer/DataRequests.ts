@@ -9,6 +9,7 @@ import { PG_BOSS_SCHEMA } from '../utils/pgBossSchema';
 import { DataRequestParameters } from '../interfaces/DataRequest';
 import { DataRequestJob } from '../interfaces/Job';
 import { SamplingRange, samplingRangeOf, yearInSamplingRangeSql } from '../jobs/soil-indexes/samplingRange';
+import { UnitRanks, unitMembershipSql, unitPiecesSql, unitRanksParams, unitRanksSql } from './UnitMembership';
 
 /** One row per Observation (or score), before any fan-out across units. */
 const SST_OBS_DDL = `CREATE TEMP TABLE sst_obs (
@@ -30,6 +31,8 @@ export interface StageObservationsOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
+  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0086). */
+  splitAoi?: UnitRanks | undefined;
   /** Dataset slugs to aggregate: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** Narrows to these Soil Properties, in addition to the Filter's own criteria. */
@@ -49,8 +52,6 @@ export const stageObservations = async (
   const checkCancelled = options.assertNotCancelled;
 
   // ── stage 1: units → Features ────────────────────────────────────────────────
-  // DISTINCT is mandatory: a Feature intersects several subdivision pieces of the
-  // same unit (docs/adr/0048), which would otherwise multiply its Observations.
   // Raster-filter parity with coverage comes free: buildRasterSql reads only the `aoi`
   // CTE, and matching_features ⊆ candidate_features = features ∩ aoi, so restricting
   // stage 1 to it is exact and still lets the unit_id be attached by the aoi join.
@@ -60,16 +61,16 @@ export const stageObservations = async (
 
   await em.query(`CREATE TEMP TABLE sst_unit_features (unit_id uuid NOT NULL, feature_id uuid NOT NULL) ON COMMIT DROP`);
   await em.query(
-    `WITH aoi AS MATERIALIZED (
-       SELECT ugs.user_geometry_id AS unit_id, ugs.geom
-       FROM ${schema}.user_geometry_subdivisions ugs
-       WHERE ugs.user_geometry_id = ANY($1::uuid[])
-     )${usesMatchingFeatures ? `,\n       ${rasterCtes}` : ''}
+    `WITH aoi AS MATERIALIZED (${unitPiecesSql('$1')})${usesMatchingFeatures ? `,\n       ${rasterCtes}` : ''}
      INSERT INTO sst_unit_features (unit_id, feature_id)
-     SELECT DISTINCT aoi.unit_id, f.id
-     FROM ${featureSource} f
-     JOIN aoi ON ST_Intersects(f.geom, aoi.geom)`,
-    [unitIds],
+     ${unitMembershipSql({
+       items: `${featureSource} f`,
+       itemId: 'f.id',
+       itemGeom: 'f.geom',
+       pieces: 'aoi',
+       rule: options.splitAoi ? { ranks: unitRanksSql('$2', '$3') } : 'every',
+     })}`,
+    [unitIds, ...(options.splitAoi ? unitRanksParams(options.splitAoi) : [])],
   );
   await em.query('CREATE INDEX ON sst_unit_features (feature_id)');
   await em.query('ANALYZE sst_unit_features');
@@ -145,6 +146,8 @@ export interface StageScoresOptions {
   run: string;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
+  /** Set when the Units split the AOI, so a score belongs to exactly one (docs/adr/0086). */
+  splitAoi?: UnitRanks | undefined;
   /** The Filter's only criteria that apply to scores (docs/adr/0058). */
   samplingRange: SamplingRange;
   onPhase: (description: string, percentage: number) => Promise<void>;
@@ -175,15 +178,17 @@ export const stageScores = async (em: EntityManager, options: StageScoresOptions
   await em.query('CREATE INDEX ON sst_scores USING GIST (pt)');
   await em.query('ANALYZE sst_scores');
 
-  // DISTINCT: a point on a seam between subdivision pieces would join twice.
   await em.query(`CREATE TEMP TABLE sst_unit_features (unit_id uuid NOT NULL, feature_id uuid NOT NULL) ON COMMIT DROP`);
   await em.query(
     `INSERT INTO sst_unit_features (unit_id, feature_id)
-     SELECT DISTINCT ugs.user_geometry_id, s.score_id
-     FROM sst_scores s
-     JOIN ${schema}.user_geometry_subdivisions ugs
-       ON ugs.user_geometry_id = ANY($1::uuid[]) AND ST_Intersects(s.pt, ugs.geom)`,
-    [unitIds],
+     ${unitMembershipSql({
+       items: 'sst_scores s',
+       itemId: 's.score_id',
+       itemGeom: 's.pt',
+       pieces: `(${unitPiecesSql('$1')})`,
+       rule: options.splitAoi ? { ranks: unitRanksSql('$2', '$3') } : 'every',
+     })}`,
+    [unitIds, ...(options.splitAoi ? unitRanksParams(options.splitAoi) : [])],
   );
   await em.query('CREATE INDEX ON sst_unit_features (feature_id)');
   await em.query('ANALYZE sst_unit_features');
@@ -207,6 +212,7 @@ export type StagedVariable = { soilPropertySlug: string } | { soilIndexRun: stri
 export interface StageVariableOptions {
   filter: DataFilter;
   unitIds: string[];
+  splitAoi?: UnitRanks | undefined;
   /** Ignored for a Soil Index Run. */
   datasetSlugs: string[];
   variable: StagedVariable;
@@ -215,11 +221,12 @@ export interface StageVariableOptions {
 }
 
 export const stageVariable = async (em: EntityManager, options: StageVariableOptions): Promise<void> => {
-  const { variable, unitIds, onPhase, assertNotCancelled } = options;
+  const { variable, unitIds, splitAoi, onPhase, assertNotCancelled } = options;
   if ('soilIndexRun' in variable) {
     await stageScores(em, {
       run: variable.soilIndexRun,
       unitIds,
+      splitAoi,
       samplingRange: samplingRangeOf(options.filter.parameters),
       onPhase,
       assertNotCancelled,
@@ -258,6 +265,7 @@ export const toDataRequestParameters = (data: DataRequestJob): DataRequestParame
   filter_id: data.filter_id,
   ...(data.file_id !== undefined ? { file_id: data.file_id } : {}),
   ...(data.label_field !== undefined ? { label_field: data.label_field } : {}),
+  ...(data.unit_raster_filter_id !== undefined ? { unit_raster_filter_id: data.unit_raster_filter_id } : {}),
   ...(data.dataset_ids !== undefined ? { dataset_ids: data.dataset_ids } : {}),
   ...(data.variable !== undefined ? { variable: data.variable } : {}),
   ...(data.variable_x !== undefined ? { variable_x: data.variable_x } : {}),

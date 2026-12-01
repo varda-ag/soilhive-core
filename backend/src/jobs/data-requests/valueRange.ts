@@ -12,7 +12,7 @@ import { SoilIndexValueRange, ValueRangeOutput } from './types';
 
 /** The `value-range` Statistics Type: a Value Range in the CONTEXT.md sense. */
 export async function runValueRange(ctx: RunContext, data: DataRequestJob): Promise<ValueRangeOutput> {
-  const { jobId, entityManager, units, unitIds, report, assertNotCancelled } = ctx;
+  const { jobId, entityManager, units, unitIds, splitAoi, report, assertNotCancelled } = ctx;
 
   // Re-checked: a processor must not trust job data.
   const problem = parametersProblem(data);
@@ -34,6 +34,7 @@ export async function runValueRange(ctx: RunContext, data: DataRequestJob): Prom
   const { overall, windows, datasets } = await computeValueRange(entityManager, {
     filter: effectiveFilterOf(ctx),
     unitIds,
+    splitAoi,
     datasetSlugs: variable.datasetSlugs,
     variable: variable.staged,
     timeAggregation,

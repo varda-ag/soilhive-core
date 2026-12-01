@@ -19,4 +19,17 @@ export interface AggregationUnit {
    * them, so the effective area the statistics cover is smaller than `area_m2`.
    */
   raster_filtered: boolean;
+  /**
+   * The Raster Filter this unit is one pixel value of (`unit_raster_filter_id`, docs/adr/0086); null
+   * for Units from a File or from the Filter's own geometries. Absent from Runs resolved before it.
+   */
+  raster_filter_id: string | null;
+  /** The pixel value whose pixels inside the AOI make up this unit; `label` is that value's label at Run time. */
+  pixel_value: number | null;
+  /**
+   * Size in metres of the pixels this unit was made from: the finest level of the Raster Filter that
+   * stays under `MAX_RASTER_UNIT_PIXELS` over the AOI's bounding box, so a larger or more spread-out
+   * AOI gives a coarser unit.
+   */
+  raster_resolution_m: number | null;
 }
