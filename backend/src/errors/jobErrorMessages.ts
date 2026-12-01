@@ -334,8 +334,11 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
   },
   RUN_RASTER_UNITS_AOI_TOO_LARGE: {
     message:
-      "The area of interest is too large to make aggregation areas from map-based filter '{raster_filter_id}': it covers more than {max_pixels} of its pixels, even at its coarsest level.",
-    actions: ['Draw a smaller area of interest and start the job again.', 'Alternatively, ask your administrator to raise the limit.'],
+      "The area of interest is too large or too spread out to make aggregation areas from map-based filter '{raster_filter_id}': the box around it covers more than {max_pixels} of its pixels, even at its coarsest level.",
+    actions: [
+      'Draw a smaller area of interest, or keep its areas closer together, and start the job again.',
+      'Alternatively, ask your administrator to raise the limit.',
+    ],
   },
   RUN_NO_RASTER_UNITS: {
     message: "Map-based filter '{raster_filter_id}' has no labelled values inside the area of interest.",

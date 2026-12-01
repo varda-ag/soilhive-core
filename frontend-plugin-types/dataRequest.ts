@@ -217,7 +217,7 @@ export interface PluginAggregationUnit {
   // The three below are null unless the area came from unit_raster_filter_id, and absent from Runs made before them
   raster_filter_id?: string | null;
   pixel_value?: number | null;
-  raster_resolution_m?: number | null; // pixel size the area was made from: coarser for a larger AOI
+  raster_resolution_m?: number | null; // pixel size the area was made from: coarser for a larger or more spread-out AOI
 }
 
 // What was asked, plus the aggregation areas it resolved to.

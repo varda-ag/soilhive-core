@@ -28,7 +28,8 @@ export interface AggregationUnit {
   pixel_value: number | null;
   /**
    * Size in metres of the pixels this unit was made from: the finest level of the Raster Filter that
-   * stays under `MAX_RASTER_UNIT_PIXELS` over the AOI, so a larger AOI gives a coarser unit.
+   * stays under `MAX_RASTER_UNIT_PIXELS` over the AOI's bounding box, so a larger or more spread-out
+   * AOI gives a coarser unit.
    */
   raster_resolution_m: number | null;
 }

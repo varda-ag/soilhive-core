@@ -202,8 +202,9 @@ export const withoutRasterFilter = (parameters: FilterCriteria, rasterFilterId: 
  * Filter's AOI becomes one Aggregation Unit, the pixels holding it inside the AOI made into a
  * MultiPolygon, linked to a new Derived Filter.
  *
- * The pixels are read at one level for the whole AOI: the finest that covers it in at most
- * `maxPixels` pixels. The polygons are never simplified, so a map drawing them shows exactly the
+ * The pixels are read at one level for the whole AOI: the finest at which the AOI's bounding box
+ * holds at most `maxPixels` pixels, since that box is the raster the clipped tiles are merged
+ * into. The polygons are never simplified, so a map drawing them shows exactly the
  * areas the Run counted. As in extractUnitsFromFile, everything that can reject the input is
  * checked before a row is written.
  *
@@ -239,9 +240,10 @@ export const unitsFromRasterFilter = async (
     throw new JobError('RUN_NO_RASTER_UNITS', { raster_filter_id: rasterFilterId });
   }
 
-  // Overlapping geometries count twice, which errs towards a coarser level, never past the budget.
-  const [aoi]: { area_deg2: number | null }[] = await entityManager.query(
-    `SELECT SUM(ST_Area(ugs.geom)) AS area_deg2
+  // The bounding box, not the area: the clipped tiles are merged into one raster over the whole box,
+  // so geometries far apart, or one long thin geometry, cost every pixel between their parts too.
+  const [aoi]: { extent_deg2: number | null }[] = await entityManager.query(
+    `SELECT ST_Area(ST_Extent(ugs.geom)::geometry) AS extent_deg2
      FROM ${schema}.user_geometry_subdivisions ugs
      WHERE ugs.user_geometry_id = ANY($1::uuid[])`,
     [filter.geometryIds],
@@ -255,7 +257,7 @@ export const unitsFromRasterFilter = async (
   const level = selectRasterUnitLevel(
     rasterFilterId,
     await existingRelations(entityManager, rasterFilterTables(rasterFilterId)),
-    aoi?.area_deg2 ?? 0,
+    aoi?.extent_deg2 ?? 0,
     [basePixel.width, basePixel.height],
     maxPixels,
   );

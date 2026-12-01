@@ -273,8 +273,8 @@ components:
           nullable: true
           description: >-
             Size in metres of the pixels this area was made from; null unless raster_filter_id
-            is set. A larger area of interest is read at a coarser level, so its areas have
-            coarser edges.
+            is set. A larger or more spread-out area of interest is read at a coarser level, so
+            its areas have coarser edges.
 
     DataRequest:
       type: object

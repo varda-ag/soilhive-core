@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { Polygon } from 'geojson';
+import { MultiPolygon, Polygon } from 'geojson';
 import { unitsFromRasterFilter } from '../../../src/jobs/runs/extractUnits';
 import { FilterCriteria } from '../../../src/interfaces/DatasetFilter';
 import { RequestData } from '../../../src/interfaces/RequestData';
@@ -22,7 +22,7 @@ const AOI = getPolygonFromBbox([0.5, 0.5, 3.5, 3.5]);
 
 const resolve = async (
   rasterFilterId: string,
-  options: { aoi?: Polygon; parameters?: FilterCriteria; maxUnits?: number; maxPixels?: number } = {},
+  options: { aoi?: Polygon | MultiPolygon; parameters?: FilterCriteria; maxUnits?: number; maxPixels?: number } = {},
 ) => {
   const entityManager = await getEntityManager();
   const filter = await makeFilter(entityManager, options.aoi ?? AOI, options.parameters ?? {});
@@ -97,6 +97,23 @@ describe('unitsFromRasterFilter', () => {
     expect((await resolve('rfu_levels', { maxPixels: 9 })).units[0]!.raster_resolution_m).toBe(geographicResolutionM(1));
     expect((await resolve('rfu_levels', { maxPixels: 5 })).units[0]!.raster_resolution_m).toBe(geographicResolutionM(2));
     expect(await failureCode(resolve('rfu_levels', { maxPixels: 2 }))).toBe('RUN_RASTER_UNITS_AOI_TOO_LARGE');
+  });
+
+  it("counts the AOI's bounding box, not its area, so small geometries far apart read a coarser level", async () => {
+    await addCategoricalRasterFilter('rfu_spread', GRID, MAPPINGS, [2]);
+    // Two 0.5° squares in opposite corners: 0.5 square degrees of area, which would pass any budget
+    // here at the base level, but a 3.5° × 3.5° box: 12.25 base pixels, and about 3 of the o_2 table's
+    const spread: MultiPolygon = {
+      type: 'MultiPolygon',
+      coordinates: [getPolygonFromBbox([0.25, 0.25, 0.75, 0.75]).coordinates, getPolygonFromBbox([3.25, 3.25, 3.75, 3.75]).coordinates],
+    };
+
+    const { units } = await resolve('rfu_spread', { aoi: spread, maxPixels: 5 });
+    expect(units.map(({ pixel_value, raster_resolution_m }) => ({ pixel_value, raster_resolution_m }))).toEqual([
+      { pixel_value: 20, raster_resolution_m: geographicResolutionM(2) },
+      { pixel_value: 30, raster_resolution_m: geographicResolutionM(2) },
+    ]);
+    expect(await failureCode(resolve('rfu_spread', { aoi: spread, maxPixels: 2 }))).toBe('RUN_RASTER_UNITS_AOI_TOO_LARGE');
   });
 
   it('fails before writing anything when more values are found than the cap', async () => {
