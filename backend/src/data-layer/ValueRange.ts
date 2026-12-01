@@ -6,11 +6,14 @@ import { DepthRanges } from '../types/enums';
 import { round3 } from '../utils/utils';
 import { nothingToStage, StagedVariable, stageVariable } from './DataRequests';
 import { bucketKeys, valueCount, yearStartSql } from './Buckets';
+import { UnitRanks } from './UnitMembership';
 
 export interface ValueRangeOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
+  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0086). */
+  splitAoi?: UnitRanks | undefined;
   /** Dataset slugs to aggregate: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
   /** A Soil Property's Observations or a Soil Index Run's scores. */
@@ -58,7 +61,7 @@ const toFigures = (raw: RawFigures, scores: boolean): ValueRangeFigures => ({
 
 /** The `value-range` product: count and extremes, request-wide, per Year Window and per Dataset, pre-fan-out. */
 export const computeValueRange = async (entityManager: EntityManager, options: ValueRangeOptions): Promise<ValueRangeResult> => {
-  const { filter, unitIds, datasetSlugs, variable, timeAggregation } = options;
+  const { filter, unitIds, splitAoi, datasetSlugs, variable, timeAggregation } = options;
   const scores = 'soilIndexRun' in variable;
   const progress = options.onPhase ?? (async () => undefined);
   const checkCancelled = options.assertNotCancelled ?? (async () => undefined);
@@ -74,6 +77,7 @@ export const computeValueRange = async (entityManager: EntityManager, options: V
     await stageVariable(em, {
       filter,
       unitIds,
+      splitAoi,
       datasetSlugs,
       variable,
       onPhase: progress,

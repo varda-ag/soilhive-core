@@ -11,6 +11,7 @@ export interface Token extends JwtPayload {
   isDataAdmin: boolean;
   isInternalRequest: boolean;
   pluginId?: string; // Set by the token validator on a Plugin token only, never read from the claims
+  signInEmail?: string | undefined; // The token validator sets it from sign_in_emails, never from a claim (docs/adr/0086)
 }
 
 export interface TokenResponse {

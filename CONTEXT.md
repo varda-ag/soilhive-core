@@ -53,7 +53,7 @@ A persisted combination of one or more AOI geometries and parameter criteria (da
 _Avoid_: Query, search, selection
 
 **Raster Filter**:
-A catalog entry describing a raster-backed classification layer (e.g. land cover, soil groups) that a Filter's `raster_filters` criterion can reference by table name. Distinct from a Filter itself — a Raster Filter is a thing that *can be selected*, not a stored query. Carries two independent status flags: `active` (admin-controlled — whether this Raster Filter is offered to users at all) and `enabled` (computed — whether its backing raster table exists and has value mappings). A Raster Filter can be enabled but inactive (functional but hidden), or active but not enabled (offered but not yet backed by data). Its labels name pixel values: each value has at most one label, several values may share one, and selecting a label selects all of its values. It says what kind of place an area is (its soil, cover, climate or zone), not where it is: that is the **AOI**'s job. In user-facing text, every Raster Filter offered to users sits under "Land & environment"; the admin portal calls them "map-based filters".
+A catalog entry describing a raster-backed classification layer (e.g. land cover, soil groups) that a Filter's `raster_filters` criterion can reference by table name. Distinct from a Filter itself — a Raster Filter is a thing that *can be selected*, not a stored query. Carries two independent status flags: `active` (admin-controlled — whether this Raster Filter is offered to users at all) and `enabled` (computed — whether its backing raster table exists and has value mappings). A Raster Filter can be enabled but inactive (functional but hidden), or active but not enabled (offered but not yet backed by data). Its labels name pixel values: each value has at most one label, several values may share one, and selecting a label selects all of its values. It says what kind of place an area is (its soil, cover, climate or zone), not where it is: that is the **AOI**'s job. A **Run** may also take its **Aggregation Units** from a Raster Filter, splitting the AOI by kind of place into **Raster Filter Units**; it never widens the AOI. In user-facing text, every Raster Filter offered to users sits under "Land & environment"; the admin portal calls them "map-based filters".
 _Avoid_: Filter (a persisted query scope; a Raster Filter is a catalog entry a Filter can reference), "active filter" in the query sense (see Flagged ambiguities — unrelated to the `active` column), map layer (a **Raster Layer** of soil data), geographic or location filter (the **AOI** says where)
 
 **Raster Filter Installation**:
@@ -85,7 +85,7 @@ A Dataset attribute: `public` or `private`. Private Datasets are still discovera
 _Avoid_: Access level, permission, "my datasets" (entitlement concepts — a different axis)
 
 **Subject**:
-The identity a caller acts under, and what **Entitlements** are keyed by and every `created_by`/`updated_by` record holds — a job's included, so a job resolves the same Entitlements its submitter had. For a person it is the token's `email` claim, else its `sub`; for a **Machine caller** it is the client the caller authenticated as, and an email is never consulted even if one is present. Not a synonym for the token's `sub` claim, which is only a fallback and in general is a different string. Which branch supplies a person's Subject is a property of the deployment's identity provider rather than of the caller: on a deployment whose IdP omits `email` from access tokens, *no* person's Subject is ever an email address, and every **Entitlement** granted to one is unreachable. A Subject that contains `@` is held trimmed and in lowercase, whichever claim supplied it, so two spellings of one email are one Subject; any other Subject is held exactly as the token spells it.
+The identity a caller acts under, and what **Entitlements** are keyed by and every `created_by`/`updated_by` record holds — a job's included, so a job resolves the same Entitlements its submitter had. For a person it is the access token's `email` claim, else their **Sign-in email**, else their `sub`; for a **Machine caller** it is the client the caller authenticated as, and an email is never consulted even if one is present. Not a synonym for the token's `sub` claim, which is only a fallback and in general is a different string. Where access tokens carry no `email`, a person who has never signed in to the app (a script holding their token, say) acts under their `sub`, apart from their records made in the app. A Subject that contains `@` is held trimmed and in lowercase, whichever claim supplied it, so two spellings of one email are one Subject; any other Subject is held exactly as the token spells it.
 _Avoid_: sub, user, user id, owner, caller (the requester; the Subject is the resolved value it acts under)
 
 **Machine caller**:
@@ -95,6 +95,10 @@ _Avoid_: Service account (the identity provider's own record for it), bot, API u
 **Signed-in user**:
 A person using the frontend with a live session. A deployment with no identity system has none, so every visitor there is anonymous.
 _Avoid_: Authenticated (also names the deployment's auth mode), logged in, auth
+
+**Sign-in email**:
+The email a person's identity provider gave the app the last time they signed in to it, stored against their `sub`. If the provider gave none, that `sub` has no Sign-in email. Several `sub`s may share one Sign-in email. Taken only from a sign-in, never from an access token. If the provider's email changes, the new one replaces the old, and nothing held under the old email moves.
+_Avoid_: Registration, registered email (registration is the identity provider's sign-up), user, user table, profile (the frontend's id_token profile)
 
 **Password-grant token**:
 The access token the platform issues itself to a person who signs in with a password, on a deployment in password auth mode — the only platform-issued token other systems verify as a person's own, its key published apart from the **Plugin token**'s.
@@ -213,8 +217,12 @@ An auxiliary File attached to one Raster Layer — a technical manual, a predict
 _Avoid_: Related Resources (the Dataset-level list of external URLs — see Flagged ambiguities), attachment, additional resource (the mapping key's name, not the entity's)
 
 **Aggregation Unit**:
-One spatial bucket that soil statistics are reported for — always exactly one **UserGeometry**. When a source file supplies the spatial scope, each geometry in that file becomes one Aggregation Unit; otherwise each UserGeometry of the **Filter** is one. Distinct from a **Feature**: an Aggregation Unit is a boundary that statistics are computed *over*, while a Feature is a sampling location whose Observations are computed *into* one. A **Feature** overlapped by two Aggregation Units belongs to both.
+One spatial bucket that soil statistics are reported for — always exactly one **UserGeometry**. When a source file supplies the spatial scope, each geometry in that file becomes one Aggregation Unit; when a **Raster Filter** does, each of its pixel values found in the **AOI** becomes one **Raster Filter Unit**; otherwise each UserGeometry of the **Filter** is one. Distinct from a **Feature**: an Aggregation Unit is a boundary that statistics are computed *over*, while a Feature is a sampling location whose Observations are computed *into* one. A **Feature** overlapped by two Aggregation Units belongs to both, except between Raster Filter Units, which split the AOI.
 _Avoid_: Feature (a sampling location), AOI (the whole spatial scope, not one bucket), parcel/field/polygon (naming one use rather than the concept), subdivision piece (an internal fragment of a UserGeometry, never a reporting unit)
+
+**Raster Filter Unit**:
+An **Aggregation Unit** made from one pixel value of a **Raster Filter**: the pixels holding that value inside the **AOI**, read at one overview level and made into polygons when the **Run** resolves its Units, and never simplified, so a map drawing them shows exactly what was counted. Keyed by pixel value, never by label: its label is the value's label when the Run resolved it, so two Raster Filter Units of one Run may share a label, a value with no label makes none, and later changes to the mappings change neither. The Raster Filter Units of a Run split its AOI, so a **Feature** or **Scored Geometry** belongs to exactly one of them: on an edge, to the lower pixel value; a polygon, to the Unit it overlaps most (ADR 0086). A larger or more spread-out AOI reads a coarser level, so the same point can fall in different Raster Filter Units in two Runs.
+_Avoid_: Class (a **Class Distribution**'s interval), label unit (several Units may share a label), land-cover unit (one use, not the concept), mask (a Raster Filter as a criterion hides Features; as a source of Units it sorts them)
 
 **Soil Statistics**:
 Count, extremes, mean, spread, percentiles (p05–p95) and **Outliers** of one variable's values (a **Soil Property**'s Observations or a **Soil Index** **Run**'s scores), with no histogram, reported per **Aggregation Unit**, **Dataset**, **Year Window** and depth bucket, like a **Class Distribution**. Raster **Datasets** never contribute, because their measurements are pixels rather than Observations. This is the `descriptive` **Statistics Type**, and it is not the only product computed over Aggregation Units — so "Soil Statistics" names *this* product, never whatever a **Run** happens to have produced. It is a *payload*, not a record: what persists it is the **Data Request** the Run answers.
@@ -281,7 +289,7 @@ One execution of a job that resolves **Aggregation Units** and computes somethin
 _Avoid_: Job (the queue record, which is deleted on retention while the Run's results are not), request, execution, batch, "the statistics" (which Run, which **Statistics Type**?), "the data-requests run" (a Run may come from either queue)
 
 **Derived Filter**:
-A **Filter** created by the system rather than submitted by a user, whose UserGeometries come from a source file. It carries the criteria of the Filter it was derived from and is a fully usable Filter, but it is deliberately outside Filter **content identity**: it never deduplicates against a user's submission, and its stored raw form holds no geometries at all — the only way to read its geometries is to ask for them.
+A **Filter** created by the system rather than submitted by a user, whose UserGeometries come from a source file or a **Raster Filter**. It carries the criteria of the Filter it was derived from and is a fully usable Filter, but it is deliberately outside Filter **content identity**: it never deduplicates against a user's submission, and its stored raw form holds no geometries at all — the only way to read its geometries is to ask for them.
 _Avoid_: System filter, temporary filter, virtual filter (it is persisted and permanent), copy (its geometries differ from the Filter it derives from)
 
 **Data Request**:
@@ -399,10 +407,11 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Raster Layer** belongs to one **Dataset** and names exactly one **Band** of exactly one **File**; a **File** has as many **Raster Layers** as it has mapped **Bands**
 - A **Raster Layer** has zero or more **Raster Layer Assets**, each pointing at one **File**; the same **File** may be an asset of several **Raster Layers** (one per **Band** whose **Band Mapping** declares it)
 - A **Filter** has a *set* of zero or more **UserGeometries** (duplicates in a submission collapse to one); each **UserGeometry** may belong to more than one **Filter**
-- An **Aggregation Unit** *is* one **UserGeometry**; a **Derived Filter** has one Aggregation Unit per geometry of its source file, and equivalent geometries in that file collapse to a single Unit
+- An **Aggregation Unit** *is* one **UserGeometry**; a **Derived Filter** has either one Aggregation Unit per geometry of its source file, equivalent geometries in that file collapsing to a single Unit, or one **Raster Filter Unit** per pixel value of its **Raster Filter** found in the **AOI**
+- A **Raster Filter** cannot be deleted, deactivated or left without mappings while a **Run** taking its Units from it is queued or running; a finished Run never holds it back, because its **Raster Filter Units** are stored UserGeometries that never read the Raster Filter again
 - A data-requests run has exactly one **Statistics Type** and one set of **Aggregation Units**; the Units are resolved identically for every type, and only what is computed over them differs
 - A **Class Distribution** is computed for one variable, which narrows within the **Filter**'s criteria and never widens them; over a **Soil Index** Run's scores only the Filter's sampling dates narrow, and its other criteria are ignored
-- A **Run** computes either one **Statistics Type** or one **Soil Index**, never both; either way it resolves its **Aggregation Units** from one **Filter** and at most one source file, and summarises exactly those Units or scores within them
+- A **Run** computes either one **Statistics Type** or one **Soil Index**, never both; either way it resolves its **Aggregation Units** from one **Filter** and at most one source file or **Raster Filter**, never both, and summarises exactly those Units or scores within them
 - A Soil Index **Run** has zero or more **Scored Geometries**, each with one year; the same location may be scored in several years
 - A **Model Runner** runs one or more **Models**, and each **Model** has exactly one Model Runner
 - A **Model Runner** is pending from its registration until an operator approves it, and while pending it gets no **Runs** and reads no data; only an operator approves it, and decides whether it may read Observations
@@ -426,7 +435,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - Whoever first saves a plugin-owned config item, a **Privileged caller** included, gains `write` on it, granted to its own **Subject** only; every other Entitlement write requires an existing `write` grant or a **Privileged caller** (see ADR 0035)
 - A **Purge** is preceded by exactly one **Archive** and destroys every locally held **Entitlement** to the Dataset; an **Archive** on its own destroys none
 - An **Invite** grants nothing until it is redeemed, and then only to the redeemer's own **Subject**, never to `everyone`; its creator may put into it only **Entitlements** they could grant directly
-- Only a person whose **Subject** is their email can redeem an **Invite** or make an **Access Request**: never a **Machine caller**, nor a person whose access token carries no `email`. Creating an Invite and deciding an Access Request need no email
+- Only a person whose **Subject** is their email can redeem an **Invite** or make an **Access Request**: never a **Machine caller**, nor a person whose Subject is their `sub`. Creating an Invite and deciding an Access Request need no email
 - An **Invite** naming a recipient can be redeemed only by the person whose **Subject** matches it; what is granted goes to that Subject. An attempt by anyone else leaves the Invite pending
 - Every **Invite** expires. One naming a recipient is used up when that recipient redeems it; one naming none is used up by its first redemption, unless its creator made it reusable until it expires
 - Approving an **Access Request** grants straight to the **Subject** that made it; it never becomes an **Invite**
@@ -479,6 +488,9 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 > **Dev:** "Two of my fields overlap, and there's one sampling point in the overlap. Does it count once or twice?"
 > **Domain expert:** "Twice — once in each **Aggregation Unit**. 'Mean pH in this field' has to be the mean pH in that field, whatever else it overlaps. But the `overall` figure counts that **Observation** once, so don't expect the per-unit counts to add up to it."
 
+> **Dev:** "I split my farm by land cover. A sampling point sits exactly on the edge between a cropland pixel and a grassland pixel. Does it count in both?"
+> **Domain expert:** "No. Those are **Raster Filter Units**, and they split the **AOI**: the point goes to the lower pixel value, and a soil polygon goes to the Unit it overlaps most. Overlapping fields are different, because they are two places. Two land covers are two answers about one place, and only one can be right."
+
 > **Dev:** "The farm only sampled 0–30 cm, so why is there nothing at 0–5 or 5–15?"
 > **Domain expert:** "A 0–30 composite's midpoint is 15, so it lands in 15–30. The row's `depth_min`/`depth_max` of 0–30 show it's a composite."
 
@@ -488,8 +500,8 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 > **Dev:** "I filtered on 2018 and got LUCAS, but every row in the Preview table has a blank sampling date. Bug?"
 > **Domain expert:** "No — its Layers recorded no date, so they matched through the **Dataset fallback** on the Dataset's 2018 period. The fallback decides what matches; the rows still show what was recorded. Filter `min_sampling_date: null` instead to see only the data with no recorded date."
 
-> **Dev:** "Jane wants `download` on three private **Datasets**, and her identity provider doesn't put `email` in tokens. Should the admin send her an **Invite**?"
-> **Domain expert:** "Neither an Invite nor an **Access Request** works for her: both need her **Subject** to be her email. A grant on her `sub` would be one nobody can read, and it would stop matching the day the identity provider starts sending `email`. Putting `email` in the access tokens comes first; after that, either one works."
+> **Dev:** "Jane wants `download` on three private **Datasets**, and her identity provider doesn't put `email` in access tokens. Should the admin send her an **Invite**?"
+> **Domain expert:** "Either an Invite or an **Access Request** works: she redeems or asks after signing in to the app, and from then on her **Subject** is her **Sign-in email**. Neither works if the provider gives no email at all: her Subject would be her `sub`, and a grant on it is one nobody can read."
 
 **Preprocessing Steps** (`preprocessing_steps`):
 An optional free-text field on a Dataset that documents the data cleaning and transformation steps applied to the raw source data prior to ingestion. Set by data admins; not computed by the system.
@@ -526,7 +538,7 @@ _Avoid_: Links, references, attachments, additional resources (the Band Mapping 
 
 - **"sub" was used to mean both the token claim and the Subject** — and the two are different strings whenever a token carries an email. Resolved: the **Subject** is what Entitlements and `created_by` are keyed by; `sub` is one claim that only *sometimes* supplies it. The confusion was load-bearing, not cosmetic: the request path resolved Entitlements by email while the job path resolved them by `sub`, so a job saw only `everyone`'s Entitlements and silently skipped private Datasets its submitter was entitled to. Say **Subject** in domain discussions and reserve `sub` for the JWT claim.
 
-- **"A person's email" is not always their Subject.** Where the identity provider leaves `email` out of access tokens, a person still has an email there, but their **Subject** is their `sub`. Resolved: only the access token's `email` counts. **Invites** and **Access Requests** need a Subject that is an email, so the email an Invite names and the Subject it grants to are the same address, ignoring case.
+- **"A person's email" is not always their Subject.** Where the identity provider leaves `email` out of access tokens, a person still has an email there, but the app learns it only when they sign in. Resolved: the access token's `email` counts first, then the person's **Sign-in email**; with neither, their Subject is their `sub`. **Invites** and **Access Requests** need a Subject that is an email, so the email an Invite names and the Subject it grants to are the same address, ignoring case.
 
 - **An Access Request's "country" could be the requester's, their organisation's or their study area's.** Resolved: it is the country the requester lives or works in. A study area belongs in the request's message.
 

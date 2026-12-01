@@ -459,6 +459,70 @@ describe('Testing /raster-filters routes', () => {
     });
   });
 
+  // docs/adr/6: a Run reads the raster filter when it starts, so it must still be there
+  describe('while jobs take their aggregation areas from it', () => {
+    const RUN_QUEUES = [JobQueues.DATA_REQUESTS, JobQueues.SOIL_INDEXES];
+    const repo = async () => (await getDataSource()).getRepository(RasterFilterEntity);
+    const patch = (body: object) => request(app).patch(`/raster-filters/${NEW_ID}`).set(dataAdminAuthHeader).send(body);
+    const put = (body: object) => request(app).put(`/raster-filters/${NEW_ID}/mappings`).set(dataAdminAuthHeader).send(body);
+    const del = () => request(app).delete(`/raster-filters/${NEW_ID}`).set(dataAdminAuthHeader);
+
+    /** A Run taking its units from `rasterFilterId`, left in `state`: no worker serves these queues here. */
+    const enqueueRun = async (queue: JobQueues, state: string, rasterFilterId = NEW_ID) => {
+      const jobId = (await getPgBoss().send(queue, { type: queue, unit_raster_filter_id: rasterFilterId }, { startAfter: 3600 }))!;
+      await (await getDataSource()).query(`UPDATE ${PG_BOSS_SCHEMA}.job SET state = $2 WHERE id = $1`, [jobId, state]);
+    };
+
+    beforeAll(async () => {
+      for (const queue of RUN_QUEUES) {
+        await getPgBoss().createQueue(queue);
+      }
+    });
+
+    beforeEach(async () => {
+      await (await repo()).save({ id: NEW_ID, name: 'New', description: '', active: true, mappings: { '1': 'Forest' } });
+      await markInstalled(NEW_ID);
+    });
+
+    afterEach(async () => {
+      await (await getDataSource()).query(`DELETE FROM ${PG_BOSS_SCHEMA}.job WHERE name = ANY($1)`, [RUN_QUEUES]);
+    });
+
+    it.each([
+      [JobQueues.DATA_REQUESTS, 'created'],
+      [JobQueues.DATA_REQUESTS, 'retry'],
+      [JobQueues.SOIL_INDEXES, 'active'],
+    ])('refuses to deactivate, unlabel or delete it while a %s job is %s', async (queue, state) => {
+      await enqueueRun(queue, state);
+
+      const deactivated = await patch({ active: false });
+      expect(deactivated.statusCode).toBe(409);
+      expect(deactivated.body.detail).toContain('1 queued or running job(s)');
+      expect((await put({})).statusCode).toBe(409);
+      // Inactive, so that only the job refuses the delete
+      await (await repo()).update({ id: NEW_ID }, { active: false });
+      expect((await del()).statusCode).toBe(409);
+      expect(await (await repo()).findOneBy({ id: NEW_ID })).not.toBeNull();
+    });
+
+    it('still takes other labels and other changes, which a job reads once when it starts', async () => {
+      await enqueueRun(JobQueues.DATA_REQUESTS, 'created');
+
+      expect((await put({ '1': 'Woodland', '2': 'Grassland' })).statusCode).toBe(200);
+      expect((await patch({ name: 'Renamed' })).statusCode).toBe(200);
+    });
+
+    it.each(['completed', 'failed', 'cancelled'])('allows all three once the job has %s', async state => {
+      await enqueueRun(JobQueues.SOIL_INDEXES, state);
+      // A job taking its units from another raster filter holds nothing here
+      await enqueueRun(JobQueues.DATA_REQUESTS, 'active', 'land_cover');
+
+      expect((await put({})).statusCode).toBe(200);
+      expect((await patch({ active: false })).statusCode).toBe(200);
+      expect((await del()).statusCode).toBe(204);
+    });
+  });
+
   it('DELETE /files/:fileId refuses the source of a raster filter', async () => {
     const file = await addRasterFile('owned_by_filter.tif');
     await request(app)

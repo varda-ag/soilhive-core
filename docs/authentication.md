@@ -59,7 +59,7 @@ Set the following backend environment variables to enable OIDC authentication (s
 - `OIDC_REDIRECT_URI`: URL the identity provider redirects to after login, typically the app main page (e.g., `http://<BASE_APP_URL>`). The app then returns the user to the page they logged in from
 - `OIDC_POST_LOGOUT_REDIRECT_URI`: URL to redirect after logout (typically the app main page)
 - `OIDC_SILENT_REDIRECT_URI`: URL to redirect after token refresh (typically the app main page)
-- `OIDC_SCOPE`: Set to `openid`
+- `OIDC_SCOPE`: Set to `openid email`, so the id_token carries the person's email (see [Sign-in email](#sign-in-email)). Keycloak adds `email` on its own, so `openid` is enough there
 - `OIDC_ISSUER` (optional): other `iss` values the identity provider's access tokens may carry, besides `OIDC_AUTHORITY`. A comma-separated list, for a provider reached under several hostnames, for example an in-cluster address that Machine callers get their tokens from. Every token's `iss` must be `OIDC_AUTHORITY` or one of these, with or without a trailing slash; `OIDC_AUTHORITY` stays accepted, so listing another issuer never refuses the browser's tokens
 - `OIDC_AUDIENCE` (optional, leave it unset for now): the `aud` values an access token for this API may carry, comma-separated. Without it, a token the identity provider issued to any client of the realm is accepted, and the backend logs a warning at startup. The SoilHive realm adds no `aud` to its access tokens yet, so setting it would refuse every sign-in. To turn it on later, first add an *Audience* mapper to the client in Keycloak (see [Keycloak setup](keycloak-setup.md)) and to the clients of Machine callers, then check that a real token carries the audience
 
@@ -93,29 +93,47 @@ these claims will authenticate callers correctly and still fail to authorise the
 
 | Claim | Read for | If absent |
 | --- | --- | --- |
-| `email` | The Subject of a person | Entitlements granted to an email address never match anyone. Logins still work; access grants silently do nothing. The admin console warns on the dataset settings page when it detects this. Invites can't be redeemed and Access Requests can't be made: both answer 403 with `email_required`. |
+| `email` | The Subject of a person | Optional: the person's [Sign-in email](#sign-in-email) is used instead. |
 | `gty` | Recognising a machine caller — a token obtained through the `client_credentials` grant | The caller is treated as a person, so a machine keys on `sub` instead of `client_id`. Entitlements must then be granted to that `sub`. |
 | `client_id` | The Subject of a machine caller | The machine keys on its `sub`. |
 
 Notes:
 
-- These are claims of the **access token**, not of the id_token. Most providers populate the
-  id_token from the `email` scope but need a separate, provider-specific mapping to put `email`
-  into the access token as well. Keycloak: add a *User Property* mapper for `email` on the client
-  and enable **Add to access token**.
+- To put `email` in the access token too, Keycloak needs a *User Property* mapper for `email` on
+  the client with **Add to access token** on. Other providers have their own setting.
 - `gty` is not a standard JWT access-token claim. Keycloak and Auth0 emit it; many providers do
   not. Only the exact value `client_credentials` is recognised.
 - A machine caller's `email`, if its service-account record has one, is deliberately ignored — its
   identity is the client, so that an edit to the service account in the identity provider cannot
   move the machine's entitlements.
-- A blank `email` counts as absent, so the Subject is the `sub`. Some providers send an empty
-  string, and every person would otherwise share one Subject.
-- `email_verified` is not consulted anywhere. The identity provider is trusted to issue truthful
-  email claims; see `docs/adr/0022-identity-is-the-subject-not-the-token-sub.md`.
-- Redeeming an Invite and making an Access Request need a person whose access token carries
-  `email`, so that what they grant is keyed by that email. The id_token and the userinfo endpoint
-  are never asked. A machine caller can't use either flow. See
+- A blank `email` counts as absent. Some providers send an empty string, and every person would
+  otherwise share one Subject.
+- `email_verified` is not consulted anywhere, in either token. The identity provider is trusted to
+  issue truthful emails; see `docs/adr/0022-identity-is-the-subject-not-the-token-sub.md`.
+- Redeeming an Invite and making an Access Request need a person whose Subject is their email, so
+  that what they grant is keyed by that email. A machine caller can't use either flow. See
   `docs/adr/0081-invites-and-access-requests-need-a-subject-that-is-an-email.md`.
-- Adding the `email` mapper to a deployment that ran without it changes every person's Subject
-  from their `sub` to their email. Entitlements granted to a `sub` stop matching, and the
-  `created_by` rows keyed by it no longer count as that person's. Grant again under the email.
+
+### Sign-in email
+
+A person's Subject is the access token's `email`, else their Sign-in email, else their `sub`
+(`docs/adr/0086`). After sign-in, and after a renew that brings a new id_token, the app sends its
+id_token to `PUT /me`, which stores the email in it against the person's `sub`. The access token
+then needs no `email`, but the id_token does:
+
+- The id_token must carry `email` (`OIDC_SCOPE` above), its `aud` must be `OIDC_CLIENT_ID`, and its
+  `iss` is checked as an access token's is.
+- If it carries none, the person's Subject is their `sub`: grants to emails never match them, and
+  Invites and Access Requests answer 403 with `email_required`. The admin console warns on the
+  dataset settings page.
+- A person who calls the API without ever signing in to the app (a script holding their token)
+  acts under their `sub`, unless the access token carries `email`.
+- A person whose email changes in the identity provider gets the new one as their Subject at their
+  next sign-in. Entitlements granted to the old email stop matching. Grant again under the new one.
+- On a deployment that ran without the `email` claim before Sign-in emails existed, each person's
+  Subject changes from their `sub` to their email at their next sign-in, with the same effect.
+
+**Removing `email` from access tokens.** While the access token carries `email`, the claim wins.
+`PUT /me` logs the warning `The access token email differs from the Sign-in email`, with the
+person's `sub`, for each person whose Subject would change. Check the logs for it before removing
+the claim.

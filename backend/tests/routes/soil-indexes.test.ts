@@ -10,7 +10,7 @@ import { SoilIndexType } from '../../src/types/enums';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
 import { getPolygonFromBbox } from '../../src/utils/geometry';
 import { sleep } from '../../src/utils/utils';
-import { getUserToken } from '../helper';
+import { addLabelledRasterFilter, getUserToken } from '../helper';
 import { addDataset } from '../../src/utils/mock';
 
 const IMMUTABLE = 'public, max-age=31536000, immutable';
@@ -207,6 +207,19 @@ describe('Soil Index Runs', () => {
 
       await submit({ soil_index_type: SoilIndexType.CREA_INDEX, filter_id: uuidv4() }).expect(404);
       await submit(await crea({ label_field: 'name' })).expect(400);
+    });
+
+    it('checks unit_raster_filter_id', async () => {
+      await addLabelledRasterFilter('si_unit_rf_on', true);
+      await addLabelledRasterFilter('si_unit_rf_off', false);
+
+      const combined = await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_on', file_id: 'some-file' })).expect(400);
+      expect(combined.body.detail).toContain('cannot be combined with file_id or label_field');
+      await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_unknown' })).expect(404);
+      // Answered like an unknown one, as GET /raster-filters/{id} answers a caller who is not Privileged
+      await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_off' })).expect(404);
+      const usable = await submit(await crea({ unit_raster_filter_id: 'si_unit_rf_on' })).expect(201);
+      expect(usable.body.request.unit_raster_filter_id).toBe('si_unit_rf_on');
     });
 
     it('rejects a job type, which belongs to POST /jobs', async () => {

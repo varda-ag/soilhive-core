@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth as useReactOidcAuth } from 'react-oidc-context';
 import { ErrorResponse, ErrorTimeout, type UserManager } from 'oidc-client-ts';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +7,7 @@ import { type AuthContext } from './AuthContext';
 import { AuthModes } from './types';
 import { clearToken, saveToken } from './tokenStore';
 import { refreshAccessToken, setSessionEnder, setTokenRefresher } from './tokenRefresher';
-import { getEmailFromAccessToken } from './tokenClaims';
+import { useSignInEmail } from './useSignInEmail';
 import { getCurrentPath, type SigninState } from './signinReturnTo';
 import { type SigninPageState } from './signinPageState';
 import { useSignOutInOtherTab } from './useSignOutInOtherTab';
@@ -167,18 +167,17 @@ export function useOidcAuth(userManager: UserManager): AuthContext {
     return () => setTokenRefresher(undefined);
   }, [userManager]);
 
-  // Entitlements are keyed by the Subject, which the backend resolves email-first from the access
-  // token. If this IdP does not put `email` there, no Subject is ever an email address and every
-  // grant a data admin types is unreachable — silently, since the grant still stores fine. Probe
-  // the current token to find out, and let the Admin Portal say so. Token validity is irrelevant
-  // here: an expired token still reports this IdP's claim mapping accurately.
-  const accessToken = reactOidcAuth.user?.access_token;
-  const isEmailBasedAuth = useMemo(() => !!getEmailFromAccessToken(accessToken), [accessToken]);
-
   // react-oidc-context also sets isLoading during every sign-in/out call (activeNavigator is set
   // then), including the silent renew above. Only the initial session restore leaves sign-in state
   // unknown; hiding the app for the others would remount it and lose page state.
   const isRestoringSession = reactOidcAuth.isLoading && !reactOidcAuth.activeNavigator;
+
+  // Keep below the effect that saves validToken: PUT /me sends the saved token. The backend says
+  // whether the Subject is an email, as the access token may have none (docs/adr/0086). If not, no
+  // grant a data admin types reaches anyone, and the Admin Portal says so. False until it answers.
+  const idToken = validToken ? reactOidcAuth.user?.id_token : undefined;
+  const signInEmail = useSignInEmail(validToken, idToken, isRestoringSession);
+  const isEmailBasedAuth = !!signInEmail.email;
 
   const { t } = useTranslation('common');
   const { showNotification } = useNotifications();
@@ -249,7 +248,8 @@ export function useOidcAuth(userManager: UserManager): AuthContext {
 
   const value: AuthContext = {
     isAuthenticated,
-    isLoading: isRestoringSession,
+    // The first PUT /me holds the app too, so no request goes out under the bare `sub`
+    isLoading: isRestoringSession || signInEmail.isHoldingApp,
     error: reactOidcAuth.error,
     // react-oidc-context keeps an expired user restored from storage. Expose it only while
     // authenticated, like the other providers, or callers gating on `user` send token-less
