@@ -78,10 +78,25 @@
       }
     }
 
+    // Metadata and Access always have the same width: two equal columns as wide as the wider button. Where the
+    // row is narrower than both (the desktop list with a scrollbar), they shrink alike and stay on one line.
     > .Bottom {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
       gap: 0.5rem;
+      width: fit-content;
+      max-width: 100%;
+
+      > .MetadataButton,
+      > .AccessButton {
+        min-width: 0;
+        white-space: nowrap;
+
+        > svg {
+          flex-shrink: 0;
+        }
+      }
 
       > .MetadataButton {
         font-weight: normal;
@@ -89,9 +104,7 @@
         background-color: var(--color-neutral-dark-300);
       }
 
-      // Narrower than a tiny button's 1rem, so it fits beside Metadata in the desktop sidebar, as designed
       > .AccessButton {
-        padding-inline: 0.75rem;
         background-color: var(--color-neutral-white);
       }
     }
