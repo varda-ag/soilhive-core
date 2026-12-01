@@ -25,6 +25,8 @@ export interface Props {
   /** Rendered as data-analytics-value, sent with that event as click_value */
   dataAnalyticsValue?: string;
   ariaLabel?: string;
+  // For a button that shows and hides content: whether it's shown now
+  ariaExpanded?: boolean;
   title?: string;
 }
 
@@ -43,6 +45,7 @@ export function Button({
   dataAnalytics,
   dataAnalyticsValue,
   ariaLabel,
+  ariaExpanded,
   title,
   onClick,
 }: Props) {
@@ -126,6 +129,7 @@ export function Button({
       )}
       disabled={isDisabled}
       aria-label={ariaLabel}
+      aria-expanded={ariaExpanded}
       title={title}
       onClick={onClick}
     >

@@ -102,6 +102,12 @@ Admin-only. Fetches the full list of datasets for the Admin console table, inclu
 ### `useDatasetsSettings(datasetId)`
 Fetches and manages settings for a specific dataset (visibility, access list, whether it allows access requests, publication status, etc.).
 
+### `useAdminAccessRequests()`
+Admin-only. Reads the access requests for the **User requests** page: the pending ones, plus the latest 200 of every state, so no pending request is left out. Returns one row per dataset of each request, pending ones first.
+
+### `useAccessRequestDecision(requestId)`
+Admin-only. Approves or denies one dataset of an access request, with an optional message to the requester, then reads the admins' list again, and, after an approval, the dataset's access list. Shows no toast of its own: the page says what went wrong.
+
 ### `useDatasetsSoilData(datasetId)`
 Fetches and manages the soil data configuration for a dataset during the publication wizard.
 

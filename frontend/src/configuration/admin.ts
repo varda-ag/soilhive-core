@@ -9,6 +9,7 @@ export const ADMIN_ROUTES = {
   DATASETS: 'datasets',
   FILTERS: 'filters',
   EXPORT_SETTINGS: 'export-settings',
+  USER_REQUESTS: 'user-requests',
 };
 
 export const LOOK_AND_FEEL_ROUTES = {
@@ -19,6 +20,11 @@ export const LOOK_AND_FEEL_ROUTES = {
 export const FILTERS_ROUTES = {
   NEW: 'new',
   EDIT: 'edit',
+};
+
+// The tabs of User requests. Additional data (SP-6063) will be the next one.
+export const USER_REQUESTS_ROUTES = {
+  PRIVATE_DATASETS: 'private-datasets',
 };
 
 export const ADMIN_PATHS = {
@@ -34,7 +40,12 @@ export const ADMIN_PATHS = {
   FILTERS_NEW: `${ADMIN_ROOT}/${ADMIN_ROUTES.FILTERS}/${FILTERS_ROUTES.NEW}`,
   FILTERS_EDIT: `${ADMIN_ROOT}/${ADMIN_ROUTES.FILTERS}/${FILTERS_ROUTES.EDIT}`, // followed by /:filterId
   EXPORT_SETTINGS: `${ADMIN_ROOT}/${ADMIN_ROUTES.EXPORT_SETTINGS}`,
+  USER_REQUESTS: `${ADMIN_ROOT}/${ADMIN_ROUTES.USER_REQUESTS}`,
+  USER_REQUESTS_PRIVATE_DATASETS: `${ADMIN_ROOT}/${ADMIN_ROUTES.USER_REQUESTS}/${USER_REQUESTS_ROUTES.PRIVATE_DATASETS}`,
 };
+
+// The settings page of a Dataset, where its access list is
+export const datasetSettingsPath = (datasetId: string) => `${ADMIN_PATHS.DATASETS}/edit/${datasetId}/settings`;
 
 export const PAGE_TITLE_KEYS = {
   [ADMIN_PATHS.TERMS_AND_CONDITIONS]: 'terms_and_conditions.title',
@@ -47,4 +58,6 @@ export const PAGE_TITLE_KEYS = {
   [ADMIN_PATHS.DATASETS]: 'datasets.title',
   [ADMIN_PATHS.FILTERS]: 'filters.title',
   [ADMIN_PATHS.EXPORT_SETTINGS]: 'export_settings.title',
+  [ADMIN_PATHS.USER_REQUESTS]: 'user_requests.title',
+  [ADMIN_PATHS.USER_REQUESTS_PRIVATE_DATASETS]: 'user_requests.title',
 };

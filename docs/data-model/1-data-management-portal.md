@@ -137,7 +137,7 @@ Choose one of the two cards:
 
 Choosing **Private** opens the *Who can access this dataset* panel, where you add the email addresses of the people allowed in. Each address you add is granted preview and download rights on this dataset only. The list is saved as a whole when you publish: whatever is on screen replaces the previous list, so removing an address here revokes that person's access.
 
-Below the list, the **Allow access requests** toggle decides whether other users can ask for access to this dataset themselves, with an access request that a data administrator then approves or denies. It is off for a new dataset, and it is saved when you publish. Turning it off stops new requests only: requests already sent can still be approved or denied. A public dataset takes no requests, so publishing a dataset as public turns the toggle off.
+Below the list, the **Allow access requests** toggle decides whether other users can ask for access to this dataset themselves, with an access request that a data administrator then approves or denies (see [Access requests](#access-requests)). It is off for a new dataset, and it is saved when you publish. Turning it off stops new requests only: requests already sent can still be approved or denied. A public dataset takes no requests, so publishing a dataset as public turns the toggle off.
 
 > **Note:** Granting access by email only works if your platform signs users in with an identifiable email address. If it doesn't, the panel is disabled and a warning explains that no one on the list will actually be granted access, and a private dataset then stays restricted to data administrators. Users can't request access either, so the **Allow access requests** toggle is disabled too and keeps its saved value while the dataset stays private. Contact your platform administrator if per-user access is required.
 
@@ -198,3 +198,37 @@ Publishing can't be undone: there's no going back to the dataset's previous data
 **Discarding it**
 
 Click **Discard** on the version's row to drop it. The version disappears from the list at once, and its files and data are removed in the background. The dataset is untouched, and you can open a new version straight away.
+
+---
+
+## Access requests
+
+When a private dataset allows access requests, users who can't open it can ask for access from the map's list of datasets. Data administrators answer them in the Admin console, under **User requests**, on the **Private datasets** tab.
+
+**The list**
+
+Each row is one dataset that one user asked for: a request for several datasets shows one row for each, and each is answered on its own. A row shows who asked, the dataset, when they asked and where it stands:
+
+| Status | Meaning |
+|---|---|
+| **Pending** | Waiting for an answer |
+| **Approved** | A data administrator gave access |
+| **Declined** | A data administrator refused it |
+| **Withdrawn** | The user took the request back before it was answered |
+
+Pending requests come first, newest first; click a column heading to sort by it instead. Search by the user's name or email, and filter by status and by dataset.
+
+**Answering a request**
+
+Click **Review** to open a row. It shows what the user wrote in the form: their name and email, country, organisation (a link to its website when they gave one) and what they want to use the data for. The copy button next to the name copies these details as plain text, for example to send them on to the data owner.
+
+Write an optional message to the user, up to 180 characters, then click **Accept access** or **Decline access**. Your message is saved with the decision, for the user to read with their request.
+
+- **Accept access** gives the user what they asked for (preview, download or both) on this dataset straight away. Their email then shows in the dataset's access list on its settings page.
+- **Decline access** gives nothing. The user can ask again later.
+
+A request can only be accepted while its dataset is still private and published. If the dataset was made public, unpublished or deleted since the user asked, the row says so and the request can only be declined. If another data administrator answered the same request first, your answer is refused with a message saying so, and the list shows their answer.
+
+**After the answer**
+
+An answer is final for that request. To take back access given through a request, or to give access to someone without one, remove or add their email in the dataset's access list: the **dataset settings page** link in the open row goes there.

@@ -404,12 +404,42 @@ export interface AccessRequestCreated {
   created_at: string;
 }
 
+export type AccessRequestItemStatus = 'pending' | 'approved' | 'denied' | 'withdrawn';
+
 // GET /access-requests/mine: the caller's own view, with each Dataset's item.
 export interface AccessRequestOwn extends AccessRequestCreated {
   items: {
     dataset: { slug: string; name: string };
-    status: 'pending' | 'approved' | 'denied' | 'withdrawn';
+    status: AccessRequestItemStatus;
   }[];
+}
+
+// GET /access-requests: the admins' view (backend/src/types/AccessRequests.ts). Each Dataset in it
+// is decided on its own, and shows what an approval checks: still published, private, not archived.
+export interface AccessRequestAdminView extends AccessRequestCreated {
+  requested_by: string;
+  capabilities: ('preview' | 'download')[];
+  // Null on requests made before the form asked for them
+  message: string | null;
+  requester_name: string | null;
+  country: string | null;
+  organisation: string | null;
+  organisation_website: string | null;
+  items: {
+    dataset: { slug: string; name: string; visibility: 'public' | 'private'; published: boolean; archived: boolean };
+    status: AccessRequestItemStatus;
+    granted: ('preview' | 'download')[] | null;
+    // The admin's message to the requester, on an approval as on a denial
+    reason: string | null;
+    decided_at: string | null;
+    decided_by: string | null;
+  }[];
+}
+
+// POST /access-requests/{id}/decisions: one decision per Dataset. An approval without capabilities
+// grants what was asked for.
+export interface AccessRequestDecisionsBody {
+  decisions: { dataset: string; approve: boolean; reason?: string }[];
 }
 
 /**

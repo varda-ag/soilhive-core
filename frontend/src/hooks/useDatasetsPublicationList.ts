@@ -6,7 +6,7 @@ import { useIngestionStatus } from './useIngestionStatus';
 import { useDatasetErrors } from './useDatasetErrors';
 import { useCreateJobMutation } from './useJobsApi';
 import { queryClient } from '../App';
-import { ADMIN_PATHS } from '../configuration/admin';
+import { ADMIN_PATHS, datasetSettingsPath } from '../configuration/admin';
 import type { DatasetsPublicationListItem } from 'types/datasetsPublication';
 import type { DatasetErrorItem } from 'types/datasetErrors';
 import { type Dataset, GISDataType } from 'types/backend';
@@ -93,7 +93,7 @@ export function useDatasetsPublicationList(): DatasetsPublicationListType {
 
   const onPublish = useCallback(
     (id: string) => {
-      navigate(`${ADMIN_PATHS.DATASETS}/edit/${id}/settings`);
+      navigate(datasetSettingsPath(id));
     },
     [navigate],
   );

@@ -29,6 +29,17 @@ describe('Button component', () => {
     expect(btn).toHaveAttribute('form', 'testForm');
   });
 
+  it('says whether the content it shows and hides is shown', () => {
+    const { rerender } = render(<Button ariaExpanded={false}>Review</Button>);
+    expect(screen.getByTestId('sh-ui-button')).toHaveAttribute('aria-expanded', 'false');
+
+    rerender(<Button ariaExpanded>Review</Button>);
+    expect(screen.getByTestId('sh-ui-button')).toHaveAttribute('aria-expanded', 'true');
+
+    rerender(<Button>Review</Button>);
+    expect(screen.getByTestId('sh-ui-button')).not.toHaveAttribute('aria-expanded');
+  });
+
   it('calls onClick when button is clicked', () => {
     const handleClick = jest.fn();
     render(<Button onClick={handleClick}>Press</Button>);

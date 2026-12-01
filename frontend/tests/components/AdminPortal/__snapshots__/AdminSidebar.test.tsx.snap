@@ -232,6 +232,29 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
                 Export settings
               </span>
             </a>
+            <a
+              aria-disabled="false"
+              class="Link"
+              data-discover="true"
+              data-testid="sh-admin-sidebarlink"
+              href="/admin/user-requests"
+            >
+              <span
+                class="LinkWrapper"
+              >
+                <svg
+                  class="LinkIcon"
+                  data-testid="svg-icon-mock"
+                >
+                  mock-svg
+                </svg>
+              </span>
+              <span
+                class="LinkTitle"
+              >
+                User requests
+              </span>
+            </a>
           </nav>
         </div>
       </div>
@@ -360,6 +383,29 @@ exports[`AdminSidebar renders sidebar for user with only ADMIN_PORTAL_DATA_MENU 
                 class="LinkTitle"
               >
                 Export settings
+              </span>
+            </a>
+            <a
+              aria-disabled="false"
+              class="Link"
+              data-discover="true"
+              data-testid="sh-admin-sidebarlink"
+              href="/admin/user-requests"
+            >
+              <span
+                class="LinkWrapper"
+              >
+                <svg
+                  class="LinkIcon"
+                  data-testid="svg-icon-mock"
+                >
+                  mock-svg
+                </svg>
+              </span>
+              <span
+                class="LinkTitle"
+              >
+                User requests
               </span>
             </a>
           </nav>

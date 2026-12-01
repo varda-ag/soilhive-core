@@ -1,0 +1,85 @@
+.AccessRequestsTable {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+
+  .TableColumn {
+    &:nth-child(1) {
+      width: 32%;
+    }
+    &:nth-child(2) {
+      width: 26%;
+    }
+    &:nth-child(3) {
+      width: 16%;
+      min-width: 8.5rem;
+    }
+    &:nth-child(4) {
+      width: 14%;
+      min-width: 7.5rem;
+    }
+    &:nth-child(5) {
+      text-align: right;
+    }
+
+    :global(.p-sortable-column-icon) {
+      margin-left: 0;
+    }
+  }
+
+  // What an open row shows below it. As specific as the shared table's own cell rule, which comes
+  // first, so this one wins.
+  :global(.p-datatable.sh-primereact-table .p-datatable-tbody > tr.p-datatable-row-expansion) > td {
+    background-color: var(--color-bg-admin);
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+}
+
+.Requester {
+  display: flex;
+  flex-direction: column;
+}
+
+.RequesterName {
+  font-weight: var(--font-weight-bold);
+}
+
+.RequesterEmail {
+  font-size: var(--font-size-xs);
+}
+
+.Date {
+  display: flex;
+  flex-direction: column;
+}
+
+.Status {
+  width: 6.375rem;
+  justify-content: center;
+
+  &.pending {
+    background-color: var(--color-brand-yellow-bg);
+    border-color: var(--color-accent-warning-1000);
+    color: var(--color-accent-warning-1500);
+  }
+  &.approved {
+    background-color: var(--color-brand-green-100);
+    border-color: var(--color-brand-green-600);
+    color: var(--color-brand-green-1000);
+  }
+  &.denied {
+    background-color: var(--color-accent-danger-050);
+    border-color: var(--color-accent-danger-600);
+    color: var(--color-accent-danger-1000);
+  }
+  &.withdrawn {
+    background-color: var(--color-neutral-light);
+    border-color: var(--color-neutral-dark-200);
+    color: var(--color-neutral-dark-600);
+  }
+}
+
+.ReviewButton {
+  min-width: 5.5rem;
+  justify-content: center;
+}
