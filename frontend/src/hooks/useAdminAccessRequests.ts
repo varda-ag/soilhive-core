@@ -25,6 +25,8 @@ export interface AccessRequestRow {
   reason: string | null;
   // An approval needs the Dataset still published, private and not archived; a denial always goes through
   isApprovable: boolean;
+  // A deleted Dataset has no settings page left to manage its access list on
+  isDatasetArchived: boolean;
 }
 
 const STATUS_ORDER: Record<AccessRequestItemStatus, number> = { pending: 0, approved: 1, denied: 2, withdrawn: 3 };
@@ -50,6 +52,7 @@ const rowsOf = (request: AccessRequestAdminView): AccessRequestRow[] =>
     status: item.status,
     reason: item.reason,
     isApprovable: item.dataset.published && item.dataset.visibility === 'private' && !item.dataset.archived,
+    isDatasetArchived: item.dataset.archived,
   }));
 
 // The Access Requests for the admins' queue, one row per Dataset: the pending ones first, newest
@@ -83,5 +86,9 @@ export function useAdminAccessRequests() {
     return [...requests.values()].flatMap(rowsOf).sort(pendingFirstThenNewest);
   }, [all.data, pending.data]);
 
-  return { rows, isLoading: pending.isLoading || all.isLoading, isError: pending.isError || all.isError };
+  // A list never read: the rows would look complete without it. A list that only failed to be read
+  // again keeps its rows, so an open row and the message typed in it stay.
+  const isError = (pending.isError && pending.data === undefined) || (all.isError && all.data === undefined);
+
+  return { rows, isLoading: pending.isLoading || all.isLoading, isError };
 }

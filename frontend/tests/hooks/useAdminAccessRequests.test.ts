@@ -96,6 +96,7 @@ describe('useAdminAccessRequests', () => {
         status: 'pending',
         reason: null,
         isApprovable: true,
+        isDatasetArchived: false,
       },
       expect.objectContaining({ id: 'r1/ds-b', datasetSlug: 'ds-b', status: 'denied', reason: 'Not yet' }),
     ]);
@@ -154,5 +155,53 @@ describe('useAdminAccessRequests', () => {
 
     expect(result.current.isLoading).toBe(true);
     expect(result.current.rows).toEqual([]);
+  });
+
+  it('marks a row whose Dataset was deleted, which has no settings page left', () => {
+    const archived = item('ds-a');
+    mockLists(
+      [request('r1', '2026-11-20T10:00:00.000Z', [{ ...archived, dataset: { ...archived.dataset, archived: true } }, item('ds-b')])],
+      [],
+    );
+
+    const { result } = renderHook(() => useAdminAccessRequests());
+
+    expect(result.current.rows).toEqual([
+      expect.objectContaining({ datasetSlug: 'ds-a', isDatasetArchived: true }),
+      expect.objectContaining({ datasetSlug: 'ds-b', isDatasetArchived: false }),
+    ]);
+  });
+
+  describe('when a list fails', () => {
+    // Each list's own state, as useApiQuery returns it
+    const mockListStates = (pending: object, all: object) => {
+      (useApiQuery as jest.Mock).mockImplementation(({ parameters }: { parameters: [string, string][] }) => ({
+        data: undefined,
+        isLoading: false,
+        isError: false,
+        ...(parameters[0][1] === 'pending' ? pending : all),
+      }));
+    };
+    const latest = [request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a')])];
+
+    it.each([
+      ['the pending list', { isError: true }, { data: latest }],
+      ['the latest list', { data: latest }, { isError: true }],
+    ])("says the requests couldn't be read when %s never was", (_, pending, all) => {
+      mockListStates(pending, all);
+
+      const { result } = renderHook(() => useAdminAccessRequests());
+
+      expect(result.current.isError).toBe(true);
+    });
+
+    it('keeps the rows it has when reading a list again fails', () => {
+      mockListStates({ data: latest, isError: true }, { data: latest });
+
+      const { result } = renderHook(() => useAdminAccessRequests());
+
+      expect(result.current.isError).toBe(false);
+      expect(result.current.rows.map(row => row.id)).toEqual(['r1/ds-a']);
+    });
   });
 });

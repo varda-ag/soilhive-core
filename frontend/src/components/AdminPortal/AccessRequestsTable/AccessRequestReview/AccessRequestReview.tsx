@@ -80,14 +80,16 @@ export function AccessRequestReview({ row }: Props) {
       await decide({ datasetSlug: row.datasetSlug, approve, reason: message });
     } catch (error) {
       setIsSaving(false);
-      // The backend's reason when it refused, e.g. another admin decided first. Not for a 401: its
-      // text ("Authorization header required") means nothing to the admin.
+      // The backend's reason when it refused (a 4xx), e.g. another admin decided first. Not for a
+      // 401, whose text ("Authorization header required") means nothing to the admin, nor for a
+      // server error: a proxy's page has no text ("Unknown error"), and a 500 gives the database's.
       const { status, message: reason } = (error ?? {}) as { status?: number; message?: string };
+      const isRefusal = !!status && status >= 400 && status < 500 && status !== 401;
       showNotification({
         id: 'access-request-decision-failed',
         type: 'error',
         title: t('user_requests.private_datasets.review_panel.decision_failed_title'),
-        message: status && status !== 401 && reason ? reason : t('user_requests.private_datasets.review_panel.decision_failed_message'),
+        message: isRefusal && reason ? reason : t('user_requests.private_datasets.review_panel.decision_failed_message'),
       });
       return;
     }
@@ -107,11 +109,16 @@ export function AccessRequestReview({ row }: Props) {
       <p className={styles.Manage}>
         <InfoIcon className={styles.ManageIcon} aria-hidden />
         <span>
-          <Trans
-            t={t}
-            i18nKey={`user_requests.private_datasets.review_panel.${row.status === 'pending' ? 'manage_pending' : 'manage_decided'}`}
-            components={{ a: <Link className={styles.Link} to={datasetSettingsPath(row.datasetSlug)} /> }}
-          />
+          {/* A deleted Dataset's settings page can't load it */}
+          {row.isDatasetArchived ? (
+            t('user_requests.private_datasets.review_panel.manage_archived')
+          ) : (
+            <Trans
+              t={t}
+              i18nKey={`user_requests.private_datasets.review_panel.${row.status === 'pending' ? 'manage_pending' : 'manage_decided'}`}
+              components={{ a: <Link className={styles.Link} to={datasetSettingsPath(row.datasetSlug)} /> }}
+            />
+          )}
         </span>
       </p>
 

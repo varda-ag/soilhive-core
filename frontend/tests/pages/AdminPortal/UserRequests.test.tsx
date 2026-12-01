@@ -43,6 +43,7 @@ const row = (id: string, overrides: Partial<AccessRequestRow> = {}): AccessReque
   status: 'pending',
   reason: null,
   isApprovable: true,
+  isDatasetArchived: false,
   ...overrides,
 });
 
@@ -146,6 +147,21 @@ describe('UserRequests', () => {
 
     renderPage();
 
+    expect(screen.queryByTestId('access-requests-table')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Search by name or email')).not.toBeInTheDocument();
+  });
+
+  // Not an empty list ("No access requests yet") nor the latest 200 alone, which may leave out old
+  // pending requests
+  it.each([
+    ['neither list', []],
+    ['only one of the two lists', rows],
+  ])("says the requests couldn't be read when %s could be", (_, readRows) => {
+    (useAdminAccessRequests as jest.Mock).mockReturnValue({ rows: readRows, isLoading: false, isError: true });
+
+    renderPage();
+
+    expect(screen.getByText("The access requests couldn't be loaded. Reload the page to try again.")).toBeInTheDocument();
     expect(screen.queryByTestId('access-requests-table')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Search by name or email')).not.toBeInTheDocument();
   });

@@ -687,9 +687,11 @@
             "review": "Review",
             "empty_message": "No access requests yet",
             "empty_search_message": "No access requests match your search or filters",
+            "load_failed": "The access requests couldn't be loaded. Reload the page to try again.",
             "review_panel": {
                 "manage_pending": "You can always manage who can access this dataset by going to the <a>dataset settings page</a> and adding or removing the user email.",
                 "manage_decided": "To give or revoke access to this dataset, you need to go to the <a>dataset settings page</a> and add or remove the user email.",
+                "manage_archived": "This dataset was deleted, so it has no access list to manage.",
                 "copy": "Copy the requester's details",
                 "copied_title": "Details copied",
                 "copied_message": "The requester's details are in your clipboard",

@@ -222,7 +222,7 @@ Pending requests come first, newest first; click a column heading to sort by it 
 
 Click **Review** to open a row. It shows what the user wrote in the form: their name and email, country, organisation (a link to its website when they gave one) and what they want to use the data for. The copy button next to the name copies these details as plain text, for example to send them on to the data owner.
 
-Write an optional message to the user, up to 180 characters, then click **Accept access** or **Decline access**. Your message is saved with the decision, for the user to read with their request.
+Write an optional message to the user, up to 180 characters, then click **Accept access** or **Decline access**. Your message is saved with the decision, but no page shows it to the user yet.
 
 - **Accept access** gives the user what they asked for (preview, download or both) on this dataset straight away. Their email then shows in the dataset's access list on its settings page.
 - **Decline access** gives nothing. The user can ask again later.
@@ -231,4 +231,4 @@ A request can only be accepted while its dataset is still private and published.
 
 **After the answer**
 
-An answer is final for that request. To take back access given through a request, or to give access to someone without one, remove or add their email in the dataset's access list: the **dataset settings page** link in the open row goes there.
+An answer is final for that request. To take back access given through a request, or to give access to someone without one, remove or add their email in the dataset's access list: the **dataset settings page** link in the open row goes there. A deleted dataset has no access list left, so its rows have no link.

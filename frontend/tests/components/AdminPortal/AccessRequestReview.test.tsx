@@ -4,6 +4,7 @@ import { AccessRequestReview } from 'components/AdminPortal/AccessRequestsTable/
 import type { AccessRequestRow } from 'hooks/useAdminAccessRequests';
 import { useAccessRequestDecision } from 'hooks/useAccessRequestDecision';
 import useNotifications from 'hooks/useNotifications';
+import { handleError } from '../../../src/api-client/error';
 
 jest.mock('react-i18next', () => {
   const mock = jest.requireActual('../../__mocks__/react-i18next');
@@ -52,6 +53,7 @@ const row: AccessRequestRow = {
   status: 'pending',
   reason: null,
   isApprovable: true,
+  isDatasetArchived: false,
 };
 
 const renderReview = (overrides: Partial<AccessRequestRow> = {}) =>
@@ -113,6 +115,16 @@ describe('AccessRequestReview', () => {
     expect(screen.getByText(/You can always manage who can access this dataset/)).toBeInTheDocument();
   });
 
+  it.each(['pending', 'approved'] as const)(
+    "doesn't link a deleted Dataset's settings page, which can't load it, on a %s request",
+    status => {
+      renderReview({ status, isApprovable: false, isDatasetArchived: true });
+
+      expect(screen.queryByRole('link', { name: 'dataset settings page' })).not.toBeInTheDocument();
+      expect(screen.getByText('This dataset was deleted, so it has no access list to manage.')).toBeInTheDocument();
+    },
+  );
+
   describe('a pending request', () => {
     it('accepts it with the message, and says so', async () => {
       renderReview();
@@ -172,6 +184,30 @@ describe('AccessRequestReview', () => {
       ['a 401', { status: 401, message: 'Authorization header required' }],
     ])('says the decision was not saved, in its own words, for %s', async (_, error) => {
       decide.mockRejectedValue(error);
+      renderReview();
+
+      fireEvent.click(screen.getByTestId('sh-access-request-accept'));
+
+      await waitFor(() =>
+        expect(showNotification).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'error', message: "The decision couldn't be saved. Try again." }),
+        ),
+      );
+    });
+
+    // As the api-client makes them: a proxy's HTML page has no message, and the backend's 500 sends
+    // the database's own words
+    it.each([
+      ['a 502 from the proxy', { status: 502, body: '<html><body>502 Bad Gateway</body></html>' }],
+      ['a 500', { status: 500, body: JSON.stringify({ detail: 'column "reason" of relation "access_request_items" does not exist' }) }],
+    ])('says the decision was not saved, in its own words, for %s', async (_, { status, body }) => {
+      const response = {
+        status,
+        statusText: '',
+        json: () => Promise.resolve().then(() => JSON.parse(body)),
+        headers: { get: () => null },
+      } as unknown as Response;
+      decide.mockRejectedValue(await handleError(response));
       renderReview();
 
       fireEvent.click(screen.getByTestId('sh-access-request-accept'));

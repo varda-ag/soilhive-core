@@ -22,6 +22,7 @@ const row = (id: string, overrides: Partial<AccessRequestRow> = {}): AccessReque
   status: 'pending',
   reason: null,
   isApprovable: true,
+  isDatasetArchived: false,
   ...overrides,
 });
 

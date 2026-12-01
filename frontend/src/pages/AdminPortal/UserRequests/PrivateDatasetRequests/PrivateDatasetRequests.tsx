@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { MultiSelect } from 'primereact/multiselect';
 
 import { AccessRequestsTable } from 'components/AdminPortal/AccessRequestsTable/AccessRequestsTable';
-import { Loader, TextInput } from 'components/UI';
+import { FormMessage, Loader, TextInput } from 'components/UI';
 import { useAdminAccessRequests } from 'hooks/useAdminAccessRequests';
 import type { AccessRequestItemStatus } from 'types/backend';
 
@@ -14,7 +14,7 @@ const STATUSES: AccessRequestItemStatus[] = ['pending', 'approved', 'denied', 'w
 // The Access Requests to private Datasets, for data admins to accept or decline (ADR 0082)
 export function PrivateDatasetRequests() {
   const { t } = useTranslation('admin');
-  const { rows, isLoading } = useAdminAccessRequests();
+  const { rows, isLoading, isError } = useAdminAccessRequests();
   const [searchValue, setSearchValue] = useState('');
   const [statusFilter, setStatusFilter] = useState<AccessRequestItemStatus[]>([]);
   const [datasetFilter, setDatasetFilter] = useState<string[]>([]);
@@ -48,7 +48,9 @@ export function PrivateDatasetRequests() {
           <p className={styles.Description}>{t('user_requests.private_datasets.description')}</p>
         </div>
         {isLoading && <Loader />}
-        {!isLoading && (
+        {/* Not an empty or partial list, which would look like nothing (or nothing older) to decide */}
+        {!isLoading && isError && <FormMessage type="error" withBackground message={t('user_requests.private_datasets.load_failed')} />}
+        {!isLoading && !isError && (
           <>
             <div className={styles.Filters}>
               <TextInput
