@@ -248,6 +248,34 @@ describe('AccessRequestReview', () => {
       expect(screen.getByTestId('sh-access-request-decline')).toBeEnabled();
     });
 
+    // The list read after the decision failed, or came back from before it
+    it('can be decided again when the row still shows pending after a saved decision', async () => {
+      renderReview();
+
+      fireEvent.click(screen.getByTestId('sh-access-request-accept'));
+
+      await waitFor(() => expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' })));
+      expect(screen.getByTestId('sh-access-request-accept')).toBeEnabled();
+      expect(screen.getByTestId('sh-access-request-decline')).toBeEnabled();
+      expect(screen.getByTestId('sh-ui-textareafield')).toBeEnabled();
+    });
+
+    // A toast whose id is already shown is dropped, so each row's toasts have their own
+    it('gives its toasts an id of their own, so deciding another row right after still says so', async () => {
+      renderReview();
+      fireEvent.click(screen.getByTestId('sh-access-request-accept'));
+      await waitFor(() =>
+        expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'access-request-decided-request-1/ds-a' })),
+      );
+
+      decide.mockRejectedValue({ status: 409, message: 'Already decided' });
+      renderReview({ id: 'request-2/ds-b' });
+      fireEvent.click(screen.getAllByTestId('sh-access-request-decline')[1]);
+      await waitFor(() =>
+        expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'access-request-decision-failed-request-2/ds-b' })),
+      );
+    });
+
     it('can only be declined when its Dataset is no longer private and published', () => {
       renderReview({ isApprovable: false });
 

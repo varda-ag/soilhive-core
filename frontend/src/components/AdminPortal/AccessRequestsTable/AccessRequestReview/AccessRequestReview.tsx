@@ -79,23 +79,29 @@ export function AccessRequestReview({ row }: Props) {
     try {
       await decide({ datasetSlug: row.datasetSlug, approve, reason: message });
     } catch (error) {
-      setIsSaving(false);
       // The backend's reason when it refused (a 4xx), e.g. another admin decided first. Not for a
       // 401, whose text ("Authorization header required") means nothing to the admin, nor for a
       // server error: a proxy's page has no text ("Unknown error"), and a 500 gives the database's.
       const { status, message: reason } = (error ?? {}) as { status?: number; message?: string };
       const isRefusal = !!status && status >= 400 && status < 500 && status !== 401;
+      // One id per row: a toast whose id is already shown is dropped, and the admin may decide
+      // another row while this one's toast is still up
       showNotification({
-        id: 'access-request-decision-failed',
+        id: `access-request-decision-failed-${row.id}`,
         type: 'error',
         title: t('user_requests.private_datasets.review_panel.decision_failed_title'),
         message: isRefusal && reason ? reason : t('user_requests.private_datasets.review_panel.decision_failed_message'),
       });
       return;
+    } finally {
+      // decide() has read the list again by now, so a decided row no longer shows the buttons. If
+      // that read failed or came back with the row still pending, the buttons work again instead of
+      // staying disabled, and a second decision gets the backend's "already decided".
+      setIsSaving(false);
     }
     const outcome = approve ? 'accepted' : 'declined';
     showNotification({
-      id: 'access-request-decided',
+      id: `access-request-decided-${row.id}`,
       type: 'success',
       title: t(`user_requests.private_datasets.review_panel.${outcome}_title`),
       message: t(`user_requests.private_datasets.review_panel.${outcome}_message`, { name: row.requesterName, dataset: row.datasetName }),
