@@ -8,7 +8,8 @@ const skip = ['/health', '/ready', '/docs', '/openapi.json', '/oauth'];
 // A map view fires dozens at once, and each would otherwise hold a connection and a transaction.
 const skipSoilIndexTiles = /^(\/api\/v1)?\/soil-indexes\/[^/]+\/(tiles|scores)(\/|$)/;
 
-// Key sets and Plugin token mints never read the database (docs/adr/0065)
+// Key sets never read the database; a Plugin token mint reads at most a Sign-in email, through the
+// pool (docs/adr/0065, 0086)
 const skipTokenRoutes = /^(\/api\/v1)?\/(\.well-known\/|plugins\/[^/]+\/token$)/;
 
 // Multipart uploads stream the file to storage before their first query, and POST /files then probes

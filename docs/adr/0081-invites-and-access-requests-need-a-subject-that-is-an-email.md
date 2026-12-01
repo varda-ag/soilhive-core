@@ -3,6 +3,8 @@
 **Status:** Accepted (SP-5967)
 
 > **Amended by docs/adr/0085.** A Subject that contains `@` is now stored in lowercase, so a recipient matches exactly. "Ignoring case" and "Subjects stay case-sensitive everywhere else" below no longer apply.
+>
+> **Amended by docs/adr/0086.** A person whose access token has no `email` can redeem and ask once they have signed in to the app: their Subject is then their Sign-in email. The first consequence below holds only for a person whose identity provider gives no email at all.
 
 Redeeming an **Invite** and making an **Access Request** both need the caller's **Subject** to be their email: a person whose access token carries a non-blank `email` (`requireEmailSubject`). Anyone else gets a 403 with `email_required`: a **Machine caller**, whose Subject is its client id, and a person whose access token has no `email`, whose Subject is their `sub`. An Invite that names a recipient can be redeemed only by the person whose Subject matches it, ignoring case. What either flow grants goes to that Subject.
 

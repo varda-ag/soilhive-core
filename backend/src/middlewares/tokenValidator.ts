@@ -19,6 +19,8 @@ import {
   pluginTokenScope,
 } from '../utils/plugin-token-key';
 import { getOidcAudiences, getOidcIssuers } from '../utils/token-issuers';
+import { emailClaim, needsSignInEmail } from '../utils/auth';
+import { getDataSource } from '../utils/data-source';
 
 // Global JWKS client based on env var to fetch the public key
 let client: any | undefined = undefined;
@@ -137,18 +139,59 @@ export const tokenValidator = async (req: Request, scopes: string[]): Promise<bo
   }
   const decodedToken = decoded as Token;
   delete decodedToken.pluginId; // Only the Plugin token branch below sets it, never a claim
+  delete decodedToken.signInEmail; // Only the lookup below sets it, never a claim
   if (verificationKey.kind === 'plugin') {
     applyPluginTokenRules(req, decodedToken, decodedHeader.header.typ);
   }
   // Every refusal happens before the token is attached: on routes whose security also allows no
   // token, the validator drops this handler's error and only authMiddleware's second call refuses
   assertTokenScope(decodedToken, scopes);
+  if (verificationKey.kind === 'idp' && needsSignInEmail(decodedToken)) {
+    decodedToken.signInEmail = await findSignInEmail(req, decodedToken.sub);
+  }
   decodedToken.raw = tokenString; // Putting original token string here
   decodedToken.isSuperAdmin = hasScope(decodedToken, TokenScopes.SUPER_ADMIN);
   decodedToken.isDataAdmin = hasScope(decodedToken, TokenScopes.DATA_ADMIN);
   decodedToken.isInternalRequest = verificationKey.kind !== 'plugin' && hasScope(decodedToken, TokenScopes.INTERNAL_REQUEST); // True on bulk load jobs
   req.customData.token = decodedToken;
   return true;
+};
+
+// One query per request, no cache (docs/adr/0086). Uses the request's connection, or the pool for
+// Plugin token mints and tile reads, which have none (transaction.ts).
+const findSignInEmail = async (req: Request, sub: string): Promise<string | undefined> => {
+  const manager = req.customData?.entityManager ?? (await getDataSource()).manager;
+  const rows: Array<{ email: string | null }> = await manager.query(
+    `SELECT email FROM ${process.env.POSTGRES_SCHEMA}.sign_in_emails WHERE sub = $1`,
+    [sub],
+  );
+  return rows[0]?.email ?? undefined;
+};
+
+/**
+ * The id_token's email, normalized, or undefined when it has none (docs/adr/0086). A 400 unless the
+ * identity provider signed it for this app (`aud` is OIDC_CLIENT_ID), it hasn't expired, and its
+ * `sub` is the caller's.
+ */
+export const verifyIdTokenEmail = async (idToken: string, sub: string): Promise<string | undefined> => {
+  const clientId = process.env.OIDC_CLIENT_ID;
+  const [issuer, ...otherIssuers] = getOidcIssuers();
+  const decodedHeader = jwt.decode(idToken, { complete: true });
+  const kid = decodedHeader && typeof decodedHeader !== 'string' ? decodedHeader.header.kid : undefined;
+  if (!clientId || !issuer || !kid) {
+    throw new ErrorResponse('Invalid id_token', StatusCodes.BAD_REQUEST);
+  }
+  let decoded: JwtPayload;
+  try {
+    const key = await getSigningKeyAsync(kid);
+    decoded = await verifyAsync(idToken, { kind: 'idp', key, issuer: [issuer, ...otherIssuers], audience: [clientId] });
+  } catch (err) {
+    throw new ErrorResponse(`Invalid id_token: ${getErrorMessage(err)}`, StatusCodes.BAD_REQUEST);
+  }
+  if (decoded.sub !== sub) {
+    throw new ErrorResponse('Invalid id_token: it is for another person', StatusCodes.BAD_REQUEST);
+  }
+  return emailClaim({ email: decoded['email'] });
 };
 
 /**
