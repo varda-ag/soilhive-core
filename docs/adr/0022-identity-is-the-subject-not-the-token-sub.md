@@ -1,6 +1,8 @@
 # Identity is the Subject, not the token `sub`
 
 > **Amended by docs/adr/0085.** A Subject that contains `@` is held trimmed and in lowercase, and Filters now use the Subject too.
+>
+> **Amended by docs/adr/0086.** A person whose access token has no `email` acts under their Sign-in email, taken from the id_token when they sign in to the app, so the claim is no longer needed and grants to emails match them. The user table rejected below is now kept, as a lookup only: the Subject is still an email.
 
 Everything that records or authorises a caller — `datasets.created_by`, `files.created_by`, `data_mappings.created_by`, the `entitlements` table's `id`, and (as of SP-5521) a job's `created_by` — is keyed by the **Subject** (`getSubject`, `src/utils/auth.ts`). This is a deliberate inversion of the usual advice to key on the stable opaque `sub`, and jobs were the last place still keying on `sub` directly.
 

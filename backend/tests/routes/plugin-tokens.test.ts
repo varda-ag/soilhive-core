@@ -400,6 +400,8 @@ describe('Plugin tokens', () => {
       '/files/{fileId}/measurement-types',
       // Recipients' emails and who redeemed, as the entitlements reads list other Subjects
       '/invites',
+      // The caller's email: no Plugin Backend needs it (docs/adr/0086)
+      '/me',
       '/model-runner-registrations',
       '/model-runners/{runnerId}/claims/{claimId}/inputs',
       '/model-runners/{runnerId}/claims/{claimId}/units',

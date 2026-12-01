@@ -4,14 +4,18 @@ import { INTERNAL_REQUEST_TOKEN_PAYLOAD } from '../../src/constants/constants';
 import { TOKEN_ISSUER, TokenScopes } from '../../src/types/enums';
 import { getPasswordGrantKey, signPasswordGrantToken } from '../../src/utils/password-grant-key';
 import { createSignedPath } from '../../src/utils/presigned-url';
+import { getDataSource } from '../../src/utils/data-source';
 
 const IDP = 'https://idp.example/realms/soilhive';
 
+// The Sign-in email lookup reads through customData.entityManager: this one finds no row
+const noSignInEmails = { query: async () => [] };
+
 // Helper: build a minimal mock Express Request
-function makeRequest(authHeader?: string): any {
+function makeRequest(authHeader?: string, entityManager: unknown = noSignInEmails): any {
   return {
     headers: authHeader ? { authorization: authHeader } : {},
-    customData: {},
+    customData: { entityManager },
   };
 }
 
@@ -659,5 +663,135 @@ describe('tokenValidator — scopes are matched as whole entries', () => {
   it('answers 403, not a crash, to a token without a scope on a scoped route', async () => {
     const token = signPasswordGrantToken({ iss: TOKEN_ISSUER, sub: 'u1' }, 3600);
     await expect(tokenValidator(makeRequest(`Bearer ${token}`), ['data-admin'])).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sign-in emails (docs/adr/0086)
+// ---------------------------------------------------------------------------
+
+describe('tokenValidator — Sign-in email', () => {
+  let tokenValidator: (req: any, scopes: string[]) => Promise<boolean>;
+  const idpToken = (claims: object) => signTestToken({ iss: IDP, sub: 'u1', scope: 'user', ...claims }, { expiresIn: 3600 });
+
+  beforeEach(async () => {
+    // Before resetModules, so this is the data source the app and clearDatabase use
+    const dataSource = await getDataSource();
+    jest.resetModules();
+    process.env.OIDC_JWKS_URL = 'https://example.com/.well-known/jwks.json';
+    process.env.OIDC_AUTHORITY = IDP;
+    jest.doMock('../../src/services/ConfigService', () => ({
+      __esModule: true,
+      default: { getAuthConfig: jest.fn().mockReturnValue({ authMode: 'oidc' }) },
+    }));
+    jest.doMock('jwks-rsa', () =>
+      jest.fn(() => ({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+        getSigningKey: (_kid: string, cb: Function) => cb(null, { getPublicKey: () => process.env.SELF_SIGNING_SECRET }),
+      })),
+    );
+    // A request with no transaction of its own reads through the pool
+    jest.doMock('../../src/utils/data-source', () => ({ getDataSource: async () => dataSource }));
+    ({ tokenValidator } = await import('../../src/middlewares/tokenValidator'));
+  });
+
+  const store = async (sub: string, email: string | null) =>
+    (await getDataSource()).query(`INSERT INTO sign_in_emails (sub, email) VALUES ($1, $2)`, [sub, email]);
+
+  const validated = async (token: string, entityManager?: unknown) => {
+    const req = makeRequest(`Bearer ${token}`, entityManager ?? (await getDataSource()).manager);
+    expect(await tokenValidator(req, [])).toBe(true);
+    return req.customData.token;
+  };
+
+  it('reads the Sign-in email of a person whose access token has no email', async () => {
+    await store('u1', 'jane@example.com');
+    expect((await validated(idpToken({}))).signInEmail).toBe('jane@example.com');
+    expect((await validated(idpToken({ email: '  ' }))).signInEmail).toBe('jane@example.com');
+  });
+
+  it('reads it through the pool when the request has no transaction', async () => {
+    await store('u1', 'jane@example.com');
+    const req = { headers: { authorization: `Bearer ${idpToken({})}` }, customData: {} } as any;
+    expect(await tokenValidator(req, [])).toBe(true);
+    expect(req.customData.token.signInEmail).toBe('jane@example.com');
+  });
+
+  it('leaves it unset with no row, and with a row that holds no email', async () => {
+    expect((await validated(idpToken({}))).signInEmail).toBeUndefined();
+    await store('u1', null);
+    expect((await validated(idpToken({}))).signInEmail).toBeUndefined();
+  });
+
+  it('looks nothing up when the access token carries an email, or for a Machine caller', async () => {
+    const query = jest.fn(async () => [{ email: 'jane@example.com' }]);
+    expect((await validated(idpToken({ email: 'jane@example.com' }), { query })).signInEmail).toBeUndefined();
+    expect((await validated(idpToken({ gty: 'client_credentials', client_id: 'etl' }), { query })).signInEmail).toBeUndefined();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('never takes a signInEmail claim', async () => {
+    expect((await validated(idpToken({ signInEmail: 'mallory@example.com' }))).signInEmail).toBeUndefined();
+    const query = jest.fn(async () => []);
+    expect(
+      (await validated(idpToken({ email: 'u1@example.com', signInEmail: 'mallory@example.com' }), { query })).signInEmail,
+    ).toBeUndefined();
+  });
+});
+
+describe('verifyIdTokenEmail', () => {
+  const CLIENT_ID = 'soilhive-app';
+  let verifyIdTokenEmail: (idToken: string, sub: string) => Promise<string | undefined>;
+  const idToken = (claims: object) => signTestToken({ iss: IDP, aud: CLIENT_ID, sub: 'u1', ...claims }, { expiresIn: 300 });
+
+  beforeEach(async () => {
+    jest.resetModules();
+    process.env.OIDC_JWKS_URL = 'https://example.com/.well-known/jwks.json';
+    process.env.OIDC_AUTHORITY = IDP;
+    process.env.OIDC_CLIENT_ID = CLIENT_ID;
+    jest.doMock('jwks-rsa', () =>
+      jest.fn(() => ({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+        getSigningKey: (_kid: string, cb: Function) => cb(null, { getPublicKey: () => process.env.SELF_SIGNING_SECRET }),
+      })),
+    );
+    ({ verifyIdTokenEmail } = await import('../../src/middlewares/tokenValidator'));
+  });
+
+  it('gives the email, normalized', async () => {
+    await expect(verifyIdTokenEmail(idToken({ email: ' Jane.Doe@Example.com ' }), 'u1')).resolves.toBe('jane.doe@example.com');
+  });
+
+  it('gives none when the id_token has no email, or a blank one', async () => {
+    await expect(verifyIdTokenEmail(idToken({}), 'u1')).resolves.toBeUndefined();
+    await expect(verifyIdTokenEmail(idToken({ email: '' }), 'u1')).resolves.toBeUndefined();
+  });
+
+  it('refuses an id_token for another person', async () => {
+    await expect(verifyIdTokenEmail(idToken({ email: 'jane@example.com' }), 'u2')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it.each([
+    ['another client', { aud: 'other-client' }],
+    ['another issuer', { iss: 'https://idp.example/realms/other' }],
+  ])('refuses an id_token for %s', async (_case, claims) => {
+    await expect(verifyIdTokenEmail(idToken({ email: 'jane@example.com', ...claims }), 'u1')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('refuses an expired id_token', async () => {
+    const expired = signTestToken({
+      iss: IDP,
+      aud: CLIENT_ID,
+      sub: 'u1',
+      email: 'jane@example.com',
+      exp: Math.floor(Date.now() / 1000) - 60,
+    });
+    await expect(verifyIdTokenEmail(expired, 'u1')).rejects.toMatchObject({ status: 400, message: 'Invalid id_token: jwt expired' });
+  });
+
+  it('refuses something that is not a token, and any id_token without OIDC_CLIENT_ID', async () => {
+    await expect(verifyIdTokenEmail('not-a-token', 'u1')).rejects.toMatchObject({ status: 400 });
+    delete process.env.OIDC_CLIENT_ID;
+    await expect(verifyIdTokenEmail(idToken({ email: 'jane@example.com' }), 'u1')).rejects.toMatchObject({ status: 400 });
   });
 });

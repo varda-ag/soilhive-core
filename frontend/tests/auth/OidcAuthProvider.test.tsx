@@ -61,6 +61,13 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+// useSignInEmail.test.tsx covers GET and PUT /me; a test here may hold the app back with this mock
+const notEmailBased = () => ({ email: null as string | null, isHoldingApp: false });
+const mockUseSignInEmail = jest.fn((_accessToken?: string, _idToken?: string, _isRestoringSession?: boolean) => notEmailBased());
+jest.mock('../../src/auth/useSignInEmail', () => ({
+  useSignInEmail: (...args: Parameters<typeof mockUseSignInEmail>) => mockUseSignInEmail(...args),
+}));
+
 jest.mock('hooks/useApiQuery', () => ({
   useApiQuery: jest.fn(),
 }));
@@ -99,7 +106,7 @@ const removeAccessTokenExpired = jest.fn();
 const signinSilent = mockSigninSilent;
 const rejected = () => new (ErrorResponse as unknown as new (m: string) => Error)('login_required');
 
-type OidcUser = { access_token: string; expired: boolean } | null | undefined;
+type OidcUser = { access_token: string; expired: boolean; id_token?: string } | null | undefined;
 
 // Called on the UserManager, not through react-oidc-context, so a failure to start them shows.
 const signinRedirect = mockSigninRedirect;
@@ -1008,6 +1015,53 @@ describe('OidcAuthProvider token lifecycle', () => {
       const { getByTestId } = renderWhileLoading('signinSilent');
 
       expect(getByTestId('loading')).toHaveTextContent('false');
+    });
+  });
+
+  describe('Sign-in email (ADR 0086)', () => {
+    const EmailState = () => <span data-testid="email-based">{String(useAuthContext().isEmailBasedAuth)}</span>;
+
+    const renderEmailState = (user: OidcUser) => {
+      (useReactOidcAuth as jest.Mock).mockReturnValue(buildAuth(user));
+      return render(
+        <AuthContextProvider>
+          <EmailState />
+        </AuthContextProvider>,
+      );
+    };
+
+    afterEach(() => mockUseSignInEmail.mockImplementation(notEmailBased));
+
+    it('hands useSignInEmail the valid token and its id_token', () => {
+      renderEmailState({ access_token: 'valid-token', expired: false, id_token: 'id-token' });
+
+      expect(mockUseSignInEmail).toHaveBeenLastCalledWith('valid-token', 'id-token', false);
+    });
+
+    it('hands it neither for an expired user', () => {
+      renderEmailState({ access_token: 'stale-token', expired: true, id_token: 'id-token' });
+
+      expect(mockUseSignInEmail).toHaveBeenLastCalledWith(undefined, undefined, false);
+    });
+
+    it('holds the app back while the first PUT /me is in flight', () => {
+      mockUseSignInEmail.mockImplementation(() => ({ email: null, isHoldingApp: true }));
+      const { queryByTestId } = renderEmailState({ access_token: 'valid-token', expired: false, id_token: 'id-token' });
+
+      expect(queryByTestId('email-based')).not.toBeInTheDocument();
+    });
+
+    it('is email-based when the backend gives the Subject as an email', () => {
+      mockUseSignInEmail.mockImplementation(() => ({ email: 'jane@example.com', isHoldingApp: false }));
+      const { getByTestId } = renderEmailState({ access_token: 'valid-token', expired: false });
+
+      expect(getByTestId('email-based')).toHaveTextContent('true');
+    });
+
+    it('is not email-based when it gives none', () => {
+      const { getByTestId } = renderEmailState({ access_token: 'valid-token', expired: false });
+
+      expect(getByTestId('email-based')).toHaveTextContent('false');
     });
   });
 });

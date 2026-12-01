@@ -85,7 +85,7 @@ A Dataset attribute: `public` or `private`. Private Datasets are still discovera
 _Avoid_: Access level, permission, "my datasets" (entitlement concepts — a different axis)
 
 **Subject**:
-The identity a caller acts under, and what **Entitlements** are keyed by and every `created_by`/`updated_by` record holds — a job's included, so a job resolves the same Entitlements its submitter had. For a person it is the token's `email` claim, else its `sub`; for a **Machine caller** it is the client the caller authenticated as, and an email is never consulted even if one is present. Not a synonym for the token's `sub` claim, which is only a fallback and in general is a different string. Which branch supplies a person's Subject is a property of the deployment's identity provider rather than of the caller: on a deployment whose IdP omits `email` from access tokens, *no* person's Subject is ever an email address, and every **Entitlement** granted to one is unreachable. A Subject that contains `@` is held trimmed and in lowercase, whichever claim supplied it, so two spellings of one email are one Subject; any other Subject is held exactly as the token spells it.
+The identity a caller acts under, and what **Entitlements** are keyed by and every `created_by`/`updated_by` record holds — a job's included, so a job resolves the same Entitlements its submitter had. For a person it is the access token's `email` claim, else their **Sign-in email**, else their `sub`; for a **Machine caller** it is the client the caller authenticated as, and an email is never consulted even if one is present. Not a synonym for the token's `sub` claim, which is only a fallback and in general is a different string. Where access tokens carry no `email`, a person who has never signed in to the app (a script holding their token, say) acts under their `sub`, apart from their records made in the app. A Subject that contains `@` is held trimmed and in lowercase, whichever claim supplied it, so two spellings of one email are one Subject; any other Subject is held exactly as the token spells it.
 _Avoid_: sub, user, user id, owner, caller (the requester; the Subject is the resolved value it acts under)
 
 **Machine caller**:
@@ -95,6 +95,10 @@ _Avoid_: Service account (the identity provider's own record for it), bot, API u
 **Signed-in user**:
 A person using the frontend with a live session. A deployment with no identity system has none, so every visitor there is anonymous.
 _Avoid_: Authenticated (also names the deployment's auth mode), logged in, auth
+
+**Sign-in email**:
+The email a person's identity provider gave the app the last time they signed in to it, stored against their `sub`. If the provider gave none, that `sub` has no Sign-in email. Several `sub`s may share one Sign-in email. Taken only from a sign-in, never from an access token. If the provider's email changes, the new one replaces the old, and nothing held under the old email moves.
+_Avoid_: Registration, registered email (registration is the identity provider's sign-up), user, user table, profile (the frontend's id_token profile)
 
 **Password-grant token**:
 The access token the platform issues itself to a person who signs in with a password, on a deployment in password auth mode — the only platform-issued token other systems verify as a person's own, its key published apart from the **Plugin token**'s.
@@ -426,7 +430,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - Whoever first saves a plugin-owned config item, a **Privileged caller** included, gains `write` on it, granted to its own **Subject** only; every other Entitlement write requires an existing `write` grant or a **Privileged caller** (see ADR 0035)
 - A **Purge** is preceded by exactly one **Archive** and destroys every locally held **Entitlement** to the Dataset; an **Archive** on its own destroys none
 - An **Invite** grants nothing until it is redeemed, and then only to the redeemer's own **Subject**, never to `everyone`; its creator may put into it only **Entitlements** they could grant directly
-- Only a person whose **Subject** is their email can redeem an **Invite** or make an **Access Request**: never a **Machine caller**, nor a person whose access token carries no `email`. Creating an Invite and deciding an Access Request need no email
+- Only a person whose **Subject** is their email can redeem an **Invite** or make an **Access Request**: never a **Machine caller**, nor a person whose Subject is their `sub`. Creating an Invite and deciding an Access Request need no email
 - An **Invite** naming a recipient can be redeemed only by the person whose **Subject** matches it; what is granted goes to that Subject. An attempt by anyone else leaves the Invite pending
 - Every **Invite** expires. One naming a recipient is used up when that recipient redeems it; one naming none is used up by its first redemption, unless its creator made it reusable until it expires
 - Approving an **Access Request** grants straight to the **Subject** that made it; it never becomes an **Invite**
@@ -488,8 +492,8 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 > **Dev:** "I filtered on 2018 and got LUCAS, but every row in the Preview table has a blank sampling date. Bug?"
 > **Domain expert:** "No — its Layers recorded no date, so they matched through the **Dataset fallback** on the Dataset's 2018 period. The fallback decides what matches; the rows still show what was recorded. Filter `min_sampling_date: null` instead to see only the data with no recorded date."
 
-> **Dev:** "Jane wants `download` on three private **Datasets**, and her identity provider doesn't put `email` in tokens. Should the admin send her an **Invite**?"
-> **Domain expert:** "Neither an Invite nor an **Access Request** works for her: both need her **Subject** to be her email. A grant on her `sub` would be one nobody can read, and it would stop matching the day the identity provider starts sending `email`. Putting `email` in the access tokens comes first; after that, either one works."
+> **Dev:** "Jane wants `download` on three private **Datasets**, and her identity provider doesn't put `email` in access tokens. Should the admin send her an **Invite**?"
+> **Domain expert:** "Either an Invite or an **Access Request** works: she redeems or asks after signing in to the app, and from then on her **Subject** is her **Sign-in email**. Neither works if the provider gives no email at all: her Subject would be her `sub`, and a grant on it is one nobody can read."
 
 **Preprocessing Steps** (`preprocessing_steps`):
 An optional free-text field on a Dataset that documents the data cleaning and transformation steps applied to the raw source data prior to ingestion. Set by data admins; not computed by the system.
@@ -526,7 +530,7 @@ _Avoid_: Links, references, attachments, additional resources (the Band Mapping 
 
 - **"sub" was used to mean both the token claim and the Subject** — and the two are different strings whenever a token carries an email. Resolved: the **Subject** is what Entitlements and `created_by` are keyed by; `sub` is one claim that only *sometimes* supplies it. The confusion was load-bearing, not cosmetic: the request path resolved Entitlements by email while the job path resolved them by `sub`, so a job saw only `everyone`'s Entitlements and silently skipped private Datasets its submitter was entitled to. Say **Subject** in domain discussions and reserve `sub` for the JWT claim.
 
-- **"A person's email" is not always their Subject.** Where the identity provider leaves `email` out of access tokens, a person still has an email there, but their **Subject** is their `sub`. Resolved: only the access token's `email` counts. **Invites** and **Access Requests** need a Subject that is an email, so the email an Invite names and the Subject it grants to are the same address, ignoring case.
+- **"A person's email" is not always their Subject.** Where the identity provider leaves `email` out of access tokens, a person still has an email there, but the app learns it only when they sign in. Resolved: the access token's `email` counts first, then the person's **Sign-in email**; with neither, their Subject is their `sub`. **Invites** and **Access Requests** need a Subject that is an email, so the email an Invite names and the Subject it grants to are the same address, ignoring case.
 
 - **An Access Request's "country" could be the requester's, their organisation's or their study area's.** Resolved: it is the country the requester lives or works in. A study area belongs in the request's message.
 

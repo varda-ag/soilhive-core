@@ -27,8 +27,8 @@ export type AuthContext = {
   authMode: string;
   /**
    * Whether this deployment can identify individual users by email address, and therefore whether
-   * Entitlements granted to an email are reachable at all. True only under OIDC whose access
-   * tokens carry an `email` claim — see ADR 0022 and `getEmailFromAccessToken`.
+   * a grant to an email reaches anyone at all. True only under OIDC when the backend says the
+   * signed-in person's Subject is an email (GET/PUT /me, ADR 0086).
    */
   isEmailBasedAuth: boolean;
 };
