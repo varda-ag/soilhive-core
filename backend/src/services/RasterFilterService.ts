@@ -133,7 +133,7 @@ export default class RasterFilterService {
    * (docs/adr/0068). Only an installed filter can be labelled, and only with values its raster holds.
    * The CLI's filters have no recorded values, so theirs go unchecked. An empty object unlabels the
    * filter, which disables it, and is refused while Runs take their Aggregation Units from it. Other
-   * labels are not: a Run reads them once, when it starts (docs/adr/0083).
+   * labels are not: a Run reads them once, when it starts (docs/adr/0086).
    */
   putMappings = async (requestData: RequestData, id: string, mappings: Record<string, string>): Promise<AdminRasterFilter> => {
     const repo = requestData.entityManager.getRepository(RasterFilterEntity);

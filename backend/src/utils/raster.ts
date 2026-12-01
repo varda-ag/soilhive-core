@@ -338,7 +338,7 @@ export interface RasterUnitLevel {
 
 /**
  * The finest of a Raster Filter's tables (base, then `o_2` to `o_32`) that covers the AOI in at most
- * `maxPixels` pixels; undefined when even the coarsest is over (docs/adr/0083). Unlike
+ * `maxPixels` pixels; undefined when even the coarsest is over (docs/adr/0086). Unlike
  * selectOverviewTable, which aims at a few hundred pixels to mask, this aims at the most pixels the
  * budget allows: a Unit must place a sampling point, not just tell where data may be.
  *

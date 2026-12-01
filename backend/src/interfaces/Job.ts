@@ -155,7 +155,7 @@ export interface RunJobParameters {
   label_field?: string;
   /**
    * When present, each labelled pixel value of this Raster Filter found in the Filter's AOI becomes
-   * one Aggregation Unit (docs/adr/0083). Never with `file_id` or `label_field`: the Units' labels
+   * one Aggregation Unit (docs/adr/0086). Never with `file_id` or `label_field`: the Units' labels
    * come from the Raster Filter's mappings.
    */
   unit_raster_filter_id?: string;

@@ -217,7 +217,6 @@ describe('soil-indexes job', () => {
       expect(stored.units.every(unit => unit.raster_filtered === false)).toBe(true);
     });
 
-    // docs/adr/0083
     it('takes one area per labelled pixel value of a raster filter, and scores each point in one of them', async () => {
       await addCategoricalRasterFilter(RASTER_FILTER, RASTER_UNITS_GRID, RASTER_UNITS_MAPPINGS);
 
@@ -329,7 +328,6 @@ describe('soil-indexes job', () => {
       expect(rows[0].metadata.unit_id).toBe(units.map(unit => unit.unit_id).sort()[0]);
     });
 
-    // docs/adr/0083: the units split the AOI, so the lower pixel value takes a row on their edge
     it('scores a row on the edge between two raster filter units once, under the lower pixel value', async () => {
       await addCategoricalRasterFilter(RASTER_FILTER, RASTER_UNITS_GRID, RASTER_UNITS_MAPPINGS);
       server.serve(

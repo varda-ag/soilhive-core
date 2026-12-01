@@ -73,7 +73,7 @@ export const computeFilterHash = (userGeometryIds: string[], parameters: FilterC
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 };
 
-/** Where a Derived Filter's UserGeometries came from: a File's geometries, or a Raster Filter's pixel values (docs/adr/0083). */
+/** Where a Derived Filter's UserGeometries came from: a File's geometries, or a Raster Filter's pixel values (docs/adr/0086). */
 export type DerivedFilterSource = { fileId: string } | { rasterFilterId: string };
 
 /**

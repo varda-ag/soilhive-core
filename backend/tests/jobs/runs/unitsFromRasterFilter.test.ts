@@ -8,7 +8,7 @@ import { getPolygonFromBbox } from '../../../src/utils/geometry';
 import { geographicResolutionM } from '../../../src/utils/raster';
 import { addCategoricalRasterFilter, addLabelledRasterFilter, makeFilter } from '../../helper';
 
-// docs/adr/0083. 1° pixels from (0, 0) to (4, 4), the first row on top. 40 has no label, and 10
+// docs/adr/0086. 1° pixels from (0, 0) to (4, 4), the first row on top. 40 has no label, and 10
 // and 30 share one.
 const GRID = [
   [10, 10, 20, 20],

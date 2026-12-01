@@ -290,7 +290,7 @@ describe('processDataRequest', () => {
     });
   });
 
-  describe('aggregation units from a raster filter (docs/adr/0083)', () => {
+  describe('aggregation units from a raster filter', () => {
     const RASTER_FILTER = 'dr_raster_units';
 
     /** Clay and SOC (3 × clay) at each location, in a Dataset of their own. */

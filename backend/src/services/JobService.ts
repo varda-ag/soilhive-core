@@ -414,7 +414,7 @@ export default class JobService {
   };
 
   /**
-   * `unit_raster_filter_id` (docs/adr/0083): a Raster Filter users can select, in place of a File.
+   * `unit_raster_filter_id` (docs/adr/0086): a Raster Filter users can select, in place of a File.
    * Checked again when the Run starts, since it can be deactivated or deleted while the job waits.
    */
   private validateUnitRasterFilter = async (requestData: RequestData, data: RunJobData): Promise<void> => {

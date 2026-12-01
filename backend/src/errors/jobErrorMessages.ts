@@ -324,7 +324,7 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: 'The selected filter has no area of interest, so there is nothing to aggregate over.',
     actions: ['Draw or upload an area of interest, save the filter, then start the job again.'],
   },
-  // Aggregation areas from a map-based filter (docs/adr/0083)
+  // Aggregation areas from a map-based filter (docs/adr/0086)
   RUN_RASTER_FILTER_UNAVAILABLE: {
     message: "Map-based filter '{raster_filter_id}' is no longer available, so no aggregation areas can be made from it.",
     actions: [

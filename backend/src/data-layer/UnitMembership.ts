@@ -1,6 +1,6 @@
 /**
  * Which Aggregation Unit an item belongs to — a Feature, a stored score, or a mock score's source
- * row — decided in one place (docs/adr/0083).
+ * row — decided in one place (docs/adr/0086).
  *
  * Every Run that places items in its Units goes through here rather than joining the subdivision
  * pieces itself, so a rule about membership is written once and every Statistics Type and Soil Index

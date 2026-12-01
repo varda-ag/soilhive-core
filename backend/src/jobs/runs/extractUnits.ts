@@ -28,7 +28,7 @@ export interface ExtractedUnits {
   derivedFilterId: string | null;
 }
 
-/** The Raster Filter fields of a unit from a File or from the Filter's own geometries (docs/adr/0083). */
+/** The Raster Filter fields of a unit from a File or from the Filter's own geometries (docs/adr/0086). */
 const NOT_FROM_A_RASTER_FILTER = { raster_filter_id: null, pixel_value: null, raster_resolution_m: null } as const;
 
 const isPolygonal = (geometry: Geometry | null): geometry is Polygon | MultiPolygon =>
@@ -198,7 +198,7 @@ export const withoutRasterFilter = (parameters: FilterCriteria, rasterFilterId: 
 };
 
 /**
- * Raster Filter case (docs/adr/0083): each labelled pixel value of the Raster Filter found in the
+ * Raster Filter case (docs/adr/0086): each labelled pixel value of the Raster Filter found in the
  * Filter's AOI becomes one Aggregation Unit, the pixels holding it inside the AOI made into a
  * MultiPolygon, linked to a new Derived Filter.
  *

@@ -27,7 +27,7 @@ export const UNIT_A = getPolygonFromBbox([0, 0, 2, 2]);
 export const UNIT_B = getPolygonFromBbox([2.5, 2.5, 4, 4]);
 
 /**
- * A categorical Raster Filter to take Units from (docs/adr/0083), for `addCategoricalRasterFilter`:
+ * A categorical Raster Filter to take Units from (docs/adr/0086), for `addCategoricalRasterFilter`:
  * 1° pixels over [0, 4] × [0, 2], 10 west of x = 2 and 20 east of it, so the two Units share the
  * edge x = 2. The AOI cuts both.
  */

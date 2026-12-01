@@ -6,7 +6,7 @@ import { ErrorResponse } from '../utils/error';
 
 /**
  * Refuses with 409 while a queued or running Run takes its Aggregation Units from the Raster Filter
- * (`unit_raster_filter_id`, docs/adr/0083). A finished Run holds nothing back: its Units are stored
+ * (`unit_raster_filter_id`, docs/adr/0086). A finished Run holds nothing back: its Units are stored
  * UserGeometries that never read the Raster Filter again. A Run submitted at the same time as the
  * change still fails cleanly at start, where the Raster Filter is checked again.
  */

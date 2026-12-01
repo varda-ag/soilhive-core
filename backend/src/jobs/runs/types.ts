@@ -20,7 +20,7 @@ export interface AggregationUnit {
    */
   raster_filtered: boolean;
   /**
-   * The Raster Filter this unit is one pixel value of (`unit_raster_filter_id`, docs/adr/0083); null
+   * The Raster Filter this unit is one pixel value of (`unit_raster_filter_id`, docs/adr/0086); null
    * for Units from a File or from the Filter's own geometries. Absent from Runs resolved before it.
    */
   raster_filter_id: string | null;

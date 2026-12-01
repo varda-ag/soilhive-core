@@ -31,7 +31,7 @@ export interface StageObservationsOptions {
   filter: DataFilter;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
-  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0083). */
+  /** Set when the Units split the AOI, so a Feature belongs to exactly one (docs/adr/0086). */
   splitAoi?: UnitRanks | undefined;
   /** Dataset slugs to aggregate: already entitlement-filtered and raster-free. */
   datasetSlugs: string[];
@@ -146,7 +146,7 @@ export interface StageScoresOptions {
   run: string;
   /** UserGeometry ids that are the Aggregation Units. */
   unitIds: string[];
-  /** Set when the Units split the AOI, so a score belongs to exactly one (docs/adr/0083). */
+  /** Set when the Units split the AOI, so a score belongs to exactly one (docs/adr/0086). */
   splitAoi?: UnitRanks | undefined;
   /** The Filter's only criteria that apply to scores (docs/adr/0058). */
   samplingRange: SamplingRange;

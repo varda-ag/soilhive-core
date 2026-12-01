@@ -459,7 +459,7 @@ describe('Testing /raster-filters routes', () => {
     });
   });
 
-  // docs/adr/0083: a Run reads the raster filter when it starts, so it must still be there
+  // docs/adr/6: a Run reads the raster filter when it starts, so it must still be there
   describe('while jobs take their aggregation areas from it', () => {
     const RUN_QUEUES = [JobQueues.DATA_REQUESTS, JobQueues.SOIL_INDEXES];
     const repo = async () => (await getDataSource()).getRepository(RasterFilterEntity);

@@ -190,7 +190,6 @@ describe('stageObservations', () => {
     ]);
   });
 
-  // docs/adr/0083: overlapping Units share a Feature; Units that split the AOI never do.
   it('puts a Feature in every Unit it meets, or in exactly one when the Units split the AOI', async () => {
     const dataset = await addDataset('stage-split-ds', [-1, -1, 5, 5], GISDataType.POINT);
     const [feature] = await addFeatures(GISDataType.POINT, [[1.5, 1.5]]);

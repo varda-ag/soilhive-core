@@ -215,7 +215,7 @@ A file supplying units must be a spatial vector file with a known EPSG code and 
 
 #### Units from a map-based filter
 
-`unit_raster_filter_id` names a map-based filter (a raster filter, docs/adr/0083) whose classes become the units. It cannot be combined with `file_id` or `label_field`, and the filter must be active and labelled: otherwise submission answers `404`, and a run whose filter was turned off since fails at start with `RUN_RASTER_FILTER_UNAVAILABLE`.
+`unit_raster_filter_id` names a map-based filter (a raster filter, docs/adr/0086) whose classes become the units. It cannot be combined with `file_id` or `label_field`, and the filter must be active and labelled: otherwise submission answers `404`, and a run whose filter was turned off since fails at start with `RUN_RASTER_FILTER_UNAVAILABLE`.
 
 - **One unit per pixel value**, not per label: the pixels holding that value inside `filter_id`'s geometries (the area of interest), made into polygons when the run starts. Values with no label are left out. `RUN_NO_RASTER_UNITS` fails a run that finds no labelled value in the area. The cap counts the values found.
 - **The filter's own `raster_filters`.** When it selects values of the same map-based filter, only those become units, and that filter is not also applied as a mask. Other map-based filters in it still mask, and set `raster_filtered`.

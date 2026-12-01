@@ -51,7 +51,7 @@ export interface RunContext {
   unitIds: string[];
   /**
    * Set when the Units split the AOI, so a Feature or score belongs to exactly one of them rather
-   * than to every Unit it meets (docs/adr/0083); undefined when they may overlap. Each Unit's rank
+   * than to every Unit it meets (docs/adr/0086); undefined when they may overlap. Each Unit's rank
    * is its pixel value. Products hand it on to the membership step and never decide membership
    * themselves.
    */
@@ -163,7 +163,7 @@ export async function processRun<T extends RunJobData, P = void>(
     }
 
     // The Raster Filter that made the Units is not also a mask: its selected values already chose
-    // which Units exist, and each Unit is exactly its pixels (docs/adr/0083).
+    // which Units exist, and each Unit is exactly its pixels (docs/adr/0086).
     const productFilter: DataFilter =
       unit_raster_filter_id !== undefined
         ? { ...filter, parameters: withoutRasterFilter(filter.parameters, unit_raster_filter_id) }
@@ -201,7 +201,7 @@ export async function processRun<T extends RunJobData, P = void>(
         units,
         unitIds: extracted.unitIds,
         // Units from a File or from the Filter's own geometries may overlap, and a Feature in two of
-        // them belongs to both. Units from a Raster Filter split the AOI (docs/adr/0083).
+        // them belongs to both. Units from a Raster Filter split the AOI (docs/adr/0086).
         splitAoi: unit_raster_filter_id !== undefined ? pixelValueRanks(units) : undefined,
         derivedFilterId: extracted.derivedFilterId,
         report,

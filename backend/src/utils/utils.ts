@@ -249,7 +249,7 @@ export const getMaxAggregationUnits = (): number => {
 
 /**
  * Most pixels of a Raster Filter a Run reads over its AOI to make Aggregation Units from it: the
- * finest level under this is used (docs/adr/0083).
+ * finest level under this is used (docs/adr/0086).
  */
 export const getMaxRasterUnitPixels = (): number => {
   return Number(process.env['MAX_RASTER_UNIT_PIXELS']) || 250_000;
