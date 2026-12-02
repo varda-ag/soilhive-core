@@ -29,6 +29,17 @@ export function AccessRequestsTable({ rows, isFiltered }: Props) {
   const toggle = useCallback((id: string) => {
     setExpandedRows(({ [id]: isExpanded, ...others }) => (isExpanded ? others : { ...others, [id]: true }));
   }, []);
+  // By row, the internal comments a save failed on: closing a row removes its panel, so they're
+  // kept here and shown again when it's opened
+  const [unsavedNotes, setUnsavedNotes] = useState<Record<string, string>>({});
+  const handleUnsavedNotesChange = useCallback((id: string, notes: string | null) => {
+    setUnsavedNotes(current => {
+      if (notes !== null) return { ...current, [id]: notes };
+      if (!(id in current)) return current;
+      const { [id]: _saved, ...others } = current;
+      return others;
+    });
+  }, []);
 
   const statusSortFunction = useCallback(
     (event: ColumnSortEvent) =>
@@ -93,7 +104,12 @@ export function AccessRequestsTable({ rows, isFiltered }: Props) {
     [t, statusSortFunction, expandedRows, toggle],
   );
 
-  const rowExpansionTemplate = useCallback((row: AccessRequestRow) => <AccessRequestReview row={row} />, []);
+  const rowExpansionTemplate = useCallback(
+    (row: AccessRequestRow) => (
+      <AccessRequestReview row={row} unsavedNotes={unsavedNotes[row.id]} onUnsavedNotesChange={handleUnsavedNotesChange} />
+    ),
+    [unsavedNotes, handleUnsavedNotesChange],
+  );
 
   return (
     <div className={styles.AccessRequestsTable}>

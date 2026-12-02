@@ -24,11 +24,15 @@ const isWebAddress = (value: string | null): value is string => !!value && /^htt
 
 interface Props {
   row: AccessRequestRow;
+  // The notes a save failed on before the row was closed, shown again in place of the saved ones
+  unsavedNotes?: string;
+  // Told the notes a save failed on, and null once there are none left to save
+  onUnsavedNotesChange?: (rowId: string, notes: string | null) => void;
 }
 
 // What a row of the access requests table shows when it's expanded: who asked and why, the admins'
 // own notes on it, and, while it's pending, the admin's message and decision
-export function AccessRequestReview({ row }: Props) {
+export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }: Props) {
   const { t, i18n } = useTranslation('admin');
   const { showNotification } = useNotifications();
   const { decide } = useAccessRequestDecision(row.requestId);
@@ -41,7 +45,7 @@ export function AccessRequestReview({ row }: Props) {
   const sentMessageTooltipId = useId();
 
   const listedNotes = row.adminNotes ?? '';
-  const [notes, setNotes] = useState(listedNotes);
+  const [notes, setNotes] = useState(unsavedNotes ?? listedNotes);
   // The notes as the backend has them, as far as this row knows
   const [savedNotes, setSavedNotes] = useState(listedNotes);
   const [previousListedNotes, setPreviousListedNotes] = useState(listedNotes);
@@ -101,10 +105,14 @@ export function AccessRequestReview({ row }: Props) {
   // has no buttons left
   const handleNotesBlur = async () => {
     const next = notes.trim();
-    if (next === savedNotes) return;
+    if (next === savedNotes) {
+      onUnsavedNotesChange?.(row.id, null);
+      return;
+    }
     try {
       await saveNotes(next);
       setSavedNotes(next);
+      onUnsavedNotesChange?.(row.id, null);
       showNotification({
         id: `access-request-notes-saved-${row.id}`,
         type: 'success',
@@ -112,7 +120,8 @@ export function AccessRequestReview({ row }: Props) {
         message: t('user_requests.private_datasets.review_panel.admin_notes_saved_message'),
       });
     } catch {
-      // What was typed stays, and leaving the box again tries again
+      // What was typed stays, even if the row is closed, and leaving the box again tries again
+      onUnsavedNotesChange?.(row.id, notes);
       showNotification({
         id: `access-request-notes-failed-${row.id}`,
         type: 'error',

@@ -533,5 +533,45 @@ describe('AccessRequestReview', () => {
       await leaveNotes();
       expect(saveNotes).toHaveBeenCalledTimes(1);
     });
+
+    // The table keeps them while the row is closed, as closing it removes this panel
+    describe('that a save failed on', () => {
+      const onUnsavedNotesChange = jest.fn();
+      const renderWithUnsaved = (unsavedNotes?: string, adminNotes: string | null = 'Saved') =>
+        render(
+          <MemoryRouter>
+            <AccessRequestReview row={{ ...row, adminNotes }} unsavedNotes={unsavedNotes} onUnsavedNotesChange={onUnsavedNotesChange} />
+          </MemoryRouter>,
+        );
+
+      it('are told to the table as typed', async () => {
+        saveNotes.mockRejectedValueOnce({ status: 500 });
+        renderWithUnsaved();
+
+        typeNotes('  Not saved yet ');
+        await leaveNotes();
+
+        expect(onUnsavedNotesChange).toHaveBeenCalledWith('request-1/ds-a', '  Not saved yet ');
+      });
+
+      it('are shown in place of the saved ones, and saved on leaving the box', async () => {
+        renderWithUnsaved('Not saved yet');
+
+        expect(notesBox()).toHaveValue('Not saved yet');
+        await leaveNotes();
+        expect(saveNotes).toHaveBeenCalledWith('Not saved yet');
+        expect(onUnsavedNotesChange).toHaveBeenLastCalledWith('request-1/ds-a', null);
+      });
+
+      it('are dropped when the admin puts back the saved ones', async () => {
+        renderWithUnsaved('Not saved yet');
+
+        typeNotes('Saved');
+        await leaveNotes();
+
+        expect(saveNotes).not.toHaveBeenCalled();
+        expect(onUnsavedNotesChange).toHaveBeenCalledWith('request-1/ds-a', null);
+      });
+    });
   });
 });
