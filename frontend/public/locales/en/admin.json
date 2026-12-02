@@ -675,7 +675,7 @@
             "columns": {
                 "requester": "Requester",
                 "dataset": "Dataset",
-                "requested_at": "Requested date",
+                "requested_at": "Request date",
                 "status": "Status"
             },
             "status": {
@@ -693,6 +693,7 @@
                 "manage_decided": "To give or revoke access to this dataset, you need to go to the <a>dataset settings page</a> and add or remove the user email.",
                 "manage_archived": "This dataset was deleted, so it has no access list to manage.",
                 "copy": "Copy the requester's details",
+                "copy_tooltip": "You can copy the user info from the request access form to send it to the data owner in plain text.",
                 "copied_title": "Details copied",
                 "copied_message": "The requester's details are in your clipboard",
                 "copy_failed_title": "Couldn't copy the details",
@@ -706,8 +707,15 @@
                     "dataset": "Dataset",
                     "intended_use": "Intended use"
                 },
+                "admin_notes_label": "Internal comments for the admin/s",
+                "admin_notes_placeholder": "e.g. “source of data found at link...”",
+                "admin_notes_saved_title": "Internal comments saved",
+                "admin_notes_saved_message": "Only admins can read them",
+                "admin_notes_failed_title": "Internal comments not saved",
+                "admin_notes_failed_message": "They couldn't be saved. Click in the box and out of it to try again.",
                 "message_label": "Optional message to the user",
                 "message_placeholder": "Add context, conditions...",
+                "message_tooltip": "This comment will be read by the user in the profile page",
                 "symbols_left": "symbols left",
                 "sent_message_label": "Message to the user",
                 "withdrawn": "The user withdrew this request.",

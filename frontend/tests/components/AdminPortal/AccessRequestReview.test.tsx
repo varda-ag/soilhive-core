@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { AccessRequestReview } from 'components/AdminPortal/AccessRequestsTable/AccessRequestReview/AccessRequestReview';
 import type { AccessRequestRow } from 'hooks/useAdminAccessRequests';
 import { useAccessRequestDecision } from 'hooks/useAccessRequestDecision';
 import useNotifications from 'hooks/useNotifications';
+import { useUserRequestAdminNotes } from 'hooks/useUserRequestAdminNotes';
+import { TextArea } from 'components/UI';
 import { handleError } from '../../../src/api-client/error';
 
 jest.mock('react-i18next', () => {
@@ -32,9 +34,16 @@ jest.mock('react-i18next', () => {
   };
 });
 jest.mock('hooks/useAccessRequestDecision', () => ({ useAccessRequestDecision: jest.fn() }));
+jest.mock('hooks/useUserRequestAdminNotes', () => ({ useUserRequestAdminNotes: jest.fn() }));
 jest.mock('hooks/useNotifications', () => ({ __esModule: true, default: jest.fn() }));
+// The real TextArea, watched for the label tooltip it gets: the test's SVG icons drop its attributes
+jest.mock('components/UI', () => {
+  const actual = jest.requireActual('components/UI');
+  return { ...actual, TextArea: jest.fn(actual.TextArea) };
+});
 
 const decide = jest.fn();
+const saveNotes = jest.fn();
 const showNotification = jest.fn();
 const writeText = jest.fn();
 
@@ -52,6 +61,7 @@ const row: AccessRequestRow = {
   datasetName: 'Downforce Technologies Limited',
   status: 'pending',
   reason: null,
+  adminNotes: null,
   isApprovable: true,
   isDatasetArchived: false,
 };
@@ -63,11 +73,22 @@ const renderReview = (overrides: Partial<AccessRequestRow> = {}) =>
     </MemoryRouter>,
   );
 
-const typeMessage = (text: string) => fireEvent.change(screen.getByTestId('sh-ui-textareafield'), { target: { value: text } });
+const messageBox = () => screen.getByRole('textbox', { name: /Optional message to the user/ });
+const notesBox = () => screen.getByRole('textbox', { name: /Internal comments for the admin\/s/ });
+const typeMessage = (text: string) => fireEvent.change(messageBox(), { target: { value: text } });
+const typeNotes = (text: string) => fireEvent.change(notesBox(), { target: { value: text } });
+// Leaving the box saves the notes
+const leaveNotes = async () => {
+  await act(async () => {
+    fireEvent.blur(notesBox());
+  });
+};
 
 describe('AccessRequestReview', () => {
   beforeEach(() => {
     (useAccessRequestDecision as jest.Mock).mockReturnValue({ decide });
+    (useUserRequestAdminNotes as jest.Mock).mockReturnValue({ saveNotes });
+    saveNotes.mockResolvedValue({});
     (useNotifications as jest.Mock).mockReturnValue({ showNotification });
     decide.mockResolvedValue({});
     writeText.mockResolvedValue(undefined);
@@ -86,6 +107,7 @@ describe('AccessRequestReview', () => {
     expect(screen.getByText('Italy')).toBeInTheDocument();
     expect(screen.getByText('Comparing soil acidity projections with field measurements.')).toBeInTheDocument();
     expect(useAccessRequestDecision).toHaveBeenCalledWith('request-1');
+    expect(useUserRequestAdminNotes).toHaveBeenCalledWith('request-1');
   });
 
   it("links the organisation to its website, in a new tab, and doesn't link a non-web address", () => {
@@ -222,9 +244,23 @@ describe('AccessRequestReview', () => {
     it('takes a message of up to 180 characters', () => {
       renderReview();
 
-      expect(screen.getByTestId('sh-ui-textareafield')).toHaveAttribute('maxLength', '180');
+      expect(messageBox()).toHaveAttribute('maxLength', '180');
       typeMessage('Cite it.');
-      expect(screen.getByTestId('sh-ui-textarea-counter')).toHaveTextContent('172 symbols left');
+      expect(screen.getByText('172 symbols left')).toBeInTheDocument();
+    });
+
+    it('says, on an info icon by the message box, that the requester reads the message on their profile page', () => {
+      renderReview();
+
+      expect(TextArea).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'message',
+          label: 'Optional message to the user',
+          labelTooltip: 'This comment will be read by the user in the profile page',
+          labelTooltipPlace: 'right',
+        }),
+        undefined,
+      );
     });
 
     it("can't be decided again while a decision is saved and the list read again", () => {
@@ -235,7 +271,8 @@ describe('AccessRequestReview', () => {
 
       expect(screen.getByTestId('sh-access-request-accept')).toBeDisabled();
       expect(screen.getByTestId('sh-access-request-decline')).toBeDisabled();
-      expect(screen.getByTestId('sh-ui-textareafield')).toBeDisabled();
+      expect(messageBox()).toBeDisabled();
+      expect(notesBox()).toBeEnabled();
     });
 
     it('can be decided again after a refusal', async () => {
@@ -257,7 +294,7 @@ describe('AccessRequestReview', () => {
       await waitFor(() => expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' })));
       expect(screen.getByTestId('sh-access-request-accept')).toBeEnabled();
       expect(screen.getByTestId('sh-access-request-decline')).toBeEnabled();
-      expect(screen.getByTestId('sh-ui-textareafield')).toBeEnabled();
+      expect(messageBox()).toBeEnabled();
     });
 
     // A toast whose id is already shown is dropped, so each row's toasts have their own
@@ -293,9 +330,19 @@ describe('AccessRequestReview', () => {
     expect(screen.getByText('Message to the user')).toBeInTheDocument();
     expect(screen.getByText('Cite the dataset.')).toBeInTheDocument();
     expect(screen.getByText(/To give or revoke access to this dataset/)).toBeInTheDocument();
-    expect(screen.queryByTestId('sh-ui-textareafield')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Optional message to the user/ })).not.toBeInTheDocument();
     expect(screen.queryByTestId('sh-access-request-accept')).not.toBeInTheDocument();
     expect(screen.queryByTestId('sh-access-request-decline')).not.toBeInTheDocument();
+  });
+
+  it("says, on an info icon by a decided request's message, that the requester reads it on their profile page", () => {
+    renderReview({ status: 'denied', reason: 'Cite the dataset.' });
+
+    const label = screen.getByText('Message to the user');
+    expect(within(label).getByTestId('sh-access-request-sent-message-info')).toHaveAttribute(
+      'data-tooltip-content',
+      'This comment will be read by the user in the profile page',
+    );
   });
 
   it('shows no message to the requester when the admin wrote none', () => {
@@ -309,6 +356,18 @@ describe('AccessRequestReview', () => {
 
     expect(screen.getByText('The user withdrew this request.')).toBeInTheDocument();
     expect(screen.queryByTestId('sh-access-request-accept')).not.toBeInTheDocument();
+  });
+
+  it('says, on hovering the copy button, what it copies and what for', () => {
+    renderReview();
+
+    const copyButton = screen.getByRole('button', { name: "Copy the requester's details" });
+    expect(copyButton).toHaveAttribute(
+      'data-tooltip-content',
+      'You can copy the user info from the request access form to send it to the data owner in plain text.',
+    );
+    // Not the browser's own tooltip as well
+    expect(copyButton).not.toHaveAttribute('title');
   });
 
   it("copies the requester's details as plain text, for the data owner", async () => {
@@ -353,5 +412,126 @@ describe('AccessRequestReview', () => {
     });
 
     expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: "Couldn't copy the details" }));
+  });
+
+  describe("the admins' internal comments", () => {
+    it.each(['pending', 'approved', 'denied', 'withdrawn'] as const)('shows them on a %s request', status => {
+      renderReview({ status, adminNotes: 'Owner asked for the project plan' });
+
+      expect(notesBox()).toHaveValue('Owner asked for the project plan');
+      expect(notesBox()).toHaveAttribute('placeholder', 'e.g. “source of data found at link...”');
+      expect(notesBox()).toBeEnabled();
+    });
+
+    it('come before the message to the user, as in the design', () => {
+      renderReview();
+
+      expect(notesBox().compareDocumentPosition(messageBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('take up to 180 characters', () => {
+      renderReview();
+
+      expect(notesBox()).toHaveAttribute('maxLength', '180');
+      typeNotes('Ask the owner.');
+      expect(screen.getByText('166 symbols left')).toBeInTheDocument();
+    });
+
+    it('are saved, trimmed, when the admin leaves the box, and it says so', async () => {
+      renderReview();
+
+      typeNotes('  Source of data found at the owner’s site  ');
+      await leaveNotes();
+
+      expect(saveNotes).toHaveBeenCalledWith('Source of data found at the owner’s site');
+      expect(showNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'access-request-notes-saved-request-1/ds-a',
+          type: 'success',
+          title: 'Internal comments saved',
+          message: 'Only admins can read them',
+        }),
+      );
+      expect(decide).not.toHaveBeenCalled();
+    });
+
+    it("aren't saved again when the admin leaves the box without changing them", async () => {
+      renderReview({ adminNotes: 'Ask the owner.' });
+
+      await leaveNotes();
+      typeNotes('Ask the owner.  ');
+      await leaveNotes();
+      expect(saveNotes).not.toHaveBeenCalled();
+
+      typeNotes('Asked the owner.');
+      await leaveNotes();
+      await leaveNotes();
+      expect(saveNotes).toHaveBeenCalledTimes(1);
+    });
+
+    it('are cleared when the admin empties the box', async () => {
+      renderReview({ adminNotes: 'Ask the owner.' });
+
+      typeNotes('   ');
+      await leaveNotes();
+
+      expect(saveNotes).toHaveBeenCalledWith('');
+    });
+
+    it("say when they couldn't be saved, keep what was typed, and are saved on leaving the box again", async () => {
+      saveNotes.mockRejectedValueOnce({ status: 500, message: 'Something broke' });
+      renderReview();
+
+      typeNotes('Ask the owner.');
+      await leaveNotes();
+
+      expect(showNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'access-request-notes-failed-request-1/ds-a',
+          type: 'error',
+          title: 'Internal comments not saved',
+          message: "They couldn't be saved. Click in the box and out of it to try again.",
+        }),
+      );
+      expect(notesBox()).toHaveValue('Ask the owner.');
+
+      await leaveNotes();
+      expect(saveNotes).toHaveBeenCalledTimes(2);
+      expect(showNotification).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'success', title: 'Internal comments saved' }));
+    });
+
+    // By another admin, or on the request's row for another Dataset
+    it('show the ones saved somewhere else, unless the admin changed them here and has not saved them', () => {
+      const { rerender } = renderReview({ adminNotes: 'First' });
+      const rerenderWith = (adminNotes: string | null) =>
+        rerender(
+          <MemoryRouter>
+            <AccessRequestReview row={{ ...row, adminNotes }} />
+          </MemoryRouter>,
+        );
+
+      rerenderWith('Second');
+      expect(notesBox()).toHaveValue('Second');
+
+      typeNotes('Mine, not saved yet');
+      rerenderWith('Third');
+      expect(notesBox()).toHaveValue('Mine, not saved yet');
+    });
+
+    it('show the ones saved here once the list is read again', async () => {
+      const { rerender } = renderReview({ adminNotes: null });
+
+      typeNotes('Ask the owner.');
+      await leaveNotes();
+      rerender(
+        <MemoryRouter>
+          <AccessRequestReview row={{ ...row, adminNotes: 'Ask the owner.' }} />
+        </MemoryRouter>,
+      );
+
+      expect(notesBox()).toHaveValue('Ask the owner.');
+      await leaveNotes();
+      expect(saveNotes).toHaveBeenCalledTimes(1);
+    });
   });
 });

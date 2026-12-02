@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
+import { Tooltip } from 'react-tooltip';
 
 import CopyIcon from 'assets/icons/small-copy-icon.svg?react';
 import InfoIcon from 'assets/icons/small-info-icon.svg?react';
@@ -9,11 +10,14 @@ import { datasetSettingsPath } from 'configuration/admin';
 import { useAccessRequestDecision } from 'hooks/useAccessRequestDecision';
 import type { AccessRequestRow } from 'hooks/useAdminAccessRequests';
 import useNotifications from 'hooks/useNotifications';
+import { useUserRequestAdminNotes } from 'hooks/useUserRequestAdminNotes';
 
 import styles from './AccessRequestReview.module.scss';
 
 // As long as what the requester may write about their intended use (RequestAccessDialog)
 export const DECISION_MESSAGE_MAX_LENGTH = 180;
+// As in the design. The backend takes up to 10000.
+export const ADMIN_NOTES_MAX_LENGTH = 180;
 
 // The backend only keeps an http(s) address, but the page should not trust that to make a link
 const isWebAddress = (value: string | null): value is string => !!value && /^https?:\/\//i.test(value);
@@ -22,15 +26,34 @@ interface Props {
   row: AccessRequestRow;
 }
 
-// What a row of the access requests table shows when it's expanded: who asked and why, and, while
-// it's pending, the admin's message and decision
+// What a row of the access requests table shows when it's expanded: who asked and why, the admins'
+// own notes on it, and, while it's pending, the admin's message and decision
 export function AccessRequestReview({ row }: Props) {
   const { t, i18n } = useTranslation('admin');
   const { showNotification } = useNotifications();
   const { decide } = useAccessRequestDecision(row.requestId);
+  const { saveNotes } = useUserRequestAdminNotes(row.requestId);
   const [message, setMessage] = useState('');
   // From the click until the list is read again, so the row can't be decided twice in between
   const [isSaving, setIsSaving] = useState(false);
+  // One of each per row, as several rows can be open at once
+  const copyTooltipId = useId();
+  const sentMessageTooltipId = useId();
+
+  const listedNotes = row.adminNotes ?? '';
+  const [notes, setNotes] = useState(listedNotes);
+  // The notes as the backend has them, as far as this row knows
+  const [savedNotes, setSavedNotes] = useState(listedNotes);
+  const [previousListedNotes, setPreviousListedNotes] = useState(listedNotes);
+  if (listedNotes !== previousListedNotes) {
+    // Saved somewhere else: by another admin, or on this request's row for another Dataset. They
+    // replace the ones shown unless the admin has changed those here and not saved them yet.
+    setPreviousListedNotes(listedNotes);
+    setSavedNotes(listedNotes);
+    if (notes.trim() === savedNotes) {
+      setNotes(listedNotes);
+    }
+  }
 
   const countryName = useMemo(() => {
     if (!row.country) return null;
@@ -70,6 +93,31 @@ export function AccessRequestReview({ row }: Props) {
         type: 'error',
         title: t('user_requests.private_datasets.review_panel.copy_failed_title'),
         message: t('user_requests.private_datasets.review_panel.copy_failed_message'),
+      });
+    }
+  };
+
+  // Saved when the admin leaves the box: the design has no button for them, as a decided request
+  // has no buttons left
+  const handleNotesBlur = async () => {
+    const next = notes.trim();
+    if (next === savedNotes) return;
+    try {
+      await saveNotes(next);
+      setSavedNotes(next);
+      showNotification({
+        id: `access-request-notes-saved-${row.id}`,
+        type: 'success',
+        title: t('user_requests.private_datasets.review_panel.admin_notes_saved_title'),
+        message: t('user_requests.private_datasets.review_panel.admin_notes_saved_message'),
+      });
+    } catch {
+      // What was typed stays, and leaving the box again tries again
+      showNotification({
+        id: `access-request-notes-failed-${row.id}`,
+        type: 'error',
+        title: t('user_requests.private_datasets.review_panel.admin_notes_failed_title'),
+        message: t('user_requests.private_datasets.review_panel.admin_notes_failed_message'),
       });
     }
   };
@@ -135,11 +183,13 @@ export function AccessRequestReview({ row }: Props) {
           data-testid="sh-access-request-copy"
           className={styles.CopyButton}
           aria-label={t('user_requests.private_datasets.review_panel.copy')}
-          title={t('user_requests.private_datasets.review_panel.copy')}
+          data-tooltip-id={copyTooltipId}
+          data-tooltip-content={t('user_requests.private_datasets.review_panel.copy_tooltip')}
           onClick={handleCopy}
         >
           <CopyIcon aria-hidden />
         </button>
+        <Tooltip id={copyTooltipId} className={styles.Tooltip} place="right" />
       </div>
 
       <dl className={styles.Fields}>
@@ -167,21 +217,51 @@ export function AccessRequestReview({ row }: Props) {
           <dt>{field('intended_use')}</dt>
           <dd>{row.message ?? '—'}</dd>
         </div>
-        {isDecided && !!row.reason && (
-          <div className={styles.WideField}>
-            <dt>{t('user_requests.private_datasets.review_panel.sent_message_label')}</dt>
-            <dd>{row.reason}</dd>
-          </div>
-        )}
       </dl>
 
       {row.status === 'withdrawn' && <p className={styles.Note}>{t('user_requests.private_datasets.review_panel.withdrawn')}</p>}
 
+      <TextArea
+        name="admin_notes"
+        label={t('user_requests.private_datasets.review_panel.admin_notes_label')}
+        placeholder={t('user_requests.private_datasets.review_panel.admin_notes_placeholder')}
+        value={notes}
+        rows={4}
+        maxLength={ADMIN_NOTES_MAX_LENGTH}
+        showCounter
+        symbolsLeftText={t('user_requests.private_datasets.review_panel.symbols_left')}
+        onChange={setNotes}
+        onBlur={handleNotesBlur}
+      />
+
+      {isDecided && !!row.reason && (
+        <dl className={styles.Fields}>
+          <div className={styles.WideField}>
+            <dt className={styles.LabelWithTooltip}>
+              {t('user_requests.private_datasets.review_panel.sent_message_label')}
+              <span
+                className={styles.TooltipIcon}
+                data-testid="sh-access-request-sent-message-info"
+                data-tooltip-id={sentMessageTooltipId}
+                data-tooltip-content={t('user_requests.private_datasets.review_panel.message_tooltip')}
+              >
+                <InfoIcon aria-hidden />
+              </span>
+              <Tooltip id={sentMessageTooltipId} className={styles.Tooltip} place="right" />
+            </dt>
+            <dd>{row.reason}</dd>
+          </div>
+        </dl>
+      )}
+
       {row.status === 'pending' && (
         <>
           <TextArea
+            className={styles.MessageField}
             name="message"
             label={t('user_requests.private_datasets.review_panel.message_label')}
+            labelTooltip={t('user_requests.private_datasets.review_panel.message_tooltip')}
+            labelTooltipPlace="right"
             placeholder={t('user_requests.private_datasets.review_panel.message_placeholder')}
             value={message}
             rows={4}

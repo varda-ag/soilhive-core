@@ -42,6 +42,7 @@ const row = (id: string, overrides: Partial<AccessRequestRow> = {}): AccessReque
   datasetName: `Dataset ${id.split('/')[1].toUpperCase()}`,
   status: 'pending',
   reason: null,
+  adminNotes: null,
   isApprovable: true,
   isDatasetArchived: false,
   ...overrides,

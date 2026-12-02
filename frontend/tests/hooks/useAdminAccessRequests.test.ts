@@ -32,6 +32,9 @@ const request = (
   country: 'IT',
   organisation: 'Soil Lab',
   organisation_website: 'https://soillab.example.com/',
+  admin_notes: null,
+  admin_notes_updated_by: null,
+  admin_notes_updated_at: null,
   status: 'pending',
   created_at: createdAt,
   items,
@@ -82,8 +85,15 @@ describe('useAdminAccessRequests', () => {
     );
   });
 
-  it('shows one row per Dataset, with what the request says about the requester', () => {
-    mockLists([request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a'), item('ds-b', { status: 'denied', reason: 'Not yet' })])], []);
+  it("shows one row per Dataset, with what the request says about the requester and the admins' notes on it", () => {
+    mockLists(
+      [
+        request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a'), item('ds-b', { status: 'denied', reason: 'Not yet' })], {
+          admin_notes: 'Source of data found at the owner’s site',
+        }),
+      ],
+      [],
+    );
 
     const { result } = renderHook(() => useAdminAccessRequests());
 
@@ -102,10 +112,17 @@ describe('useAdminAccessRequests', () => {
         datasetName: 'Name of ds-a',
         status: 'pending',
         reason: null,
+        adminNotes: 'Source of data found at the owner’s site',
         isApprovable: true,
         isDatasetArchived: false,
       },
-      expect.objectContaining({ id: 'r1/ds-b', datasetSlug: 'ds-b', status: 'denied', reason: 'Not yet' }),
+      expect.objectContaining({
+        id: 'r1/ds-b',
+        datasetSlug: 'ds-b',
+        status: 'denied',
+        reason: 'Not yet',
+        adminNotes: 'Source of data found at the owner’s site',
+      }),
     ]);
   });
 

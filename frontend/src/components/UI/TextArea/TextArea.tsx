@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import classnames from 'classnames';
+import type { PlacesType } from 'react-tooltip';
 import { FormFieldWrapper } from '../FormFieldWrapper/FormFieldWrapper';
 import type { ComponentSizeType } from '../types';
 import styles from './TextArea.module.scss';
@@ -11,6 +12,7 @@ interface Props {
   name?: string;
   label?: string;
   labelTooltip?: string;
+  labelTooltipPlace?: PlacesType;
   placeholder?: string;
   value?: string;
   rows?: number;
@@ -36,6 +38,7 @@ export function TextArea({
   name,
   label,
   labelTooltip,
+  labelTooltipPlace,
   placeholder = '',
   value = '',
   rows = 4,
@@ -85,6 +88,7 @@ export function TextArea({
       className={className}
       label={label}
       labelTooltip={labelTooltip}
+      labelTooltipPlace={labelTooltipPlace}
       size={size}
       isRequired={isRequired}
       isError={isError}

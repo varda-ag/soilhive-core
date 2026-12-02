@@ -21,6 +21,7 @@ const row = (id: string, overrides: Partial<AccessRequestRow> = {}): AccessReque
   datasetName: `Dataset ${id.split('/')[1]}`,
   status: 'pending',
   reason: null,
+  adminNotes: null,
   isApprovable: true,
   isDatasetArchived: false,
   ...overrides,
@@ -50,6 +51,14 @@ describe('AccessRequestsTable', () => {
     expect(within(firstRow).getByText('Declined')).toBeInTheDocument();
     expect(screen.getByText('Pending')).toBeInTheDocument();
     expect(screen.getByText('Approved')).toBeInTheDocument();
+  });
+
+  it('names its columns as in the design', () => {
+    render(<AccessRequestsTable rows={rows} isFiltered={false} />);
+
+    // Without the sort icons' mock text
+    const headings = screen.getAllByRole('columnheader').map(th => th.textContent?.replace('mock-svg', '').trim());
+    expect(headings).toEqual(['Requester', 'Dataset', 'Request date', 'Status', '']);
   });
 
   it("shows the email once when it's all the request has for a name", () => {

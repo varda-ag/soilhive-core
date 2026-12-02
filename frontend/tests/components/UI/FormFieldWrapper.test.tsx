@@ -6,7 +6,7 @@ jest.mock('components/UI/FormMessage/FormMessage', () => ({
 }));
 
 jest.mock('react-tooltip', () => ({
-  Tooltip: ({ id }: { id: string }) => <div data-testid={`tooltip-${id}`} />,
+  Tooltip: ({ id, place }: { id: string; place?: string }) => <div data-testid={`tooltip-${id}`} data-place={place} />,
 }));
 
 describe('FormFieldWrapper component', () => {
@@ -45,6 +45,17 @@ describe('FormFieldWrapper component', () => {
     );
 
     expect(screen.getByTestId('tooltip-label-tooltip')).toBeInTheDocument();
+    expect(screen.getByTestId('tooltip-label-tooltip')).not.toHaveAttribute('data-place');
+  });
+
+  it('opens the label tooltip where it is told to', () => {
+    render(
+      <FormFieldWrapper label="Email" labelTooltip="Tooltip text" labelTooltipPlace="right" size="medium">
+        <input data-testid="test-input" />
+      </FormFieldWrapper>,
+    );
+
+    expect(screen.getByTestId('tooltip-label-tooltip')).toHaveAttribute('data-place', 'right');
   });
 
   it('renders in error satate with error message when errorMessage and isError=true', () => {
