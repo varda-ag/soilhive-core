@@ -4,8 +4,6 @@ export const USER_REQUEST_KINDS = ['access', 'more_data', 'wrong_data', 'suggest
 
 export type UserRequestKind = (typeof USER_REQUEST_KINDS)[number];
 
-export const USER_REQUEST_MAX_DATASETS = 50;
-
 /** Per Subject, for each kind but `access`, which has its one-pending-per-Dataset rule instead. */
 export const USER_REQUEST_MAX_PENDING = 10;
 
