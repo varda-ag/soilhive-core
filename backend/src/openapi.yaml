@@ -4039,15 +4039,15 @@ components:
         - $ref: '#/components/schemas/VectorFilterLayer'
         - $ref: '#/components/schemas/RasterFilterLayer'
       discriminator:
-        propertyName: kind
+        propertyName: data_type
         mapping:
-          vector: '#/components/schemas/VectorFilterLayer'
+          point: '#/components/schemas/VectorFilterLayer'
+          polygonal: '#/components/schemas/VectorFilterLayer'
           raster: '#/components/schemas/RasterFilterLayer'
 
     VectorFilterLayer:
       type: object
       required:
-        - kind
         - dataset_id
         - dataset_name
         - data_type
@@ -4059,9 +4059,6 @@ components:
         - depth_ranges
         - years
       properties:
-        kind:
-          type: string
-          enum: [vector]
         dataset_id:
           type: string
           description: Dataset identifier (slug)
@@ -4119,11 +4116,11 @@ components:
     RasterFilterLayer:
       type: object
       required:
-        - kind
         - id
         - dataset_id
         - dataset_name
-        - soil_property
+        - data_type
+        - soil_properties
         - min_depth
         - max_depth
         - min_sampling_date
@@ -4131,9 +4128,6 @@ components:
         - is_categorical
         - resolution_m
       properties:
-        kind:
-          type: string
-          enum: [raster]
         id:
           type: string
           format: uuid
@@ -4143,9 +4137,16 @@ components:
           description: Dataset identifier (slug)
         dataset_name:
           type: string
-        soil_property:
+        data_type:
           type: string
-          description: Soil property slug
+          enum: [raster]
+        soil_properties:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+          description: The slug of the layer's soil property, as a one-item list like a vector record's
         min_depth:
           type: integer
           nullable: true

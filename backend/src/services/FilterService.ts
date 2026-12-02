@@ -13,6 +13,7 @@ import {
   FilteredDataset,
   FilteredData,
   FilterLayer,
+  VectorFilterLayer,
   DataFilter,
 } from '../interfaces/DatasetFilter';
 import { RequestData } from '../interfaces/RequestData';
@@ -405,14 +406,13 @@ export default class FilterService {
     ]);
     const bucketsById = new Map(vectorBuckets.map(buckets => [buckets.id, buckets]));
     // filterVector gives one summary per Dataset, so its facets match /coverage
-    const vectorLayers: FilterLayer[] = vectorDatasets
+    const vectorLayers: VectorFilterLayer[] = vectorDatasets
       .map(ds => {
         const buckets = bucketsById.get(ds.id);
         return {
-          kind: 'vector' as const,
           dataset_id: ds.id,
           dataset_name: ds.name,
-          data_type: ds.data_type,
+          data_type: ds.data_type as VectorFilterLayer['data_type'],
           soil_properties: ds.soil_properties ?? [],
           min_depth: ds.min_depth ?? null,
           max_depth: ds.max_depth ?? null,
@@ -423,7 +423,7 @@ export default class FilterService {
         };
       })
       .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));
-    return [...vectorLayers, ...rasterLayers.map(layer => ({ kind: 'raster' as const, ...layer }))];
+    return [...vectorLayers, ...rasterLayers];
   };
 
   // Cached at the service boundary rather than the query layer: the entry

@@ -528,7 +528,8 @@ describe('SoilDataStorage.filterRasterLayers', () => {
         id: top.id,
         dataset_id: top.dataset.slug,
         dataset_name: 'raster-rows-ds',
-        soil_property: top.soil_property.slug,
+        data_type: GISDataType.RASTER,
+        soil_properties: [top.soil_property.slug],
         min_depth: 0,
         max_depth: 30,
         min_sampling_date: '2010',
@@ -536,7 +537,7 @@ describe('SoilDataStorage.filterRasterLayers', () => {
         is_categorical: false,
         resolution_m: expect.any(Number),
       },
-      expect.objectContaining({ id: deep.id, min_depth: 30, max_depth: 60, soil_property: deep.soil_property.slug }),
+      expect.objectContaining({ id: deep.id, min_depth: 30, max_depth: 60, soil_properties: [deep.soil_property.slug] }),
     ]);
   });
 

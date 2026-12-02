@@ -770,7 +770,6 @@ describe('Testing /data-filters routes', () => {
     const vectorRecordOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {
       const ds = coverageDatasets.find(d => d.id === slug)!;
       return {
-        kind: 'vector',
         dataset_id: ds.id,
         dataset_name: ds.name,
         data_type: ds.data_type,
@@ -799,11 +798,17 @@ describe('Testing /data-filters routes', () => {
         vectorRecordOf(coverage.body.datasets, point.slug),
         vectorRecordOf(coverage.body.datasets, polygonal.slug),
       ]);
-      expect(res.body[0]).toMatchObject({ kind: 'vector', dataset_id: point.slug, data_type: GISDataType.POINT });
+      expect(res.body[0]).toMatchObject({ dataset_id: point.slug, data_type: GISDataType.POINT });
       const rasterRecords = res.body.slice(2);
       expect(rasterRecords).toHaveLength(rasterCount);
       expect(rasterRecords).toContainEqual(
-        expect.objectContaining({ kind: 'raster', id: layer.id, dataset_id: layer.dataset.slug, dataset_name: layer.dataset.name }),
+        expect.objectContaining({
+          data_type: GISDataType.RASTER,
+          id: layer.id,
+          dataset_id: layer.dataset.slug,
+          dataset_name: layer.dataset.name,
+          soil_properties: [layer.soil_property.slug],
+        }),
       );
       expect(rasterRecords.every((record: object) => !('file_path' in record) && !('path' in record))).toBe(true);
       expect(rasterRecords[0]).toHaveProperty('min_sampling_date');
@@ -821,7 +826,7 @@ describe('Testing /data-filters routes', () => {
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
 
       expect(res.body.length).toBeGreaterThan(0);
-      expect(res.body.every((record: { kind: string; dataset_id: string }) => record.kind === 'raster')).toBe(true);
+      expect(res.body.every((record: { data_type: string }) => record.data_type === GISDataType.RASTER)).toBe(true);
       expect(res.body[0].dataset_id).toBe(layer.dataset.slug);
     });
 
@@ -832,7 +837,7 @@ describe('Testing /data-filters routes', () => {
 
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
 
-      expect(res.body).toEqual([expect.objectContaining({ kind: 'vector', dataset_id: point.slug, data_type: GISDataType.POINT })]);
+      expect(res.body).toEqual([expect.objectContaining({ dataset_id: point.slug, data_type: GISDataType.POINT })]);
     });
 
     it('narrows the depth range and properties of a vector record to the max_depth criterion', async () => {

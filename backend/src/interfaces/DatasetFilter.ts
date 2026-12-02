@@ -79,7 +79,8 @@ export interface RasterFilterLayer {
   id: string;
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
-  soil_property: string; // the soil property's slug
+  data_type: GISDataType.RASTER;
+  soil_properties: [string]; // the slug of the layer's one soil property, as a list like a vector record's
   // Effective values: the Dataset's when the layer records none
   min_depth: number | null;
   max_depth: number | null;
@@ -93,7 +94,7 @@ export interface RasterFilterLayer {
 export interface VectorFilterLayer {
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
-  data_type: GISDataType;
+  data_type: GISDataType.POINT | GISDataType.POLYGONAL;
   soil_properties: string[]; // slugs
   // Effective values: the Dataset's when a Layer records none
   min_depth: number | null;
@@ -106,8 +107,8 @@ export interface VectorFilterLayer {
   years: number[];
 }
 
-/** A layer matching a Filter: a vector Dataset, or one Raster Layer. */
-export type FilterLayer = ({ kind: 'vector' } & VectorFilterLayer) | ({ kind: 'raster' } & RasterFilterLayer);
+/** A layer matching a Filter: a vector Dataset, or one Raster Layer. `data_type` tells them apart. */
+export type FilterLayer = VectorFilterLayer | RasterFilterLayer;
 
 export interface FilteredRasterLayer {
   id: string;
