@@ -4100,8 +4100,8 @@ components:
         - soil_property
         - min_depth
         - max_depth
-        - reference_period_start
-        - reference_period_stop
+        - min_sampling_date
+        - max_sampling_date
         - is_categorical
         - resolution_m
       properties:
@@ -4128,11 +4128,11 @@ components:
           type: integer
           nullable: true
           description: The layer's maximum depth (cm), or its dataset's when the layer has none
-        reference_period_start:
+        min_sampling_date:
           type: string
           nullable: true
           description: The layer's reference period start, or its dataset's when the layer has none
-        reference_period_stop:
+        max_sampling_date:
           type: string
           nullable: true
           description: The layer's reference period stop, or its dataset's when the layer has none

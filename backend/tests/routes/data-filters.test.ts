@@ -803,6 +803,11 @@ describe('Testing /data-filters routes', () => {
         expect.objectContaining({ kind: 'raster', id: layer.id, dataset_id: layer.dataset.slug, dataset_name: layer.dataset.name }),
       );
       expect(rasterRecords.every((record: object) => !('file_path' in record) && !('path' in record))).toBe(true);
+      expect(rasterRecords[0]).toHaveProperty('min_sampling_date');
+      expect(rasterRecords[0]).toHaveProperty('max_sampling_date');
+      expect(rasterRecords.every((record: object) => !('reference_period_start' in record) && !('reference_period_stop' in record))).toBe(
+        true,
+      );
     });
 
     it('lists no vector record when the data types are raster only', async () => {

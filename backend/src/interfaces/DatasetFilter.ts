@@ -70,8 +70,8 @@ export interface RasterFilterLayer {
   // Effective values: the Dataset's when the layer records none
   min_depth: number | null;
   max_depth: number | null;
-  reference_period_start: string | null;
-  reference_period_stop: string | null;
+  min_sampling_date: string | null;
+  max_sampling_date: string | null;
   is_categorical: boolean;
   resolution_m: number;
 }

@@ -410,15 +410,15 @@ export default class SoilDataStorage {
         sp.slug AS soil_property,
         ${EFFECTIVE_RASTER_LAYER.minDepth} AS min_depth,
         ${EFFECTIVE_RASTER_LAYER.maxDepth} AS max_depth,
-        ${EFFECTIVE_RASTER_LAYER.start} AS reference_period_start,
-        ${EFFECTIVE_RASTER_LAYER.stop} AS reference_period_stop,
+        ${EFFECTIVE_RASTER_LAYER.start} AS min_sampling_date,
+        ${EFFECTIVE_RASTER_LAYER.stop} AS max_sampling_date,
         rl.is_categorical AS is_categorical,
         rl.resolution_m AS resolution_m
       FROM surviving_layers sl
       INNER JOIN ${schema}.raster_layers rl ON rl.id = sl.id
       INNER JOIN ${schema}.datasets ds ON ds.id = rl.dataset_id
       INNER JOIN ${schema}.soil_properties sp ON sp.id = rl.soil_property_id
-      ORDER BY ds.name, sp.slug, min_depth, reference_period_start, rl.id
+      ORDER BY ds.name, sp.slug, min_depth, min_sampling_date, rl.id
     `;
 
     const rows = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
@@ -433,8 +433,8 @@ export default class SoilDataStorage {
       soil_property: row.soil_property,
       min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
       max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
-      reference_period_start: row.reference_period_start,
-      reference_period_stop: row.reference_period_stop,
+      min_sampling_date: row.min_sampling_date,
+      max_sampling_date: row.max_sampling_date,
       is_categorical: row.is_categorical,
       resolution_m: Number(row.resolution_m),
     }));
