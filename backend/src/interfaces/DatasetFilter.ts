@@ -61,6 +61,21 @@ export interface FilteredDataset {
   status: IngestionStatus;
 }
 
+/** A Raster Layer a Filter matches, as the map lists it: no storage details. */
+export interface FilterRasterLayer {
+  id: string;
+  dataset_id: string; // the Dataset's slug
+  dataset_name: string;
+  soil_property: string; // the soil property's slug
+  // Effective values: the Dataset's when the layer records none
+  min_depth: number | null;
+  max_depth: number | null;
+  reference_period_start: string | null;
+  reference_period_stop: string | null;
+  is_categorical: boolean;
+  resolution_m: number;
+}
+
 export interface FilteredRasterLayer {
   id: string;
   dataset_name: string;

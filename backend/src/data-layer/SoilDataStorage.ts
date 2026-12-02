@@ -7,7 +7,14 @@ import { Cursor, RasterCursor } from '../interfaces/Cursor';
 import { ErrorResponse } from '../utils/error';
 import { selectOverviewTable } from '../utils/raster';
 import { Capability } from '../types/enums';
-import { FilteredDatasetSummary, FilteredDataset, FilterCriteria, FilteredRasterLayer, DataFilter } from '../interfaces/DatasetFilter';
+import {
+  FilteredDatasetSummary,
+  FilteredDataset,
+  FilterCriteria,
+  FilteredRasterLayer,
+  FilterRasterLayer,
+  DataFilter,
+} from '../interfaces/DatasetFilter';
 import { SoilDataSample } from '../interfaces/SoilDataSample';
 import assert from 'assert';
 import { EnabledRasterFilterTable } from '../interfaces/RasterFilter';
@@ -327,57 +334,14 @@ export default class SoilDataStorage {
     signal?: AbortSignal,
     statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
   ): Promise<FilteredDatasetSummary[]> => {
-    const { geometryIds, parameters: filters } = filter;
-    if (geometryIds.length === 0) {
+    if (!mayMatchRasterLayers(filter)) {
       return [];
     }
-    if (!isRasterTypeRequested(filters)) {
-      return [];
-    }
-
     const schema = process.env.POSTGRES_SCHEMA;
-
-    const aoiCtes: CteDef[] = hasRasterFilters(filters)
-      ? await timed('filterRaster.vectorMaskCtes', () => getVectorMaskCtes(entityManager, filter))
-      : [{ name: 'aoi', sql: selectGeometryPiecesByIds(), materialized: true }];
-
-    // AOI → layers goes through layer groups (ADR-0046), see aoiLayerGroupCtes
-    const params: any[] = [];
-    const p = (val: any) => {
-      params.push(val);
-      return `$${params.length}`;
-    };
-    const geometryIdsParam = p(geometryIds);
-
-    const candidateWhere: string[] = [
-      'ds.deleted_at IS NULL',
-      datasetStatusIn(statuses, p),
-      `ds.gis_datatype = ${p(GISDataType.RASTER)}`,
-      'ds.spatial_extent && aoi_extent.geom',
-      'rl.bbox && aoi_extent.geom',
-      ...buildRasterLayerCriteria(filters, p),
-    ];
+    const { ctes, params } = await matchingRasterLayersSql(entityManager, filter, statuses);
 
     const sql = `
-      WITH ${renderCtes(aoiCtes, geometryIdsParam)}
-      -- One bbox for the cheap layer/dataset prefilter, without unioning the pieces.
-      , aoi_extent AS MATERIALIZED (
-        SELECT ST_Extent(geom)::geometry AS geom FROM aoi
-      )
-      , ${aoiLayerGroupCtes(schema!, filters, geometryIdsParam)}
-      , candidate_layers AS MATERIALIZED (
-        SELECT rl.id
-        FROM ${schema}.raster_layers rl
-        INNER JOIN ${schema}.datasets ds ON ds.id = rl.dataset_id
-        -- A deleted File's layers are kept until the next Raster Load removes them, but never served
-        INNER JOIN ${schema}.files f ON f.id = rl.file_id AND f.deleted_at IS NULL
-        INNER JOIN ${schema}.soil_properties sp ON sp.id = rl.soil_property_id
-        CROSS JOIN aoi_extent
-        WHERE ${candidateWhere.join('\n          AND ')}
-      )
-      , surviving_layers AS MATERIALIZED (
-        ${layersInAoiGroupsSql(schema!, 'SELECT id FROM candidate_layers')}
-      )
+      ${ctes}
       SELECT
         ds.slug AS id,
         ds.name AS name,
@@ -418,6 +382,61 @@ export default class SoilDataStorage {
       max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
       soil_properties: row.soil_properties ? row.soil_properties.split(',') : [],
       raster_layer_count: Number.parseInt(row.raster_layer_count, 10),
+    }));
+  };
+
+  /**
+   * The Raster Layers matching the filter, one row each: the layers filterRaster counts. Depth and
+   * period are the effective values. `statuses` as in filterVector.
+   */
+  filterRasterLayers = async (
+    entityManager: EntityManager,
+    filter: DataFilter,
+    signal?: AbortSignal,
+    statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
+  ): Promise<FilterRasterLayer[]> => {
+    if (!mayMatchRasterLayers(filter)) {
+      return [];
+    }
+    const schema = process.env.POSTGRES_SCHEMA;
+    const { ctes, params } = await matchingRasterLayersSql(entityManager, filter, statuses);
+
+    const sql = `
+      ${ctes}
+      SELECT
+        rl.id AS id,
+        ds.slug AS dataset_id,
+        ds.name AS dataset_name,
+        sp.slug AS soil_property,
+        ${EFFECTIVE_RASTER_LAYER.minDepth} AS min_depth,
+        ${EFFECTIVE_RASTER_LAYER.maxDepth} AS max_depth,
+        ${EFFECTIVE_RASTER_LAYER.start} AS reference_period_start,
+        ${EFFECTIVE_RASTER_LAYER.stop} AS reference_period_stop,
+        rl.is_categorical AS is_categorical,
+        rl.resolution_m AS resolution_m
+      FROM surviving_layers sl
+      INNER JOIN ${schema}.raster_layers rl ON rl.id = sl.id
+      INNER JOIN ${schema}.datasets ds ON ds.id = rl.dataset_id
+      INNER JOIN ${schema}.soil_properties sp ON sp.id = rl.soil_property_id
+      ORDER BY ds.name, sp.slug, min_depth, reference_period_start, rl.id
+    `;
+
+    const rows = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
+      await transactionalEntityManager.query(SET_LOCAL_WORK_MEM_SQL);
+      return timed('filterRasterLayers', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
+    });
+
+    return rows.map(row => ({
+      id: row.id,
+      dataset_id: row.dataset_id,
+      dataset_name: row.dataset_name,
+      soil_property: row.soil_property,
+      min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
+      max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
+      reference_period_start: row.reference_period_start ?? null,
+      reference_period_stop: row.reference_period_stop ?? null,
+      is_categorical: row.is_categorical,
+      resolution_m: Number(row.resolution_m),
     }));
   };
 
@@ -1869,6 +1888,66 @@ const buildRawSoilQuery = (
   }
 
   return { sql, params };
+};
+
+/** Whether a Filter can match any Raster Layer: it has geometries and admits raster Datasets. */
+const mayMatchRasterLayers = (filter: DataFilter): boolean => filter.geometryIds.length > 0 && isRasterTypeRequested(filter.parameters);
+
+/**
+ * The WITH clause, ending in CTE `surviving_layers`, of the Raster Layers a Filter matches among
+ * Datasets in `statuses`: AOI footprint (masked by raster filters), depth, period, property, licence
+ * and visibility. Shared by filterRaster and filterRasterLayers, so both select the same layers.
+ */
+const matchingRasterLayersSql = async (
+  entityManager: EntityManager,
+  filter: DataFilter,
+  statuses: IngestionStatus[],
+): Promise<{ ctes: string; params: any[] }> => {
+  const { geometryIds, parameters: filters } = filter;
+  const schema = process.env.POSTGRES_SCHEMA;
+
+  const aoiCtes: CteDef[] = hasRasterFilters(filters)
+    ? await timed('filterRaster.vectorMaskCtes', () => getVectorMaskCtes(entityManager, filter))
+    : [{ name: 'aoi', sql: selectGeometryPiecesByIds(), materialized: true }];
+
+  // AOI → layers goes through layer groups (ADR-0046), see aoiLayerGroupCtes
+  const params: any[] = [];
+  const p = (val: any) => {
+    params.push(val);
+    return `$${params.length}`;
+  };
+  const geometryIdsParam = p(geometryIds);
+
+  const candidateWhere: string[] = [
+    'ds.deleted_at IS NULL',
+    datasetStatusIn(statuses, p),
+    `ds.gis_datatype = ${p(GISDataType.RASTER)}`,
+    'ds.spatial_extent && aoi_extent.geom',
+    'rl.bbox && aoi_extent.geom',
+    ...buildRasterLayerCriteria(filters, p),
+  ];
+
+  const ctes = `
+      WITH ${renderCtes(aoiCtes, geometryIdsParam)}
+      -- One bbox for the cheap layer/dataset prefilter, without unioning the pieces.
+      , aoi_extent AS MATERIALIZED (
+        SELECT ST_Extent(geom)::geometry AS geom FROM aoi
+      )
+      , ${aoiLayerGroupCtes(schema!, filters, geometryIdsParam)}
+      , candidate_layers AS MATERIALIZED (
+        SELECT rl.id
+        FROM ${schema}.raster_layers rl
+        INNER JOIN ${schema}.datasets ds ON ds.id = rl.dataset_id
+        -- A deleted File's layers are kept until the next Raster Load removes them, but never served
+        INNER JOIN ${schema}.files f ON f.id = rl.file_id AND f.deleted_at IS NULL
+        INNER JOIN ${schema}.soil_properties sp ON sp.id = rl.soil_property_id
+        CROSS JOIN aoi_extent
+        WHERE ${candidateWhere.join('\n          AND ')}
+      )
+      , surviving_layers AS MATERIALIZED (
+        ${layersInAoiGroupsSql(schema!, 'SELECT id FROM candidate_layers')}
+      )`;
+  return { ctes, params };
 };
 
 /**
