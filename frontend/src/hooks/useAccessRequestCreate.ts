@@ -14,7 +14,7 @@ export function useAccessRequestCreate(): PluginMutationResult<PluginAccessReque
     isPending,
     isError,
   } = useApiMutation<AccessRequestCreated, AccessRequestCreateBody>({
-    endpoint: '/access-requests',
+    endpoint: '/user-requests',
     method: 'POST',
     showErrorNotification: false,
   });
@@ -32,6 +32,7 @@ export function useAccessRequestCreate(): PluginMutationResult<PluginAccessReque
       let accessRequest: AccessRequestCreated;
       try {
         accessRequest = await createAccessRequest({
+          kind: 'access',
           datasets,
           capabilities,
           message,

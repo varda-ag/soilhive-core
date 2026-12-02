@@ -391,8 +391,8 @@ describe('Plugin tokens', () => {
     // Every GET must be decided here, so a new read is never opened to Plugin Backends by default
     const DENIED = [
       // Other Subjects' requests; the user's own, which no Plugin Backend needs (docs/adr/0082)
-      '/access-requests',
-      '/access-requests/mine',
+      '/user-requests',
+      '/user-requests/mine',
       '/configs/{configId}/entitlements',
       '/data-filters',
       '/datasets/{datasetId}/entitlements',

@@ -1,15 +1,16 @@
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
-import AccessRequestEntity from './AccessRequest';
+import UserRequestEntity from './UserRequest';
 import DatasetEntity from './Dataset';
 import { Capability } from '../types/enums';
-import type { AccessRequestItemStatus } from '../types/AccessRequests';
+import type { UserRequestItemStatus } from '../types/UserRequests';
 
 /**
- * One Dataset of an Access Request and its decision. `requested_by` repeats the request's so a
- * unique index can allow one pending request per Subject per Dataset.
+ * One Dataset a User Request names. Only an Access Request's carry a decision (docs/adr/0087).
+ * `requested_by` repeats the request's so a unique index can allow one pending Access Request per
+ * Subject per Dataset.
  */
-@Entity('access_request_items')
-export default class AccessRequestItemEntity {
+@Entity('user_request_items')
+export default class UserRequestItemEntity {
   @PrimaryColumn('uuid')
   request_id: string;
 
@@ -19,8 +20,9 @@ export default class AccessRequestItemEntity {
   @Column({ type: 'text' })
   requested_by: string;
 
-  @Column({ type: 'text', default: 'pending' })
-  status: AccessRequestItemStatus;
+  /** Null when the request's kind decides nothing per Dataset. */
+  @Column({ type: 'text', nullable: true })
+  status: UserRequestItemStatus | null;
 
   /** What an approval granted: the request's capabilities or fewer. */
   @Column({ type: 'jsonb', nullable: true })
@@ -36,9 +38,9 @@ export default class AccessRequestItemEntity {
   @Column({ type: 'timestamptz', nullable: true })
   decided_at: Date | null;
 
-  @ManyToOne(() => AccessRequestEntity, { onDelete: 'CASCADE' })
+  @ManyToOne(() => UserRequestEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'request_id' })
-  request: AccessRequestEntity;
+  request: UserRequestEntity;
 
   @ManyToOne(() => DatasetEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'dataset_id' })

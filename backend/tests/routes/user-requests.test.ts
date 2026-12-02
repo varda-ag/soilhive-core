@@ -4,11 +4,12 @@ import request from 'supertest';
 import { app } from '../../src/app';
 import DatasetEntity from '../../src/entities/Dataset';
 import { RequestData } from '../../src/interfaces/RequestData';
-import AccessRequestService from '../../src/services/AccessRequestService';
+import UserRequestService from '../../src/services/UserRequestService';
 import { IngestionStatus } from '../../src/types/data';
 import { getEntityManager } from '../../src/utils/data-source';
 import { addDataset } from '../../src/utils/mock';
-import { getMachineToken, getSuperAdminToken, getUserToken, getUserTokenWithoutEmail } from '../helper';
+import { THEME_CONFIG_ID } from '../../src/constants/constants';
+import { getDataAdminToken, getMachineToken, getSuperAdminToken, getUserToken, getUserTokenWithoutEmail } from '../helper';
 
 const JANE = 'jane@example.com';
 
@@ -31,6 +32,11 @@ const datasetGrantsOf = async (subject: string) => {
   return row?.datasets;
 };
 
+const turnOn = async (switches: Record<string, boolean>) =>
+  (await getEntityManager()).getRepository('JsonStorage').save({ id: THEME_CONFIG_ID, data: { userRequests: switches } });
+
+const ALL_ON = { moreData: true, wrongData: true, suggestion: true };
+
 describe('Access Requests', () => {
   let adminToken: string;
   let janeToken: string;
@@ -49,12 +55,12 @@ describe('Access Requests', () => {
 
   const ask = (token: string, body: object) =>
     request(app)
-      .post('/access-requests')
+      .post('/user-requests')
       .set(auth(token))
-      .send({ ...ABOUT_REQUESTER, ...body });
+      .send({ kind: 'access', ...ABOUT_REQUESTER, ...body });
   const askForBoth = () => ask(janeToken, { datasets: [a.slug, b.slug], capabilities: ['preview', 'download'] });
   const decide = (id: string, decisions: object[]) =>
-    request(app).post(`/access-requests/${id}/decisions`).set(auth(adminToken)).send({ decisions });
+    request(app).post(`/user-requests/${id}/decisions`).set(auth(adminToken)).send({ decisions });
 
   describe('asking', () => {
     it('records one pending request covering every Dataset', async () => {
@@ -62,6 +68,7 @@ describe('Access Requests', () => {
 
       expect(res.statusCode).toBe(StatusCodes.CREATED);
       expect(res.body).toMatchObject({
+        kind: 'access',
         requested_by: JANE,
         capabilities: ['download', 'preview'],
         message: 'For my thesis',
@@ -85,9 +92,9 @@ describe('Access Requests', () => {
       ).body;
 
       const about = { id, ...ABOUT_REQUESTER, organisation_website: 'https://wur.nl/' };
-      const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
       expect(mine.body[0]).toMatchObject(about);
-      const admin = await request(app).get('/access-requests').set(auth(adminToken)).expect(StatusCodes.OK);
+      const admin = await request(app).get('/user-requests').set(auth(adminToken)).expect(StatusCodes.OK);
       expect(admin.body[0]).toMatchObject(about);
     });
 
@@ -148,7 +155,7 @@ describe('Access Requests', () => {
       expect(again.statusCode).toBe(StatusCodes.CONFLICT);
       expect(again.body.pending_request_id).toBe(first.id);
 
-      await request(app).delete(`/access-requests/${first.id}`).set(auth(janeToken)).expect(StatusCodes.NO_CONTENT);
+      await request(app).delete(`/user-requests/${first.id}`).set(auth(janeToken)).expect(StatusCodes.NO_CONTENT);
       expect((await ask(janeToken, { datasets: [b.slug], capabilities: ['preview'] })).statusCode).toBe(StatusCodes.CREATED);
     });
 
@@ -167,7 +174,7 @@ describe('Access Requests', () => {
         expect(refused.statusCode).toBe(StatusCodes.FORBIDDEN);
         expect(refused.body.email_required).toBe(true);
       }
-      const admin = await request(app).get('/access-requests').set(auth(adminToken)).expect(StatusCodes.OK);
+      const admin = await request(app).get('/user-requests').set(auth(adminToken)).expect(StatusCodes.OK);
       expect(admin.body).toEqual([]);
     });
   });
@@ -185,7 +192,7 @@ describe('Access Requests', () => {
       expect(res.body.items[0]).toMatchObject({ status: 'approved', granted: ['preview'], decided_by: 'super-admin@localhost' });
 
       expect(await datasetGrantsOf(JANE)).toEqual({ [a.slug]: ['preview'] });
-      const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
       expect(mine.body[0].items[1]).toMatchObject({ status: 'denied', reason: 'Under embargo until 2027' });
       expect(mine.body[0].items[1].decided_by).toBeUndefined();
 
@@ -202,7 +209,7 @@ describe('Access Requests', () => {
       expect(res.statusCode).toBe(StatusCodes.OK);
       expect(res.body.items.map((item: { reason: string | null }) => item.reason)).toEqual(['Granted for your thesis', null]);
 
-      const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
       expect(mine.body[0].items[0]).toMatchObject({ status: 'approved', reason: 'Granted for your thesis' });
       expect(mine.body[0].items[1]).toMatchObject({ status: 'approved', reason: null });
     });
@@ -233,9 +240,9 @@ describe('Access Requests', () => {
       const second = (await ask(getUserToken('joe-sub', 'joe@example.com'), { datasets: [a.slug], capabilities: ['preview'] })).body;
       await decide(first.id, [{ dataset: a.slug, approve: true }]).expect(StatusCodes.OK);
 
-      const pending = await request(app).get('/access-requests').set(auth(adminToken)).expect(StatusCodes.OK);
+      const pending = await request(app).get('/user-requests').set(auth(adminToken)).expect(StatusCodes.OK);
       expect(pending.body.map((item: { id: string }) => item.id)).toEqual([second.id]);
-      expect((await request(app).get('/access-requests').set(auth(janeToken))).statusCode).toBe(StatusCodes.FORBIDDEN);
+      expect((await request(app).get('/user-requests').set(auth(janeToken))).statusCode).toBe(StatusCodes.FORBIDDEN);
     });
 
     describe('a Dataset changed since the request', () => {
@@ -246,7 +253,7 @@ describe('Access Requests', () => {
       const statusOf = async (requestId: string, dataset: DatasetEntity) => {
         const [item] = await (
           await getEntityManager()
-        ).query(`SELECT status FROM access_request_items WHERE request_id = $1 AND dataset_id = $2`, [requestId, dataset.id]);
+        ).query(`SELECT status FROM user_request_items WHERE request_id = $1 AND dataset_id = $2`, [requestId, dataset.id]);
         return item.status;
       };
 
@@ -284,12 +291,12 @@ describe('Access Requests', () => {
         await askForBoth().expect(StatusCodes.CREATED);
         await archive(b);
 
-        const pending = await request(app).get('/access-requests').set(auth(adminToken)).expect(StatusCodes.OK);
+        const pending = await request(app).get('/user-requests').set(auth(adminToken)).expect(StatusCodes.OK);
         expect(pending.body[0].items.map((item: { dataset: object }) => item.dataset)).toEqual([
           { slug: a.slug, name: 'Alpha', visibility: 'private', published: true, archived: false },
           { slug: b.slug, name: 'Bravo', visibility: 'private', published: true, archived: true },
         ]);
-        const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+        const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
         expect(mine.body[0].items[1].dataset).toEqual({ slug: b.slug, name: 'Bravo' });
       });
     });
@@ -303,21 +310,22 @@ describe('Access Requests', () => {
       expect(
         (
           await request(app)
-            .delete(`/access-requests/${id}`)
+            .delete(`/user-requests/${id}`)
             .set(auth(getUserToken('joe-sub', 'joe@example.com')))
         ).statusCode,
       ).toBe(StatusCodes.NOT_FOUND);
-      await request(app).delete(`/access-requests/${id}`).set(auth(janeToken)).expect(StatusCodes.NO_CONTENT);
+      await request(app).delete(`/user-requests/${id}`).set(auth(janeToken)).expect(StatusCodes.NO_CONTENT);
 
-      const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
       expect(mine.body[0].items.map((item: { status: string }) => item.status)).toEqual(['approved', 'withdrawn']);
-      expect((await request(app).delete(`/access-requests/${id}`).set(auth(janeToken))).statusCode).toBe(StatusCodes.CONFLICT);
+      expect(mine.body[0].status).toBe('finished');
+      expect((await request(app).delete(`/user-requests/${id}`).set(auth(janeToken))).statusCode).toBe(StatusCodes.CONFLICT);
     });
   });
 
   describe('a Purge', () => {
     const purge = async (dataset: DatasetEntity) =>
-      new AccessRequestService().dropDataset({ entityManager: await getEntityManager(), entitlements: {} } as RequestData, dataset.id);
+      new UserRequestService().dropDataset({ entityManager: await getEntityManager(), entitlements: {} } as RequestData, dataset.id);
 
     it('removes the Dataset from pending requests and ends one left with nothing', async () => {
       const only = (await ask(janeToken, { datasets: [a.slug], capabilities: ['preview'] })).body;
@@ -326,11 +334,45 @@ describe('Access Requests', () => {
       await purge(a);
 
       const manager = await getEntityManager();
-      expect(await manager.query(`SELECT id FROM access_requests WHERE id = $1`, [only.id])).toEqual([]);
-      const left: { dataset_id: string }[] = await manager.query(`SELECT dataset_id FROM access_request_items WHERE request_id = $1`, [
+      expect(await manager.query(`SELECT id FROM user_requests WHERE id = $1`, [only.id])).toEqual([]);
+      const left: { dataset_id: string }[] = await manager.query(`SELECT dataset_id FROM user_request_items WHERE request_id = $1`, [
         both.id,
       ]);
       expect(left.map(row => row.dataset_id)).toEqual([b.id]);
+    });
+
+    it('finishes a request whose other Datasets are all decided', async () => {
+      const { id } = (await askForBoth()).body;
+      await decide(id, [{ dataset: b.slug, approve: true }]).expect(StatusCodes.OK);
+
+      await purge(a);
+
+      const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      expect(mine.body[0]).toMatchObject({ status: 'finished', items: [{ dataset: { slug: b.slug }, status: 'approved' }] });
+    });
+
+    it('leaves the other kinds alone, pending ones included', async () => {
+      await turnOn(ALL_ON);
+      await request(app)
+        .put(`/datasets/${a.slug}/entitlements`)
+        .set(auth(adminToken))
+        .send({ [JANE]: ['preview'] })
+        .expect(StatusCodes.OK);
+      const { id } = (
+        await request(app)
+          .post('/user-requests')
+          .set(auth(janeToken))
+          .send({ kind: 'wrong_data', datasets: [a.slug], message: 'pH above 14' })
+          .expect(StatusCodes.CREATED)
+      ).body;
+
+      await purge(a);
+
+      const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      expect(mine.body.find((one: { id: string }) => one.id === id)).toMatchObject({
+        status: 'pending',
+        items: [{ dataset: { slug: a.slug }, status: null }],
+      });
     });
 
     it('keeps decided ones as history', async () => {
@@ -339,8 +381,248 @@ describe('Access Requests', () => {
 
       await purge(a);
 
-      const mine = await request(app).get('/access-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
+      const mine = await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK);
       expect(mine.body[0].items[0]).toMatchObject({ dataset: { slug: a.slug }, status: 'approved' });
+    });
+  });
+});
+
+describe('User Requests of the other kinds', () => {
+  let adminToken: string;
+  let janeToken: string;
+  let open: DatasetEntity;
+  let secret: DatasetEntity;
+
+  beforeAll(async () => {
+    adminToken = await getSuperAdminToken();
+  });
+
+  beforeEach(async () => {
+    janeToken = getUserToken('jane-sub', JANE);
+    open = await addDataset('Open', [0, 0, 1, 1]);
+    secret = await addPrivateDataset('Secret');
+    await turnOn(ALL_ON);
+  });
+
+  const send = (body: object, token = janeToken) =>
+    request(app)
+      .post('/user-requests')
+      .set(auth(token))
+      .send({ message: 'Please look at this', ...body });
+  const close = (id: string, body: object = {}) => request(app).post(`/user-requests/${id}/close`).set(auth(adminToken)).send(body);
+  const mine = async () => (await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK)).body;
+
+  it.each([
+    ['more_data', 'moreData'],
+    ['wrong_data', 'wrongData'],
+    ['suggestion', 'suggestion'],
+  ])('takes %s only while the theme config turns it on', async (kind, key) => {
+    const body = { kind, ...(kind === 'wrong_data' ? { datasets: [open.slug] } : {}) };
+    await turnOn({ ...ALL_ON, [key]: false });
+    const refused = await send(body);
+    expect(refused.statusCode).toBe(StatusCodes.BAD_REQUEST);
+
+    await turnOn({ [key]: true });
+    expect((await send(body)).statusCode).toBe(StatusCodes.CREATED);
+  });
+
+  it('records a wrong data report with no decision per Dataset and no requester details', async () => {
+    const res = await send({ kind: 'wrong_data', datasets: [open.slug] });
+
+    expect(res.statusCode).toBe(StatusCodes.CREATED);
+    expect(res.body).toMatchObject({
+      kind: 'wrong_data',
+      capabilities: null,
+      message: 'Please look at this',
+      requester_name: null,
+      country: null,
+      organisation: null,
+      status: 'pending',
+      reason: null,
+      items: [{ dataset: { slug: open.slug, name: 'Open' }, status: null, granted: null }],
+    });
+    expect(res.body.admin_notes).toBeUndefined();
+  });
+
+  it('names only Datasets the requester can read on a wrong data report, and at least one', async () => {
+    expect((await send({ kind: 'wrong_data', datasets: [secret.slug] })).statusCode).toBe(StatusCodes.FORBIDDEN);
+    expect((await send({ kind: 'wrong_data', datasets: ['no-such-dataset'] })).statusCode).toBe(StatusCodes.NOT_FOUND);
+    expect((await send({ kind: 'wrong_data' })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+
+    await request(app)
+      .put(`/datasets/${secret.slug}/entitlements`)
+      .set(auth(adminToken))
+      .send({ [JANE]: ['preview'] })
+      .expect(StatusCodes.OK);
+    expect((await send({ kind: 'wrong_data', datasets: [secret.slug] })).statusCode).toBe(StatusCodes.CREATED);
+  });
+
+  it('takes more data with or without Datasets, and a suggestion with none', async () => {
+    expect((await send({ kind: 'more_data' })).statusCode).toBe(StatusCodes.CREATED);
+    expect((await send({ kind: 'more_data', datasets: [open.slug] })).statusCode).toBe(StatusCodes.CREATED);
+    expect((await send({ kind: 'suggestion' })).statusCode).toBe(StatusCodes.CREATED);
+    expect((await send({ kind: 'suggestion', datasets: [open.slug] })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+  });
+
+  it.each([
+    ['capabilities', { capabilities: ['preview'] }],
+    ['no message', { message: undefined }],
+    ['a blank message', { message: ' ' }],
+    ['a code that is no country', { country: 'EU' }],
+  ])('refuses %s on the other kinds', async (_label, body) => {
+    expect((await send({ kind: 'suggestion', ...body })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+  });
+
+  it('keeps requester details given on the other kinds, blank ones as null', async () => {
+    const res = await send({
+      kind: 'suggestion',
+      requester_name: ' Jane Doe ',
+      country: 'NL',
+      organisation: ' ',
+      organisation_website: 'wur.nl',
+    });
+
+    expect(res.body).toMatchObject({
+      requester_name: 'Jane Doe',
+      country: 'NL',
+      organisation: null,
+      organisation_website: 'https://wur.nl/',
+    });
+  });
+
+  it('refuses a token without email and a Machine caller', async () => {
+    for (const caller of [getUserTokenWithoutEmail('jane-sub'), getMachineToken('robot')]) {
+      const refused = await send({ kind: 'suggestion' }, caller);
+      expect(refused.statusCode).toBe(StatusCodes.FORBIDDEN);
+      expect(refused.body.email_required).toBe(true);
+    }
+  });
+
+  it('takes 10 pending requests of each kind per Subject', async () => {
+    for (let i = 0; i < 10; i++) {
+      await send({ kind: 'suggestion' }).expect(StatusCodes.CREATED);
+    }
+    expect((await send({ kind: 'suggestion' })).statusCode).toBe(StatusCodes.TOO_MANY_REQUESTS);
+    expect((await send({ kind: 'more_data' })).statusCode).toBe(StatusCodes.CREATED);
+    expect((await send({ kind: 'suggestion' }, getUserToken('joe-sub', 'joe@example.com'))).statusCode).toBe(StatusCodes.CREATED);
+
+    const suggestion = (await mine()).find((one: { kind: string }) => one.kind === 'suggestion');
+    await close(suggestion.id).expect(StatusCodes.OK);
+    expect((await send({ kind: 'suggestion' })).statusCode).toBe(StatusCodes.CREATED);
+  });
+
+  it('closes with a message the requester sees, once', async () => {
+    const { id } = (await send({ kind: 'suggestion' })).body;
+
+    const res = await close(id, { reason: '  Added to the roadmap  ' });
+    expect(res.statusCode).toBe(StatusCodes.OK);
+    expect(res.body).toMatchObject({ status: 'finished', reason: 'Added to the roadmap', closed_by: 'super-admin@localhost' });
+
+    const [own] = await mine();
+    expect(own).toMatchObject({ status: 'finished', reason: 'Added to the roadmap' });
+    expect(own.closed_at).toEqual(expect.any(String));
+    expect(own.closed_by).toBeUndefined();
+
+    expect((await close(id)).statusCode).toBe(StatusCodes.CONFLICT);
+    expect((await request(app).delete(`/user-requests/${id}`).set(auth(janeToken))).statusCode).toBe(StatusCodes.CONFLICT);
+  });
+
+  it('closes only the other kinds, and decides only access requests', async () => {
+    const suggestion = (await send({ kind: 'suggestion' })).body;
+    const access = (
+      await send({
+        kind: 'access',
+        datasets: [secret.slug],
+        capabilities: ['preview'],
+        requester_name: 'Jane',
+        country: 'NL',
+        organisation: 'WUR',
+      })
+    ).body;
+
+    expect((await close(access.id)).statusCode).toBe(StatusCodes.BAD_REQUEST);
+    const decide = await request(app)
+      .post(`/user-requests/${suggestion.id}/decisions`)
+      .set(auth(adminToken))
+      .send({ decisions: [{ dataset: open.slug, approve: true }] });
+    expect(decide.statusCode).toBe(StatusCodes.BAD_REQUEST);
+    expect((await request(app).post(`/user-requests/${suggestion.id}/close`).set(auth(janeToken)).send({})).statusCode).toBe(
+      StatusCodes.FORBIDDEN,
+    );
+  });
+
+  it('lets the requester withdraw a pending one, which then cannot be closed', async () => {
+    const { id } = (await send({ kind: 'more_data' })).body;
+
+    await request(app).delete(`/user-requests/${id}`).set(auth(janeToken)).expect(StatusCodes.NO_CONTENT);
+
+    expect((await mine())[0].status).toBe('withdrawn');
+    expect((await close(id)).statusCode).toBe(StatusCodes.CONFLICT);
+  });
+
+  it('lists pending requests for admins by kind', async () => {
+    const suggestion = (await send({ kind: 'suggestion' })).body;
+    const moreData = (await send({ kind: 'more_data' })).body;
+
+    const ids = async (query: string) =>
+      (await request(app).get(`/user-requests${query}`).set(auth(adminToken)).expect(StatusCodes.OK)).body.map(
+        (one: { id: string }) => one.id,
+      );
+    expect(await ids('')).toEqual([suggestion.id, moreData.id]);
+    expect(await ids('?kind=more_data')).toEqual([moreData.id]);
+
+    await close(suggestion.id).expect(StatusCodes.OK);
+    expect(await ids('?kind=suggestion')).toEqual([]);
+    expect(await ids('?kind=suggestion&status=all')).toEqual([suggestion.id]);
+  });
+
+  describe('admin notes', () => {
+    const putNotes = (id: string, admin_notes: string, token = adminToken) =>
+      request(app).put(`/user-requests/${id}/admin-notes`).set(auth(token)).send({ admin_notes });
+
+    it('are edited in any state by data-admins and super-admins, the last write winning', async () => {
+      const { id } = (await send({ kind: 'suggestion' })).body;
+
+      const first = await putNotes(id, 'Ask the GIS team');
+      expect(first.statusCode).toBe(StatusCodes.OK);
+      expect(first.body).toMatchObject({ admin_notes: 'Ask the GIS team', admin_notes_updated_by: 'super-admin@localhost' });
+      expect(first.body.admin_notes_updated_at).toEqual(expect.any(String));
+
+      await close(id).expect(StatusCodes.OK);
+      const second = await putNotes(id, 'Done in v2', await getDataAdminToken());
+      expect(second.statusCode).toBe(StatusCodes.OK);
+      expect(second.body.admin_notes).toBe('Done in v2');
+
+      const listed = await request(app).get('/user-requests?status=all').set(auth(adminToken)).expect(StatusCodes.OK);
+      expect(listed.body[0].admin_notes).toBe('Done in v2');
+
+      expect((await putNotes(id, '  ')).body.admin_notes).toBeNull();
+    });
+
+    it('are never shown to the requester, nor edited by them', async () => {
+      const { id } = (await send({ kind: 'suggestion' })).body;
+      await putNotes(id, 'Spam?').expect(StatusCodes.OK);
+
+      const [own] = await mine();
+      expect(own.admin_notes).toBeUndefined();
+      expect(own.admin_notes_updated_by).toBeUndefined();
+      expect((await putNotes(id, 'Mine now', janeToken)).statusCode).toBe(StatusCodes.FORBIDDEN);
+    });
+
+    it('are kept on access requests too', async () => {
+      const { id } = (
+        await send({
+          kind: 'access',
+          datasets: [secret.slug],
+          capabilities: ['preview'],
+          requester_name: 'Jane',
+          country: 'NL',
+          organisation: 'WUR',
+        })
+      ).body;
+
+      expect((await putNotes(id, 'Known researcher')).body).toMatchObject({ kind: 'access', admin_notes: 'Known researcher' });
+      expect((await putNotes('0190a0a0-0000-7000-8000-000000000000', 'x')).statusCode).toBe(StatusCodes.NOT_FOUND);
     });
   });
 });

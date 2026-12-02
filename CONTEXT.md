@@ -116,8 +116,12 @@ _Avoid_: Permission, access right, grant, role
 A set of **Entitlements** held back until someone redeems it, then granted to the redeemer's own **Subject**; it may name a recipient by email, and then only the person with that email can redeem it.
 _Avoid_: Share link, invitation
 
+**User Request**:
+Something a person using the platform asks of its admins, of one of four kinds: access, more data, wrong data or suggestion.
+_Avoid_: Ticket, feedback, issue, request (bare: an HTTP request), **Data Request** (a Run's answer)
+
 **Access Request**:
-A signed-in **Subject**'s request for **Entitlements** on one or more **Datasets**, decided by a **Privileged caller**; approving it grants them to that Subject directly.
+A **User Request** of the access kind: a signed-in **Subject**'s request for **Entitlements** on one or more **Datasets**, decided by a **Privileged caller**; approving it grants them to that Subject directly.
 _Avoid_: **Data Request** (a Run's answer), **Invite** (offered by someone who could grant, not asked for), permission request
 
 **Data Availability Index (DAI)**:
@@ -435,21 +439,29 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - Whoever first saves a plugin-owned config item, a **Privileged caller** included, gains `write` on it, granted to its own **Subject** only; every other Entitlement write requires an existing `write` grant or a **Privileged caller** (see ADR 0035)
 - A **Purge** is preceded by exactly one **Archive** and destroys every locally held **Entitlement** to the Dataset; an **Archive** on its own destroys none
 - An **Invite** grants nothing until it is redeemed, and then only to the redeemer's own **Subject**, never to `everyone`; its creator may put into it only **Entitlements** they could grant directly
-- Only a person whose **Subject** is their email can redeem an **Invite** or make an **Access Request**: never a **Machine caller**, nor a person whose Subject is their `sub`. Creating an Invite and deciding an Access Request need no email
+- Only a person whose **Subject** is their email can redeem an **Invite** or make a **User Request** of any kind: never a **Machine caller**, nor a person whose Subject is their `sub`. Creating an Invite and deciding or closing a User Request need no email
 - An **Invite** naming a recipient can be redeemed only by the person whose **Subject** matches it; what is granted goes to that Subject. An attempt by anyone else leaves the Invite pending
 - Every **Invite** expires. One naming a recipient is used up when that recipient redeems it; one naming none is used up by its first redemption, unless its creator made it reusable until it expires
+- A **User Request** is of exactly one kind, and the four kinds are fixed in the core: a deployment or **Plugin** cannot add one
+- A **User Request** of any kind is pending until it is finished or its requester withdraws it. An **Access Request** is finished when every Dataset in it is decided; any other kind when an admin closes it, with no outcome beyond a message the requester sees, if the admin writes one
 - Approving an **Access Request** grants straight to the **Subject** that made it; it never becomes an **Invite**
 - An **Access Request** names only private, published **Datasets** that take Access Requests, and asks for `preview`, `download` or both; it may be approved for less than it asks
+- Nothing in a sent **User Request** changes but its admin note: not its kind, not what its requester wrote. Its requester may only withdraw it, and a finished or withdrawn request is never reopened
+- A **User Request** has one admin note, seen and edited only by callers with the data-admin or super-admin scope, in any state; its requester never sees it, and it goes when the request does
+- A **User Request** about wrong data names one or more **Datasets**, one for more data may name some, and a suggestion names none. Each Dataset they name is one the requester could read when they asked
 - A **Dataset** takes no **Access Requests** until an admin allows them. Turning that off stops new requests only: pending ones can still be approved or denied
+- A deployment takes no **User Requests** about wrong data, for more data or with a suggestion until an admin turns that kind on, each kind on its own. Turning one off stops new requests only: pending ones can still be closed
 - An **Access Request** is approved only for a **Dataset** still published, private and not archived, whatever it was when asked; denying it is always possible
 - An **Access Request** is decided one **Dataset** at a time and is finished when every Dataset in it is decided; its requester may withdraw it before then. A denial is final for that request only: the same Subject may ask again
 - An admin may add a message to each decision on an **Access Request**, an approval as well as a denial, and its requester sees it
 - A **Subject** has at most one pending **Access Request** per **Dataset**, and a pending Access Request never expires
-- An **Access Request** carries what its requester said about themselves when they asked: their name, their country, their organisation, why they need the access and, if they gave one, the organisation's website. Nothing checks it against the identity provider
+- A **Subject** has at most ten pending **User Requests** of each other kind, and these never expire either
+- Every **User Request** carries its requester's message. An **Access Request** also carries what they said about themselves: their name, their country and their organisation; the other kinds carry these only if given, and any kind carries the organisation's website only if given. Nothing checks them against the identity provider
 - Withdrawing an **Invite** takes back nothing already redeemed: an **Entitlement** does not record how it was granted, so taking access back is always done on the Entitlements themselves
 - An **Invite** is redeemed whole or not at all. Its config item grants hold only while its creator still holds `write` on those items; its **Dataset** grants, made by a **Privileged caller**, do not depend on the creator afterwards
 - One **Invite** may hold grants on several config items and **Datasets** at once. A pending Invite, its recipient and who redeemed it are visible only to its creator and to those who could have created it, and only they may withdraw it
 - Nothing pending outlives what a real **Entitlement** would: a **Purge**, or a **Delete** of a plugin config item, removes that Dataset or config item from every pending **Invite** and **Access Request**; an **Archive** removes nothing. A **Leave** removes the config item from the leaver's own pending Invites only, and pending Invites never keep a config item from being Deleted
+- A **Purge** leaves every **User Request** that is not an **Access Request** alone, pending ones included: they keep naming the Dataset until an admin closes them
 - A job is recorded under the **Subject** that submitted it, and resolves its Entitlements under that same Subject — so what a job may read is what its submitter may read, minus whatever only the external endpoint knows
 - A **Plugin** receives exactly one **Plugin Context** (host → Plugin) and exposes exactly one **Remote Plugin** (Plugin → host); neither implies the other
 - A **Plugin** has at most one **Plugin Backend**, and names the address of its own calls to it; a **Plugin token** for it is accepted only by that Plugin's backend and, for reads, by the core
@@ -538,9 +550,11 @@ _Avoid_: Links, references, attachments, additional resources (the Band Mapping 
 
 - **"sub" was used to mean both the token claim and the Subject** — and the two are different strings whenever a token carries an email. Resolved: the **Subject** is what Entitlements and `created_by` are keyed by; `sub` is one claim that only *sometimes* supplies it. The confusion was load-bearing, not cosmetic: the request path resolved Entitlements by email while the job path resolved them by `sub`, so a job saw only `everyone`'s Entitlements and silently skipped private Datasets its submitter was entitled to. Say **Subject** in domain discussions and reserve `sub` for the JWT claim.
 
-- **"A person's email" is not always their Subject.** Where the identity provider leaves `email` out of access tokens, a person still has an email there, but the app learns it only when they sign in. Resolved: the access token's `email` counts first, then the person's **Sign-in email**; with neither, their Subject is their `sub`. **Invites** and **Access Requests** need a Subject that is an email, so the email an Invite names and the Subject it grants to are the same address, ignoring case.
+- **"A person's email" is not always their Subject.** Where the identity provider leaves `email` out of access tokens, a person still has an email there, but the app learns it only when they sign in. Resolved: the access token's `email` counts first, then the person's **Sign-in email**; with neither, their Subject is their `sub`. **Invites** and **User Requests** need a Subject that is an email, so the email an Invite names and the Subject it grants to are the same address, ignoring case.
 
 - **An Access Request's "country" could be the requester's, their organisation's or their study area's.** Resolved: it is the country the requester lives or works in. A study area belongs in the request's message.
+
+- **"Additional data request" sounds like a Data Request.** Resolved: it is a **User Request** for more data, and its name never contains "data request", which stays a **Run**'s answer.
 
 - **"Self-signed token" named three different tokens** — the password-mode sign-in token, the job-to-API internal token and the presigned download token all came from one platform secret. Resolved: only the first is a domain concept, the **Password-grant token**, and of the three it is the only one whose key is published. The **Plugin token** is a fourth, signed with a key of its own and published apart.
 

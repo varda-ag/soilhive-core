@@ -7,9 +7,14 @@ const query = async (sql: string, params: unknown[] = []): Promise<any[]> => (aw
 
 const runMigration = async (): Promise<void> => {
   const queryRunner = (await getDataSource()).createQueryRunner();
+  // The migration predates the rename to user_requests (docs/adr/0087): it runs on views by its names
+  await queryRunner.query(`CREATE VIEW access_requests AS SELECT * FROM user_requests`);
+  await queryRunner.query(`CREATE VIEW access_request_items AS SELECT * FROM user_request_items`);
   try {
     await new NormalizeSubjects1793112560000().up(queryRunner);
   } finally {
+    await queryRunner.query(`DROP VIEW access_request_items`);
+    await queryRunner.query(`DROP VIEW access_requests`);
     await queryRunner.release();
   }
 };
@@ -55,13 +60,13 @@ describe('NormalizeSubjects migration', () => {
   it('keeps the older of two pending Access Requests on one Dataset and withdraws the newer', async () => {
     const dataset = await addDataset('normalize-subjects-ar', [0, 0, 1, 1]);
     const [older] = await query(
-      `INSERT INTO access_requests (requested_by, capabilities, created_at) VALUES ('Jane@Example.com', '["preview"]', now() - interval '1 day') RETURNING id`,
+      `INSERT INTO user_requests (kind, requested_by, capabilities, created_at) VALUES ('access', 'Jane@Example.com', '["preview"]', now() - interval '1 day') RETURNING id`,
     );
     const [newer] = await query(
-      `INSERT INTO access_requests (requested_by, capabilities) VALUES ('jane@example.com', '["preview"]') RETURNING id`,
+      `INSERT INTO user_requests (kind, requested_by, capabilities) VALUES ('access', 'jane@example.com', '["preview"]') RETURNING id`,
     );
     await query(
-      `INSERT INTO access_request_items (request_id, dataset_id, requested_by, status, decided_by) VALUES
+      `INSERT INTO user_request_items (request_id, dataset_id, requested_by, status, decided_by) VALUES
         ($1, $3, 'Jane@Example.com', 'pending', NULL),
         ($2, $3, 'jane@example.com', 'pending', NULL)`,
       [older.id, newer.id, dataset.id],
@@ -69,14 +74,14 @@ describe('NormalizeSubjects migration', () => {
 
     await runMigration();
 
-    const items = await query(`SELECT request_id, requested_by, status FROM access_request_items WHERE dataset_id = $1`, [dataset.id]);
+    const items = await query(`SELECT request_id, requested_by, status FROM user_request_items WHERE dataset_id = $1`, [dataset.id]);
     expect(items).toEqual(
       expect.arrayContaining([
         { request_id: older.id, requested_by: 'jane@example.com', status: 'pending' },
         { request_id: newer.id, requested_by: 'jane@example.com', status: 'withdrawn' },
       ]),
     );
-    const requests = await query(`SELECT requested_by FROM access_requests WHERE id = ANY($1::uuid[])`, [[older.id, newer.id]]);
+    const requests = await query(`SELECT requested_by FROM user_requests WHERE id = ANY($1::uuid[])`, [[older.id, newer.id]]);
     expect(requests.map(row => row.requested_by)).toEqual(['jane@example.com', 'jane@example.com']);
   });
 

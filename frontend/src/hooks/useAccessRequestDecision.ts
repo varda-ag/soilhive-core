@@ -17,7 +17,7 @@ export interface AccessRequestDecisionInput {
 export function useAccessRequestDecision(requestId: string) {
   const queryClient = useQueryClient();
   const { mutateAsync, isPending } = useApiMutation<AccessRequestAdminView, AccessRequestDecisionsBody>({
-    endpoint: `/access-requests/${encodeURIComponent(requestId)}/decisions`,
+    endpoint: `/user-requests/${encodeURIComponent(requestId)}/decisions`,
     method: 'POST',
     showErrorNotification: false,
   });
