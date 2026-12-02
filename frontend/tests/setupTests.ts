@@ -28,6 +28,46 @@ if (typeof global.structuredClone === 'undefined') {
   global.structuredClone = <T>(obj: T): T => JSON.parse(JSON.stringify(obj));
 }
 
+// useId values (_r_0_, _r_1_, …) come from a counter that every test in a file shares, so a snapshot
+// would change whenever a test is added above it or the tests run in another order. Snapshots show
+// them as useId-1, useId-2, … in the order they first appear, so a label's `for` still matches its input's id.
+const USE_ID = /^_r_[0-9a-z]+_$/;
+
+function elementsIn(node: Element | DocumentFragment) {
+  const descendants = Array.from(node.querySelectorAll('*'));
+  return node instanceof Element ? [node, ...descendants] : descendants;
+}
+
+function hasUseId(element: Element) {
+  return Array.from(element.attributes).some(attribute => attribute.value.split(' ').some(token => USE_ID.test(token)));
+}
+
+if (typeof Element !== 'undefined') {
+  expect.addSnapshotSerializer({
+    test: value => (value instanceof Element || value instanceof DocumentFragment) && elementsIn(value).some(hasUseId),
+    serialize: (value: Element | DocumentFragment, config, indentation, depth, refs, printer) => {
+      const copy = value.cloneNode(true) as Element | DocumentFragment;
+      const names = new Map<string, string>();
+      const stableName = (token: string) => {
+        if (!names.has(token)) names.set(token, `useId-${names.size + 1}`);
+        return names.get(token)!;
+      };
+      elementsIn(copy)
+        .filter(hasUseId)
+        .forEach(element => {
+          Array.from(element.attributes).forEach(attribute => {
+            attribute.value = attribute.value
+              .split(' ')
+              .map(token => (USE_ID.test(token) ? stableName(token) : token))
+              .join(' ');
+          });
+        });
+      // The copy has no useId values left, so this prints it with the usual DOM serializer
+      return printer(copy, config, indentation, depth, refs);
+    },
+  });
+}
+
 export const testTimezones = [
   { tz: 'UTC' },
   { tz: 'Europe/London' },
