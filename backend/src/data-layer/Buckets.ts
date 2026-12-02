@@ -49,11 +49,14 @@ export const depthRangeStartsSql = (minDepth: string, maxDepth: string): string 
 export const yearsSql = (start: string, stop: string): string =>
   `ARRAY(SELECT generate_series(LEFT(COALESCE(${start}, ${stop}), 4)::int, LEFT(COALESCE(${stop}, ${start}), 4)::int))`;
 
+/** The numbers sorted ascending, without repeats. */
+export const distinctSorted = (numbers: number[]): number[] => [...new Set(numbers)].sort((a, b) => a - b);
+
 const DEPTH_END_BY_START = new Map(STANDARD_DEPTH_RANGES.map(range => [range.start, range.end]));
 
 /** The Standard Depth Ranges with these starts, sorted, without repeats. */
 export const depthRangesFromStarts = (starts: number[]): DepthRange[] =>
-  [...new Set(starts)].sort((a, b) => a - b).map(start => ({ min_depth: start, max_depth: DEPTH_END_BY_START.get(start) ?? null }));
+  distinctSorted(starts).map(start => ({ min_depth: start, max_depth: DEPTH_END_BY_START.get(start) ?? null }));
 
 /** Output keys for a bucket; a pooled dimension has none. */
 export const bucketKeys = (

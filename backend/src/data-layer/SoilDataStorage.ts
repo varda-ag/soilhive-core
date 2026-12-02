@@ -33,7 +33,7 @@ import { CACHE_TTL_SPATIAL_MS, cachedQuery } from '../utils/query-cache';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { classLabel } from '../utils/soilPropertyClasses';
 import { existingDatasets } from '../utils/slugs';
-import { depthRangeStartsSql, depthRangesFromStarts, yearsSql } from './Buckets';
+import { depthRangeStartsSql, depthRangesFromStarts, distinctSorted, yearsSql } from './Buckets';
 
 const SET_LOCAL_WORK_MEM_SQL = "SET LOCAL work_mem = '512MB';";
 const entitlementService = new EntitlementService();
@@ -52,13 +52,12 @@ export default class SoilDataStorage {
     if (!mayMatchDatasetLayers(filter)) {
       return [];
     }
-    const effective = effectiveLayer('layer', 'ds');
     // soil_properties may repeat slugs across layers; the mapper dedupes client-side.
     const { ctes, from, params } = await matchingDatasetLayersSql(
       entityManager,
       filter,
       statuses,
-      `SUM(pl.feature_layer_count) AS dataset_layer_count,
+      effective => `SUM(pl.feature_layer_count) AS dataset_layer_count,
           MIN(${effective.start}) AS min_sampling_date,
           ${latestEnding(effective.stop)} AS max_sampling_date,
           MIN(${effective.minDepth}) AS min_depth,
@@ -131,12 +130,11 @@ export default class SoilDataStorage {
     if (!mayMatchDatasetLayers(filter)) {
       return [];
     }
-    const effective = effectiveLayer('layer', 'ds');
     const { ctes, from, params } = await matchingDatasetLayersSql(
       entityManager,
       filter,
       statuses,
-      `STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
+      effective => `STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
           STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
     );
 
@@ -160,7 +158,7 @@ export default class SoilDataStorage {
     return results.map(row => ({
       id: row.dataset_slug,
       depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
-      years: [...new Set(numbers(row.years))].sort((a, b) => a - b),
+      years: distinctSorted(numbers(row.years)),
     }));
   };
 
@@ -1816,18 +1814,18 @@ const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
  * The DatasetLayers a Filter matches among vector Datasets in `statuses`: AOI, raster filters, depth,
  * period, property, licence and visibility. Shared by filterVector and filterVectorBuckets, so both
  * read the same Layers. `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
- * `aggregates` over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
+ * the `aggregates` built from the effective Layer bounds, over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
  * rows of the matching Datasets, joined to `ds` and `license`.
  */
 const matchingDatasetLayersSql = async (
   entityManager: EntityManager,
   filter: DataFilter,
   statuses: IngestionStatus[],
-  aggregates: string,
+  aggregates: (effective: ReturnType<typeof effectiveLayer>) => string,
 ): Promise<{ ctes: string; from: string; params: any[] }> => {
   const { geometryIds, parameters: filters } = filter;
   const schema = process.env.POSTGRES_SCHEMA;
-  const enabledRasterFilterTables = await timed('filterVector.enabledRasterFilterTables', () =>
+  const enabledRasterFilterTables = await timed('matchingDatasetLayers.enabledRasterFilterTables', () =>
     getEnabledRasterFilterTables(entityManager),
   );
   const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, enabledRasterFilterTables);
@@ -1954,7 +1952,7 @@ const matchingDatasetLayersSql = async (
         SELECT
           pl.dataset_id,
           layer.license,
-          ${aggregates}
+          ${aggregates(effective)}
         FROM per_layer pl
         INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
         INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id
