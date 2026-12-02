@@ -779,6 +779,8 @@ describe('Testing /data-filters routes', () => {
         max_depth: ds.max_depth,
         min_sampling_date: ds.min_sampling_date,
         max_sampling_date: ds.max_sampling_date,
+        // Not on /coverage: see the depth_ranges tests
+        depth_ranges: expect.any(Array),
       };
     };
 
@@ -855,6 +857,76 @@ describe('Testing /data-filters routes', () => {
 
       expect(res.body).toEqual([vectorRecordOf(coverage.body.datasets, dataset.slug)]);
       expect(res.body[0].min_sampling_date).toMatch(/^2010-01-01/);
+    });
+
+    describe('depth_ranges of a vector record', () => {
+      // Sets the recorded depths of the Dataset's Layers, in the order addSyntheticData made them
+      const setLayerDepths = async (datasetId: string, depths: [number, number][]) => {
+        const dataSource = await getDataSource();
+        const schema = process.env.POSTGRES_SCHEMA;
+        const layers: { id: string }[] = await dataSource.query(
+          `SELECT DISTINCT l.id, l.min_depth FROM ${schema}.layers l
+           JOIN ${schema}.dataset_layers dl ON dl.layer_id = l.id
+           WHERE dl.dataset_id = $1 AND l.min_depth IS NOT NULL ORDER BY l.min_depth`,
+          [datasetId],
+        );
+        for (const [index, [min, max]] of depths.entries()) {
+          await dataSource.query(`UPDATE ${schema}.layers SET min_depth = $1, max_depth = $2 WHERE id = $3`, [min, max, layers[index]!.id]);
+        }
+      };
+
+      it('lists the Standard Depth Ranges its Layers overlap, and not on /coverage', async () => {
+        const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 2 });
+        await setLayerDepths(dataset.id, [
+          [0, 30],
+          [100, 150],
+        ]);
+        const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+        const coverage = await request(app).get(`/data-filters/${id}/coverage`).expect(StatusCodes.OK);
+
+        expect(res.body[0].depth_ranges).toEqual([
+          { min_depth: 0, max_depth: 5 },
+          { min_depth: 5, max_depth: 15 },
+          { min_depth: 15, max_depth: 30 },
+          { min_depth: 100, max_depth: 200 },
+        ]);
+        expect(coverage.body.datasets.every((ds: object) => !('depth_ranges' in ds))).toBe(true);
+      });
+
+      it('drops the ranges of the Layers a max_depth criterion excludes', async () => {
+        const dataset = await addVectorDataset(78, GISDataType.POINT, { depthLayers: 2 });
+        await setLayerDepths(dataset.id, [
+          [0, 30],
+          [100, 150],
+        ]);
+        const id = await postFilter({ max_depth: 10, data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+        expect(res.body[0].depth_ranges).toEqual([
+          { min_depth: 0, max_depth: 5 },
+          { min_depth: 5, max_depth: 15 },
+          { min_depth: 15, max_depth: 30 },
+        ]);
+      });
+
+      it('takes the Dataset depth for a Layer without one', async () => {
+        // A 0-10 Layer, and a Layer with no depth
+        const dataset = await addVectorDataset(79, GISDataType.POINT, { addNullValues: true });
+        dataset.soil_depth = { min: 100, max: 150 };
+        await dataset.save();
+        const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+        expect(res.body[0].depth_ranges).toEqual([
+          { min_depth: 0, max_depth: 5 },
+          { min_depth: 5, max_depth: 15 },
+          { min_depth: 100, max_depth: 200 },
+        ]);
+      });
     });
 
     it('lists nothing when no data is in the AOI', async () => {

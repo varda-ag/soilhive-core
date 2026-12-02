@@ -4056,6 +4056,7 @@ components:
         - max_depth
         - min_sampling_date
         - max_sampling_date
+        - depth_ranges
       properties:
         kind:
           type: string
@@ -4089,6 +4090,23 @@ components:
           type: string
           nullable: true
           description: Latest sampling date of the matching layers; a layer with none takes its dataset's reference period
+        depth_ranges:
+          type: array
+          description: >-
+            Standard Depth Ranges (cm) that at least one matching layer overlaps, sorted by min_depth; a layer with no
+            depth takes its dataset's
+          items:
+            type: object
+            required:
+              - min_depth
+              - max_depth
+            properties:
+              min_depth:
+                type: number
+              max_depth:
+                type: number
+                nullable: true
+                description: Null for the open range (more than 200 cm)
 
     RasterFilterLayer:
       type: object

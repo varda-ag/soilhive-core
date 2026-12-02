@@ -45,6 +45,17 @@ export interface FilteredDatasetSummary extends FilterCriteria {
   raster_layer_count?: number;
 }
 
+/** A Standard Depth Range, in cm; `max_depth` is null for the open one. */
+export interface DepthRange {
+  min_depth: number;
+  max_depth: number | null;
+}
+
+/** A vector Dataset's summary, plus the Standard Depth Ranges its matching Layers overlap. */
+export interface FilteredVectorDatasetSummary extends FilteredDatasetSummary {
+  depth_ranges: DepthRange[];
+}
+
 export interface FilteredData {
   datasets: FilteredDatasetSummary[];
   raster_filters: Record<string, number[]>;
@@ -87,6 +98,8 @@ export interface VectorFilterLayer {
   max_depth: number | null;
   min_sampling_date: string | null;
   max_sampling_date: string | null;
+  // The Standard Depth Ranges a matching Layer overlaps (effective depth)
+  depth_ranges: DepthRange[];
 }
 
 /** A layer matching a Filter: a vector Dataset, or one Raster Layer. */

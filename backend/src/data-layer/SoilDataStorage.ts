@@ -9,6 +9,7 @@ import { selectOverviewTable } from '../utils/raster';
 import { Capability } from '../types/enums';
 import {
   FilteredDatasetSummary,
+  FilteredVectorDatasetSummary,
   FilteredDataset,
   FilterCriteria,
   FilteredRasterLayer,
@@ -32,6 +33,7 @@ import { CACHE_TTL_SPATIAL_MS, cachedQuery } from '../utils/query-cache';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { classLabel } from '../utils/soilPropertyClasses';
 import { existingDatasets } from '../utils/slugs';
+import { depthRangeStartsSql, depthRangesFromStarts } from './Buckets';
 
 const SET_LOCAL_WORK_MEM_SQL = "SET LOCAL work_mem = '512MB';";
 const entitlementService = new EntitlementService();
@@ -46,7 +48,7 @@ export default class SoilDataStorage {
     filter: DataFilter,
     signal?: AbortSignal,
     statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
-  ): Promise<FilteredDatasetSummary[]> => {
+  ): Promise<FilteredVectorDatasetSummary[]> => {
     const { geometryIds, parameters: filters } = filter;
     if (geometryIds.length === 0) {
       return [];
@@ -192,7 +194,8 @@ export default class SoilDataStorage {
           MIN(${effective.minDepth}) AS min_depth,
           MAX(${effective.maxDepth}) AS max_depth,
           STRING_AGG(DISTINCT layer.horizon, ',') AS horizons,
-          STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties
+          STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties,
+          STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts
         FROM per_layer pl
         INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
         INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id
@@ -219,7 +222,8 @@ export default class SoilDataStorage {
         MIN(base_agg.min_depth) AS min_depth,
         MAX(base_agg.max_depth) AS max_depth,
         STRING_AGG(DISTINCT base_agg.horizons, ',') AS horizons,
-        STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties
+        STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties,
+        STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts
       FROM base_agg
       INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id
       LEFT JOIN ${schema}.licenses license ON license.id = base_agg.license AND license.deleted_at IS NULL
@@ -248,6 +252,8 @@ export default class SoilDataStorage {
       // horizons: row.horizons ? [new Set(...row.horizons.split(','))] : [],
       soil_properties: row.soil_properties ? [...new Set(row.soil_properties.split(','))] : [],
       dataset_layer_count: parseInt(row.dataset_layer_count),
+      // A Layer overlapping no range gives an empty item
+      depth_ranges: depthRangesFromStarts((row.depth_range_starts ?? '').split(',').filter(Boolean).map(Number)),
     }));
   };
 

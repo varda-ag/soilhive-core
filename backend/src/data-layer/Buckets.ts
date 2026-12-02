@@ -1,6 +1,7 @@
 import { BucketKeys, STANDARD_DEPTH_RANGES, ValueCount } from '../jobs/data-requests/types';
 import { DepthRanges } from '../types/enums';
 import { TimeAggregation } from '../interfaces/Job';
+import { DepthRange } from '../interfaces/DatasetFilter';
 
 /** Year Windows align to multiples of N, so a year always lands in the same one; `none` pools all years. */
 export const yearStartSql = (timeAggregation: TimeAggregation): string => {
@@ -29,7 +30,23 @@ export const depthStartSql = (depthRanges: DepthRanges): string => {
       END`;
 };
 
+/**
+ * Starts of the Standard Depth Ranges a Layer's depth overlaps, as an int[]. A zero-thickness Layer
+ * is in the range holding its depth; a Layer with no depth is in none.
+ */
+export const depthRangeStartsSql = (minDepth: string, maxDepth: string): string => {
+  const branches = STANDARD_DEPTH_RANGES.map(range => {
+    const belowEnd = range.end === null ? '' : `${minDepth} < ${range.end} AND `;
+    return `CASE WHEN ${belowEnd}(${maxDepth} > ${range.start} OR (${minDepth} = ${maxDepth} AND ${minDepth} >= ${range.start})) THEN ${range.start} END`;
+  });
+  return `ARRAY_REMOVE(ARRAY[${branches.join(', ')}]::int[], NULL)`;
+};
+
 const DEPTH_END_BY_START = new Map(STANDARD_DEPTH_RANGES.map(range => [range.start, range.end]));
+
+/** The Standard Depth Ranges with these starts, sorted, without repeats. */
+export const depthRangesFromStarts = (starts: number[]): DepthRange[] =>
+  [...new Set(starts)].sort((a, b) => a - b).map(start => ({ min_depth: start, max_depth: DEPTH_END_BY_START.get(start) ?? null }));
 
 /** Output keys for a bucket; a pooled dimension has none. */
 export const bucketKeys = (
