@@ -13,4 +13,7 @@ usda_texture,11,Loamy Sand,
 usda_texture,12,Sand,
 drghtvul,0,Not drought vulnerable,
 drghtvul,1,Drought vulnerable,
-
+natural_compaction_susceptibility,1,Low susceptibility,
+natural_compaction_susceptibility,2,Medium susceptibility,
+natural_compaction_susceptibility,3,High susceptibility,
+natural_compaction_susceptibility,4,Very high susceptibility,
