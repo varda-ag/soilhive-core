@@ -12,6 +12,7 @@ import {
   FilteredDatasetSummary,
   FilteredDataset,
   FilteredData,
+  FilterLayer,
   DataFilter,
 } from '../interfaces/DatasetFilter';
 import { RequestData } from '../interfaces/RequestData';
@@ -389,6 +390,22 @@ export default class FilterService {
       ),
     ]);
     return [...vectorDatasets, ...rasterDatasets];
+  };
+
+  /** What the map can display for the filter: one record per vector Dataset, then one per matching Raster Layer. */
+  getLayers = async (requestData: RequestData, filterId: string): Promise<FilterLayer[]> => {
+    const filter = await this.getFilterById(requestData, filterId);
+    // As in getCoverage: LOADED Datasets too for an admin
+    const statuses = listedDatasetStatuses(requestData.token);
+    const pooledEntityManager = await getEntityManager();
+    const [vectorDatasets, rasterLayers] = await Promise.all([
+      sds.filterVectorDatasets(pooledEntityManager, filter, requestData.signal, statuses),
+      sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
+    ]);
+    const vectorLayers: FilterLayer[] = vectorDatasets
+      .map(ds => ({ kind: 'vector' as const, dataset_id: ds.id, dataset_name: ds.name, data_type: ds.data_type }))
+      .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));
+    return [...vectorLayers, ...rasterLayers.map(layer => ({ kind: 'raster' as const, ...layer }))];
   };
 
   // Cached at the service boundary rather than the query layer: the entry

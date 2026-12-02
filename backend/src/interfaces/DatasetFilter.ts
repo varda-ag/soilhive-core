@@ -76,6 +76,11 @@ export interface FilterRasterLayer {
   resolution_m: number;
 }
 
+/** What the map can display for a Filter: a vector Dataset's features, or one Raster Layer. */
+export type FilterLayer =
+  | { kind: 'vector'; dataset_id: string; dataset_name: string; data_type: GISDataType }
+  | ({ kind: 'raster' } & FilterRasterLayer);
+
 export interface FilteredRasterLayer {
   id: string;
   dataset_name: string;

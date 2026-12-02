@@ -2398,6 +2398,41 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /data-filters/{filterId}/layers:
+    parameters:
+      - name: filterId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Unique filter identifier
+    get:
+      x-eov-operation-handler: controllers/data-filters
+      x-eov-operation-id: getDataFilterLayers
+      summary: Lists what the map can display for the filter
+      description: >-
+        One `vector` record per point or polygonal dataset matching the filter, sorted by dataset name,
+        then one `raster` record per Raster Layer matching the filter: the layers the coverage counts.
+        PUBLISHED datasets, and LOADED ones too for a data-admin, super-admin or internal-request caller,
+        as the coverage does.
+      tags:
+        - data-filters
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        '200':
+          description: The vector datasets, then the Raster Layers, matching the filter
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FilterLayer'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /data-filters/{filterId}/geometries:
     parameters:
       - name: filterId
@@ -3998,6 +4033,84 @@ components:
             The dataset's ingestion status. LOADED only for a data-admin, super-admin or
             internal-request caller, who is shown loaded datasets not yet published, dataset versions
             included; PUBLISHED for everyone else.
+
+    FilterLayer:
+      oneOf:
+        - $ref: '#/components/schemas/VectorFilterLayer'
+        - $ref: '#/components/schemas/RasterFilterLayer'
+      discriminator:
+        propertyName: kind
+        mapping:
+          vector: '#/components/schemas/VectorFilterLayer'
+          raster: '#/components/schemas/RasterFilterLayer'
+
+    VectorFilterLayer:
+      type: object
+      required: [kind, dataset_id, dataset_name, data_type]
+      properties:
+        kind:
+          type: string
+          enum: [vector]
+        dataset_id:
+          type: string
+          description: Dataset identifier (slug)
+        dataset_name:
+          type: string
+        data_type:
+          type: string
+          enum: [point, polygonal]
+
+    RasterFilterLayer:
+      type: object
+      required:
+        - kind
+        - id
+        - dataset_id
+        - dataset_name
+        - soil_property
+        - min_depth
+        - max_depth
+        - reference_period_start
+        - reference_period_stop
+        - is_categorical
+        - resolution_m
+      properties:
+        kind:
+          type: string
+          enum: [raster]
+        id:
+          type: string
+          format: uuid
+          description: Raster Layer identifier
+        dataset_id:
+          type: string
+          description: Dataset identifier (slug)
+        dataset_name:
+          type: string
+        soil_property:
+          type: string
+          description: Soil property slug
+        min_depth:
+          type: integer
+          nullable: true
+          description: The layer's minimum depth (cm), or its dataset's when the layer has none
+        max_depth:
+          type: integer
+          nullable: true
+          description: The layer's maximum depth (cm), or its dataset's when the layer has none
+        reference_period_start:
+          type: string
+          nullable: true
+          description: The layer's reference period start, or its dataset's when the layer has none
+        reference_period_stop:
+          type: string
+          nullable: true
+          description: The layer's reference period stop, or its dataset's when the layer has none
+        is_categorical:
+          type: boolean
+        resolution_m:
+          type: integer
+          description: Pixel size in metres
 
     FilteredDatasetSummary:
       allOf:

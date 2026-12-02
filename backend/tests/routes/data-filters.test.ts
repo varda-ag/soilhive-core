@@ -9,7 +9,7 @@ import * as RasterUtilsModule from '../../src/utils/raster';
 import { addRasterData, addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
 import { addRasterFilterData, addRasterFilterMappings, getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
 import { StatusCodes } from 'http-status-codes';
-import { IngestionStatus } from '../../src/types/data';
+import { GISDataType, IngestionStatus } from '../../src/types/data';
 import * as computeRasterFootprints from '../../src/scripts/computeRasterFootprints';
 
 // addRasterData ingests through the real pipeline — at the production MIN_TILES=256 floor that's 60s+ per call even for
@@ -736,6 +736,102 @@ describe('Testing /data-filters routes', () => {
       expect(statusById(adminCoverage.body.datasets)).toEqual({ [layer.dataset.slug]: IngestionStatus.LOADED });
       const adminDatasets = await request(app).get(`/data-filters/${filter.id}/datasets`).set(admin);
       expect(statusById(adminDatasets.body)).toEqual({ [layer.dataset.slug]: IngestionStatus.LOADED });
+    });
+  });
+
+  describe('GET /data-filters/{filterId}/layers', () => {
+    // Covers the default raster fixture's valid pixels
+    const rasterPolygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-82, -35],
+          [-82, -33],
+          [-80, -33],
+          [-80, -35],
+          [-82, -35],
+        ],
+      ],
+    };
+    const addVectorDataset = async (id: number, featureGeometryType: GISDataType) =>
+      (
+        await addSyntheticData({
+          ...syntheticDataOptions,
+          id,
+          featureGeometryType,
+          spatial_extent: [-81.5, -34.5, -81, -34],
+          soilPropertyNames: [`prop_${id}`],
+        })
+      ).dataset;
+    const postFilter = async (parameters: object = {}, geometries: object[] = [rasterPolygon]) =>
+      (await request(app).post('/data-filters').send({ parameters, geometries })).body.id as string;
+
+    it('lists one vector record per vector Dataset, then the raster layers coverage counts', async () => {
+      const point = await addVectorDataset(70, GISDataType.POINT);
+      const polygonal = await addVectorDataset(71, GISDataType.POLYGONAL);
+      const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+      const id = await postFilter();
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+      const coverage = await request(app).get(`/data-filters/${id}/coverage`);
+
+      const rasterCount = coverage.body.datasets.find((ds: FilteredDatasetSummary) => ds.id === layer.dataset.slug).raster_layer_count;
+      expect(res.body.slice(0, 2)).toEqual([
+        { kind: 'vector', dataset_id: point.slug, dataset_name: point.name, data_type: GISDataType.POINT },
+        { kind: 'vector', dataset_id: polygonal.slug, dataset_name: polygonal.name, data_type: GISDataType.POLYGONAL },
+      ]);
+      const rasterRecords = res.body.slice(2);
+      expect(rasterRecords).toHaveLength(rasterCount);
+      expect(rasterRecords).toContainEqual(
+        expect.objectContaining({ kind: 'raster', id: layer.id, dataset_id: layer.dataset.slug, dataset_name: layer.dataset.name }),
+      );
+      expect(rasterRecords.every((record: object) => !('file_path' in record) && !('path' in record))).toBe(true);
+    });
+
+    it('lists no vector record when the data types are raster only', async () => {
+      await addVectorDataset(72, GISDataType.POINT);
+      const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+      const id = await postFilter({ data_types: [GISDataType.RASTER] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body.length).toBeGreaterThan(0);
+      expect(res.body.every((record: { kind: string; dataset_id: string }) => record.kind === 'raster')).toBe(true);
+      expect(res.body[0].dataset_id).toBe(layer.dataset.slug);
+    });
+
+    it('lists only the point Datasets when the data types are point only', async () => {
+      const point = await addVectorDataset(73, GISDataType.POINT);
+      await addVectorDataset(74, GISDataType.POLYGONAL);
+      const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body).toEqual([{ kind: 'vector', dataset_id: point.slug, dataset_name: point.name, data_type: GISDataType.POINT }]);
+    });
+
+    it('lists nothing when no data is in the AOI', async () => {
+      const id = await postFilter({}, [filteringPolygon]);
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body).toEqual([]);
+    });
+
+    it('returns 404 for an unknown filter', async () => {
+      await request(app).get('/data-filters/00000000-0000-4000-8000-000000000000/layers').expect(StatusCodes.NOT_FOUND);
+    });
+
+    it('lists the layers of a LOADED raster Dataset to an admin only', async () => {
+      const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.LOADED });
+      const id = await postFilter();
+      const admin = { Authorization: `Bearer ${await getDataAdminToken()}` };
+
+      const anonymous = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+      const asAdmin = await request(app).get(`/data-filters/${id}/layers`).set(admin).expect(StatusCodes.OK);
+
+      expect(anonymous.body).toEqual([]);
+      expect(asAdmin.body.map((record: { id: string }) => record.id)).toContain(layer.id);
     });
   });
 
