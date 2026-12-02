@@ -76,10 +76,21 @@ export interface RasterFilterLayer {
   resolution_m: number;
 }
 
+/** A vector Dataset a Filter matches, with its facets as they match the Filter (as /coverage gives them). */
+export interface VectorFilterLayer {
+  dataset_id: string; // the Dataset's slug
+  dataset_name: string;
+  data_type: GISDataType;
+  soil_properties: string[]; // slugs
+  // Effective values: the Dataset's when a Layer records none
+  min_depth: number | null;
+  max_depth: number | null;
+  min_sampling_date: string | null;
+  max_sampling_date: string | null;
+}
+
 /** What the map can display for a Filter: a vector Dataset's features, or one Raster Layer. */
-export type FilterLayer =
-  | { kind: 'vector'; dataset_id: string; dataset_name: string; data_type: GISDataType }
-  | ({ kind: 'raster' } & RasterFilterLayer);
+export type FilterLayer = ({ kind: 'vector' } & VectorFilterLayer) | ({ kind: 'raster' } & RasterFilterLayer);
 
 export interface FilteredRasterLayer {
   id: string;

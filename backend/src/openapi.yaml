@@ -4046,7 +4046,16 @@ components:
 
     VectorFilterLayer:
       type: object
-      required: [kind, dataset_id, dataset_name, data_type]
+      required:
+        - kind
+        - dataset_id
+        - dataset_name
+        - data_type
+        - soil_properties
+        - min_depth
+        - max_depth
+        - min_sampling_date
+        - max_sampling_date
       properties:
         kind:
           type: string
@@ -4059,6 +4068,27 @@ components:
         data_type:
           type: string
           enum: [point, polygonal]
+        soil_properties:
+          type: array
+          items:
+            type: string
+          description: Slugs of the soil properties the Dataset has that match the filter
+        min_depth:
+          type: number
+          nullable: true
+          description: Smallest minimum depth (cm) of the matching layers; a layer with none takes its dataset's
+        max_depth:
+          type: number
+          nullable: true
+          description: Largest maximum depth (cm) of the matching layers; a layer with none takes its dataset's
+        min_sampling_date:
+          type: string
+          nullable: true
+          description: Earliest sampling date of the matching layers; a layer with none takes its dataset's reference period
+        max_sampling_date:
+          type: string
+          nullable: true
+          description: Latest sampling date of the matching layers; a layer with none takes its dataset's reference period
 
     RasterFilterLayer:
       type: object

@@ -765,6 +765,21 @@ describe('Testing /data-filters routes', () => {
       ).dataset;
     const postFilter = async (parameters: object = {}, geometries: object[] = [rasterPolygon]) =>
       (await request(app).post('/data-filters').send({ parameters, geometries })).body.id as string;
+    // The vector record /layers should give for a Dataset: its /coverage entry's facets
+    const vectorRecordOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {
+      const ds = coverageDatasets.find(d => d.id === slug)!;
+      return {
+        kind: 'vector',
+        dataset_id: ds.id,
+        dataset_name: ds.name,
+        data_type: ds.data_type,
+        soil_properties: expect.arrayContaining(ds.soil_properties!),
+        min_depth: ds.min_depth,
+        max_depth: ds.max_depth,
+        min_sampling_date: ds.min_sampling_date,
+        max_sampling_date: ds.max_sampling_date,
+      };
+    };
 
     it('lists one vector record per vector Dataset, then the raster layers coverage counts', async () => {
       const point = await addVectorDataset(70, GISDataType.POINT);
@@ -777,9 +792,10 @@ describe('Testing /data-filters routes', () => {
 
       const rasterCount = coverage.body.datasets.find((ds: FilteredDatasetSummary) => ds.id === layer.dataset.slug).raster_layer_count;
       expect(res.body.slice(0, 2)).toEqual([
-        { kind: 'vector', dataset_id: point.slug, dataset_name: point.name, data_type: GISDataType.POINT },
-        { kind: 'vector', dataset_id: polygonal.slug, dataset_name: polygonal.name, data_type: GISDataType.POLYGONAL },
+        vectorRecordOf(coverage.body.datasets, point.slug),
+        vectorRecordOf(coverage.body.datasets, polygonal.slug),
       ]);
+      expect(res.body[0]).toMatchObject({ kind: 'vector', dataset_id: point.slug, data_type: GISDataType.POINT });
       const rasterRecords = res.body.slice(2);
       expect(rasterRecords).toHaveLength(rasterCount);
       expect(rasterRecords).toContainEqual(
@@ -807,7 +823,43 @@ describe('Testing /data-filters routes', () => {
 
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
 
-      expect(res.body).toEqual([{ kind: 'vector', dataset_id: point.slug, dataset_name: point.name, data_type: GISDataType.POINT }]);
+      expect(res.body).toEqual([expect.objectContaining({ kind: 'vector', dataset_id: point.slug, data_type: GISDataType.POINT })]);
+    });
+
+    it('narrows the depth range and properties of a vector record to the max_depth criterion', async () => {
+      // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
+      const { dataset } = await addSyntheticData({
+        ...syntheticDataOptions,
+        id: 75,
+        spatial_extent: [-81.5, -34.5, -81, -34],
+        depthLayers: 3,
+        soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'],
+      });
+      const id = await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0]).toMatchObject({ dataset_id: dataset.slug, min_depth: 0, max_depth: 20 });
+      expect([...res.body[0].soil_properties].sort()).toEqual(['prop_a', 'prop_b']);
+    });
+
+    it('gives an undated Layer the Dataset reference period, as coverage does', async () => {
+      const { dataset } = await addSyntheticData({
+        ...syntheticDataOptions,
+        id: 76,
+        spatial_extent: [-81.5, -34.5, -81, -34],
+        addNullValues: true,
+      });
+      dataset.reference_period_start = '2010-01-01';
+      await dataset.save();
+      const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+      const coverage = await request(app).get(`/data-filters/${id}/coverage`);
+
+      expect(res.body).toEqual([vectorRecordOf(coverage.body.datasets, dataset.slug)]);
+      expect(res.body[0].min_sampling_date).toMatch(/^2010-01-01/);
     });
 
     it('lists nothing when no data is in the AOI', async () => {

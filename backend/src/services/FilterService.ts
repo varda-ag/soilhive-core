@@ -399,11 +399,22 @@ export default class FilterService {
     const statuses = listedDatasetStatuses(requestData.token);
     const pooledEntityManager = await getEntityManager();
     const [vectorDatasets, rasterLayers] = await Promise.all([
-      sds.filterVectorDatasets(pooledEntityManager, filter, requestData.signal, statuses),
+      sds.filterVector(pooledEntityManager, filter, requestData.signal, statuses),
       sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
     ]);
+    // filterVector gives one summary per Dataset, so its facets match /coverage
     const vectorLayers: FilterLayer[] = vectorDatasets
-      .map(ds => ({ kind: 'vector' as const, dataset_id: ds.id, dataset_name: ds.name, data_type: ds.data_type }))
+      .map(ds => ({
+        kind: 'vector' as const,
+        dataset_id: ds.id,
+        dataset_name: ds.name,
+        data_type: ds.data_type,
+        soil_properties: ds.soil_properties ?? [],
+        min_depth: ds.min_depth ?? null,
+        max_depth: ds.max_depth ?? null,
+        min_sampling_date: ds.min_sampling_date ?? null,
+        max_sampling_date: ds.max_sampling_date ?? null,
+      }))
       .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));
     return [...vectorLayers, ...rasterLayers.map(layer => ({ kind: 'raster' as const, ...layer }))];
   };
