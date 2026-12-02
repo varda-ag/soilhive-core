@@ -392,7 +392,7 @@ export default class FilterService {
     return [...vectorDatasets, ...rasterDatasets];
   };
 
-  /** What the map can display for the filter: one record per vector Dataset, then one per matching Raster Layer. */
+  /** The layers matching the filter: one record per vector Dataset, then one per matching Raster Layer. */
   getLayers = async (requestData: RequestData, filterId: string): Promise<FilterLayer[]> => {
     const filter = await this.getFilterById(requestData, filterId);
     // As in getCoverage: LOADED Datasets too for an admin

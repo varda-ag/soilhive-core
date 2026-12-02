@@ -61,7 +61,7 @@ export interface FilteredDataset {
   status: IngestionStatus;
 }
 
-/** A Raster Layer a Filter matches, as the map lists it: no storage details. */
+/** A Raster Layer a Filter matches, as /layers lists it: no storage details. */
 export interface RasterFilterLayer {
   id: string;
   dataset_id: string; // the Dataset's slug
@@ -89,7 +89,7 @@ export interface VectorFilterLayer {
   max_sampling_date: string | null;
 }
 
-/** What the map can display for a Filter: a vector Dataset's features, or one Raster Layer. */
+/** A layer matching a Filter: a vector Dataset, or one Raster Layer. */
 export type FilterLayer = ({ kind: 'vector' } & VectorFilterLayer) | ({ kind: 'raster' } & RasterFilterLayer);
 
 export interface FilteredRasterLayer {

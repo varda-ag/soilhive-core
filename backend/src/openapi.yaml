@@ -2410,7 +2410,7 @@ paths:
     get:
       x-eov-operation-handler: controllers/data-filters
       x-eov-operation-id: getDataFilterLayers
-      summary: Lists what the map can display for the filter
+      summary: Lists the layers matching the filter
       description: >-
         One `vector` record per point or polygonal dataset matching the filter, sorted by dataset name,
         then one `raster` record per Raster Layer matching the filter: the layers the coverage counts.
