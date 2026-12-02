@@ -779,8 +779,9 @@ describe('Testing /data-filters routes', () => {
         max_depth: ds.max_depth,
         min_sampling_date: ds.min_sampling_date,
         max_sampling_date: ds.max_sampling_date,
-        // Not on /coverage: see the depth_ranges tests
+        // Not on /coverage: see the depth_ranges and years tests
         depth_ranges: expect.any(Array),
+        years: expect.any(Array),
       };
     };
 
@@ -926,6 +927,45 @@ describe('Testing /data-filters routes', () => {
           { min_depth: 5, max_depth: 15 },
           { min_depth: 100, max_depth: 200 },
         ]);
+      });
+    });
+
+    describe('years of a vector record', () => {
+      // Dates the 0-10 Layer 2015-06 and the 10-20 Layer 2018
+      const setLayerDates = async (datasetId: string) => {
+        const dataSource = await getDataSource();
+        const schema = process.env.POSTGRES_SCHEMA;
+        await dataSource.query(
+          `UPDATE ${schema}.layers SET sampling_date = CASE WHEN min_depth = 0 THEN '2015-06' ELSE '2018' END
+           WHERE min_depth IS NOT NULL AND id IN (SELECT layer_id FROM ${schema}.dataset_layers WHERE dataset_id = $1)`,
+          [datasetId],
+        );
+      };
+
+      it('lists every year its Layers overlap, the Dataset period for an undated one, and not on /coverage', async () => {
+        // Plus a Layer with no date or depth
+        const dataset = await addVectorDataset(80, GISDataType.POINT, { depthLayers: 2, addNullValues: true });
+        dataset.reference_period_start = '2010';
+        dataset.reference_period_stop = '2012';
+        await dataset.save();
+        await setLayerDates(dataset.id);
+        const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+        const coverage = await request(app).get(`/data-filters/${id}/coverage`).expect(StatusCodes.OK);
+
+        expect(res.body[0].years).toEqual([2010, 2011, 2012, 2015, 2018]);
+        expect(coverage.body.datasets.every((ds: object) => !('years' in ds))).toBe(true);
+      });
+
+      it('drops the years of the Layers a min_sampling_date criterion excludes', async () => {
+        const dataset = await addVectorDataset(81, GISDataType.POINT, { depthLayers: 2 });
+        await setLayerDates(dataset.id);
+        const id = await postFilter({ min_sampling_date: '2016', data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+        expect(res.body[0].years).toEqual([2018]);
       });
     });
 

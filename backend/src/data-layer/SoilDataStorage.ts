@@ -9,7 +9,7 @@ import { selectOverviewTable } from '../utils/raster';
 import { Capability } from '../types/enums';
 import {
   FilteredDatasetSummary,
-  FilteredVectorDatasetSummary,
+  VectorDatasetBuckets,
   FilteredDataset,
   FilterCriteria,
   FilteredRasterLayer,
@@ -33,7 +33,7 @@ import { CACHE_TTL_SPATIAL_MS, cachedQuery } from '../utils/query-cache';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { classLabel } from '../utils/soilPropertyClasses';
 import { existingDatasets } from '../utils/slugs';
-import { depthRangeStartsSql, depthRangesFromStarts } from './Buckets';
+import { depthRangeStartsSql, depthRangesFromStarts, yearsSql } from './Buckets';
 
 const SET_LOCAL_WORK_MEM_SQL = "SET LOCAL work_mem = '512MB';";
 const entitlementService = new EntitlementService();
@@ -48,160 +48,27 @@ export default class SoilDataStorage {
     filter: DataFilter,
     signal?: AbortSignal,
     statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
-  ): Promise<FilteredVectorDatasetSummary[]> => {
-    const { geometryIds, parameters: filters } = filter;
-    if (geometryIds.length === 0) {
+  ): Promise<FilteredDatasetSummary[]> => {
+    if (!mayMatchDatasetLayers(filter)) {
       return [];
     }
-    const vectorTypeRequested: boolean =
-      (filters.data_types?.length && [GISDataType.POINT, GISDataType.POLYGONAL].some(dt => filters.data_types?.includes(dt))) ||
-      !filters.data_types;
-    if (!vectorTypeRequested) {
-      return [];
-    }
-    const schema = process.env.POSTGRES_SCHEMA;
-    const enabledRasterFilterTables = await timed('filterVector.enabledRasterFilterTables', () =>
-      getEnabledRasterFilterTables(entityManager),
-    );
-    const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, enabledRasterFilterTables);
-
-    // Feature IDs resolved entirely in-DB: the MATERIALIZED feature CTE is evaluated
-    // first, then matched against dataset_layers via `= ANY(ARRAY(SELECT id FROM ...))`.
-    // The array form lets the planner drive a bitmap index scan on
-    // dataset_layers(feature_id), touching only the AOI-scoped rows instead of
-    // seq-scanning all ~6.6M. Those rows are collapsed to one row per (dataset, layer)
-    // in per_layer BEFORE joining layers/datasets, because the planner has no reliable
-    // cardinality for the AOI row set (a country-sized AOI yields ~1.5M rows where the
-    // estimate says ~700) and would otherwise nested-loop the layers PK ~1.5M times.
-    const params: any[] = [geometryIds];
-    const p = (val: any) => {
-      params.push(val);
-      return `$${params.length}`;
-    };
-
-    const featureSource = usesMatchingFeatures ? 'matching_features' : 'aoi_features';
-    // JOIN (not EXISTS) so the planner can drive IDX_features_geom from the small aoi
-    // side; an EXISTS semi-join pins features as the outer relation and falls back to
-    // a seq scan. DISTINCT dedupes features intersecting multiple subdivision pieces.
-    const aoiFeaturesCte = usesMatchingFeatures
-      ? `, ${rasterCtes}`
-      : `,
-          aoi_features AS MATERIALIZED (
-            SELECT DISTINCT f.id
-            FROM ${schema}.features f
-            JOIN aoi ON ST_Intersects(f.geom, aoi.geom)
-          )`;
-
-    // Dataset predicates apply in the outer query and layer predicates in base_agg:
-    // both key on a GROUP BY column of the stage below them (dataset_id / layer_id),
-    // so filtering after the per_layer collapse is equivalent to filtering the raw
-    // dataset_layers rows. Soil-property filtering happens in active_soil_properties.
-    const datasetWhere: string[] = ['ds.deleted_at IS NULL', datasetStatusIn(statuses, p)];
-    const layerWhere: string[] = [];
     const effective = effectiveLayer('layer', 'ds');
-
-    if (filters.data_types && filters.data_types.length > 0) {
-      datasetWhere.push(`ds.gis_datatype IN (${filters.data_types.map(v => p(v)).join(', ')})`);
-    }
-    if (filters.visibility) {
-      datasetWhere.push(`ds.visibility = ${p(filters.visibility)}`);
-    }
-    if (filters.min_sampling_date === null) {
-      layerWhere.push('layer.sampling_date IS NULL');
-    } else if (filters.min_sampling_date) {
-      datasetWhere.push(datasetEndsOnOrAfter('ds.reference_period_stop', p(filters.min_sampling_date)));
-      layerWhere.push(endsOnOrAfter(effective.stop, p(filters.min_sampling_date)));
-    }
-    if (filters.max_sampling_date === null) {
-      layerWhere.push('layer.sampling_date IS NULL');
-    } else if (filters.max_sampling_date) {
-      datasetWhere.push(startsOnOrBefore('ds.reference_period_start', p(filters.max_sampling_date)));
-      layerWhere.push(startsOnOrBefore(effective.start, p(filters.max_sampling_date)));
-    }
-    if (filters.min_depth === null) {
-      layerWhere.push('layer.min_depth IS NULL');
-    } else if (filters.min_depth !== undefined) {
-      datasetWhere.push(`(ds.soil_depth->>'max')::int >= ${p(filters.min_depth)}`);
-      layerWhere.push(`${effective.maxDepth} >= ${p(filters.min_depth)}`);
-    }
-    if (filters.max_depth === null) {
-      layerWhere.push('layer.max_depth IS NULL');
-    } else if (filters.max_depth !== undefined) {
-      datasetWhere.push(`(ds.soil_depth->>'min')::int <= ${p(filters.max_depth)}`);
-      layerWhere.push(`${effective.minDepth} <= ${p(filters.max_depth)}`);
-    }
-    if (filters.horizons && filters.horizons.length > 0) {
-      const nonNull = filters.horizons.filter(h => h !== null);
-      const nullClause = filters.horizons.includes(null) ? ' OR layer.horizon IS NULL' : '';
-      layerWhere.push(
-        nonNull.length > 0 ? `(layer.horizon IN (${nonNull.map(h => p(h)).join(', ')})${nullClause})` : 'layer.horizon IS NULL',
-      );
-    }
-
-    const outerWhere: string[] = [...datasetWhere];
-    let soilPropertiesWhere: string = '';
-    if (filters.soil_properties && filters.soil_properties.length > 0) {
-      soilPropertiesWhere = ` AND slug IN (${filters.soil_properties.map(v => p(v)).join(', ')})`;
-    }
-    if (filters.licenses && filters.licenses.length > 0) {
-      outerWhere.push(effectiveLicenseMatch('license.slug', 'base_agg.license', 'ds', filters.licenses.map(v => p(v)).join(', ')));
-    }
-
-    const activeSoilPropertiesCte = `,
-          active_soil_properties AS MATERIALIZED (
-            SELECT id, slug
-            FROM ${schema}.soil_properties
-            WHERE deleted_at IS NULL ${soilPropertiesWhere}
-          )`;
-    const layerWhereClause = layerWhere.length > 0 ? `WHERE ${layerWhere.join('\n          AND ')}` : '';
-
-    const sql = `
-      WITH
-      aoi AS MATERIALIZED (
-        SELECT ugs.geom
-        FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY($1::uuid[])
-      )
-      ${aoiFeaturesCte}
-      ${activeSoilPropertiesCte}
-      -- Collapse the raw feature × layer × soil_property fan-out to one narrow row per
-      -- (dataset, layer) before any join. SUM(COUNT(DISTINCT feature_id)) over these
-      -- groups equals the distinct (dataset, feature, layer) tuple count that
-      -- COUNT(DISTINCT datasets_feature_layer_hash) used to compute over raw rows —
-      -- (feature, layer) pairs are disjoint across layer groups — while sorting only
-      -- uuids instead of 64-char hash text.
-      , per_layer AS (
-        SELECT
-          dl.dataset_id,
-          dl.layer_id,
-          COUNT(DISTINCT dl.feature_id) AS feature_layer_count,
-          ARRAY_AGG(DISTINCT soil_property.slug) AS prop_slugs
-        FROM ${schema}.dataset_layers dl
-        INNER JOIN active_soil_properties soil_property on dl.soil_property_id=soil_property.id
-        WHERE dl.feature_id = ANY(ARRAY(SELECT id FROM ${featureSource})::uuid[])
-        GROUP BY dl.dataset_id, dl.layer_id
-      )
-      -- License rollup and layer-level filters on the collapsed set: layers is now
-      -- probed once per distinct (dataset, layer) instead of once per raw row.
-      -- soil_properties may repeat slugs across layers; the mapper dedupes client-side.
-      -- datasets supplies the Dataset fallback for the filters and the summary.
-      , base_agg AS (
-        SELECT
-          pl.dataset_id,
-          layer.license,
-          SUM(pl.feature_layer_count) AS dataset_layer_count,
+    // soil_properties may repeat slugs across layers; the mapper dedupes client-side.
+    const { ctes, from, params } = await matchingDatasetLayersSql(
+      entityManager,
+      filter,
+      statuses,
+      `SUM(pl.feature_layer_count) AS dataset_layer_count,
           MIN(${effective.start}) AS min_sampling_date,
           ${latestEnding(effective.stop)} AS max_sampling_date,
           MIN(${effective.minDepth}) AS min_depth,
           MAX(${effective.maxDepth}) AS max_depth,
           STRING_AGG(DISTINCT layer.horizon, ',') AS horizons,
-          STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties,
-          STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts
-        FROM per_layer pl
-        INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
-        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id
-        ${layerWhereClause}
-        GROUP BY pl.dataset_id, layer.license
-      )
+          STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties`,
+    );
+
+    const sql = `
+      ${ctes}
       SELECT
         base_agg.dataset_id,
         ds.gis_datatype,
@@ -222,12 +89,8 @@ export default class SoilDataStorage {
         MIN(base_agg.min_depth) AS min_depth,
         MAX(base_agg.max_depth) AS max_depth,
         STRING_AGG(DISTINCT base_agg.horizons, ',') AS horizons,
-        STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties,
-        STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts
-      FROM base_agg
-      INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id
-      LEFT JOIN ${schema}.licenses license ON license.id = base_agg.license AND license.deleted_at IS NULL
-      WHERE ${outerWhere.join('\n        AND ')}
+        STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties
+      ${from}
       GROUP BY base_agg.dataset_id, ds.slug, ds.name, ds.gis_datatype, ds.visibility, ds.allow_access_requests, ds.status, ds.licenses
     `;
 
@@ -252,8 +115,52 @@ export default class SoilDataStorage {
       // horizons: row.horizons ? [new Set(...row.horizons.split(','))] : [],
       soil_properties: row.soil_properties ? [...new Set(row.soil_properties.split(','))] : [],
       dataset_layer_count: parseInt(row.dataset_layer_count),
-      // A Layer overlapping no range gives an empty item
-      depth_ranges: depthRangesFromStarts((row.depth_range_starts ?? '').split(',').filter(Boolean).map(Number)),
+    }));
+  };
+
+  /**
+   * Per vector Dataset, the Standard Depth Ranges and the years its matching Layers overlap (effective
+   * depth and period): the DatasetLayers filterVector summarises. `statuses` as in filterVector.
+   */
+  filterVectorBuckets = async (
+    entityManager: EntityManager,
+    filter: DataFilter,
+    signal?: AbortSignal,
+    statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
+  ): Promise<VectorDatasetBuckets[]> => {
+    if (!mayMatchDatasetLayers(filter)) {
+      return [];
+    }
+    const effective = effectiveLayer('layer', 'ds');
+    const { ctes, from, params } = await matchingDatasetLayersSql(
+      entityManager,
+      filter,
+      statuses,
+      `STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
+          STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
+    );
+
+    const sql = `
+      ${ctes}
+      SELECT
+        ds.slug AS dataset_slug,
+        STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
+        STRING_AGG(DISTINCT base_agg.years, ',') AS years
+      ${from}
+      GROUP BY ds.slug
+    `;
+
+    const results = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
+      await transactionalEntityManager.query(SET_LOCAL_WORK_MEM_SQL);
+      return timed('filterVectorBuckets.query', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
+    });
+
+    // A Layer in no range or year gives an empty item
+    const numbers = (list: string | null): number[] => (list ?? '').split(',').filter(Boolean).map(Number);
+    return results.map(row => ({
+      id: row.dataset_slug,
+      depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
+      years: [...new Set(numbers(row.years))].sort((a, b) => a - b),
     }));
   };
 
@@ -1894,6 +1801,171 @@ const buildRawSoilQuery = (
   }
 
   return { sql, params };
+};
+
+/** Whether a Filter can match any vector DatasetLayer: it has geometries and admits point or polygonal Datasets. */
+const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
+  const { geometryIds, parameters: filters } = filter;
+  const vectorTypeRequested: boolean =
+    (filters.data_types?.length && [GISDataType.POINT, GISDataType.POLYGONAL].some(dt => filters.data_types?.includes(dt))) ||
+    !filters.data_types;
+  return geometryIds.length > 0 && vectorTypeRequested;
+};
+
+/**
+ * The DatasetLayers a Filter matches among vector Datasets in `statuses`: AOI, raster filters, depth,
+ * period, property, licence and visibility. Shared by filterVector and filterVectorBuckets, so both
+ * read the same Layers. `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
+ * `aggregates` over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
+ * rows of the matching Datasets, joined to `ds` and `license`.
+ */
+const matchingDatasetLayersSql = async (
+  entityManager: EntityManager,
+  filter: DataFilter,
+  statuses: IngestionStatus[],
+  aggregates: string,
+): Promise<{ ctes: string; from: string; params: any[] }> => {
+  const { geometryIds, parameters: filters } = filter;
+  const schema = process.env.POSTGRES_SCHEMA;
+  const enabledRasterFilterTables = await timed('filterVector.enabledRasterFilterTables', () =>
+    getEnabledRasterFilterTables(entityManager),
+  );
+  const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, enabledRasterFilterTables);
+
+  // Feature IDs resolved entirely in-DB: the MATERIALIZED feature CTE is evaluated
+  // first, then matched against dataset_layers via `= ANY(ARRAY(SELECT id FROM ...))`.
+  // The array form lets the planner drive a bitmap index scan on
+  // dataset_layers(feature_id), touching only the AOI-scoped rows instead of
+  // seq-scanning all ~6.6M. Those rows are collapsed to one row per (dataset, layer)
+  // in per_layer BEFORE joining layers/datasets, because the planner has no reliable
+  // cardinality for the AOI row set (a country-sized AOI yields ~1.5M rows where the
+  // estimate says ~700) and would otherwise nested-loop the layers PK ~1.5M times.
+  const params: any[] = [geometryIds];
+  const p = (val: any) => {
+    params.push(val);
+    return `$${params.length}`;
+  };
+
+  const featureSource = usesMatchingFeatures ? 'matching_features' : 'aoi_features';
+  // JOIN (not EXISTS) so the planner can drive IDX_features_geom from the small aoi
+  // side; an EXISTS semi-join pins features as the outer relation and falls back to
+  // a seq scan. DISTINCT dedupes features intersecting multiple subdivision pieces.
+  const aoiFeaturesCte = usesMatchingFeatures
+    ? `, ${rasterCtes}`
+    : `,
+          aoi_features AS MATERIALIZED (
+            SELECT DISTINCT f.id
+            FROM ${schema}.features f
+            JOIN aoi ON ST_Intersects(f.geom, aoi.geom)
+          )`;
+
+  // Dataset predicates apply in the outer query and layer predicates in base_agg:
+  // both key on a GROUP BY column of the stage below them (dataset_id / layer_id),
+  // so filtering after the per_layer collapse is equivalent to filtering the raw
+  // dataset_layers rows. Soil-property filtering happens in active_soil_properties.
+  const datasetWhere: string[] = ['ds.deleted_at IS NULL', datasetStatusIn(statuses, p)];
+  const layerWhere: string[] = [];
+  const effective = effectiveLayer('layer', 'ds');
+
+  if (filters.data_types && filters.data_types.length > 0) {
+    datasetWhere.push(`ds.gis_datatype IN (${filters.data_types.map(v => p(v)).join(', ')})`);
+  }
+  if (filters.visibility) {
+    datasetWhere.push(`ds.visibility = ${p(filters.visibility)}`);
+  }
+  if (filters.min_sampling_date === null) {
+    layerWhere.push('layer.sampling_date IS NULL');
+  } else if (filters.min_sampling_date) {
+    datasetWhere.push(datasetEndsOnOrAfter('ds.reference_period_stop', p(filters.min_sampling_date)));
+    layerWhere.push(endsOnOrAfter(effective.stop, p(filters.min_sampling_date)));
+  }
+  if (filters.max_sampling_date === null) {
+    layerWhere.push('layer.sampling_date IS NULL');
+  } else if (filters.max_sampling_date) {
+    datasetWhere.push(startsOnOrBefore('ds.reference_period_start', p(filters.max_sampling_date)));
+    layerWhere.push(startsOnOrBefore(effective.start, p(filters.max_sampling_date)));
+  }
+  if (filters.min_depth === null) {
+    layerWhere.push('layer.min_depth IS NULL');
+  } else if (filters.min_depth !== undefined) {
+    datasetWhere.push(`(ds.soil_depth->>'max')::int >= ${p(filters.min_depth)}`);
+    layerWhere.push(`${effective.maxDepth} >= ${p(filters.min_depth)}`);
+  }
+  if (filters.max_depth === null) {
+    layerWhere.push('layer.max_depth IS NULL');
+  } else if (filters.max_depth !== undefined) {
+    datasetWhere.push(`(ds.soil_depth->>'min')::int <= ${p(filters.max_depth)}`);
+    layerWhere.push(`${effective.minDepth} <= ${p(filters.max_depth)}`);
+  }
+  if (filters.horizons && filters.horizons.length > 0) {
+    const nonNull = filters.horizons.filter(h => h !== null);
+    const nullClause = filters.horizons.includes(null) ? ' OR layer.horizon IS NULL' : '';
+    layerWhere.push(
+      nonNull.length > 0 ? `(layer.horizon IN (${nonNull.map(h => p(h)).join(', ')})${nullClause})` : 'layer.horizon IS NULL',
+    );
+  }
+
+  const outerWhere: string[] = [...datasetWhere];
+  let soilPropertiesWhere: string = '';
+  if (filters.soil_properties && filters.soil_properties.length > 0) {
+    soilPropertiesWhere = ` AND slug IN (${filters.soil_properties.map(v => p(v)).join(', ')})`;
+  }
+  if (filters.licenses && filters.licenses.length > 0) {
+    outerWhere.push(effectiveLicenseMatch('license.slug', 'base_agg.license', 'ds', filters.licenses.map(v => p(v)).join(', ')));
+  }
+
+  const activeSoilPropertiesCte = `,
+          active_soil_properties AS MATERIALIZED (
+            SELECT id, slug
+            FROM ${schema}.soil_properties
+            WHERE deleted_at IS NULL ${soilPropertiesWhere}
+          )`;
+  const layerWhereClause = layerWhere.length > 0 ? `WHERE ${layerWhere.join('\n          AND ')}` : '';
+
+  const ctes = `
+      WITH
+      aoi AS MATERIALIZED (
+        SELECT ugs.geom
+        FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY($1::uuid[])
+      )
+      ${aoiFeaturesCte}
+      ${activeSoilPropertiesCte}
+      -- Collapse the raw feature × layer × soil_property fan-out to one narrow row per
+      -- (dataset, layer) before any join. SUM(COUNT(DISTINCT feature_id)) over these
+      -- groups equals the distinct (dataset, feature, layer) tuple count that
+      -- COUNT(DISTINCT datasets_feature_layer_hash) used to compute over raw rows —
+      -- (feature, layer) pairs are disjoint across layer groups — while sorting only
+      -- uuids instead of 64-char hash text.
+      , per_layer AS (
+        SELECT
+          dl.dataset_id,
+          dl.layer_id,
+          COUNT(DISTINCT dl.feature_id) AS feature_layer_count,
+          ARRAY_AGG(DISTINCT soil_property.slug) AS prop_slugs
+        FROM ${schema}.dataset_layers dl
+        INNER JOIN active_soil_properties soil_property on dl.soil_property_id=soil_property.id
+        WHERE dl.feature_id = ANY(ARRAY(SELECT id FROM ${featureSource})::uuid[])
+        GROUP BY dl.dataset_id, dl.layer_id
+      )
+      -- License rollup and layer-level filters on the collapsed set: layers is now
+      -- probed once per distinct (dataset, layer) instead of once per raw row.
+      -- datasets supplies the Dataset fallback for the filters and the aggregates.
+      , base_agg AS (
+        SELECT
+          pl.dataset_id,
+          layer.license,
+          ${aggregates}
+        FROM per_layer pl
+        INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
+        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id
+        ${layerWhereClause}
+        GROUP BY pl.dataset_id, layer.license
+      )`;
+  const from = `FROM base_agg
+      INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id
+      LEFT JOIN ${schema}.licenses license ON license.id = base_agg.license AND license.deleted_at IS NULL
+      WHERE ${outerWhere.join('\n        AND ')}`;
+  return { ctes, from, params };
 };
 
 /** Whether a Filter can match any Raster Layer: it has geometries and admits raster Datasets. */

@@ -4057,6 +4057,7 @@ components:
         - min_sampling_date
         - max_sampling_date
         - depth_ranges
+        - years
       properties:
         kind:
           type: string
@@ -4107,6 +4108,13 @@ components:
                 type: number
                 nullable: true
                 description: Null for the open range (more than 200 cm)
+        years:
+          type: array
+          description: >-
+            Years, sorted, that the period of at least one matching layer overlaps; a layer with no sampling date takes
+            its dataset's reference period
+          items:
+            type: integer
 
     RasterFilterLayer:
       type: object

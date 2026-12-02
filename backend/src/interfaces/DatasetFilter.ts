@@ -51,9 +51,11 @@ export interface DepthRange {
   max_depth: number | null;
 }
 
-/** A vector Dataset's summary, plus the Standard Depth Ranges its matching Layers overlap. */
-export interface FilteredVectorDatasetSummary extends FilteredDatasetSummary {
+/** The Standard Depth Ranges and years a vector Dataset's matching Layers overlap. */
+export interface VectorDatasetBuckets {
+  id: string; // the Dataset's slug
   depth_ranges: DepthRange[];
+  years: number[];
 }
 
 export interface FilteredData {
@@ -100,6 +102,8 @@ export interface VectorFilterLayer {
   max_sampling_date: string | null;
   // The Standard Depth Ranges a matching Layer overlaps (effective depth)
   depth_ranges: DepthRange[];
+  // The years a matching Layer's period overlaps (effective period)
+  years: number[];
 }
 
 /** A layer matching a Filter: a vector Dataset, or one Raster Layer. */

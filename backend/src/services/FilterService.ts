@@ -366,9 +366,7 @@ export default class FilterService {
         filterId,
       }),
     ]);
-    // depth_ranges is for /layers only
-    const vectorSummaries = vectorDatasets.map(({ depth_ranges: _depthRanges, ...summary }) => summary);
-    const datasets = mergeDatasetSummaries([vectorSummaries, rasterDatasets]);
+    const datasets = mergeDatasetSummaries([vectorDatasets, rasterDatasets]);
     return { datasets, raster_filters: rasterCoverage };
   };
 
@@ -400,10 +398,12 @@ export default class FilterService {
     // As in getCoverage: LOADED Datasets too for an admin
     const statuses = listedDatasetStatuses(requestData.token);
     const pooledEntityManager = await getEntityManager();
-    const [vectorDatasets, rasterLayers] = await Promise.all([
+    const [vectorDatasets, vectorBuckets, rasterLayers] = await Promise.all([
       sds.filterVector(pooledEntityManager, filter, requestData.signal, statuses),
+      sds.filterVectorBuckets(pooledEntityManager, filter, requestData.signal, statuses),
       sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
     ]);
+    const bucketsById = new Map(vectorBuckets.map(buckets => [buckets.id, buckets]));
     // filterVector gives one summary per Dataset, so its facets match /coverage
     const vectorLayers: FilterLayer[] = vectorDatasets
       .map(ds => ({
@@ -416,7 +416,8 @@ export default class FilterService {
         max_depth: ds.max_depth ?? null,
         min_sampling_date: ds.min_sampling_date ?? null,
         max_sampling_date: ds.max_sampling_date ?? null,
-        depth_ranges: ds.depth_ranges,
+        depth_ranges: bucketsById.get(ds.id)?.depth_ranges ?? [],
+        years: bucketsById.get(ds.id)?.years ?? [],
       }))
       .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));
     return [...vectorLayers, ...rasterLayers.map(layer => ({ kind: 'raster' as const, ...layer }))];

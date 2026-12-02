@@ -42,6 +42,13 @@ export const depthRangeStartsSql = (minDepth: string, maxDepth: string): string 
   return `ARRAY_REMOVE(ARRAY[${branches.join(', ')}]::int[], NULL)`;
 };
 
+/**
+ * The years a Layer's period overlaps, as an int[]: from the year of `start` to the year of `stop`.
+ * A one-sided period gives its one year; a Layer with no period gives none.
+ */
+export const yearsSql = (start: string, stop: string): string =>
+  `ARRAY(SELECT generate_series(LEFT(COALESCE(${start}, ${stop}), 4)::int, LEFT(COALESCE(${stop}, ${start}), 4)::int))`;
+
 const DEPTH_END_BY_START = new Map(STANDARD_DEPTH_RANGES.map(range => [range.start, range.end]));
 
 /** The Standard Depth Ranges with these starts, sorted, without repeats. */

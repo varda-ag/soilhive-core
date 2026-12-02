@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import { getDataSource } from '../../src/utils/data-source';
-import { depthRangeStartsSql, depthRangesFromStarts } from '../../src/data-layer/Buckets';
+import { depthRangeStartsSql, depthRangesFromStarts, yearsSql } from '../../src/data-layer/Buckets';
 
 const overlappedStarts = async (minDepth: number | null, maxDepth: number | null): Promise<number[]> => {
   const dataSource = await getDataSource();
@@ -28,5 +28,23 @@ describe('depthRangesFromStarts', () => {
       { min_depth: 5, max_depth: 15 },
       { min_depth: 200, max_depth: null },
     ]);
+  });
+});
+
+describe('yearsSql', () => {
+  const overlappedYears = async (start: string | null, stop: string | null): Promise<number[]> => {
+    const dataSource = await getDataSource();
+    const [row] = await dataSource.query(`SELECT ${yearsSql('$1::text', '$2::text')} AS years`, [start, stop]);
+    return row.years;
+  };
+
+  it.each([
+    ['a month', '2015-06', '2015-06', [2015]],
+    ['a period of years', '2010', '2012', [2010, 2011, 2012]],
+    ['full dates', '2019-12-31', '2020-01-01', [2019, 2020]],
+    ['a period with no stop', '2010', null, [2010]],
+    ['no period', null, null, []],
+  ])('gives the years %s overlaps', async (_name, start, stop, expected) => {
+    expect(await overlappedYears(start, stop)).toEqual(expected);
   });
 });
