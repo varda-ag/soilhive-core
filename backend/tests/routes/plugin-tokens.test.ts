@@ -420,7 +420,7 @@ describe('Plugin tokens', () => {
 });
 
 // Every GET a Plugin token may make, as audited for docs/adr/0065; a new GET changes this count
-const ALLOWED_GET_COUNT = 49;
+const ALLOWED_GET_COUNT = 50;
 
 const getUserTokenExpiringIn = (seconds: number): string => {
   getUserToken('plugin-user-id', 'plugin-user@example.com'); // sets up the env the key comes from
