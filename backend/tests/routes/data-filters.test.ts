@@ -753,7 +753,7 @@ describe('Testing /data-filters routes', () => {
         ],
       ],
     };
-    const addVectorDataset = async (id: number, featureGeometryType: GISDataType) =>
+    const addVectorDataset = async (id: number, featureGeometryType: GISDataType, overrides: object = {}) =>
       (
         await addSyntheticData({
           ...syntheticDataOptions,
@@ -761,6 +761,7 @@ describe('Testing /data-filters routes', () => {
           featureGeometryType,
           spatial_extent: [-81.5, -34.5, -81, -34],
           soilPropertyNames: [`prop_${id}`],
+          ...overrides,
         })
       ).dataset;
     const postFilter = async (parameters: object = {}, geometries: object[] = [rasterPolygon]) =>
@@ -828,13 +829,7 @@ describe('Testing /data-filters routes', () => {
 
     it('narrows the depth range and properties of a vector record to the max_depth criterion', async () => {
       // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
-      const { dataset } = await addSyntheticData({
-        ...syntheticDataOptions,
-        id: 75,
-        spatial_extent: [-81.5, -34.5, -81, -34],
-        depthLayers: 3,
-        soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'],
-      });
+      const dataset = await addVectorDataset(75, GISDataType.POINT, { depthLayers: 3, soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'] });
       const id = await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] });
 
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
@@ -845,12 +840,7 @@ describe('Testing /data-filters routes', () => {
     });
 
     it('gives an undated Layer the Dataset reference period, as coverage does', async () => {
-      const { dataset } = await addSyntheticData({
-        ...syntheticDataOptions,
-        id: 76,
-        spatial_extent: [-81.5, -34.5, -81, -34],
-        addNullValues: true,
-      });
+      const dataset = await addVectorDataset(76, GISDataType.POINT, { addNullValues: true });
       dataset.reference_period_start = '2010-01-01';
       await dataset.save();
       const id = await postFilter({ data_types: [GISDataType.POINT] });
