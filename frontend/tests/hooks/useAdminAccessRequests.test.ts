@@ -41,12 +41,8 @@ const request = (
   ...overrides,
 });
 
-// The hook reads `status=pending` first, then `status=all`
-const mockLists = (pending: AccessRequestAdminView[] | undefined, all: AccessRequestAdminView[] | undefined, state = {}) => {
-  (useApiQuery as jest.Mock).mockImplementation(({ parameters }: { parameters: [string, string][] }) => {
-    const data = parameters.some(([name, value]) => name === 'status' && value === 'pending') ? pending : all;
-    return { data, isLoading: false, isError: false, ...state };
-  });
+const mockList = (data: AccessRequestAdminView[] | undefined, state = {}) => {
+  (useApiQuery as jest.Mock).mockReturnValue({ data, isLoading: false, isError: false, ...state });
 };
 
 describe('useAdminAccessRequests', () => {
@@ -54,23 +50,12 @@ describe('useAdminAccessRequests', () => {
     jest.clearAllMocks();
   });
 
-  it('reads the pending Access Requests and the latest of every state, fresh each time', () => {
-    mockLists([], []);
+  it('reads the Access Requests once, fresh each time', () => {
+    mockList([]);
 
     renderHook(() => useAdminAccessRequests());
 
-    expect(useApiQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        endpoint: '/user-requests',
-        method: 'GET',
-        parameters: [
-          ['kind', 'access'],
-          ['status', 'pending'],
-        ],
-        queryKey: ['access-requests', 'admin', 'pending'],
-        disableCache: true,
-      }),
-    );
+    expect(useApiQuery).toHaveBeenCalledTimes(1);
     expect(useApiQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         endpoint: '/user-requests',
@@ -79,21 +64,18 @@ describe('useAdminAccessRequests', () => {
           ['kind', 'access'],
           ['status', 'all'],
         ],
-        queryKey: ['access-requests', 'admin', 'all'],
+        queryKey: ['access-requests', 'admin'],
         disableCache: true,
       }),
     );
   });
 
   it("shows one row per Dataset, with what the request says about the requester and the admins' notes on it", () => {
-    mockLists(
-      [
-        request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a'), item('ds-b', { status: 'denied', reason: 'Not yet' })], {
-          admin_notes: 'Source of data found at the owner’s site',
-        }),
-      ],
-      [],
-    );
+    mockList([
+      request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a'), item('ds-b', { status: 'denied', reason: 'Not yet' })], {
+        admin_notes: 'Source of data found at the owner’s site',
+      }),
+    ]);
 
     const { result } = renderHook(() => useAdminAccessRequests());
 
@@ -126,25 +108,13 @@ describe('useAdminAccessRequests', () => {
     ]);
   });
 
-  it('shows a request in both lists once, and an old pending one missing from the latest', () => {
-    const shared = request('shared', '2026-11-25T10:00:00.000Z', [item('ds-a')]);
-    const oldPending = request('old', '2026-01-01T10:00:00.000Z', [item('ds-a')]);
-    mockLists([oldPending, shared], [shared]);
-
-    const { result } = renderHook(() => useAdminAccessRequests());
-
-    expect(result.current.rows.map(row => row.id)).toEqual(['shared/ds-a', 'old/ds-a']);
-  });
-
   it('lists the pending rows first, newest first in each group', () => {
-    mockLists(
-      [request('pending-old', '2026-11-01T10:00:00.000Z', [item('ds-a')])],
-      [
-        request('approved-new', '2026-11-30T10:00:00.000Z', [item('ds-a', { status: 'approved' })], { status: 'finished' }),
-        request('pending-new', '2026-11-20T10:00:00.000Z', [item('ds-b')]),
-        request('withdrawn-old', '2026-10-01T10:00:00.000Z', [item('ds-b', { status: 'withdrawn' })], { status: 'withdrawn' }),
-      ],
-    );
+    mockList([
+      request('approved-new', '2026-11-30T10:00:00.000Z', [item('ds-a', { status: 'approved' })], { status: 'finished' }),
+      request('pending-new', '2026-11-20T10:00:00.000Z', [item('ds-b')]),
+      request('pending-old', '2026-11-01T10:00:00.000Z', [item('ds-a')]),
+      request('withdrawn-old', '2026-10-01T10:00:00.000Z', [item('ds-b', { status: 'withdrawn' })], { status: 'withdrawn' }),
+    ]);
 
     const { result } = renderHook(() => useAdminAccessRequests());
 
@@ -152,7 +122,7 @@ describe('useAdminAccessRequests', () => {
   });
 
   it("uses the requester's email when the request has no name", () => {
-    mockLists([request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a')], { requester_name: null })], []);
+    mockList([request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a')], { requester_name: null })]);
 
     const { result } = renderHook(() => useAdminAccessRequests());
 
@@ -165,15 +135,15 @@ describe('useAdminAccessRequests', () => {
     ['archived', { archived: true }],
   ])('marks a row whose Dataset is %s as one that can only be declined', (_, dataset) => {
     const pendingItem = item('ds-a');
-    mockLists([request('r1', '2026-11-20T10:00:00.000Z', [{ ...pendingItem, dataset: { ...pendingItem.dataset, ...dataset } }])], []);
+    mockList([request('r1', '2026-11-20T10:00:00.000Z', [{ ...pendingItem, dataset: { ...pendingItem.dataset, ...dataset } }])]);
 
     const { result } = renderHook(() => useAdminAccessRequests());
 
     expect(result.current.rows[0].isApprovable).toBe(false);
   });
 
-  it('is loading while either list is, with no rows yet', () => {
-    mockLists(undefined, undefined, { isLoading: true });
+  it('is loading while the list is, with no rows yet', () => {
+    mockList(undefined, { isLoading: true });
 
     const { result } = renderHook(() => useAdminAccessRequests());
 
@@ -183,10 +153,9 @@ describe('useAdminAccessRequests', () => {
 
   it('marks a row whose Dataset was deleted, which has no settings page left', () => {
     const archived = item('ds-a');
-    mockLists(
-      [request('r1', '2026-11-20T10:00:00.000Z', [{ ...archived, dataset: { ...archived.dataset, archived: true } }, item('ds-b')])],
-      [],
-    );
+    mockList([
+      request('r1', '2026-11-20T10:00:00.000Z', [{ ...archived, dataset: { ...archived.dataset, archived: true } }, item('ds-b')]),
+    ]);
 
     const { result } = renderHook(() => useAdminAccessRequests());
 
@@ -196,31 +165,19 @@ describe('useAdminAccessRequests', () => {
     ]);
   });
 
-  describe('when a list fails', () => {
-    // Each list's own state, as useApiQuery returns it
-    const mockListStates = (pending: object, all: object) => {
-      (useApiQuery as jest.Mock).mockImplementation(({ parameters }: { parameters: [string, string][] }) => ({
-        data: undefined,
-        isLoading: false,
-        isError: false,
-        ...(parameters.some(([name, value]) => name === 'status' && value === 'pending') ? pending : all),
-      }));
-    };
+  describe('when the list fails', () => {
     const latest = [request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a')])];
 
-    it.each([
-      ['the pending list', { isError: true }, { data: latest }],
-      ['the latest list', { data: latest }, { isError: true }],
-    ])("says the requests couldn't be read when %s never was", (_, pending, all) => {
-      mockListStates(pending, all);
+    it("says the requests couldn't be read when the list never was", () => {
+      mockList(undefined, { isError: true });
 
       const { result } = renderHook(() => useAdminAccessRequests());
 
       expect(result.current.isError).toBe(true);
     });
 
-    it('keeps the rows it has when reading a list again fails', () => {
-      mockListStates({ data: latest, isError: true }, { data: latest });
+    it('keeps the rows it has when reading the list again fails', () => {
+      mockList(latest, { isError: true });
 
       const { result } = renderHook(() => useAdminAccessRequests());
 

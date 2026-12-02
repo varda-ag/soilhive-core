@@ -587,6 +587,28 @@ describe('User Requests of the other kinds', () => {
     expect(await ids('?kind=suggestion&status=all')).toEqual([suggestion.id]);
   });
 
+  it('lists every pending request, however old, with the latest 200 of every state', async () => {
+    const oldPending = (await send({ kind: 'suggestion' })).body;
+    const oldFinished = (await send({ kind: 'suggestion' })).body;
+    await close(oldFinished.id).expect(StatusCodes.OK);
+    const manager = await getEntityManager();
+    await manager.query(`UPDATE user_requests SET created_at = created_at - interval '1 day'`);
+    await manager.query(
+      `INSERT INTO user_requests (kind, requested_by, status) SELECT 'more_data', 'joe@example.com', 'finished' FROM generate_series(1, 200)`,
+    );
+
+    const ids = async (query: string): Promise<string[]> =>
+      (await request(app).get(`/user-requests${query}`).set(auth(adminToken)).expect(StatusCodes.OK)).body.map(
+        (one: { id: string }) => one.id,
+      );
+    const all = await ids('?status=all');
+    expect(all).toHaveLength(201);
+    expect(all.at(-1)).toBe(oldPending.id);
+    expect(all).not.toContain(oldFinished.id);
+    // The latest 200 are counted within the kind
+    expect(await ids('?kind=suggestion&status=all')).toEqual([oldFinished.id, oldPending.id]);
+  });
+
   describe('admin notes', () => {
     const putNotes = (id: string, admin_notes: string, token = adminToken) =>
       request(app).put(`/user-requests/${id}/admin-notes`).set(auth(token)).send({ admin_notes });
