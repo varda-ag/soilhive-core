@@ -1,4 +1,4 @@
-import type { ChangeEvent, ReactNode } from 'react';
+import { useId, type ChangeEvent, type ReactNode } from 'react';
 import classnames from 'classnames';
 import type { DropAreaBond } from 'react-use/lib/useDropArea';
 
@@ -52,6 +52,9 @@ export function FileUploadBox({
   const [bond] = useDropArea({
     onFiles: files => handleFiles(files),
   });
+  // A label's `htmlFor` points at the first element in the page with that id, so a fixed id
+  // made "browse" in every box open the first box's file input when a page shows several boxes.
+  const inputId = useId();
 
   const hasError = Array.isArray(errorMessage) ? errorMessage.length > 0 : !!errorMessage;
 
@@ -60,7 +63,7 @@ export function FileUploadBox({
       <label
         data-testid="sh-ui-fileuploadbox"
         className={classnames(styles.FileUploadBox, disabled && styles.Disabled, hasError && styles.Error)}
-        htmlFor="fileUploadInput"
+        htmlFor={inputId}
         {...bond}
       >
         <div className={styles.DropArea} data-testid="sh-ui-fileuploadbox-droparea">
@@ -94,7 +97,7 @@ export function FileUploadBox({
             </>
           )}
           <input
-            id="fileUploadInput"
+            id={inputId}
             data-testid="upload-input"
             type="file"
             ref={fileInputRef}

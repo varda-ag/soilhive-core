@@ -37,7 +37,7 @@ exports[`DatasetsSoilDataStep renders matches snapshot 1`] = `
       <label
         class="FileUploadBox"
         data-testid="sh-ui-fileuploadbox"
-        for="fileUploadInput"
+        for="useId-1"
       >
         <div
           class="DropArea"
@@ -61,7 +61,7 @@ exports[`DatasetsSoilDataStep renders matches snapshot 1`] = `
           <input
             accept=""
             data-testid="upload-input"
-            id="fileUploadInput"
+            id="useId-1"
             multiple=""
             style="display: none;"
             type="file"
