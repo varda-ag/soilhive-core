@@ -386,8 +386,12 @@ export interface InviteCreated {
   expires_at: string;
 }
 
-// `POST /access-requests` (backend/src/types/AccessRequests.ts).
+// The kinds of User Request (backend ADR 0087). The app makes and shows only `access` ones so far.
+export type UserRequestKind = 'access' | 'more_data' | 'wrong_data' | 'suggestion';
+
+// `POST /user-requests` for an Access Request (backend/src/types/UserRequests.ts).
 export interface AccessRequestCreateBody {
+  kind: 'access';
   datasets: string[];
   capabilities: ('preview' | 'download')[];
   message: string;
@@ -400,21 +404,31 @@ export interface AccessRequestCreateBody {
 // Only what the plugins read of an Access Request view.
 export interface AccessRequestCreated {
   id: string;
+  kind: UserRequestKind;
   status: 'pending' | 'finished' | 'withdrawn';
   created_at: string;
 }
 
 export type AccessRequestItemStatus = 'pending' | 'approved' | 'denied' | 'withdrawn';
 
-// GET /access-requests/mine: the caller's own view, with each Dataset's item.
-export interface AccessRequestOwn extends AccessRequestCreated {
+// GET /user-requests/mine: the caller's own requests of every kind, with each Dataset's item. The
+// item status is null on the kinds that decide nothing per Dataset.
+export interface UserRequestOwn extends AccessRequestCreated {
+  items: {
+    dataset: { slug: string; name: string };
+    status: AccessRequestItemStatus | null;
+  }[];
+}
+
+export interface AccessRequestOwn extends UserRequestOwn {
+  kind: 'access';
   items: {
     dataset: { slug: string; name: string };
     status: AccessRequestItemStatus;
   }[];
 }
 
-// GET /access-requests: the admins' view (backend/src/types/AccessRequests.ts). Each Dataset in it
+// GET /user-requests?kind=access: the admins' view (backend/src/types/UserRequests.ts). Each Dataset in it
 // is decided on its own, and shows what an approval checks: still published, private, not archived.
 export interface AccessRequestAdminView extends AccessRequestCreated {
   requested_by: string;
@@ -436,7 +450,7 @@ export interface AccessRequestAdminView extends AccessRequestCreated {
   }[];
 }
 
-// POST /access-requests/{id}/decisions: one decision per Dataset. An approval without capabilities
+// POST /user-requests/{id}/decisions: one decision per Dataset. An approval without capabilities
 // grants what was asked for.
 export interface AccessRequestDecisionsBody {
   decisions: { dataset: string; approve: boolean; reason?: string }[];

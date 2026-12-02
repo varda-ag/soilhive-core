@@ -8,6 +8,7 @@ const refetch = jest.fn();
 const mine = [
   {
     id: 'request-1',
+    kind: 'access',
     requested_by: 'jane@example.com',
     capabilities: ['preview'],
     message: 'A soil project',
@@ -17,6 +18,17 @@ const mine = [
       { dataset: { slug: 'ds-a', name: 'Ds A' }, status: 'pending', granted: null, reason: null, decided_at: null },
       { dataset: { slug: 'ds-b', name: 'Ds B' }, status: 'denied', granted: null, reason: 'No', decided_at: '2026-11-24T11:00:00.000Z' },
     ],
+  },
+  // Another kind of User Request, which the plugin never sees
+  {
+    id: 'request-2',
+    kind: 'wrong_data',
+    requested_by: 'jane@example.com',
+    capabilities: null,
+    message: 'pH above 14',
+    status: 'pending',
+    created_at: '2026-11-25T10:00:00.000Z',
+    items: [{ dataset: { slug: 'ds-a', name: 'Ds A' }, status: null, granted: null, reason: null, decided_at: null }],
   },
 ];
 
@@ -34,7 +46,7 @@ describe('useMyAccessRequests', () => {
 
     expect(useApiQuery).toHaveBeenCalledWith(
       expect.objectContaining({
-        endpoint: '/access-requests/mine',
+        endpoint: '/user-requests/mine',
         method: 'GET',
         queryKey: ['access-requests', 'mine'],
         enabled: true,
@@ -66,7 +78,7 @@ describe('useMyAccessRequests', () => {
     expect(renderHook(() => useMyAccessRequests()).result.current.isLoading).toBe(false);
   });
 
-  it('gives the plugin each request with the slug, the name and the status of its Datasets', () => {
+  it('gives the plugin each Access Request, and no other kind, with the slug, the name and the status of its Datasets', () => {
     const { result } = renderHook(() => useMyAccessRequests());
 
     expect(result.current).toEqual({

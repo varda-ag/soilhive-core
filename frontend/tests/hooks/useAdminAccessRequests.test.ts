@@ -24,6 +24,7 @@ const request = (
   overrides: Partial<AccessRequestAdminView> = {},
 ): AccessRequestAdminView => ({
   id,
+  kind: 'access',
   requested_by: `${id}@example.com`,
   capabilities: ['preview', 'download'],
   message: 'A soil project',
@@ -40,7 +41,7 @@ const request = (
 // The hook reads `status=pending` first, then `status=all`
 const mockLists = (pending: AccessRequestAdminView[] | undefined, all: AccessRequestAdminView[] | undefined, state = {}) => {
   (useApiQuery as jest.Mock).mockImplementation(({ parameters }: { parameters: [string, string][] }) => {
-    const data = parameters[0][1] === 'pending' ? pending : all;
+    const data = parameters.some(([name, value]) => name === 'status' && value === 'pending') ? pending : all;
     return { data, isLoading: false, isError: false, ...state };
   });
 };
@@ -50,25 +51,31 @@ describe('useAdminAccessRequests', () => {
     jest.clearAllMocks();
   });
 
-  it('reads the pending requests and the latest of every state, fresh each time', () => {
+  it('reads the pending Access Requests and the latest of every state, fresh each time', () => {
     mockLists([], []);
 
     renderHook(() => useAdminAccessRequests());
 
     expect(useApiQuery).toHaveBeenCalledWith(
       expect.objectContaining({
-        endpoint: '/access-requests',
+        endpoint: '/user-requests',
         method: 'GET',
-        parameters: [['status', 'pending']],
+        parameters: [
+          ['kind', 'access'],
+          ['status', 'pending'],
+        ],
         queryKey: ['access-requests', 'admin', 'pending'],
         disableCache: true,
       }),
     );
     expect(useApiQuery).toHaveBeenCalledWith(
       expect.objectContaining({
-        endpoint: '/access-requests',
+        endpoint: '/user-requests',
         method: 'GET',
-        parameters: [['status', 'all']],
+        parameters: [
+          ['kind', 'access'],
+          ['status', 'all'],
+        ],
         queryKey: ['access-requests', 'admin', 'all'],
         disableCache: true,
       }),
@@ -179,7 +186,7 @@ describe('useAdminAccessRequests', () => {
         data: undefined,
         isLoading: false,
         isError: false,
-        ...(parameters[0][1] === 'pending' ? pending : all),
+        ...(parameters.some(([name, value]) => name === 'status' && value === 'pending') ? pending : all),
       }));
     };
     const latest = [request('r1', '2026-11-20T10:00:00.000Z', [item('ds-a')])];

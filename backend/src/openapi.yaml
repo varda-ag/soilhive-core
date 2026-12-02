@@ -3989,7 +3989,7 @@ components:
         allow_access_requests:
           type: boolean
           description: >-
-            Whether an Access Request may name it (`POST /access-requests`). Only a private,
+            Whether an Access Request may name it (`POST /user-requests`). Only a private,
             published dataset takes one either way.
         status:
           type: string
@@ -4024,7 +4024,7 @@ components:
             allow_access_requests:
               type: boolean
               description: >-
-                Whether an Access Request may name it (`POST /access-requests`). Only a private,
+                Whether an Access Request may name it (`POST /user-requests`). Only a private,
                 published dataset takes one either way.
             status:
               type: string

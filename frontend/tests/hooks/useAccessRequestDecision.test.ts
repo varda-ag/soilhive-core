@@ -32,7 +32,7 @@ describe('useAccessRequestDecision', () => {
 
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: 'https://api.example.com/access-requests/request-1/decisions',
+        url: 'https://api.example.com/user-requests/request-1/decisions',
         method: 'POST',
         body: { decisions: [{ dataset: 'ds-a', approve: true, reason: 'Cite the dataset.' }] },
         showErrorNotification: false,

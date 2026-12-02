@@ -13,7 +13,7 @@ import { useAuthContext } from '../../../auth/AuthContextProvider';
 import styles from './RequestAccessDialog.module.scss';
 
 export const REQUEST_REASON_MAX_LENGTH = 180;
-// What the backend takes (backend/src/access-requests.yaml)
+// What the backend takes (backend/src/user-requests.yaml)
 export const REQUEST_FIELD_MAX_LENGTHS = { name: 200, organisation: 200, organisationWebsite: 2048 } as const;
 type LimitedField = keyof typeof REQUEST_FIELD_MAX_LENGTHS;
 

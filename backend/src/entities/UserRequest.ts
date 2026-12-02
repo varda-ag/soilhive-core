@@ -1,0 +1,64 @@
+import { Column, Entity, PrimaryColumn } from 'typeorm';
+import BaseTable from './BaseTable';
+import { Capability } from '../types/enums';
+import type { UserRequestKind, UserRequestStatus } from '../types/UserRequests';
+
+/** What a person asks of the admins, of one of four kinds (docs/adr/0087). */
+@Entity('user_requests')
+export default class UserRequestEntity extends BaseTable {
+  @PrimaryColumn('uuid', { default: () => 'uuidv7()' })
+  id: string;
+
+  @Column({ type: 'text' })
+  kind: UserRequestKind;
+
+  /** The requester's Subject, which approving an Access Request grants to. */
+  @Column({ type: 'text' })
+  requested_by: string;
+
+  /** Asked for on every Dataset of an Access Request; null on the other kinds. */
+  @Column({ type: 'jsonb', nullable: true })
+  capabilities: Capability[] | null;
+
+  @Column({ type: 'text', nullable: true })
+  message: string | null;
+
+  // What the requester said about themselves, unchecked. Null when not given.
+  @Column({ type: 'text', nullable: true })
+  requester_name: string | null;
+
+  /** ISO 3166-1 alpha-2 code of the country the requester lives or works in. */
+  @Column({ type: 'text', nullable: true })
+  country: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  organisation: string | null;
+
+  /** Always with its `http(s)://`. */
+  @Column({ type: 'text', nullable: true })
+  organisation_website: string | null;
+
+  /** An Access Request's follows its items; any other kind is finished when an admin closes it. */
+  @Column({ type: 'text', default: 'pending' })
+  status: UserRequestStatus;
+
+  /** The admin's message to the requester when closing; an Access Request keeps one per Dataset. */
+  @Column({ type: 'text', nullable: true })
+  reason: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  closed_by: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  closed_at: Date | null;
+
+  /** Internal to data-admins and super-admins, never shown to the requester. */
+  @Column({ type: 'text', nullable: true })
+  admin_notes: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  admin_notes_updated_by: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  admin_notes_updated_at: Date | null;
+}

@@ -1,0 +1,73 @@
+import { Capability } from './enums';
+
+export const USER_REQUEST_KINDS = ['access', 'more_data', 'wrong_data', 'suggestion'] as const;
+
+export type UserRequestKind = (typeof USER_REQUEST_KINDS)[number];
+
+/** Per Subject, for each kind but `access`, which has its one-pending-per-Dataset rule instead. */
+export const USER_REQUEST_MAX_PENDING = 10;
+
+/** What an Access Request may ask for (docs/adr/0082). */
+export const ACCESS_REQUEST_CAPABILITIES: readonly Capability[] = [Capability.PREVIEW, Capability.DOWNLOAD];
+
+export type UserRequestItemStatus = 'pending' | 'approved' | 'denied' | 'withdrawn';
+
+/** `withdrawn` when its requester withdrew all that was still pending. */
+export type UserRequestStatus = 'pending' | 'finished' | 'withdrawn';
+
+export interface UserRequestCreateBody {
+  kind: UserRequestKind;
+  datasets?: string[];
+  /** Access Requests only. */
+  capabilities?: Capability[];
+  message: string;
+  // Required on an Access Request only
+  requester_name?: string;
+  /** ISO 3166-1 alpha-2; user-requests.yaml lists the codes. */
+  country?: string;
+  organisation?: string;
+  /** A bare domain gets `https://`. */
+  organisation_website?: string;
+}
+
+export interface AccessRequestDecision {
+  dataset: string;
+  approve: boolean;
+  capabilities?: Capability[];
+  reason?: string;
+}
+
+export interface UserRequestItemView {
+  /** The Dataset's state is shown to admins only: an approval needs it published, private and not archived. */
+  dataset: { slug: string; name: string; visibility?: 'public' | 'private'; published?: boolean; archived?: boolean };
+  /** Null when the kind decides nothing per Dataset. */
+  status: UserRequestItemStatus | null;
+  granted: Capability[] | null;
+  reason: string | null;
+  decided_at: string | null;
+  /** Shown to admins only. */
+  decided_by?: string | null;
+}
+
+export interface UserRequestView {
+  id: string;
+  kind: UserRequestKind;
+  requested_by: string;
+  capabilities: Capability[] | null;
+  /** Null on Access Requests made before it was required. */
+  message: string | null;
+  requester_name: string | null;
+  country: string | null;
+  organisation: string | null;
+  organisation_website: string | null;
+  status: UserRequestStatus;
+  reason: string | null;
+  closed_at: string | null;
+  // Shown to admins only
+  closed_by?: string | null;
+  admin_notes?: string | null;
+  admin_notes_updated_by?: string | null;
+  admin_notes_updated_at?: string | null;
+  created_at: string;
+  items: UserRequestItemView[];
+}

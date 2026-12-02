@@ -53,9 +53,10 @@ describe('useAccessRequestCreate', () => {
 
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: 'https://api.example.com/access-requests',
+        url: 'https://api.example.com/user-requests',
         method: 'POST',
         body: {
+          kind: 'access',
           datasets: ['ds-a', 'ds-b'],
           capabilities: ['preview'],
           message: 'A soil project',

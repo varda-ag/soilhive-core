@@ -1,29 +1,30 @@
 openapi: 3.0.3
 info:
-  title: Access Request API
+  title: User Request API
   version: 1.0.0
   description: >-
-    A signed-in person asks admins for access to private Datasets (docs/adr/0081, docs/adr/0082).
-    Merged into openapi.yaml at startup, and complete on its own.
+    A signed-in person asks the admins for access to private Datasets, for more data, about wrong
+    data, or with a suggestion (docs/adr/0081, docs/adr/0082, docs/adr/0087). Merged into
+    openapi.yaml at startup, and complete on its own.
 servers:
   - url: /api/v1
   - url: /
 tags:
-  - name: access-requests
-    description: Asking for access to private Datasets, and deciding
+  - name: user-requests
+    description: Asking the admins, and answering
 
 paths:
-  /access-requests:
+  /user-requests:
     get:
-      x-eov-operation-handler: controllers/access-requests
-      x-eov-operation-id: getAccessRequests
+      x-eov-operation-handler: controllers/user-requests
+      x-eov-operation-id: getUserRequests
       x-plugin-token-denied: true
-      summary: List Access Requests, for admins
+      summary: List User Requests, for admins
       description: >-
-        `pending` (the default) lists the requests with a Dataset still waiting for a decision,
-        oldest first. `all` lists the latest 200 of every state, newest first.
+        `pending` (the default) lists the requests still pending, oldest first. `all` lists the
+        latest 200 of every state, newest first.
       tags:
-        - access-requests
+        - user-requests
       security:
         - bearerAuth: [super-admin, data-admin]
       parameters:
@@ -36,35 +37,50 @@ paths:
               - pending
               - all
             default: pending
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserRequestKind'
       responses:
         '200':
-          description: Access Requests
+          description: User Requests
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/AccessRequest'
+                  $ref: '#/components/schemas/UserRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
     post:
-      x-eov-operation-handler: controllers/access-requests
-      x-eov-operation-id: createAccessRequest
+      x-eov-operation-handler: controllers/user-requests
+      x-eov-operation-id: createUserRequest
       x-entitlements-required: true
-      summary: Ask for access to private Datasets
+      summary: Ask the admins something
       description: >-
-        Only for a person whose access token carries `email`, so that an approval is keyed by
-        their email: anyone else gets a 403 with `email_required` (docs/adr/0081). Names
-        private, published Datasets that allow access requests (`allow_access_requests`): a public
-        one, or one that doesn't allow them, is a 400, and one not published is a 404 like an
-        unknown one. Asking for what the caller already holds on one is a 400, and
-        a Dataset already in one of the caller's pending requests is a 409 carrying
-        `pending_request_id` (docs/adr/0082). Carries what the requester says about themselves,
-        which nothing checks.
+        Only for a person whose Subject is their email, so they can come back for the answer and an
+        approval is keyed by their email: anyone else gets a 403 with `email_required`
+        (docs/adr/0081). Every kind needs a `message`. Carries what the requester says about
+        themselves, which nothing checks.
+
+        `access` names private, published Datasets that allow access requests
+        (`allow_access_requests`) and asks for `capabilities`; it needs `requester_name`, `country`
+        and `organisation`. A public Dataset, or one that doesn't allow them, is a 400, and one not
+        published is a 404 like an unknown one. Asking for what the caller already holds on one is
+        a 400, and a Dataset already in one of the caller's pending access requests is a 409
+        carrying `pending_request_id` (docs/adr/0082).
+
+        `wrong_data` names at least one Dataset, `more_data` may name some, and `suggestion`
+        names none. Each must be one the caller can read, with `preview`, or for `wrong_data`
+        with `preview` or `download`: a private one they can't is a 403.
+        Each of these kinds is taken only while it is turned on under `userRequests` in the theme
+        config (`moreData`, `wrongData`, `suggestion`), else a 400. A caller with 10 pending
+        requests of the kind gets a 429 (docs/adr/0087).
       tags:
-        - access-requests
+        - user-requests
       security:
         - bearerAuth: []
       requestBody:
@@ -72,14 +88,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AccessRequestCreate'
+              $ref: '#/components/schemas/UserRequestCreate'
       responses:
         '201':
-          description: The Access Request
+          description: The User Request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AccessRequest'
+                $ref: '#/components/schemas/UserRequest'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -89,7 +105,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: A Dataset is already in one of the caller's pending requests
+          description: A Dataset is already in one of the caller's pending access requests
           content:
             application/json:
               schema:
@@ -100,41 +116,49 @@ paths:
                       pending_request_id:
                         type: string
                         format: uuid
+        '429':
+          description: The caller already has 10 pending requests of this kind
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
-  /access-requests/mine:
+  /user-requests/mine:
     get:
-      x-eov-operation-handler: controllers/access-requests
-      x-eov-operation-id: getMyAccessRequests
+      x-eov-operation-handler: controllers/user-requests
+      x-eov-operation-id: getMyUserRequests
       x-plugin-token-denied: true
-      summary: The caller's own Access Requests, newest first
+      summary: The caller's own User Requests, newest first
       tags:
-        - access-requests
+        - user-requests
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Access Requests
+          description: User Requests
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/AccessRequest'
+                  $ref: '#/components/schemas/UserRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /access-requests/{requestId}:
+  /user-requests/{requestId}:
     delete:
-      x-eov-operation-handler: controllers/access-requests
-      x-eov-operation-id: withdrawAccessRequest
-      summary: Withdraw an Access Request
-      description: The requester withdraws whatever in it is still pending. Decisions already made stay.
+      x-eov-operation-handler: controllers/user-requests
+      x-eov-operation-id: withdrawUserRequest
+      summary: Withdraw a User Request
+      description: >-
+        The requester withdraws whatever in it is still pending. Decisions already made on an access
+        request stay. One no longer pending is a 409.
       tags:
-        - access-requests
+        - user-requests
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/AccessRequestId'
+        - $ref: '#/components/parameters/UserRequestId'
       responses:
         '204':
           description: Withdrawn
@@ -145,23 +169,23 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /access-requests/{requestId}/decisions:
+  /user-requests/{requestId}/decisions:
     post:
-      x-eov-operation-handler: controllers/access-requests
+      x-eov-operation-handler: controllers/user-requests
       x-eov-operation-id: decideAccessRequest
-      summary: Decide Datasets of an Access Request
+      summary: Decide Datasets of an access request
       description: >-
-        Approves or denies some of the request's Datasets. An approval grants straight to the
-        requester's Subject, the capabilities asked for or fewer, and only on a Dataset still
-        published, private and not archived: otherwise it is a 409, and the Dataset can still be
-        denied. The admin's `reason` goes with an approval or a denial and is shown to the
-        requester. A Dataset already decided is a 409.
+        Approves or denies some of an access request's Datasets; any other kind is a 400, and is
+        closed instead. An approval grants straight to the requester's Subject, the capabilities
+        asked for or fewer, and only on a Dataset still published, private and not archived:
+        otherwise it is a 409, and the Dataset can still be denied. The admin's `reason` goes with
+        an approval or a denial and is shown to the requester. A Dataset already decided is a 409.
       tags:
-        - access-requests
+        - user-requests
       security:
         - bearerAuth: [super-admin, data-admin]
       parameters:
-        - $ref: '#/components/parameters/AccessRequestId'
+        - $ref: '#/components/parameters/UserRequestId'
       requestBody:
         required: true
         content:
@@ -180,11 +204,11 @@ paths:
                     $ref: '#/components/schemas/AccessRequestDecision'
       responses:
         '200':
-          description: The Access Request after the decisions
+          description: The User Request after the decisions
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AccessRequest'
+                $ref: '#/components/schemas/UserRequest'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -196,13 +220,100 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /user-requests/{requestId}/close:
+    post:
+      x-eov-operation-handler: controllers/user-requests
+      x-eov-operation-id: closeUserRequest
+      summary: Close a User Request that is not an access request
+      description: >-
+        Finishes a pending request of any kind but `access`, which is finished by deciding its
+        Datasets instead (a 400). The admin's `reason` is shown to the requester. One no longer
+        pending is a 409.
+      tags:
+        - user-requests
+      security:
+        - bearerAuth: [super-admin, data-admin]
+      parameters:
+        - $ref: '#/components/parameters/UserRequestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+                  description: The admin's message to the requester; blank is the same as absent
+      responses:
+        '200':
+          description: The closed User Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /user-requests/{requestId}/admin-notes:
+    put:
+      x-eov-operation-handler: controllers/user-requests
+      x-eov-operation-id: setUserRequestAdminNotes
+      summary: Replace a User Request's admin notes
+      description: >-
+        In any state. The last write wins, and blank clears them. Never shown to the requester.
+      tags:
+        - user-requests
+      security:
+        - bearerAuth: [super-admin, data-admin]
+      parameters:
+        - $ref: '#/components/parameters/UserRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - admin_notes
+              properties:
+                admin_notes:
+                  type: string
+                  maxLength: 10000
+      responses:
+        '200':
+          description: The User Request with its notes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
       $ref: '../src/openapi.yaml#/components/securitySchemes/bearerAuth'
 
   parameters:
-    AccessRequestId:
+    UserRequestId:
       name: requestId
       in: path
       required: true
@@ -225,6 +336,14 @@ components:
   schemas:
     ErrorResponse:
       $ref: '../src/openapi.yaml#/components/schemas/ErrorResponse'
+
+    UserRequestKind:
+      type: string
+      enum:
+        - access
+        - more_data
+        - wrong_data
+        - suggestion
 
     AccessRequestCapabilities:
       type: array
@@ -267,42 +386,44 @@ components:
           'ZA', 'ZM', 'ZW'
         ]
 
-    AccessRequestCreate:
+    UserRequestCreate:
       type: object
       additionalProperties: false
       required:
-        - datasets
-        - capabilities
+        - kind
         - message
-        - requester_name
-        - country
-        - organisation
-      description: Text fields are trimmed and must not be blank.
+      description: >-
+        Text fields are trimmed. `message` must not be blank, nor on an access request
+        `requester_name` and `organisation`, which it needs with `country`. On the other kinds they
+        are optional, and blank is the same as absent.
       properties:
+        kind:
+          $ref: '#/components/schemas/UserRequestKind'
         datasets:
           type: array
-          description: Dataset slugs; any slug a Dataset has held works
-          minItems: 1
+          description: >-
+            Dataset slugs; any slug a Dataset has held works. At least one on `access` and
+            `wrong_data`, none on `suggestion`.
           maxItems: 50
           uniqueItems: true
           items:
             type: string
         capabilities:
-          $ref: '#/components/schemas/AccessRequestCapabilities'
+          allOf:
+            - $ref: '#/components/schemas/AccessRequestCapabilities'
+          description: On `access` only, which needs it
         message:
           type: string
           minLength: 1
           maxLength: 1000
-          description: Why the access is needed, shown to admins
+          description: The request itself, shown to admins
         requester_name:
           type: string
-          minLength: 1
           maxLength: 200
         country:
           $ref: '#/components/schemas/CountryCode'
         organisation:
           type: string
-          minLength: 1
           maxLength: 200
         organisation_website:
           type: string
@@ -331,10 +452,11 @@ components:
           maxLength: 1000
           description: The admin's message with the approval or denial, shown to the requester
 
-    AccessRequest:
+    UserRequest:
       type: object
       required:
         - id
+        - kind
         - requested_by
         - capabilities
         - message
@@ -343,22 +465,36 @@ components:
         - organisation
         - organisation_website
         - status
+        - reason
+        - closed_at
         - created_at
         - items
       description: >-
-        What the requester said about themselves is unchecked, and null on requests made before it
-        was asked for.
+        What the requester said about themselves is unchecked, and null when not given. `closed_by`
+        and the admin notes are shown to admins only.
       properties:
         id:
           type: string
           format: uuid
+        kind:
+          $ref: '#/components/schemas/UserRequestKind'
         requested_by:
           type: string
         capabilities:
-          $ref: '#/components/schemas/AccessRequestCapabilities'
+          type: array
+          nullable: true
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - preview
+              - download
+          description: Null on every kind but `access`
         message:
           type: string
           nullable: true
+          description: Null on access requests made before it was required
         requester_name:
           type: string
           nullable: true
@@ -379,11 +515,36 @@ components:
             - pending
             - finished
             - withdrawn
+          description: >-
+            An access request is finished when every Dataset in it is decided, any other kind when
+            an admin closes it.
+        reason:
+          type: string
+          nullable: true
+          description: The admin's message when closing; an access request has one per Dataset instead
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        closed_by:
+          type: string
+          nullable: true
+        admin_notes:
+          type: string
+          nullable: true
+        admin_notes_updated_by:
+          type: string
+          nullable: true
+        admin_notes_updated_at:
+          type: string
+          format: date-time
+          nullable: true
         created_at:
           type: string
           format: date-time
         items:
           type: array
+          description: The Datasets it names
           items:
             type: object
             required:
@@ -415,11 +576,14 @@ components:
                     type: boolean
               status:
                 type: string
+                nullable: true
                 enum:
                   - pending
                   - approved
                   - denied
                   - withdrawn
+                  - null
+                description: Null on every kind but `access`, which decides nothing per Dataset
               granted:
                 type: array
                 nullable: true

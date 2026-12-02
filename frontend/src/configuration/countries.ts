@@ -1,7 +1,7 @@
 import type { PluginCountryCode } from 'frontend-plugin-types';
 
 // Every code the backend takes for an Access Request's country (ISO 3166-1 alpha-2, the 249 assigned
-// codes, backend/src/access-requests.yaml). Shown by name with Intl.DisplayNames.
+// codes, backend/src/user-requests.yaml). Shown by name with Intl.DisplayNames.
 // prettier-ignore
 export const COUNTRY_CODES = [
   'AD', 'AE', 'AF', 'AG', 'AI', 'AL', 'AM', 'AO', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AW', 'AX', 'AZ',

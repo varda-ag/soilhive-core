@@ -60,18 +60,24 @@ const rowsOf = (request: AccessRequestAdminView): AccessRequestRow[] =>
 // on their own as well, and none of them is left out however old it is.
 export function useAdminAccessRequests() {
   const pending = useApiQuery<AccessRequestAdminView[]>({
-    endpoint: '/access-requests',
+    endpoint: '/user-requests',
     method: 'GET',
-    parameters: [['status', 'pending']],
+    parameters: [
+      ['kind', 'access'],
+      ['status', 'pending'],
+    ],
     queryKey: [...ADMIN_ACCESS_REQUESTS_QUERY_KEY, 'pending'],
     enabled: true,
     // Another admin may have decided meanwhile
     disableCache: true,
   });
   const all = useApiQuery<AccessRequestAdminView[]>({
-    endpoint: '/access-requests',
+    endpoint: '/user-requests',
     method: 'GET',
-    parameters: [['status', 'all']],
+    parameters: [
+      ['kind', 'access'],
+      ['status', 'all'],
+    ],
     queryKey: [...ADMIN_ACCESS_REQUESTS_QUERY_KEY, 'all'],
     enabled: true,
     disableCache: true,
