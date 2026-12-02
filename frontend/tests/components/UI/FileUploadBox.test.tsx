@@ -176,4 +176,24 @@ describe('FileUploadBox', () => {
 
     expect(mockHandleFiles).toHaveBeenCalledWith(droppedFiles);
   });
+
+  it('links each box on a page to its own file input', () => {
+    const firstHandleFiles = jest.fn();
+    const secondHandleFiles = jest.fn();
+    render(
+      <>
+        <FileUploadBox handleFiles={firstHandleFiles} />
+        <FileUploadBox handleFiles={secondHandleFiles} />
+      </>,
+    );
+
+    const boxes = screen.getAllByTestId('sh-ui-fileuploadbox') as HTMLLabelElement[];
+    const inputs = screen.getAllByTestId('upload-input');
+    expect(boxes.map(box => box.control)).toEqual(inputs);
+
+    const file = new File(['a'], 'second.csv', { type: 'text/csv' });
+    fireEvent.change(boxes[1].control!, { target: { files: [file] } });
+    expect(secondHandleFiles).toHaveBeenCalledWith([file]);
+    expect(firstHandleFiles).not.toHaveBeenCalled();
+  });
 });

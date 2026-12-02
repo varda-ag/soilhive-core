@@ -6,7 +6,7 @@ exports[`FileUploadBox renders empty state and matches snapshot 1`] = `
     <label
       class="FileUploadBox"
       data-testid="sh-ui-fileuploadbox"
-      for="fileUploadInput"
+      for="useId-1"
     >
       <div
         class="DropArea"
@@ -32,7 +32,7 @@ exports[`FileUploadBox renders empty state and matches snapshot 1`] = `
         </p>
         <input
           data-testid="upload-input"
-          id="fileUploadInput"
+          id="useId-1"
           multiple=""
           style="display: none;"
           type="file"
