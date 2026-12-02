@@ -21,8 +21,8 @@ paths:
       x-plugin-token-denied: true
       summary: List User Requests, for admins
       description: >-
-        `pending` (the default) lists the requests still pending, oldest first. `all` lists the
-        latest 200 of every state, newest first.
+        `pending` (the default) lists the requests still pending, oldest first. `all` lists every
+        pending one, however old, and the latest 200 of every state, newest first.
       tags:
         - user-requests
       security:

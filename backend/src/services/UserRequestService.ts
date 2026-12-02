@@ -172,13 +172,20 @@ export default class UserRequestService {
     return this.views(requestData, requests, false);
   };
 
-  /** For admins: the requests still pending, oldest first, or the latest 200 of every state. */
+  /**
+   * For admins: the requests still pending, oldest first, or, newest first, every pending one
+   * however old plus the latest 200 of every state.
+   */
   listForAdmins = async (requestData: RequestData, status: 'pending' | 'all', kind?: UserRequestKind): Promise<UserRequestView[]> => {
     const query = requestData.entityManager.getRepository(UserRequestEntity).createQueryBuilder('request');
     if (status === 'pending') {
       query.where(`request.status = 'pending'`).orderBy('request.created_at', 'ASC');
     } else {
-      query.orderBy('request.created_at', 'DESC').take(200);
+      const latest = query.subQuery().select('latest.id').from(UserRequestEntity, 'latest').orderBy('latest.created_at', 'DESC').limit(200);
+      if (kind) {
+        latest.where('latest.kind = :kind');
+      }
+      query.where(`(request.status = 'pending' OR request.id IN ${latest.getQuery()})`).orderBy('request.created_at', 'DESC');
     }
     if (kind) {
       query.andWhere('request.kind = :kind', { kind });
