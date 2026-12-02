@@ -448,7 +448,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - An **Access Request** names only private, published **Datasets** that take Access Requests, and asks for `preview`, `download` or both; it may be approved for less than it asks
 - Nothing in a sent **User Request** changes but its admin note: not its kind, not what its requester wrote. Its requester may only withdraw it, and a finished or withdrawn request is never reopened
 - A **User Request** has one admin note, seen and edited only by callers with the data-admin or super-admin scope, in any state; its requester never sees it, and it goes when the request does
-- A **User Request** about wrong data names one or more **Datasets**, one for more data may name some, and a suggestion names none. Each Dataset they name is one the requester could read when they asked
+- A **User Request** about wrong data names one or more **Datasets**, one for more data may name some, and a suggestion names none. Each Dataset they name is one the requester could read when they asked: with `preview`, or about wrong data with `preview` or `download`
 - A **Dataset** takes no **Access Requests** until an admin allows them. Turning that off stops new requests only: pending ones can still be approved or denied
 - A deployment takes no **User Requests** about wrong data, for more data or with a suggestion until an admin turns that kind on, each kind on its own. Turning one off stops new requests only: pending ones can still be closed
 - An **Access Request** is approved only for a **Dataset** still published, private and not archived, whatever it was when asked; denying it is always possible
