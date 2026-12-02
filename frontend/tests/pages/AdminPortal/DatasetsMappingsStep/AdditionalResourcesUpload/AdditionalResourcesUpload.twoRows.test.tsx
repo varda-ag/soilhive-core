@@ -176,19 +176,11 @@ describe('AdditionalResourcesUpload with two rows expanded at the same time (SP-
     jest.clearAllMocks();
   });
 
-  it("points each row's upload box at that row's own file input", () => {
-    renderTwoExpandedRows();
-
-    const boxes = screen.getAllByTestId('sh-ui-fileuploadbox') as HTMLLabelElement[];
-
-    // Clicking a <label> clicks its control. With a `for` attribute, the control is the FIRST
-    // element in the page with that id, not the input inside the label.
-    expect(boxes.map(box => rowOf(box.control))).toEqual(['Silt', 'pH']);
-  });
-
   it('adds files picked with "browse" in row 2 to row 2, not row 1', async () => {
     const { rows, onAdditionalResourcesChange } = renderTwoExpandedRows();
 
+    // Clicking "browse" clicks its <label>, and the label clicks its control. With a `for` attribute,
+    // the control is the FIRST element in the page with that id, not the input inside the label.
     // The browser opens the file picker of whichever file input receives the click.
     const inputsThatGotTheClick: HTMLInputElement[] = [];
     const recordFileInputClick = (event: Event) => {
