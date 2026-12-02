@@ -74,7 +74,8 @@ paths:
         carrying `pending_request_id` (docs/adr/0082).
 
         `wrong_data` names at least one Dataset, `more_data` may name some, and `suggestion`
-        names none. Each must be one the caller can read: a private one they can't is a 403.
+        names none. Each must be one the caller can read, with `preview`, or for `wrong_data`
+        with `preview` or `download`: a private one they can't is a 403.
         Each of these kinds is taken only while it is turned on under `userRequests` in the theme
         config (`moreData`, `wrongData`, `suggestion`), else a 400. A caller with 10 pending
         requests of the kind gets a 429 (docs/adr/0087).

@@ -388,6 +388,9 @@ export default class UserRequestService {
       throw invalid(`${kind === 'access' ? 'An access request' : 'A wrong data report'} names at least one Dataset`);
     }
     const byName = await this.findDatasets(requestData, named);
+    // What lets the requester read a Dataset they name. A wrong data report also takes `download`
+    // alone, so someone approved only for that can report what they exported
+    const reading = kind === 'wrong_data' ? [Capability.PREVIEW, Capability.DOWNLOAD] : [Capability.PREVIEW];
     const datasets = new Map<string, DatasetRow>();
     for (const name of named) {
       const dataset = byName.get(name);
@@ -407,7 +410,7 @@ export default class UserRequestService {
         if (capabilities!.every(capability => held.includes(capability))) {
           throw invalid(`You already have that access to '${dataset.name}'`);
         }
-      } else if (!held.includes(Capability.PREVIEW)) {
+      } else if (!held.some(capability => reading.includes(capability))) {
         throw new ErrorResponse(`You can't read '${dataset.name}'`, StatusCodes.FORBIDDEN);
       }
       datasets.set(dataset.id, dataset);

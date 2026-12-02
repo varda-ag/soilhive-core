@@ -457,6 +457,17 @@ describe('User Requests of the other kinds', () => {
     expect((await send({ kind: 'wrong_data', datasets: [secret.slug] })).statusCode).toBe(StatusCodes.CREATED);
   });
 
+  it('takes a wrong data report from someone who may only download the Dataset, but not more data', async () => {
+    await request(app)
+      .put(`/datasets/${secret.slug}/entitlements`)
+      .set(auth(adminToken))
+      .send({ [JANE]: ['download'] })
+      .expect(StatusCodes.OK);
+
+    expect((await send({ kind: 'wrong_data', datasets: [secret.slug] })).statusCode).toBe(StatusCodes.CREATED);
+    expect((await send({ kind: 'more_data', datasets: [secret.slug] })).statusCode).toBe(StatusCodes.FORBIDDEN);
+  });
+
   it('takes more data with or without Datasets, and a suggestion with none', async () => {
     expect((await send({ kind: 'more_data' })).statusCode).toBe(StatusCodes.CREATED);
     expect((await send({ kind: 'more_data', datasets: [open.slug] })).statusCode).toBe(StatusCodes.CREATED);
