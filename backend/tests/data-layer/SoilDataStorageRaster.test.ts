@@ -71,6 +71,8 @@ const writeFixture = (name: string, offset = 0, nodataFromCol = WIDTH): string =
 };
 
 const lonLatBox = (west: number, south: number, east: number, north: number): Polygon => getPolygonFromBbox([west, south, east, north]);
+// The whole fixture grid
+const fixtureBox = () => lonLatBox(ORIGIN_X, ORIGIN_Y - HEIGHT * RES, ORIGIN_X + WIDTH * RES, ORIGIN_Y);
 
 const makeFilter = async (geometry?: Polygon | MultiPolygon, parameters: FilterCriteria = {}): Promise<DataFilter> =>
   makeFilterFor(await getEntityManager(), geometry, parameters);
@@ -378,7 +380,6 @@ describe('SoilDataStorage.getSoilData raster rows', () => {
     await (await getEntityManager()).query(`UPDATE datasets SET status = $1 WHERE id = $2`, [status, vector.id]);
     return [raster.dataset.slug, vector.slug];
   };
-  const fixtureBox = () => lonLatBox(ORIGIN_X, ORIGIN_Y - HEIGHT * RES, ORIGIN_X + WIDTH * RES, ORIGIN_Y);
 
   it.each<[string, FilterCriteria, IngestionStatus, Token | undefined]>([
     ['Datasets that are not Published, to a Privileged caller', {}, IngestionStatus.LOADED, { isDataAdmin: true } as Token],
@@ -512,8 +513,6 @@ describe('SoilDataStorage.getSoilData raster rows', () => {
 });
 
 describe('SoilDataStorage.filterRasterLayers', () => {
-  const fixtureBox = () => lonLatBox(ORIGIN_X, ORIGIN_Y - HEIGHT * RES, ORIGIN_X + WIDTH * RES, ORIGIN_Y);
-
   it('lists one row per Raster Layer that coverage counts, with its fields', async () => {
     const top = await addFixtureLayer('layers-top.tif', { referencePeriod: ['2010', '2015'] });
     const deep = await addFixtureLayer('layers-deep.tif', { offset: 1000, soilProperty: 'Raster Rows Property B', depth: [30, 60] });

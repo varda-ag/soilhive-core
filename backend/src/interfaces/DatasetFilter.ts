@@ -62,7 +62,7 @@ export interface FilteredDataset {
 }
 
 /** A Raster Layer a Filter matches, as the map lists it: no storage details. */
-export interface FilterRasterLayer {
+export interface RasterFilterLayer {
   id: string;
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
@@ -79,7 +79,7 @@ export interface FilterRasterLayer {
 /** What the map can display for a Filter: a vector Dataset's features, or one Raster Layer. */
 export type FilterLayer =
   | { kind: 'vector'; dataset_id: string; dataset_name: string; data_type: GISDataType }
-  | ({ kind: 'raster' } & FilterRasterLayer);
+  | ({ kind: 'raster' } & RasterFilterLayer);
 
 export interface FilteredRasterLayer {
   id: string;

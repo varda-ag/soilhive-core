@@ -12,7 +12,7 @@ import {
   FilteredDataset,
   FilterCriteria,
   FilteredRasterLayer,
-  FilterRasterLayer,
+  RasterFilterLayer,
   DataFilter,
 } from '../interfaces/DatasetFilter';
 import { SoilDataSample } from '../interfaces/SoilDataSample';
@@ -394,7 +394,7 @@ export default class SoilDataStorage {
     filter: DataFilter,
     signal?: AbortSignal,
     statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
-  ): Promise<FilterRasterLayer[]> => {
+  ): Promise<RasterFilterLayer[]> => {
     if (!mayMatchRasterLayers(filter)) {
       return [];
     }
@@ -433,8 +433,8 @@ export default class SoilDataStorage {
       soil_property: row.soil_property,
       min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
       max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
-      reference_period_start: row.reference_period_start ?? null,
-      reference_period_stop: row.reference_period_stop ?? null,
+      reference_period_start: row.reference_period_start,
+      reference_period_stop: row.reference_period_stop,
       is_categorical: row.is_categorical,
       resolution_m: Number(row.resolution_m),
     }));
@@ -1907,7 +1907,7 @@ const matchingRasterLayersSql = async (
   const schema = process.env.POSTGRES_SCHEMA;
 
   const aoiCtes: CteDef[] = hasRasterFilters(filters)
-    ? await timed('filterRaster.vectorMaskCtes', () => getVectorMaskCtes(entityManager, filter))
+    ? await timed('matchingRasterLayers.vectorMaskCtes', () => getVectorMaskCtes(entityManager, filter))
     : [{ name: 'aoi', sql: selectGeometryPiecesByIds(), materialized: true }];
 
   // AOI → layers goes through layer groups (ADR-0046), see aoiLayerGroupCtes
