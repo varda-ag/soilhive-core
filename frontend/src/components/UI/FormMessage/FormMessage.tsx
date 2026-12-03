@@ -4,10 +4,11 @@ import classnames from 'classnames';
 import WarningIcon from '../assets/icons/small-warning-icon.svg?react';
 import QuestionIcon from '../assets/icons/question-round-icon.svg?react';
 import InfoIcon from '../assets/icons/small-info-icon.svg?react';
+import CheckMarkIcon from '../assets/icons/small-check-mark-icon.svg?react';
 
 import styles from './FormMessage.module.scss';
 
-type FormMessageType = 'error' | 'warning' | 'info';
+type FormMessageType = 'error' | 'warning' | 'info' | 'success';
 
 interface Props {
   message: string;
@@ -24,6 +25,7 @@ export function FormMessage({ message, withBackground, className, type = 'info',
         error: styles.ErrorMessage,
         warning: styles.WarningMessage,
         info: styles.InfoMessage,
+        success: styles.SuccessMessage,
       })[type],
     [type],
   );
@@ -34,6 +36,7 @@ export function FormMessage({ message, withBackground, className, type = 'info',
         error: WarningIcon,
         warning: QuestionIcon,
         info: InfoIcon,
+        success: CheckMarkIcon,
       })[type],
     [type],
   );

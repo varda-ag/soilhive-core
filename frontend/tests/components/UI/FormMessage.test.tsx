@@ -33,6 +33,13 @@ describe('FormMessage component', () => {
     expect(container).toMatchSnapshot();
   });
 
+  it('renders success type', () => {
+    render(<FormMessage message="Saved" type="success" />);
+
+    expect(screen.getByTestId('sh-form-message')).toHaveClass('SuccessMessage');
+    expect(screen.getByTestId('sh-form-message-icon-success')).toBeInTheDocument();
+  });
+
   it('applies withBackground and Border classes', () => {
     const { container } = render(<FormMessage message="With background" withBackground />);
 

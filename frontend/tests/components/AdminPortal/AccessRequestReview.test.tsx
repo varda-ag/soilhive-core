@@ -81,6 +81,10 @@ const messageBox = () => screen.getByRole('textbox', { name: /Optional message t
 const notesBox = () => screen.getByRole('textbox', { name: /Internal comments for the admin\/s/ });
 const typeMessage = (text: string) => fireEvent.change(messageBox(), { target: { value: text } });
 const typeNotes = (text: string) => fireEvent.change(notesBox(), { target: { value: text } });
+// The line under the box that says how the last save went
+const notesStatus = () => screen.getByTestId('sh-access-request-notes-status');
+const SAVED = 'Saved. Only admins can read them.';
+const NOT_SAVED = 'Not saved. Click in the box and out of it to try again.';
 // Leaving the box saves the notes
 const leaveNotes = async () => {
   await act(async () => {
@@ -441,22 +445,33 @@ describe('AccessRequestReview', () => {
       expect(screen.getByText('166 symbols left')).toBeInTheDocument();
     });
 
-    it('are saved, trimmed, when the admin leaves the box, and it says so', async () => {
+    it('are saved, trimmed, when the admin leaves the box, and a green line under it says so', async () => {
       renderReview();
 
+      expect(notesStatus()).toBeEmptyDOMElement();
       typeNotes('  Source of data found at the owner’s site  ');
       await leaveNotes();
 
       expect(saveNotes).toHaveBeenCalledWith('Source of data found at the owner’s site');
-      expect(showNotification).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: 'access-request-notes-saved-request-1/ds-a',
-          type: 'success',
-          title: 'Internal comments saved',
-          message: 'Only admins can read them',
-        }),
-      );
+      expect(notesStatus()).toHaveTextContent(SAVED);
+      expect(within(notesStatus()).getByTestId('sh-form-message-icon-success')).toBeInTheDocument();
+      // Not in a toast, which got in the way after every pause in writing
+      expect(showNotification).not.toHaveBeenCalled();
       expect(decide).not.toHaveBeenCalled();
+    });
+
+    it('keep the line while the admin writes more, until the next save says how it went', async () => {
+      saveNotes.mockResolvedValueOnce({}).mockRejectedValueOnce({ status: 500 });
+      renderReview();
+
+      typeNotes('Ask the owner.');
+      await leaveNotes();
+      typeNotes('Ask the owner for the plan.');
+      expect(notesStatus()).toHaveTextContent(SAVED);
+
+      await leaveNotes();
+      expect(notesStatus()).toHaveTextContent(NOT_SAVED);
+      expect(notesStatus()).not.toHaveTextContent(SAVED);
     });
 
     it("aren't saved again when the admin leaves the box without changing them", async () => {
@@ -482,26 +497,35 @@ describe('AccessRequestReview', () => {
       expect(saveNotes).toHaveBeenCalledWith('');
     });
 
-    it("say when they couldn't be saved, keep what was typed, and are saved on leaving the box again", async () => {
+    it("say in a red line under the box when they couldn't be saved, keep what was typed, and are saved on leaving the box again", async () => {
       saveNotes.mockRejectedValueOnce({ status: 500, message: 'Something broke' });
       renderReview();
 
       typeNotes('Ask the owner.');
       await leaveNotes();
 
-      expect(showNotification).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: 'access-request-notes-failed-request-1/ds-a',
-          type: 'error',
-          title: 'Internal comments not saved',
-          message: "They couldn't be saved. Click in the box and out of it to try again.",
-        }),
-      );
+      expect(notesStatus()).toHaveTextContent(NOT_SAVED);
+      expect(within(notesStatus()).getByTestId('sh-form-message-icon-error')).toBeInTheDocument();
+      expect(showNotification).not.toHaveBeenCalled();
       expect(notesBox()).toHaveValue('Ask the owner.');
 
       await leaveNotes();
       expect(saveNotes).toHaveBeenCalledTimes(2);
-      expect(showNotification).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'success', title: 'Internal comments saved' }));
+      expect(notesStatus()).toHaveTextContent(SAVED);
+    });
+
+    it("drop the red line when the admin puts back the saved ones, as there's nothing left to save", async () => {
+      saveNotes.mockRejectedValueOnce({ status: 500 });
+      renderReview({ adminNotes: 'Saved' });
+
+      typeNotes('Changed');
+      await leaveNotes();
+      expect(notesStatus()).toHaveTextContent(NOT_SAVED);
+
+      typeNotes('Saved');
+      await leaveNotes();
+      expect(saveNotes).toHaveBeenCalledTimes(1);
+      expect(notesStatus()).toBeEmptyDOMElement();
     });
 
     // By another admin, or on the request's row for another Dataset
@@ -573,7 +597,8 @@ describe('AccessRequestReview', () => {
         await wait(1);
         expect(saveNotes).toHaveBeenCalledTimes(1);
         expect(saveNotes).toHaveBeenCalledWith('Ask the owner.');
-        expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', title: 'Internal comments saved' }));
+        expect(notesStatus()).toHaveTextContent(SAVED);
+        expect(showNotification).not.toHaveBeenCalled();
       });
 
       it('are saved once when the admin leaves the box before stopping', async () => {
@@ -599,7 +624,10 @@ describe('AccessRequestReview', () => {
 
       it('are saved one at a time, so the latest reach the backend last', async () => {
         let answerFirst = () => {};
-        saveNotes.mockImplementationOnce(() => new Promise<void>(resolve => (answerFirst = resolve)));
+        let answerSecond = () => {};
+        saveNotes
+          .mockImplementationOnce(() => new Promise<void>(resolve => (answerFirst = resolve)))
+          .mockImplementationOnce(() => new Promise<void>(resolve => (answerSecond = resolve)));
         renderReview();
 
         typeNotes('Ask the owner.');
@@ -612,8 +640,11 @@ describe('AccessRequestReview', () => {
         await act(async () => answerFirst());
         expect(saveNotes).toHaveBeenCalledTimes(2);
         expect(saveNotes).toHaveBeenLastCalledWith('Ask the owner for the plan.');
-        // Only for the latest
-        expect(showNotification).toHaveBeenCalledTimes(1);
+        // Only the latest say how it went: the ones before them are replaced anyway
+        expect(notesStatus()).toBeEmptyDOMElement();
+
+        await act(async () => answerSecond());
+        expect(notesStatus()).toHaveTextContent(SAVED);
       });
 
       it("aren't sent over and over when the save fails, and leaving the box tries again", async () => {
@@ -622,13 +653,13 @@ describe('AccessRequestReview', () => {
 
         typeNotes('Ask the owner.');
         await wait(ADMIN_NOTES_SAVE_DELAY_MS);
-        expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: 'Internal comments not saved' }));
+        expect(notesStatus()).toHaveTextContent(NOT_SAVED);
         await wait(ADMIN_NOTES_SAVE_DELAY_MS * 5);
         expect(saveNotes).toHaveBeenCalledTimes(1);
 
         await leaveNotes();
         expect(saveNotes).toHaveBeenCalledTimes(2);
-        expect(showNotification).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'success' }));
+        expect(notesStatus()).toHaveTextContent(SAVED);
       });
 
       it('keep the space the admin just typed when the list is read again after the save', async () => {
@@ -663,13 +694,22 @@ describe('AccessRequestReview', () => {
         expect(onUnsavedNotesChange).toHaveBeenCalledWith('request-1/ds-a', '  Not saved yet ');
       });
 
-      it('are shown in place of the saved ones, and saved on leaving the box', async () => {
+      it('are shown in place of the saved ones, with the red line, and saved on leaving the box', async () => {
         renderWithUnsaved('Not saved yet');
 
         expect(notesBox()).toHaveValue('Not saved yet');
+        expect(notesStatus()).toHaveTextContent(NOT_SAVED);
         await leaveNotes();
         expect(saveNotes).toHaveBeenCalledWith('Not saved yet');
         expect(onUnsavedNotesChange).toHaveBeenLastCalledWith('request-1/ds-a', null);
+        expect(notesStatus()).toHaveTextContent(SAVED);
+      });
+
+      it('show the red line even when the admin had emptied the box', () => {
+        renderWithUnsaved('');
+
+        expect(notesBox()).toHaveValue('');
+        expect(notesStatus()).toHaveTextContent(NOT_SAVED);
       });
 
       it('are dropped when the admin puts back the saved ones', async () => {
@@ -680,6 +720,7 @@ describe('AccessRequestReview', () => {
 
         expect(saveNotes).not.toHaveBeenCalled();
         expect(onUnsavedNotesChange).toHaveBeenCalledWith('request-1/ds-a', null);
+        expect(notesStatus()).toBeEmptyDOMElement();
       });
     });
   });

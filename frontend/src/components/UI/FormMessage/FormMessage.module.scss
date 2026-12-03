@@ -56,4 +56,14 @@
       color: var(--color-neutral-black);
     }
   }
+
+  &.SuccessMessage {
+    > .FormMessageText {
+      color: var(--color-accent-success-1000);
+    }
+
+    > .FormMessageIcon {
+      color: var(--color-accent-success-1000);
+    }
+  }
 }

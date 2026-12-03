@@ -39,6 +39,7 @@ const table = (rows: AccessRequestRow[]) => (
 
 const reviewButton = () => screen.getByTestId('sh-access-request-review-toggle');
 const notesBox = () => screen.getByRole('textbox', { name: /Internal comments for the admin\/s/ });
+const notesStatus = () => screen.getByTestId('sh-access-request-notes-status');
 const typeNotes = (text: string) => fireEvent.change(notesBox(), { target: { value: text } });
 const leaveNotes = async () => {
   await act(async () => {
@@ -64,15 +65,17 @@ describe("AccessRequestsTable, a row's unsaved internal comments", () => {
     fireEvent.click(reviewButton());
     typeNotes('Owner says yes, see link');
     await leaveNotes();
-    expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: 'Internal comments not saved' }));
+    expect(notesStatus()).toHaveTextContent('Not saved.');
 
     closeAndOpen();
     expect(notesBox()).toHaveValue('Owner says yes, see link');
+    expect(notesStatus()).toHaveTextContent('Not saved.');
 
     saveNotes.mockResolvedValueOnce({});
     await leaveNotes();
     expect(saveNotes).toHaveBeenLastCalledWith('Owner says yes, see link');
-    expect(showNotification).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'success', title: 'Internal comments saved' }));
+    expect(notesStatus()).toHaveTextContent('Saved.');
+    expect(showNotification).not.toHaveBeenCalled();
   });
 
   it('are forgotten once they are saved', async () => {
@@ -90,6 +93,7 @@ describe("AccessRequestsTable, a row's unsaved internal comments", () => {
 
     closeAndOpen();
     expect(notesBox()).toHaveValue('Asked the owner.');
+    expect(notesStatus()).toBeEmptyDOMElement();
   });
 
   it('are forgotten when the admin puts back the saved ones', async () => {

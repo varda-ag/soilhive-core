@@ -90,6 +90,11 @@
   color: var(--color-neutral-dark-600);
 }
 
+// How the internal comments' last save went, under the box's counter as an upload error is under its box
+.NotesSaveOutcome {
+  margin-top: 0.25rem;
+}
+
 .Actions {
   display: flex;
   gap: 0.5rem;
