@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { DataAvailabilityIndex } from '../types/backend';
 import { useApiQuery } from './useApiQuery';
 import { useDebounce } from './useDebounce';
@@ -29,8 +30,16 @@ export function useDai(
     abortOnNewQuery: true,
   });
 
+  // The last DAI that loaded is kept until the next one arrives, so the map's coverage changes once
+  // from the old area to the new one instead of going blank while the new filter and DAI load (SP-5984).
+  // Not when the new DAI failed: the last one is for another area or filter, so showing it would be wrong.
+  const [lastDai, setLastDai] = useState<DataAvailabilityIndex | undefined>(dai);
+  if (dai && dai !== lastDai) {
+    setLastDai(dai);
+  }
+
   return {
-    dai,
+    dai: isError ? undefined : (dai ?? lastDai),
     isLoading: isLoading || isDebouncePending,
     isError,
   };
