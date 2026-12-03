@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import { AccessRequestReview } from 'components/AdminPortal/AccessRequestsTable/AccessRequestReview/AccessRequestReview';
+import {
+  ADMIN_NOTES_SAVE_DELAY_MS,
+  AccessRequestReview,
+} from 'components/AdminPortal/AccessRequestsTable/AccessRequestReview/AccessRequestReview';
 import type { AccessRequestRow } from 'hooks/useAdminAccessRequests';
 import { useAccessRequestDecision } from 'hooks/useAccessRequestDecision';
 import useNotifications from 'hooks/useNotifications';
@@ -532,6 +536,111 @@ describe('AccessRequestReview', () => {
       expect(notesBox()).toHaveValue('Ask the owner.');
       await leaveNotes();
       expect(saveNotes).toHaveBeenCalledTimes(1);
+    });
+
+    // The admin may never leave the box (SP-6014)
+    describe('while the admin is still in the box', () => {
+      // Lets the timer and the save after it run
+      const wait = async (ms: number) => {
+        await act(async () => {
+          jest.advanceTimersByTime(ms);
+        });
+      };
+      const rerenderWith = (rerender: (ui: ReactElement) => void, adminNotes: string | null) =>
+        rerender(
+          <MemoryRouter>
+            <AccessRequestReview row={{ ...row, adminNotes }} />
+          </MemoryRouter>,
+        );
+
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it('are saved once the admin stops writing for a second, and not while they write', async () => {
+        renderReview();
+
+        typeNotes('Ask');
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS - 1);
+        typeNotes('Ask the owner.');
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS - 1);
+        expect(saveNotes).not.toHaveBeenCalled();
+
+        await wait(1);
+        expect(saveNotes).toHaveBeenCalledTimes(1);
+        expect(saveNotes).toHaveBeenCalledWith('Ask the owner.');
+        expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', title: 'Internal comments saved' }));
+      });
+
+      it('are saved once when the admin leaves the box before stopping', async () => {
+        renderReview();
+
+        typeNotes('Ask the owner.');
+        await leaveNotes();
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS);
+
+        expect(saveNotes).toHaveBeenCalledTimes(1);
+      });
+
+      it('save nothing when the row is only opened', async () => {
+        render(
+          <MemoryRouter>
+            <AccessRequestReview row={{ ...row, adminNotes: 'Saved' }} unsavedNotes="Not saved yet" />
+          </MemoryRouter>,
+        );
+
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS * 3);
+        expect(saveNotes).not.toHaveBeenCalled();
+      });
+
+      it('are saved one at a time, so the latest reach the backend last', async () => {
+        let answerFirst = () => {};
+        saveNotes.mockImplementationOnce(() => new Promise<void>(resolve => (answerFirst = resolve)));
+        renderReview();
+
+        typeNotes('Ask the owner.');
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS);
+        typeNotes('Ask the owner for the plan.');
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS);
+        await leaveNotes();
+        expect(saveNotes).toHaveBeenCalledTimes(1);
+
+        await act(async () => answerFirst());
+        expect(saveNotes).toHaveBeenCalledTimes(2);
+        expect(saveNotes).toHaveBeenLastCalledWith('Ask the owner for the plan.');
+        // Only for the latest
+        expect(showNotification).toHaveBeenCalledTimes(1);
+      });
+
+      it("aren't sent over and over when the save fails, and leaving the box tries again", async () => {
+        saveNotes.mockRejectedValueOnce({ status: 503 });
+        renderReview();
+
+        typeNotes('Ask the owner.');
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS);
+        expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: 'Internal comments not saved' }));
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS * 5);
+        expect(saveNotes).toHaveBeenCalledTimes(1);
+
+        await leaveNotes();
+        expect(saveNotes).toHaveBeenCalledTimes(2);
+        expect(showNotification).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'success' }));
+      });
+
+      it('keep the space the admin just typed when the list is read again after the save', async () => {
+        const { rerender } = renderReview();
+
+        typeNotes('Ask the ');
+        await wait(ADMIN_NOTES_SAVE_DELAY_MS);
+        expect(saveNotes).toHaveBeenCalledWith('Ask the');
+        rerenderWith(rerender, 'Ask the');
+
+        expect(notesBox()).toHaveValue('Ask the ');
+      });
     });
 
     // The table keeps them while the row is closed, as closing it removes this panel

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { Tooltip } from 'react-tooltip';
@@ -9,6 +9,7 @@ import { Button, FormMessage, TextArea } from 'components/UI';
 import { datasetSettingsPath } from 'configuration/admin';
 import { useAccessRequestDecision } from 'hooks/useAccessRequestDecision';
 import type { AccessRequestRow } from 'hooks/useAdminAccessRequests';
+import { useDebounce } from 'hooks/useDebounce';
 import useNotifications from 'hooks/useNotifications';
 import { useUserRequestAdminNotes } from 'hooks/useUserRequestAdminNotes';
 
@@ -18,6 +19,9 @@ import styles from './AccessRequestReview.module.scss';
 export const DECISION_MESSAGE_MAX_LENGTH = 180;
 // As in the design. The backend takes up to 10000.
 export const ADMIN_NOTES_MAX_LENGTH = 180;
+// How long the admin stops writing before the internal comments are saved. Leaving the box saves them
+// straight away.
+export const ADMIN_NOTES_SAVE_DELAY_MS = 1000;
 
 // The backend only keeps an http(s) address, but the page should not trust that to make a link
 const isWebAddress = (value: string | null): value is string => !!value && /^https?:\/\//i.test(value);
@@ -46,18 +50,25 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
 
   const listedNotes = row.adminNotes ?? '';
   const [notes, setNotes] = useState(unsavedNotes ?? listedNotes);
+  // So opening the row saves nothing: only what the admin types is saved when they stop
+  const [hasTypedNotes, setHasTypedNotes] = useState(false);
   // The notes as the backend has them, as far as this row knows
   const [savedNotes, setSavedNotes] = useState(listedNotes);
   const [previousListedNotes, setPreviousListedNotes] = useState(listedNotes);
   if (listedNotes !== previousListedNotes) {
     // Saved somewhere else: by another admin, or on this request's row for another Dataset. They
-    // replace the ones shown unless the admin has changed those here and not saved them yet.
+    // replace the ones shown unless the admin has changed those here and not saved them yet. The
+    // ones saved here come back trimmed, and don't take away a space the admin is still writing.
     setPreviousListedNotes(listedNotes);
     setSavedNotes(listedNotes);
-    if (notes.trim() === savedNotes) {
+    if (notes.trim() === savedNotes && notes.trim() !== listedNotes) {
       setNotes(listedNotes);
     }
   }
+  // Saves go one after another, so they reach the backend in the order they were typed
+  const notesSaves = useRef<Promise<void>>(Promise.resolve());
+  // The notes sent to be saved and not answered yet, so the same ones aren't sent twice
+  const notesBeingSaved = useRef<string | null>(null);
 
   const countryName = useMemo(() => {
     if (!row.country) return null;
@@ -101,35 +112,64 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
     }
   };
 
-  // Saved when the admin leaves the box: the design has no button for them, as a decided request
-  // has no buttons left
-  const handleNotesBlur = async () => {
-    const next = notes.trim();
-    if (next === savedNotes) {
-      onUnsavedNotesChange?.(row.id, null);
+  // Saved when the admin stops writing for a moment or leaves the box (SP-6014): the design has no
+  // button for them, as a decided request has no buttons left
+  const saveTypedNotes = () => {
+    const typed = notes;
+    const next = typed.trim();
+    if (next === (notesBeingSaved.current ?? savedNotes)) {
+      if (notesBeingSaved.current === null) {
+        onUnsavedNotesChange?.(row.id, null);
+      }
       return;
     }
-    try {
-      await saveNotes(next);
-      setSavedNotes(next);
-      onUnsavedNotesChange?.(row.id, null);
-      showNotification({
-        id: `access-request-notes-saved-${row.id}`,
-        type: 'success',
-        title: t('user_requests.private_datasets.review_panel.admin_notes_saved_title'),
-        message: t('user_requests.private_datasets.review_panel.admin_notes_saved_message'),
-      });
-    } catch {
-      // What was typed stays, even if the row is closed, and leaving the box again tries again
-      onUnsavedNotesChange?.(row.id, notes);
-      showNotification({
-        id: `access-request-notes-failed-${row.id}`,
-        type: 'error',
-        title: t('user_requests.private_datasets.review_panel.admin_notes_failed_title'),
-        message: t('user_requests.private_datasets.review_panel.admin_notes_failed_message'),
-      });
-    }
+    notesBeingSaved.current = next;
+    notesSaves.current = notesSaves.current.then(async () => {
+      // Only the latest notes sent say how it went: the ones sent before them are replaced anyway
+      const isLatest = () => notesBeingSaved.current === next;
+      try {
+        await saveNotes(next);
+        setSavedNotes(next);
+        if (!isLatest()) return;
+        notesBeingSaved.current = null;
+        onUnsavedNotesChange?.(row.id, null);
+        showNotification({
+          id: `access-request-notes-saved-${row.id}`,
+          type: 'success',
+          title: t('user_requests.private_datasets.review_panel.admin_notes_saved_title'),
+          message: t('user_requests.private_datasets.review_panel.admin_notes_saved_message'),
+        });
+      } catch {
+        if (!isLatest()) return;
+        notesBeingSaved.current = null;
+        // What was typed stays, even if the row is closed, and leaving the box again tries again.
+        // Nothing tries again on its own, so a save that keeps failing isn't sent over and over.
+        onUnsavedNotesChange?.(row.id, typed);
+        showNotification({
+          id: `access-request-notes-failed-${row.id}`,
+          type: 'error',
+          title: t('user_requests.private_datasets.review_panel.admin_notes_failed_title'),
+          message: t('user_requests.private_datasets.review_panel.admin_notes_failed_message'),
+        });
+      }
+    });
   };
+
+  const handleNotesChange = (value: string) => {
+    setNotes(value);
+    setHasTypedNotes(true);
+  };
+
+  // The admin may never leave the box, so the notes are also saved once they stop writing
+  const { value: settledNotes } = useDebounce(notes, ADMIN_NOTES_SAVE_DELAY_MS);
+  const onNotesSettled = useEffectEvent(() => {
+    if (hasTypedNotes) {
+      saveTypedNotes();
+    }
+  });
+  useEffect(() => {
+    onNotesSettled();
+  }, [settledNotes]);
 
   const handleDecision = async (approve: boolean) => {
     setIsSaving(true);
@@ -239,8 +279,8 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
         maxLength={ADMIN_NOTES_MAX_LENGTH}
         showCounter
         symbolsLeftText={t('user_requests.private_datasets.review_panel.symbols_left')}
-        onChange={setNotes}
-        onBlur={handleNotesBlur}
+        onChange={handleNotesChange}
+        onBlur={saveTypedNotes}
       />
 
       {isDecided && !!row.reason && (
