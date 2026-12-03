@@ -161,7 +161,8 @@ function Availability() {
           selectionState={availabilityMap}
           dai={{
             data: dai,
-            isLoading: isDaiLoading,
+            // The DAI query waits for the new filter, so that wait counts as loading too
+            isLoading: isDaiLoading || isLoadingFilterId,
             isEnabled: isDaiEnabled,
             opacity: daiOpacity,
             showWidget: themeConfig.daiConfig?.isEnabled,

@@ -62,8 +62,8 @@ jest.mock('react-map-gl/maplibre', () => ({
   NavigationControl: () => null,
   GeolocateControl: () => null,
   ScaleControl: ({ style }: any) => <div data-testid="scale-control" style={style} />,
-  Source: ({ children }: any) => <>{children}</>,
-  Layer: () => null,
+  Source: ({ id, children }: any) => <div data-testid={`source-${id}`}>{children}</div>,
+  Layer: ({ id }: any) => <div data-testid={`layer-${id}`} />,
 }));
 
 jest.mock('maplibre-gl', () => ({
@@ -432,6 +432,38 @@ describe('SoilhiveMap', () => {
       fireEvent.click(screen.getByTestId('trigger-zoom-end'));
 
       expect(onLocationSearch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the coverage layer', () => {
+    const h3Cells = { type: 'FeatureCollection', features: [] };
+    const dai = { resolution: 5, min: 0, max: 1, cells: {} };
+
+    it('stays on the map while a polygon is drawn, without the current selection', () => {
+      render(
+        <SoilhiveMap
+          {...makeProps({ selectionState: { showDrawControl: true, h3Cells }, dai: { data: dai, isEnabled: true } })}
+          showH3Cells
+        />,
+      );
+
+      expect(screen.getByTestId('source-data')).toBeInTheDocument();
+      expect(screen.getByTestId('layer-data-dai')).toBeInTheDocument();
+      expect(screen.queryByTestId('source-selection')).not.toBeInTheDocument();
+    });
+
+    it('shows the current selection again once drawing ends', () => {
+      render(<SoilhiveMap {...makeProps({ selectionState: { h3Cells }, dai: { data: dai, isEnabled: true } })} showH3Cells />);
+
+      expect(screen.getByTestId('source-selection')).toBeInTheDocument();
+    });
+
+    it('keeps showing the last coverage while new coverage loads', () => {
+      render(
+        <SoilhiveMap {...makeProps({ selectionState: { h3Cells }, dai: { data: dai, isEnabled: true, isLoading: true } })} showH3Cells />,
+      );
+
+      expect(screen.getByTestId('layer-data-dai')).toBeInTheDocument();
     });
   });
 
