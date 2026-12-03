@@ -1,5 +1,6 @@
-// The server render, with the backend's answers faked. entry-server reads the environment and sets
-// up i18next when loaded, so it is imported only once both are ready.
+// The server render, with the backend's answers faked. Under jsdom the page's modules read the
+// backend's URL from window._env_ when loaded, and render's prefetch reads it from process.env
+// (below). entry-server also sets up i18next when loaded, so it is imported only once both are ready.
 (window as unknown as { _env_: Record<string, string> })._env_ = { BACKEND_BASE_URL: 'http://backend.test' };
 jest.unmock('react-i18next');
 
@@ -25,8 +26,17 @@ const fetchMock = jest.fn(async (url: string) => {
 
 const loadEntryServer = () => import('../src/entry-server');
 
+// render reads the backend's URL from process.env on each call, as the server does
+const backendUrl = process.env.BACKEND_BASE_URL;
+
 beforeAll(() => {
   global.fetch = fetchMock as unknown as typeof fetch;
+  process.env.BACKEND_BASE_URL = 'http://backend.test';
+});
+
+afterAll(() => {
+  if (backendUrl === undefined) delete process.env.BACKEND_BASE_URL;
+  else process.env.BACKEND_BASE_URL = backendUrl;
 });
 
 beforeEach(() => {
@@ -49,6 +59,19 @@ describe('matchSSRRoute', () => {
   });
 });
 
+describe('withoutTrailingSlash', () => {
+  it.each([
+    ['/datasets/', '/datasets'],
+    ['/datasets', '/datasets'],
+    ['/availability/', '/availability'],
+    ['/', '/'],
+    ['/datasets//', '/datasets/'],
+  ])('reads %s as %s', async (pathname, path) => {
+    const { withoutTrailingSlash } = await loadEntryServer();
+    expect(withoutTrailingSlash(pathname)).toBe(path);
+  });
+});
+
 describe('render', () => {
   it('renders /datasets/ as the Data catalogue, as /datasets', async () => {
     const { render } = await loadEntryServer();
@@ -63,6 +86,6 @@ describe('render', () => {
 
     // The backend has no such dataset, so the page sends the visitor home
     expect(await render('/datasets/abc/')).toEqual({ redirect: '/' });
-    expect(fetchMock).toHaveBeenCalledWith('/datasets/abc', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith('http://backend.test/datasets/abc', expect.anything());
   });
 });

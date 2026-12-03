@@ -1,4 +1,5 @@
-// The export README's footer text, in white on the site's dark green
+// The export README's footer text, in white on the site's dark green.
+// A page lines the text up with its own by setting --site-footer-max-width and --site-footer-inset.
 .Footer {
   display: flex;
   align-items: center;
@@ -9,8 +10,8 @@
   .Container {
     width: 100%;
     margin: 0 auto;
-    max-width: 1168px;
-    padding: 0 13px;
+    max-width: var(--site-footer-max-width, 1168px);
+    padding: 0 13px 0 var(--site-footer-inset, 13px);
   }
 
   .Copy {

@@ -110,7 +110,13 @@
   }
 }
 
-// At the bottom of the page when the text is short
+// At the bottom of the page when the text is short, its text lined up with the page's
 .Footer {
   margin-top: auto;
+  --site-footer-max-width: none;
+  --site-footer-inset: 1rem;
+
+  @media (min-width: $bp-desktop) {
+    --site-footer-inset: 9.375rem;
+  }
 }

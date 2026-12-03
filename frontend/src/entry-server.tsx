@@ -72,7 +72,7 @@ function pathMatchesPattern(pattern: string, pathname: string): boolean {
 }
 
 /** The pathname without one trailing slash, as react-router matches it: "/datasets/" is "/datasets" */
-function withoutTrailingSlash(pathname: string): string {
+export function withoutTrailingSlash(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 }
 

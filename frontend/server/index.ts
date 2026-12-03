@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request } from 'express';
 import compression from 'compression';
-import { render, matchSSRRoute } from '../src/entry-server';
+import { render, matchSSRRoute, withoutTrailingSlash } from '../src/entry-server';
 import { isTokenExpired } from '../src/auth/tokenClaims';
 import { BASE_PATH, normaliseBasePath, withBasePath } from '../src/configuration/basePath';
 import { anchorRelativeUrls, fillSsrPage, inlineScriptJson } from './indexHtml';
@@ -152,9 +152,11 @@ appRouter.use((req, res) => {
   const url = req.url;
   const pathname = new URL(url, 'http://localhost').pathname;
 
+  // As the routes match it: "/datasets/" is "/datasets"
+  const routePath = withoutTrailingSlash(pathname);
   const linkValues = PRECONNECT_LINK ? [PRECONNECT_LINK] : [];
-  if (CARTO_PRECONNECT_PATHS.has(pathname)) linkValues.push(...CARTO_PRECONNECT_LINKS);
-  if (OSM_PRECONNECT_PATHS.has(pathname)) linkValues.push(OSM_PRECONNECT_LINK);
+  if (CARTO_PRECONNECT_PATHS.has(routePath)) linkValues.push(...CARTO_PRECONNECT_LINKS);
+  if (OSM_PRECONNECT_PATHS.has(routePath)) linkValues.push(OSM_PRECONNECT_LINK);
   if (linkValues.length > 0) res.setHeader('Link', linkValues.join(', '));
 
   // Only spend cycles on auth resolution for routes that actually SSR.
