@@ -12,7 +12,8 @@
 
   > .FormMessageIcon {
     min-width: 1rem;
-    margin-top: 0.125rem;
+    // Centred on the first line: 12px text at 150% makes an 18px line for a 16px icon
+    margin-top: 0.0625rem;
   }
 
   &.ErrorMessage {
