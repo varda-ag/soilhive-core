@@ -12,7 +12,8 @@
 
   > .FormMessageIcon {
     min-width: 1rem;
-    margin-top: 0.125rem;
+    // Centred on the first line: 12px text at 150% makes an 18px line for a 16px icon
+    margin-top: 0.0625rem;
   }
 
   &.ErrorMessage {
@@ -55,5 +56,36 @@
     > .FormMessageIcon {
       color: var(--color-neutral-black);
     }
+  }
+
+  &.SuccessMessage {
+    > .FormMessageText {
+      color: var(--color-accent-success-1000);
+    }
+
+    > .FormMessageIcon {
+      color: var(--color-accent-success-1000);
+    }
+  }
+
+  &.PendingMessage {
+    > .FormMessageText {
+      color: var(--color-neutral-dark-600);
+    }
+
+    > .FormMessageIcon {
+      color: var(--color-neutral-dark-600);
+      animation: form-message-spin 1s linear infinite;
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
+    }
+  }
+}
+
+@keyframes form-message-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
