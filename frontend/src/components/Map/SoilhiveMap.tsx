@@ -595,7 +595,8 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
         onMoveEnd={onMapMoveEnd}
         onClick={onMapClick}
         onRender={onMapRender}
-        interactiveLayerIds={['data-fills']}
+        // No clickable cells while drawing, so the cursor stays the drawing one over the coverage
+        interactiveLayerIds={showDrawControl ? [] : ['data-fills']}
         // Note: attributionControl is used only during the onLoad so it won't be updated if it changes after that (e.g. when in Desktop you resize the window to make it small as a Mobile device)
         attributionControl={attributionControl}
       >
@@ -603,17 +604,20 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
 
         {showSelectionToolbar && <SoilhiveMapSelectionToolbar mode={toolbarMode} onCancel={resetSelection} onReset={resetDrawing} />}
 
+        {/* The coverage stays on while the visitor draws, so they can see where to draw (SP-5984), and
+            while new coverage loads it keeps showing the last one instead of going blank */}
+        {showH3Cells && h3Cells && (
+          <Source id="data" type="geojson" data={h3Cells} promoteId="h3Index">
+            <Layer {...dataLayerFills} />
+            {isDaiEnabled && <Layer {...dataLayerBorders} />}
+            {isDaiEnabled && !!dai && <Layer {...dataLayerDAI} />}
+          </Source>
+        )}
+        {/* The current selection is hidden while a new area is drawn */}
         {showH3Cells && h3Cells && !showDrawControl && (
-          <>
-            <Source id="data" type="geojson" data={h3Cells} promoteId="h3Index">
-              <Layer {...dataLayerFills} />
-              {isDaiEnabled && <Layer {...dataLayerBorders} />}
-              {isDaiEnabled && !!dai && !isDaiLoading && <Layer {...dataLayerDAI} />}
-            </Source>
-            <Source id="selection" type="geojson" data={selection as GeoJSON.GeoJSON}>
-              <Layer {...dataLayerSelection} />
-            </Source>
-          </>
+          <Source id="selection" type="geojson" data={selection as GeoJSON.GeoJSON}>
+            <Layer {...dataLayerSelection} />
+          </Source>
         )}
 
         {showGeocoder && (
@@ -660,6 +664,8 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
         {showDaiWidget && (isDesktopLayout || isDaiWidgetOpen) && (
           <DaiWidget
             isEnabled={!!isDaiEnabled}
+            // Only the first load, unlike the LoadingLine below: the widget shows its loading icon in place of
+            // the toggle, so on every new load (each pan or zoom) the toggle would flicker and could not be used
             isLoading={!!isDaiEnabled && !dai}
             isDefaultExpanded={isDesktopLayout && !!isDaiWidgetDefaultExpanded}
             opacity={daiOpacity ?? 0}
@@ -668,7 +674,7 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
             onOpacityChange={value => onDaiOpacityChange?.(value)}
           />
         )}
-        {showDaiWidget && <LoadingLine isLoading={!!isDaiEnabled && !dai} />}
+        {showDaiWidget && <LoadingLine isLoading={!!isDaiEnabled && (!dai || !!isDaiLoading)} />}
         {children}
       </Map>
       {footer}
