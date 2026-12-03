@@ -37,12 +37,26 @@ interface Props {
   isSearchable?: boolean;
   // Shown in place of the menu while no option's name has the typed text.
   noMatchesMessage?: string;
+  // In px. The open menu is at least this wide, past the field if need be, and inside the window.
+  menuMinWidth?: number;
   onChange: (selectedOption: string | string[], name?: string) => void;
 }
 
 // Text as the search compares it: in lower case, without accents, and with plain apostrophes, so
 // "turk" finds "Türkiye" and "cote d'ivoire" finds "Côte d’Ivoire"
 const searchableText = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").toLowerCase();
+
+const WINDOW_MARGIN = 8;
+
+// As wide as the field, or as menuMinWidth: then lined up with the field's left edge, or its right
+// edge when it would go past the window
+const menuPlacement = (rect: DOMRect, minWidth?: number): CSSProperties => {
+  const fieldWidth = rect.width + 4;
+  if (!minWidth || minWidth <= fieldWidth) return { left: rect.left - 2, width: fieldWidth };
+  const width = Math.max(fieldWidth, Math.min(minWidth, window.innerWidth - 2 * WINDOW_MARGIN));
+  const left = rect.left - 2 + width > window.innerWidth - WINDOW_MARGIN ? rect.right + 2 - width : rect.left - 2;
+  return { left: Math.max(WINDOW_MARGIN, left), width };
+};
 
 export function Dropdown({
   className,
@@ -65,6 +79,7 @@ export function Dropdown({
   showSelectedCheckIcon = false,
   isSearchable = false,
   noMatchesMessage,
+  menuMinWidth,
   onChange,
 }: Props) {
   const getOptionsData = useCallback(
@@ -118,15 +133,16 @@ export function Dropdown({
     if (dropdownRef.current) {
       const rect = dropdownRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom;
+      const placement = menuPlacement(rect, menuMinWidth);
       if (spaceBelow < 240) {
-        setMenuStyle({ position: 'fixed', bottom: window.innerHeight - rect.top + 2, left: rect.left - 2, width: rect.width + 4 });
+        setMenuStyle({ position: 'fixed', bottom: window.innerHeight - rect.top + 2, ...placement });
       } else {
-        setMenuStyle({ position: 'fixed', top: rect.bottom + 2, left: rect.left - 2, width: rect.width + 4 });
+        setMenuStyle({ position: 'fixed', top: rect.bottom + 2, ...placement });
       }
     }
     inputRef.current?.focus();
     setIsOpen(true);
-  }, [isOpen, isDisabled, isReadOnly]);
+  }, [isOpen, isDisabled, isReadOnly, menuMinWidth]);
 
   // Closing drops the typed text.
   const closeDropdown = useCallback(() => {
@@ -246,6 +262,7 @@ export function Dropdown({
           { [styles.Disabled]: isDisabled },
           { [styles.ReadOnly]: isReadOnly },
           { [styles.Searchable]: isSearchable },
+          { [styles.Multiselect]: isMultiselect },
           inputClassName,
         )}
         ref={dropdownRef}

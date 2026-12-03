@@ -85,10 +85,5 @@
     "related_resources": "Related resources:"
   },
   "mandatory_properties_title": "MANDATORY PROPERTIES",
-  "optional_properties_title": "OPTIONAL PROPERTIES",
-  "footer": {
-    "varda_website": "Varda Foundation website",
-    "contact": "Contact us",
-    "copy": "SoilHive is a Varda Foundation platform"
-  }
+  "optional_properties_title": "OPTIONAL PROPERTIES"
 }

@@ -60,6 +60,14 @@ exports[`Header component renders built-in and plugin entries in the mobile menu
       data-testid="mobile-menu-entry"
       data-type="internal"
     >
+      nav_menu.data_catalogue
+      :
+      /data-catalogue
+    </div>
+    <div
+      data-testid="mobile-menu-entry"
+      data-type="internal"
+    >
       single-page-module
       :
       single-page-route
@@ -116,6 +124,18 @@ exports[`Header component renders component correctly on desktop 1`] = `
             class="LinkText"
           >
             Home
+          </span>
+        </a>
+        <a
+          class=""
+          data-discover="true"
+          data-testid="sh-header-nav-link"
+          href="/data-catalogue"
+        >
+          <span
+            class="LinkText"
+          >
+            Data catalogue
           </span>
         </a>
         <a

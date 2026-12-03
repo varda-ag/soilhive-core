@@ -375,6 +375,59 @@ describe('Dropdown component', () => {
     });
   });
 
+  describe('menuMinWidth', () => {
+    const innerWidth = window.innerWidth;
+
+    // Opens a field at the given place in a window of the given width, and gives the menu's style
+    const openMenu = (field: { left: number; width: number }, windowWidth: number, menuMinWidth?: number) => {
+      window.innerWidth = windowWidth;
+      render(<Dropdown options={OPTIONS} placeholder="Pick" menuMinWidth={menuMinWidth} onChange={jest.fn()} />);
+      jest.spyOn(screen.getByTestId('sh-ui-dropdown'), 'getBoundingClientRect').mockReturnValue({
+        left: field.left,
+        right: field.left + field.width,
+        width: field.width,
+        top: 100,
+        bottom: 150,
+      } as DOMRect);
+      fireEvent.click(screen.getByText('Pick'));
+      return screen.getByTestId('mock-menu').parentElement!.style;
+    };
+
+    afterEach(() => {
+      window.innerWidth = innerWidth;
+    });
+
+    it('opens the menu as wide as the field without it', () => {
+      const style = openMenu({ left: 100, width: 150 }, 1024);
+      expect(style.left).toBe('98px');
+      expect(style.width).toBe('154px');
+    });
+
+    it("opens it wider than a narrower field, from the field's left edge", () => {
+      const style = openMenu({ left: 100, width: 150 }, 1024, 280);
+      expect(style.left).toBe('98px');
+      expect(style.width).toBe('280px');
+    });
+
+    it("lines it up with the field's right edge when it would go past the window", () => {
+      const style = openMenu({ left: 850, width: 150 }, 1024, 280);
+      expect(style.left).toBe('722px');
+      expect(style.width).toBe('280px');
+    });
+
+    it('keeps it inside a narrow window', () => {
+      const style = openMenu({ left: 16, width: 200 }, 250, 280);
+      expect(style.left).toBe('8px');
+      expect(style.width).toBe('234px');
+    });
+
+    it('keeps it as wide as a wider field', () => {
+      const style = openMenu({ left: 16, width: 400 }, 1024, 280);
+      expect(style.left).toBe('14px');
+      expect(style.width).toBe('404px');
+    });
+  });
+
   it('matches snapshot', () => {
     const { container } = render(
       <Dropdown

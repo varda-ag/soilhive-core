@@ -133,16 +133,16 @@ const diffFilterValues = <T>(previous: readonly T[], next: readonly T[]): { adde
   removed: previous.filter(value => !next.includes(value)),
 });
 
-/** One map_filter_change event for each value the visitor ticked or unticked in one of the map's filters */
-const trackMapFilterChange = (filterName: string, previous: readonly string[], next: readonly string[]): void => {
+/** One event for each value the visitor ticked or unticked in one filter */
+const trackFilterChange = (name: AnalyticsEventName, filterName: string, previous: readonly string[], next: readonly string[]): void => {
   const { added, removed } = diffFilterValues(previous, next);
-  added.forEach(value =>
-    trackEvent(ANALYTICS_EVENTS.MAP_FILTER_CHANGE, { filter_name: filterName, filter_value: value, filter_action: 'add' }),
-  );
-  removed.forEach(value =>
-    trackEvent(ANALYTICS_EVENTS.MAP_FILTER_CHANGE, { filter_name: filterName, filter_value: value, filter_action: 'remove' }),
-  );
+  added.forEach(value => trackEvent(name, { filter_name: filterName, filter_value: value, filter_action: 'add' }));
+  removed.forEach(value => trackEvent(name, { filter_name: filterName, filter_value: value, filter_action: 'remove' }));
 };
+
+/** One map_filter_change event for each value the visitor ticked or unticked in one of the map's filters */
+const trackMapFilterChange = (filterName: string, previous: readonly string[], next: readonly string[]): void =>
+  trackFilterChange(ANALYTICS_EVENTS.MAP_FILTER_CHANGE, filterName, previous, next);
 
 export {
   loadGoogleTagManager,
@@ -152,5 +152,6 @@ export {
   startGoogleTagManager,
   trackEvent,
   diffFilterValues,
+  trackFilterChange,
   trackMapFilterChange,
 };

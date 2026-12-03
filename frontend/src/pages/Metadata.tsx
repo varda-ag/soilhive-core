@@ -10,9 +10,9 @@ import type { FeatureCollection } from 'geojson';
 import useDevice from 'hooks/useDevice';
 import useNotifications from 'hooks/useNotifications';
 import styles from './Metadata.module.scss';
-import Worm from 'assets/images/worm.svg?react';
 import SoilhiveSimpleMap from 'components/Map/SoilhiveSimpleMap';
 import { Logo } from 'components/Logo/Logo';
+import { SiteFooter } from 'components/SiteFooter/SiteFooter';
 import { Button, SplitButton, FormMessage } from 'components/UI';
 import { getMetadataHeadValues } from 'utilities/buildMetadataHead';
 import { upsertMeta } from 'utilities/upsertMeta';
@@ -141,7 +141,6 @@ export default function Metadata() {
       <div className={styles.BannerContainer}>
         <div className={styles.Banner}>
           <div className={styles.Left}>
-            <Worm className={styles.Worm} />
             <h1 className={styles.Title}>{t('title', { name: datasetName })}</h1>
             <p className={styles.Introduction}>{t('introduction')}</p>
             <div className={styles.Buttons}>
@@ -394,59 +393,7 @@ export default function Metadata() {
         </div>
       </div>
 
-      <footer className={styles.Footer}>
-        <div className={styles.Container}>
-          <div className={styles.FooterTop}>
-            <a href="https://www.varda.ag/" target="_blank" className={styles.FooterLink} rel="noreferrer">
-              {t('footer.varda_website')}
-            </a>
-            <a href="https://www.varda.ag/#contact" target="_blank" className={styles.FooterLink} rel="noreferrer">
-              {t('footer.contact')}
-            </a>
-          </div>
-          <div className={styles.FooterBottom}>
-            <p className={styles.FooterCopy}>{t('footer.copy')}</p>
-            <div className={styles.FooterSocials}>
-              <a
-                href="https://www.linkedin.com/company/varda-field-data-exchange/"
-                target="_blank"
-                className="footer-social-link"
-                rel="noreferrer"
-              >
-                <svg width="39" height="39" viewBox="0 0 39 39" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path
-                    d="M11.9824 32.1656C11.9824 32.2101 11.9463 32.2462 11.9018 32.2462H6.37314C6.32862 32.2462 6.29253 32.2101 6.29253 32.1656V14.0336C6.29253 13.989 6.32862 13.953 6.37314 13.953H11.9018C11.9463 13.953 11.9824 13.989 11.9824 14.0336V32.1656ZM9.16806 11.4445C8.27073 11.4445 7.49576 11.1182 6.84316 10.4656C6.19056 9.81301 5.86426 9.03804 5.86426 8.14071C5.86426 7.24339 6.19056 6.46842 6.84316 5.81582C7.49576 5.16322 8.27073 4.83691 9.16806 4.83691C10.0654 4.83691 10.8404 5.16322 11.493 5.81582C12.1456 6.46842 12.4719 7.24339 12.4719 8.14071C12.4719 8.71174 12.3087 9.26238 11.9824 9.79261C11.6969 10.2821 11.289 10.6899 10.7588 11.0162C10.2693 11.3018 9.73909 11.4445 9.16806 11.4445ZM33.2736 32.1656C33.2736 32.2101 33.2375 32.2462 33.1929 32.2462H27.6643C27.6198 32.2462 27.5837 32.2101 27.5837 32.1656V23.3137C27.5837 22.6203 27.5633 22.0697 27.5225 21.6618C27.4817 21.2132 27.3797 20.7237 27.2166 20.1935C27.0534 19.6224 26.7475 19.1942 26.2989 18.9087C25.891 18.6231 25.3404 18.4804 24.647 18.4804C23.301 18.4804 22.3833 18.9087 21.8938 19.7652C21.4451 20.6217 21.2208 21.7638 21.2208 23.1914V32.1656C21.2208 32.2101 21.1847 32.2462 21.1402 32.2462H15.6115C15.567 32.2462 15.5309 32.2101 15.5309 32.1656V14.0336C15.5309 13.989 15.567 13.953 15.6115 13.953H20.9567C21.0012 13.953 21.0373 13.989 21.0373 14.0336V16.4236C21.0373 16.4445 21.0542 16.4614 21.0751 16.4614V16.4614C21.0894 16.4614 21.1025 16.4533 21.109 16.4405C21.5178 15.6338 22.1873 14.9474 23.1174 14.3812C24.0556 13.7694 25.1772 13.4635 26.4824 13.4635C27.8692 13.4635 29.0113 13.6878 29.9086 14.1365C30.8467 14.5444 31.5401 15.1766 31.9888 16.0331C32.4782 16.8489 32.8045 17.7462 32.9677 18.7251C33.1716 19.704 33.2736 20.8665 33.2736 22.2125V32.1656Z"
-                    stroke="white"
-                    strokeWidth="1.93477"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </a>
-              <a
-                href="https://www.youtube.com/channel/UCFx4LohqvmBJHyIYChBiong"
-                target="_blank"
-                className="footer-social-link"
-                rel="noreferrer"
-              >
-                <svg width="39" height="39" viewBox="0 0 39 39" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path
-                    fillRule="evenodd"
-                    clipRule="evenodd"
-                    d="M15.9516 11.6396C15.4615 11.3596 14.8595 11.3616 14.3713 11.6449C13.8831 11.9282 13.5827 12.4499 13.5827 13.0143V25.681C13.5827 26.2454 13.8831 26.7671 14.3713 27.0504C14.8595 27.3337 15.4615 27.3357 15.9516 27.0557L27.0349 20.7224C27.5282 20.4405 27.8327 19.9158 27.8327 19.3477C27.8327 18.7795 27.5282 18.2548 27.0349 17.9729L15.9516 11.6396ZM23.058 19.3477L16.7493 22.9526V15.7427L23.058 19.3477Z"
-                    fill="white"
-                  />
-                  <path
-                    fillRule="evenodd"
-                    clipRule="evenodd"
-                    d="M0.916016 19.3477C0.916016 13.4106 0.916016 10.442 2.42796 8.36102C2.91626 7.68894 3.5073 7.0979 4.17938 6.6096C6.2604 5.09766 9.22894 5.09766 15.166 5.09766H24.666C30.6031 5.09766 33.5716 5.09766 35.6526 6.6096C36.3247 7.0979 36.9158 7.68894 37.4041 8.36102C38.916 10.442 38.916 13.4106 38.916 19.3477C38.916 25.2847 38.916 28.2533 37.4041 30.3343C36.9158 31.0064 36.3247 31.5974 35.6526 32.0857C33.5716 33.5977 30.6031 33.5977 24.666 33.5977H15.166C9.22894 33.5977 6.2604 33.5977 4.17938 32.0857C3.5073 31.5974 2.91626 31.0064 2.42796 30.3343C0.916016 28.2533 0.916016 25.2847 0.916016 19.3477ZM15.166 8.26432H24.666C27.7051 8.26432 29.73 8.26867 31.2643 8.43489C32.7392 8.5947 33.3806 8.87308 33.7913 9.17149C34.1946 9.46447 34.5492 9.81909 34.8422 10.2223C35.1406 10.6331 35.419 11.2744 35.5788 12.7494C35.745 14.2836 35.7494 16.3086 35.7494 19.3477C35.7494 22.3867 35.745 24.4117 35.5788 25.9459C35.419 27.4209 35.1406 28.0622 34.8422 28.473C34.5492 28.8762 34.1946 29.2308 33.7913 29.5238C33.3806 29.8222 32.7392 30.1006 31.2643 30.2604C29.73 30.4266 27.7051 30.431 24.666 30.431H15.166C12.1269 30.431 10.102 30.4266 8.56777 30.2604C7.0928 30.1006 6.45143 29.8222 6.0407 29.5238C5.63745 29.2308 5.28283 28.8762 4.98985 28.473C4.69144 28.0622 4.41305 27.4209 4.25325 25.9459C4.08703 24.4117 4.08268 22.3867 4.08268 19.3477C4.08268 16.3086 4.08703 14.2836 4.25325 12.7494C4.41305 11.2744 4.69144 10.6331 4.98985 10.2223C5.28283 9.81909 5.63745 9.46447 6.0407 9.17149C6.45143 8.87308 7.0928 8.5947 8.56777 8.43489C10.102 8.26867 12.1269 8.26432 15.166 8.26432Z"
-                    fill="white"
-                  />
-                </svg>
-              </a>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
 
       {isMapPopupOpen && (
         <div

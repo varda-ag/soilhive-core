@@ -108,6 +108,14 @@
         }
     }
 
+    // Several selected names stay on one line, cut short clear of the arrow.
+    &.Multiselect > .DropdownInput > .SelectedOption {
+        width: calc(100% - 1.25rem);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     &.Medium > .DropdownInput {
         padding: 0.6565rem 1rem;
 

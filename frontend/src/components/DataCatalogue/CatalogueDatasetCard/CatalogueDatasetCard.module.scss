@@ -1,0 +1,70 @@
+@import 'styles/variables/breakpoints';
+
+.CatalogueDatasetCard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  background-color: var(--color-neutral-white);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+
+  // Its display would otherwise beat the hidden attribute
+  &[hidden] {
+    display: none;
+  }
+
+  @media screen and (min-width: $bp-tablet) {
+    flex-direction: row;
+    gap: 34px;
+    padding: 28px 20px;
+  }
+
+  .Map {
+    flex-shrink: 0;
+    width: 100%;
+
+    @media screen and (min-width: $bp-tablet) {
+      width: 252px;
+    }
+  }
+
+  .Body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-primary);
+  }
+
+  .Title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .Name {
+    margin: 0;
+    font-size: var(--font-size-2lg);
+    font-weight: 700;
+  }
+
+  .FullName {
+    font-weight: 600;
+  }
+
+  .Description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  .MetadataButton {
+    margin-top: 12px;
+  }
+}

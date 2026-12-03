@@ -142,7 +142,7 @@ describe('Header component', () => {
     expect(screen.queryByTestId('sh-header-hamburger')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mobile-menu-mock')).not.toBeInTheDocument();
 
-    expect(screen.getAllByTestId('sh-header-nav-link')).toHaveLength(3);
+    expect(screen.getAllByTestId('sh-header-nav-link')).toHaveLength(4);
 
     expect(container).toMatchSnapshot();
   });
@@ -220,17 +220,18 @@ describe('Header component', () => {
 
     fireEvent.click(screen.getByTestId('sh-header-hamburger'));
 
-    // Order mirrors desktop: home, then plugins (single-page, new-tab), then legal.
+    // Order mirrors desktop: home, data catalogue, then plugins (single-page, new-tab), then legal.
     const entries = screen.getAllByTestId('mobile-menu-entry');
     expect(entries.map(entry => entry.textContent)).toEqual([
       'nav_menu.home:/',
+      'nav_menu.data_catalogue:/data-catalogue',
       'single-page-module:single-page-route',
       'new-tab-module:https://example.com/plugin',
       'nav_menu.legal:',
     ]);
     // The new-tab plugin is carried as an external entry so the mobile menu opens it in a new tab.
-    expect(entries[2]).toHaveAttribute('data-type', 'external');
-    expect(entries[1]).toHaveAttribute('data-type', 'internal');
+    expect(entries[3]).toHaveAttribute('data-type', 'external');
+    expect(entries[2]).toHaveAttribute('data-type', 'internal');
     expect(container).toMatchSnapshot();
   });
 
@@ -314,13 +315,13 @@ describe('Header component', () => {
 
     fireEvent.click(screen.getByTestId('sh-header-hamburger'));
 
-    // home, single-page plugin, new-tab plugin, legal
+    // home, data catalogue, single-page plugin, new-tab plugin, legal
     const entries = screen.getAllByTestId('mobile-menu-entry');
-    expect(entries).toHaveLength(4);
-    expect(entries[3]).toHaveTextContent('nav_menu.legal');
+    expect(entries).toHaveLength(5);
+    expect(entries[4]).toHaveTextContent('nav_menu.legal');
   });
 
-  it('renders only home entry in mobile menu when no legal html and no plugins', () => {
+  it('renders only the home and data catalogue entries in mobile menu when no legal html and no plugins', () => {
     (useDevice as jest.Mock).mockReturnValue({ isDesktopLayout: false, isMobileLayout: true });
     (useTheme as jest.Mock).mockReturnValue({
       isLoadingThemeConfig: false,
@@ -336,7 +337,10 @@ describe('Header component', () => {
 
     fireEvent.click(screen.getByTestId('sh-header-hamburger'));
 
-    expect(screen.getAllByTestId('mobile-menu-entry')).toHaveLength(1);
+    expect(screen.getAllByTestId('mobile-menu-entry').map(entry => entry.textContent)).toEqual([
+      'nav_menu.home:/',
+      'nav_menu.data_catalogue:/data-catalogue',
+    ]);
   });
 
   describe('Cookie settings', () => {

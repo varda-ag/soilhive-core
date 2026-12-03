@@ -35,6 +35,20 @@ describe('SelectionPills', () => {
     expect(mockOnRemove).toHaveBeenCalledTimes(1);
   });
 
+  it('renders filled pills unless told otherwise', () => {
+    const { container } = render(<SelectionPills selections={[{ id: '1', label: 'Test' }]} onRemove={mockOnRemove} />);
+
+    expect(container.querySelector('.Pill')).not.toHaveClass('Outlined');
+  });
+
+  it('renders outlined pills, in a row with the class given', () => {
+    const { container } = render(
+      <SelectionPills selections={[{ id: '1', label: 'Test' }]} variant="outlined" className="Row" onRemove={mockOnRemove} />,
+    );
+
+    expect(container.querySelector('.SelectionPills.Row > .Pill.Outlined')).toBeInTheDocument();
+  });
+
   it('renders disabled pills if disabled is true in the selection', () => {
     const selections = [{ id: '1', label: 'Test', disabled: true }];
     const { container } = render(<SelectionPills selections={selections} onRemove={mockOnRemove} />);

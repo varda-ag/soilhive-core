@@ -8,6 +8,7 @@ import { render, matchSSRRoute } from '../src/entry-server';
 import { isTokenExpired } from '../src/auth/tokenClaims';
 import { BASE_PATH, normaliseBasePath, withBasePath } from '../src/configuration/basePath';
 import { anchorRelativeUrls } from './indexHtml';
+import { DATA_CATALOGUE_ROUTE, DATASETS_ROUTE } from '../src/configuration/routes';
 
 // Rsbuild compiles this to dist/server/index.cjs so __dirname is always
 // dist/server/ at runtime.  Client assets are always at dist/client/.
@@ -65,6 +66,10 @@ const CARTO_PRECONNECT_LINKS = [
   '<https://tiles.basemaps.cartocdn.com>; rel=preconnect; crossorigin',
 ];
 const CARTO_PRECONNECT_PATHS = new Set(['/', '/availability']);
+
+// The Data catalogue's still maps are OpenStreetMap tiles (docs/adr/0088)
+const OSM_PRECONNECT_LINK = '<https://tile.openstreetmap.org>; rel=preconnect';
+const OSM_PRECONNECT_PATHS = new Set([DATASETS_ROUTE, DATA_CATALOGUE_ROUTE]);
 
 // ---------------------------------------------------------------------------
 // Bootstrap Express
@@ -149,6 +154,7 @@ appRouter.use((req, res) => {
 
   const linkValues = PRECONNECT_LINK ? [PRECONNECT_LINK] : [];
   if (CARTO_PRECONNECT_PATHS.has(pathname)) linkValues.push(...CARTO_PRECONNECT_LINKS);
+  if (OSM_PRECONNECT_PATHS.has(pathname)) linkValues.push(OSM_PRECONNECT_LINK);
   if (linkValues.length > 0) res.setHeader('Link', linkValues.join(', '));
 
   // Only spend cycles on auth resolution for routes that actually SSR.
