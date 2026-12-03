@@ -71,12 +71,18 @@ function pathMatchesPattern(pattern: string, pathname: string): boolean {
   return re.test(pathname);
 }
 
+/** The pathname without one trailing slash, as react-router matches it: "/datasets/" is "/datasets" */
+function withoutTrailingSlash(pathname: string): string {
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+}
+
 /**
  * Returns the matched route pattern (e.g. '/datasets/:id') for a given
- * pathname, or null if no SSR route matches.
+ * pathname, or null if no SSR route matches. A trailing slash is ignored.
  */
 export function matchSSRRoute(pathname: string): string | null {
-  return SSR_ROUTE_PATHS.find(p => pathMatchesPattern(p, pathname)) ?? null;
+  const path = withoutTrailingSlash(pathname);
+  return SSR_ROUTE_PATHS.find(p => pathMatchesPattern(p, path)) ?? null;
 }
 
 /**
@@ -96,7 +102,8 @@ export async function render(
   url: string,
   context?: { authToken?: string | null },
 ): Promise<{ html: string; dehydratedState: unknown; head: string } | { redirect: string } | null> {
-  const pathname = new URL(url, 'http://localhost').pathname;
+  // Without a trailing slash, so the datasetMatch below reads "/datasets/abc/" as "/datasets/abc"
+  const pathname = withoutTrailingSlash(new URL(url, 'http://localhost').pathname);
   const matchedPattern = matchSSRRoute(pathname);
   const PageComponent = matchedPattern ? SSR_ROUTES[matchedPattern] : null;
 

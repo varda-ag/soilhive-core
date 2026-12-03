@@ -7,7 +7,7 @@ import compression from 'compression';
 import { render, matchSSRRoute } from '../src/entry-server';
 import { isTokenExpired } from '../src/auth/tokenClaims';
 import { BASE_PATH, normaliseBasePath, withBasePath } from '../src/configuration/basePath';
-import { anchorRelativeUrls } from './indexHtml';
+import { anchorRelativeUrls, fillSsrPage, inlineScriptJson } from './indexHtml';
 import { DATA_CATALOGUE_ROUTE, DATASETS_ROUTE } from '../src/configuration/routes';
 
 // Rsbuild compiles this to dist/server/index.cjs so __dirname is always
@@ -39,7 +39,7 @@ const _envVars = {
   COOKIE_DOMAIN: process.env.COOKIE_DOMAIN ?? '',
   FEATURE_FLAGS: process.env.FEATURE_FLAGS ?? '',
 };
-const ENV_SCRIPT = `<script>window._env_=${JSON.stringify(_envVars)};</script>`;
+const ENV_SCRIPT = `<script>window._env_=${inlineScriptJson(_envVars)};</script>`;
 
 // Preconnect to the API origin so the browser can warm DNS/TCP/TLS in parallel
 // with bundle execution, cutting handshake latency off the first API request.
@@ -171,15 +171,10 @@ appRouter.use((req, res) => {
         return;
       }
       if (result !== null) {
-        const { html: ssrContent, dehydratedState, head } = result;
         // SSR route: inject server-rendered HTML and mark the root element so
         // the client-side hydration path is chosen instead of a full SPA boot.
-        // baseHtml already has window._env_ inlined (see ENV_SCRIPT); append the
-        // React Query state right after it so both are set before any bundle runs.
-        const headReplaced = head ? baseHtml.replace('<!--ssr-head-->\n    <title>SoilHive</title>', head) : baseHtml;
-        const html = headReplaced
-          .replace('<div id="root"><!--ssr-outlet--></div>', `<div id="root" data-ssr-page="${matchedPattern}">${ssrContent}</div>`)
-          .replace(ENV_SCRIPT, `${ENV_SCRIPT}<script>window.__REACT_QUERY_STATE__=${JSON.stringify(dehydratedState)};</script>`);
+        // baseHtml already has window._env_ inlined (see ENV_SCRIPT).
+        const html = fillSsrPage(baseHtml, ENV_SCRIPT, { ...result, pattern: matchedPattern! });
 
         res.status(200).set({ 'Content-Type': 'text/html' }).send(html);
       } else {

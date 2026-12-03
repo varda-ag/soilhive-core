@@ -35,6 +35,7 @@ window.addEventListener('message', event => {
 - The message format is a contract with the embedding site: change it only together with the site.
 - Inside an iframe the app shows no cookie banner and loads no GTM. The embedding site asks for consent and counts its own visitors.
 - "Metadata info" and the footer's link open a new tab, so nothing navigates inside the frame.
+- Inside a frame the window is the whole page, not the part the visitor sees. So a filter's menu that would open below its field is first checked with an `IntersectionObserver`, which sees the visitor's screen even through a cross-origin frame, and opens above the field if that screen would cut it off.
 - Nothing in front of the app may block framing `/datasets` (`X-Frame-Options`, CSP `frame-ancestors`) for the embedding site.
 
 ## Maps

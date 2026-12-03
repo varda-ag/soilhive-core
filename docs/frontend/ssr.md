@@ -60,6 +60,10 @@ Browser → GET /datasets/abc
 
 For non-SSR routes, Express serves `index.html` directly and the SPA boots in the browser.
 
+A trailing slash is ignored when matching, as react-router ignores it: `/datasets/abc/` is rendered as `/datasets/abc`.
+
+The page is filled in by `fillSsrPage` (`server/indexHtml.ts`), and the Datasets' own text ends up in it. So the JSON in an inline `<script>` goes through `inlineScriptJson`, which writes every `<` as `\u003c`: a description holding `</script>` would otherwise end the script. And each `.replace` takes a function, not a string, which would read `$'` or `$&` in that text as patterns.
+
 ---
 
 ## Client-side hydration
