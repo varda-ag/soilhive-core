@@ -5,10 +5,12 @@ import WarningIcon from '../assets/icons/small-warning-icon.svg?react';
 import QuestionIcon from '../assets/icons/question-round-icon.svg?react';
 import InfoIcon from '../assets/icons/small-info-icon.svg?react';
 import CheckMarkIcon from '../assets/icons/small-check-mark-icon.svg?react';
+import SpinnerIcon from '../assets/icons/small-spinner-icon.svg?react';
 
 import styles from './FormMessage.module.scss';
 
-type FormMessageType = 'error' | 'warning' | 'info' | 'success';
+// pending: something is under way, e.g. a save
+type FormMessageType = 'error' | 'warning' | 'info' | 'success' | 'pending';
 
 interface Props {
   message: string;
@@ -26,6 +28,7 @@ export function FormMessage({ message, withBackground, className, type = 'info',
         warning: styles.WarningMessage,
         info: styles.InfoMessage,
         success: styles.SuccessMessage,
+        pending: styles.PendingMessage,
       })[type],
     [type],
   );
@@ -37,6 +40,7 @@ export function FormMessage({ message, withBackground, className, type = 'info',
         warning: QuestionIcon,
         info: InfoIcon,
         success: CheckMarkIcon,
+        pending: SpinnerIcon,
       })[type],
     [type],
   );

@@ -709,6 +709,7 @@
                 },
                 "admin_notes_label": "Internal comments for the admin/s",
                 "admin_notes_placeholder": "e.g. “source of data found at link...”",
+                "admin_notes_saving": "Saving…",
                 "admin_notes_saved": "Saved. Only admins can read them.",
                 "admin_notes_failed": "Not saved. Click in the box and out of it to try again.",
                 "message_label": "Optional message to the user",

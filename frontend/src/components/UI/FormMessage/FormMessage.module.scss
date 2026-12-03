@@ -67,4 +67,25 @@
       color: var(--color-accent-success-1000);
     }
   }
+
+  &.PendingMessage {
+    > .FormMessageText {
+      color: var(--color-neutral-dark-600);
+    }
+
+    > .FormMessageIcon {
+      color: var(--color-neutral-dark-600);
+      animation: form-message-spin 1s linear infinite;
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
+    }
+  }
+}
+
+@keyframes form-message-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

@@ -65,9 +65,9 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
       setNotes(listedNotes);
     }
   }
-  // How the last save went, said under the box. Notes a save failed on before the row was closed
-  // aren't saved yet either.
-  const [notesSaveOutcome, setNotesSaveOutcome] = useState<'saved' | 'failed' | null>(unsavedNotes === undefined ? null : 'failed');
+  // Said under the box: that a save is under way, or how the last one went. Notes a save failed on
+  // before the row was closed aren't saved yet either.
+  const [notesSaveState, setNotesSaveState] = useState<'saving' | 'saved' | 'failed' | null>(unsavedNotes === undefined ? null : 'failed');
   // Saves go one after another, so they reach the backend in the order they were typed
   const notesSaves = useRef<Promise<void>>(Promise.resolve());
   // The notes sent to be saved and not answered yet, so the same ones aren't sent twice
@@ -125,11 +125,13 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
       if (notesBeingSaved.current === null) {
         onUnsavedNotesChange?.(row.id, null);
         // The admin put back the saved ones, so there's nothing left that wasn't saved
-        setNotesSaveOutcome(outcome => (outcome === 'failed' ? null : outcome));
+        setNotesSaveState(state => (state === 'failed' ? null : state));
       }
       return;
     }
     notesBeingSaved.current = next;
+    // Until the latest notes sent are answered, whatever was answered before them
+    setNotesSaveState('saving');
     notesSaves.current = notesSaves.current.then(async () => {
       // Only the latest notes sent say how it went: the ones sent before them are replaced anyway
       const isLatest = () => notesBeingSaved.current === next;
@@ -139,14 +141,14 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
         if (!isLatest()) return;
         notesBeingSaved.current = null;
         onUnsavedNotesChange?.(row.id, null);
-        setNotesSaveOutcome('saved');
+        setNotesSaveState('saved');
       } catch {
         if (!isLatest()) return;
         notesBeingSaved.current = null;
         // What was typed stays, even if the row is closed, and leaving the box again tries again.
         // Nothing tries again on its own, so a save that keeps failing isn't sent over and over.
         onUnsavedNotesChange?.(row.id, typed);
-        setNotesSaveOutcome('failed');
+        setNotesSaveState('failed');
       }
     });
   };
@@ -278,10 +280,13 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
         footerMessage={
           // There before any save, so a screen reader reads out each outcome
           <div role="status" data-testid="sh-access-request-notes-status">
-            {notesSaveOutcome === 'saved' && (
+            {notesSaveState === 'saving' && (
+              <FormMessage type="pending" message={t('user_requests.private_datasets.review_panel.admin_notes_saving')} />
+            )}
+            {notesSaveState === 'saved' && (
               <FormMessage type="success" message={t('user_requests.private_datasets.review_panel.admin_notes_saved')} />
             )}
-            {notesSaveOutcome === 'failed' && (
+            {notesSaveState === 'failed' && (
               <FormMessage type="error" message={t('user_requests.private_datasets.review_panel.admin_notes_failed')} />
             )}
           </div>

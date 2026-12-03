@@ -83,6 +83,7 @@ const typeMessage = (text: string) => fireEvent.change(messageBox(), { target: {
 const typeNotes = (text: string) => fireEvent.change(notesBox(), { target: { value: text } });
 // The line under the box that says how the last save went
 const notesStatus = () => screen.getByTestId('sh-access-request-notes-status');
+const SAVING = 'Saving…';
 const SAVED = 'Saved. Only admins can read them.';
 const NOT_SAVED = 'Not saved. Click in the box and out of it to try again.';
 // Leaving the box saves the notes
@@ -91,6 +92,9 @@ const leaveNotes = async () => {
     fireEvent.blur(notesBox());
   });
 };
+
+// Answers a save that a test holds back
+let answer = () => {};
 
 describe('AccessRequestReview', () => {
   beforeEach(() => {
@@ -514,6 +518,27 @@ describe('AccessRequestReview', () => {
       expect(notesStatus()).toHaveTextContent(SAVED);
     });
 
+    it.each([
+      ['saved', () => saveNotes.mockImplementationOnce(() => new Promise(resolve => (answer = () => resolve({})))), SAVED],
+      [
+        'not saved',
+        () => saveNotes.mockImplementationOnce(() => new Promise((_, reject) => (answer = () => reject({ status: 500 })))),
+        NOT_SAVED,
+      ],
+    ])('say "Saving…" while the save is under way, then that they were %s', async (_, answerLater, outcome) => {
+      answerLater();
+      renderReview();
+
+      typeNotes('Ask the owner.');
+      await leaveNotes();
+      expect(notesStatus()).toHaveTextContent(SAVING);
+      expect(within(notesStatus()).getByTestId('sh-form-message-icon-pending')).toBeInTheDocument();
+
+      await act(async () => answer());
+      expect(notesStatus()).toHaveTextContent(outcome);
+      expect(notesStatus()).not.toHaveTextContent(SAVING);
+    });
+
     it("drop the red line when the admin puts back the saved ones, as there's nothing left to save", async () => {
       saveNotes.mockRejectedValueOnce({ status: 500 });
       renderReview({ adminNotes: 'Saved' });
@@ -641,7 +666,7 @@ describe('AccessRequestReview', () => {
         expect(saveNotes).toHaveBeenCalledTimes(2);
         expect(saveNotes).toHaveBeenLastCalledWith('Ask the owner for the plan.');
         // Only the latest say how it went: the ones before them are replaced anyway
-        expect(notesStatus()).toBeEmptyDOMElement();
+        expect(notesStatus()).toHaveTextContent(SAVING);
 
         await act(async () => answerSecond());
         expect(notesStatus()).toHaveTextContent(SAVED);
