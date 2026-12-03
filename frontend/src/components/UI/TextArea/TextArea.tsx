@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 import classnames from 'classnames';
 import type { PlacesType } from 'react-tooltip';
 import { FormFieldWrapper } from '../FormFieldWrapper/FormFieldWrapper';
@@ -24,6 +24,8 @@ interface Props {
   errorMessage?: string;
   helperMessage?: string;
   showCounter?: boolean;
+  // Shown right under the box, at the start of the counter's line, e.g. whether what was typed is saved
+  footerMessage?: ReactNode;
   symbolsText?: string;
   symbolsLeftText?: string;
   onChange?: (value: string, name?: string) => void;
@@ -50,6 +52,7 @@ export function TextArea({
   errorMessage,
   helperMessage,
   showCounter = false,
+  footerMessage,
   symbolsText = 'symbols',
   symbolsLeftText = 'symbols left',
   onChange,
@@ -82,6 +85,11 @@ export function TextArea({
   }, [onBlur]);
 
   const counterLabel = maxLength ? `${maxLength - currentValue.length} ${symbolsLeftText}` : `${currentValue.length} ${symbolsText}`;
+  const counter = showCounter && (
+    <span data-testid="sh-ui-textarea-counter" className={styles.Counter}>
+      {counterLabel}
+    </span>
+  );
 
   return (
     <FormFieldWrapper
@@ -120,10 +128,13 @@ export function TextArea({
           onBlur={handleBlur}
         />
       </div>
-      {showCounter && (
-        <span data-testid="sh-ui-textarea-counter" className={styles.Counter}>
-          {counterLabel}
-        </span>
+      {footerMessage === undefined ? (
+        counter
+      ) : (
+        <div data-testid="sh-ui-textarea-footer" className={styles.Footer}>
+          <div className={styles.FooterMessage}>{footerMessage}</div>
+          {counter}
+        </div>
       )}
     </FormFieldWrapper>
   );

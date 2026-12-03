@@ -266,38 +266,29 @@ export function AccessRequestReview({ row, unsavedNotes, onUnsavedNotesChange }:
 
       {row.status === 'withdrawn' && <p className={styles.Note}>{t('user_requests.private_datasets.review_panel.withdrawn')}</p>}
 
-      {/* One item of the panel's column with the line under it, so that line adds no gap while empty */}
-      <div>
-        <TextArea
-          name="admin_notes"
-          label={t('user_requests.private_datasets.review_panel.admin_notes_label')}
-          placeholder={t('user_requests.private_datasets.review_panel.admin_notes_placeholder')}
-          value={notes}
-          rows={4}
-          maxLength={ADMIN_NOTES_MAX_LENGTH}
-          showCounter
-          symbolsLeftText={t('user_requests.private_datasets.review_panel.symbols_left')}
-          onChange={handleNotesChange}
-          onBlur={saveTypedNotes}
-        />
-        {/* There before any save, so a screen reader reads out each outcome */}
-        <div role="status" data-testid="sh-access-request-notes-status">
-          {notesSaveOutcome === 'saved' && (
-            <FormMessage
-              type="success"
-              className={styles.NotesSaveOutcome}
-              message={t('user_requests.private_datasets.review_panel.admin_notes_saved')}
-            />
-          )}
-          {notesSaveOutcome === 'failed' && (
-            <FormMessage
-              type="error"
-              className={styles.NotesSaveOutcome}
-              message={t('user_requests.private_datasets.review_panel.admin_notes_failed')}
-            />
-          )}
-        </div>
-      </div>
+      <TextArea
+        name="admin_notes"
+        label={t('user_requests.private_datasets.review_panel.admin_notes_label')}
+        placeholder={t('user_requests.private_datasets.review_panel.admin_notes_placeholder')}
+        value={notes}
+        rows={4}
+        maxLength={ADMIN_NOTES_MAX_LENGTH}
+        showCounter
+        symbolsLeftText={t('user_requests.private_datasets.review_panel.symbols_left')}
+        footerMessage={
+          // There before any save, so a screen reader reads out each outcome
+          <div role="status" data-testid="sh-access-request-notes-status">
+            {notesSaveOutcome === 'saved' && (
+              <FormMessage type="success" message={t('user_requests.private_datasets.review_panel.admin_notes_saved')} />
+            )}
+            {notesSaveOutcome === 'failed' && (
+              <FormMessage type="error" message={t('user_requests.private_datasets.review_panel.admin_notes_failed')} />
+            )}
+          </div>
+        }
+        onChange={handleNotesChange}
+        onBlur={saveTypedNotes}
+      />
 
       {isDecided && !!row.reason && (
         <dl className={styles.Fields}>
