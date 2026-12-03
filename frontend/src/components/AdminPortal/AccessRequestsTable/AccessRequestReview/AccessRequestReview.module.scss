@@ -1,4 +1,7 @@
 .Review {
+  // Its tooltips solid, as in the design: the text under them would show through
+  --rt-opacity: 1;
+
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -90,4 +93,35 @@
 .Actions {
   display: flex;
   gap: 0.5rem;
+}
+
+// As wide as the design's, so the copy button's hint wraps over three lines
+.Tooltip {
+  max-width: 17rem;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  white-space: normal;
+  z-index: 10;
+}
+
+.LabelWithTooltip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+// Green, as in the design, here and on the message box's label. That icon is the UI library's, whose
+// own colour rule has three classes, so this one needs as many plus the element.
+.TooltipIcon,
+.Review .MessageField svg[data-tooltip-id] {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--color-cta-default-solid);
+  cursor: pointer;
+}
+
+// The UI library's label tooltip, inside the label, would take the label's larger text
+.MessageField :global(.react-tooltip) {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
 }

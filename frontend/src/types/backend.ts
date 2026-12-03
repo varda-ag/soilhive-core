@@ -439,6 +439,10 @@ export interface AccessRequestAdminView extends AccessRequestCreated {
   country: string | null;
   organisation: string | null;
   organisation_website: string | null;
+  // The admins' own notes on the whole request, which its requester never sees
+  admin_notes: string | null;
+  admin_notes_updated_by: string | null;
+  admin_notes_updated_at: string | null;
   items: {
     dataset: { slug: string; name: string; visibility: 'public' | 'private'; published: boolean; archived: boolean };
     status: AccessRequestItemStatus;
@@ -454,6 +458,11 @@ export interface AccessRequestAdminView extends AccessRequestCreated {
 // grants what was asked for.
 export interface AccessRequestDecisionsBody {
   decisions: { dataset: string; approve: boolean; reason?: string }[];
+}
+
+// PUT /user-requests/{id}/admin-notes: replaces the notes, and blank clears them
+export interface UserRequestAdminNotesBody {
+  admin_notes: string;
 }
 
 /**

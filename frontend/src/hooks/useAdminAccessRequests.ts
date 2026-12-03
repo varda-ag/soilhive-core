@@ -23,6 +23,8 @@ export interface AccessRequestRow {
   status: AccessRequestItemStatus;
   // The admin's message to the requester
   reason: string | null;
+  // The admins' own notes on the whole request, the same on each of its rows
+  adminNotes: string | null;
   // An approval needs the Dataset still published, private and not archived; a denial always goes through
   isApprovable: boolean;
   // A deleted Dataset has no settings page left to manage its access list on
@@ -51,6 +53,7 @@ const rowsOf = (request: AccessRequestAdminView): AccessRequestRow[] =>
     datasetName: item.dataset.name,
     status: item.status,
     reason: item.reason,
+    adminNotes: request.admin_notes ?? null,
     isApprovable: item.dataset.published && item.dataset.visibility === 'private' && !item.dataset.archived,
     isDatasetArchived: item.dataset.archived,
   }));

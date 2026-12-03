@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import classnames from 'classnames';
-import { Tooltip } from 'react-tooltip';
+import { Tooltip, type PlacesType } from 'react-tooltip';
 
 import TooltipIcon from '../assets/icons/small-info-icon.svg?react';
 import type { ComponentSizeType } from '../types';
@@ -12,6 +12,8 @@ interface Props {
   className?: string;
   label?: string;
   labelTooltip?: string;
+  // Where the label tooltip opens: above the icon unless given
+  labelTooltipPlace?: PlacesType;
   size: ComponentSizeType;
   isRequired?: boolean;
   isError?: boolean;
@@ -24,6 +26,7 @@ export function FormFieldWrapper({
   className,
   label,
   labelTooltip,
+  labelTooltipPlace,
   size,
   isRequired = false,
   isError = false,
@@ -50,7 +53,7 @@ export function FormFieldWrapper({
           {!!labelTooltip && (
             <>
               <TooltipIcon className={styles.LabelTooltip} data-tooltip-id="label-tooltip" data-tooltip-content={labelTooltip} />
-              <Tooltip id="label-tooltip" />
+              <Tooltip id="label-tooltip" place={labelTooltipPlace} />
             </>
           )}
         </div>
