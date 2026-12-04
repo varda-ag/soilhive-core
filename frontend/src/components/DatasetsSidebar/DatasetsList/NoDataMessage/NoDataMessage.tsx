@@ -16,8 +16,8 @@ export function NoDataMessage({ isNoData, isNoFilteredData }: Props) {
   const message = isNoData ? (
     <>
       {t('datasets_sidebar.no_data_in_selected_area')}
-      <div>
-        <MoreDataUserRequestLink className={styles.AskForData} label={t('datasets_sidebar.ask_for_data')} />
+      <div className={styles.AskForData}>
+        <MoreDataUserRequestLink label={t('datasets_sidebar.ask_for_data')} />
       </div>
     </>
   ) : isNoFilteredData ? (

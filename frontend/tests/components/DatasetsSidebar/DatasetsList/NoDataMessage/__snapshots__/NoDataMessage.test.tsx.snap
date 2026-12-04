@@ -16,7 +16,9 @@ exports[`NoDataMessage renders with isNoData=true 1`] = `
       datasets_sidebar.no_data_available
     </div>
     datasets_sidebar.no_data_in_selected_area
-    <div>
+    <div
+      class="AskForData"
+    >
       <button
         data-testid="more-data-user-request-link"
       >

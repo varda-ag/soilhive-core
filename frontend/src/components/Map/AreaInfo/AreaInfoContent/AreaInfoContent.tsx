@@ -92,7 +92,7 @@ export function AreaInfoContent({ selection, locationName }: Props) {
         </Button>
       </div>
       <div className={styles.AreaInfoRequest}>
-        <MoreDataUserRequestLink size="tiny" className={styles.AreaInfoRequestLink} label={t('map_popup.request_more_data')} />
+        <MoreDataUserRequestLink className={styles.AreaInfoRequestLink} label={t('map_popup.request_more_data')} />
       </div>
     </div>
   );

@@ -10,6 +10,13 @@
   }
   .AskForData {
     margin-top: 0.75rem;
+    // The link may reach into the side padding, so it fits on one line in the desktop sidebar
+    margin-inline: -2rem;
+
+    // While the service takes no requests for more data, the link renders nothing
+    &:empty {
+      display: none;
+    }
   }
   > .Actions {
     > .ClearAll {
