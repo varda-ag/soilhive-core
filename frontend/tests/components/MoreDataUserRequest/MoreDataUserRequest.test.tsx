@@ -2,7 +2,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MoreDataUserRequest } from 'components/MoreDataUserRequest/MoreDataUserRequest/MoreDataUserRequest';
 import useAvailability from 'hooks/useAvailability';
 import useAvailabilityMap from 'hooks/useAvailabilityMap';
-import { MORE_DATA_REQUESTED_DATA_MAX_LENGTH, useMoreDataUserRequestCreate } from 'hooks/useMoreDataUserRequestCreate';
+import {
+  MORE_DATA_LOCATION_MAX_LENGTH,
+  MORE_DATA_REQUESTED_DATA_MAX_LENGTH,
+  useMoreDataUserRequestCreate,
+} from 'hooks/useMoreDataUserRequestCreate';
 import { usePickedFilterNames } from 'hooks/usePickedFilterNames';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
 
@@ -94,6 +98,13 @@ describe('MoreDataUserRequest', () => {
     render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('request-form').getAttribute('data-requested-data')).toHaveLength(MORE_DATA_REQUESTED_DATA_MAX_LENGTH);
+  });
+
+  it('cuts a long place name to what the form takes, so it does not open in error', () => {
+    (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: 'x'.repeat(MORE_DATA_LOCATION_MAX_LENGTH + 10) });
+    render(<MoreDataUserRequest onClose={onClose} />);
+
+    expect(screen.getByTestId('request-form').getAttribute('data-location')).toHaveLength(MORE_DATA_LOCATION_MAX_LENGTH);
   });
 
   it('waits for the map filter being saved', () => {

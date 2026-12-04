@@ -4,7 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import useAvailability from 'hooks/useAvailability';
 import useAvailabilityMap from 'hooks/useAvailabilityMap';
-import { MORE_DATA_REQUESTED_DATA_MAX_LENGTH, useMoreDataUserRequestCreate } from 'hooks/useMoreDataUserRequestCreate';
+import {
+  MORE_DATA_LOCATION_MAX_LENGTH,
+  MORE_DATA_REQUESTED_DATA_MAX_LENGTH,
+  useMoreDataUserRequestCreate,
+} from 'hooks/useMoreDataUserRequestCreate';
 import { usePickedFilterNames } from 'hooks/usePickedFilterNames';
 import { detailOf } from 'utilities/userRequestError';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
@@ -38,8 +42,9 @@ function SignedInMoreDataUserRequest({ onClose }: Props) {
   const [sendError, setSendError] = useState<string>();
 
   // Both stay editable. Taken once, on opening: the filters can't change behind the dialog.
+  // Cut to what the form takes, so a long place name doesn't open it with an error.
   const [initialValues] = useState(() => ({
-    location: locationName ?? '',
+    location: (locationName ?? '').slice(0, MORE_DATA_LOCATION_MAX_LENGTH),
     requestedData: pickedFilterNames.join(', ').slice(0, MORE_DATA_REQUESTED_DATA_MAX_LENGTH),
   }));
 

@@ -95,6 +95,22 @@ describe('RequestDataDialog', () => {
     expect(submitButton()).toBeDisabled();
   });
 
+  it('says a reason is too long for the backend, and holds the request', () => {
+    renderDialog({ initialValues: { location: 'Nakuru, Kenya', requestedData: 'pH' } });
+    expect(submitButton()).toBeEnabled();
+
+    // The box stops typing at the limit, but not every way of filling it
+    fill(REASON, 'x'.repeat(MORE_DATA_REASON_MAX_LENGTH + 1));
+
+    expect(screen.getByText('Use up to {{max}} characters')).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+
+    fill(REASON, 'x'.repeat(MORE_DATA_REASON_MAX_LENGTH));
+
+    expect(screen.queryByText('Use up to {{max}} characters')).not.toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+  });
+
   it('holds the request while the map saves its filter', () => {
     renderDialog({ initialValues: { location: 'Nakuru, Kenya', requestedData: 'pH' }, isWaiting: true });
 
@@ -121,21 +137,20 @@ describe('RequestDataDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for consent to email notifications, and links the privacy policy', () => {
+  it('links the privacy policy, and asks no consent to emails, which the service does not send', () => {
     renderDialog();
 
-    expect(screen.getByText(/I consent to receive email notifications when this data becomes available\./)).toBeInTheDocument();
     expect(within(screen.getByTestId('trans-more_data_user_request.form.privacy')).getByRole('link')).toHaveAttribute(
       'href',
       expect.stringContaining('privacy'),
     );
+    expect(screen.queryByText(/consent/i)).not.toBeInTheDocument();
   });
 
   it('leaves out the privacy policy sentence when the service has none', () => {
     (useTheme as jest.Mock).mockReturnValue({ themeConfig: { privacyPolicyHtml: '' } });
     renderDialog();
 
-    expect(screen.getByText(/I consent to receive email notifications/)).toBeInTheDocument();
     expect(screen.queryByTestId('trans-more_data_user_request.form.privacy')).not.toBeInTheDocument();
   });
 });

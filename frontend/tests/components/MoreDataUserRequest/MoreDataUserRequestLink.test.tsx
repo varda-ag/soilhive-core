@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MoreDataUserRequestContext } from 'components/MoreDataUserRequest/MoreDataUserRequestContext';
 import { MoreDataUserRequestLink } from 'components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink';
 import useTheme from 'hooks/useTheme';
 
@@ -6,11 +7,15 @@ jest.mock('hooks/useTheme', () => ({
   __esModule: true,
   default: jest.fn(),
 }));
-jest.mock('components/MoreDataUserRequest/MoreDataUserRequest/MoreDataUserRequest', () => ({
-  MoreDataUserRequest: ({ onClose }: any) => <div data-testid="more-data-user-request" onClick={onClose} />,
-}));
 
 const mockSwitches = (userRequests?: Record<string, boolean>) => (useTheme as jest.Mock).mockReturnValue({ themeConfig: { userRequests } });
+
+const renderLink = (openRequest?: () => void) =>
+  render(
+    <MoreDataUserRequestContext.Provider value={openRequest}>
+      <MoreDataUserRequestLink label="Ask for data in this location" />
+    </MoreDataUserRequestContext.Provider>,
+  );
 
 describe('MoreDataUserRequestLink', () => {
   beforeEach(() => {
@@ -23,20 +28,25 @@ describe('MoreDataUserRequestLink', () => {
     ['only other kinds on', { wrongData: true, suggestion: true }],
   ])('renders nothing with %s', (_, userRequests) => {
     mockSwitches(userRequests);
-    const { container } = render(<MoreDataUserRequestLink label="Ask for data in this location" />);
+    const { container } = renderLink(jest.fn());
 
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('opens a request while the service takes them, and closes it', () => {
+  it('renders nothing where no page holds the request form', () => {
     mockSwitches({ moreData: true });
-    render(<MoreDataUserRequestLink label="Ask for data in this location" />);
-    expect(screen.queryByTestId('more-data-user-request')).not.toBeInTheDocument();
+    const { container } = renderLink(undefined);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('opens the request form the page holds, while the service takes requests', () => {
+    mockSwitches({ moreData: true });
+    const openRequest = jest.fn();
+    renderLink(openRequest);
 
     fireEvent.click(screen.getByRole('button', { name: /Ask for data in this location/ }));
-    expect(screen.getByTestId('more-data-user-request')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('more-data-user-request'));
-    expect(screen.queryByTestId('more-data-user-request')).not.toBeInTheDocument();
+    expect(openRequest).toHaveBeenCalledTimes(1);
   });
 });

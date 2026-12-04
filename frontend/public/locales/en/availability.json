@@ -158,7 +158,6 @@
             "reason_placeholder": "e.g. A research/study to...",
             "symbols_left": "symbols left",
             "too_long": "Use up to {{max}} characters",
-            "consent": "I consent to receive email notifications when this data becomes available.",
             "privacy": "Please refer to our <a>Privacy Policy</a> for more information on how we process your data.",
             "cancel": "Cancel",
             "submit": "Request data"

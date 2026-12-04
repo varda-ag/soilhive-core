@@ -20,12 +20,16 @@ export interface RequestDataFormValues {
   reason: string;
 }
 
-type RequiredField = Exclude<keyof RequestDataFormValues, 'reason'>;
+type Field = keyof RequestDataFormValues;
+type RequiredField = Exclude<Field, 'reason'>;
 const REQUIRED_FIELDS: RequiredField[] = ['location', 'requestedData'];
-const MAX_LENGTHS: Record<RequiredField, number> = {
+// The reason's box also stops typing at its limit, but not every way of filling it
+const MAX_LENGTHS: Record<Field, number> = {
   location: MORE_DATA_LOCATION_MAX_LENGTH,
   requestedData: MORE_DATA_REQUESTED_DATA_MAX_LENGTH,
+  reason: MORE_DATA_REASON_MAX_LENGTH,
 };
+const FIELDS = Object.keys(MAX_LENGTHS) as Field[];
 
 interface Props {
   // What the map already knows: the place searched for, and what is picked in its filters
@@ -51,8 +55,10 @@ export function RequestDataDialog({ initialValues, isWaiting = false, isSubmitti
     setValues(previous => ({ ...previous, [name as keyof RequestDataFormValues]: value }));
   }, []);
 
-  const isTooLong = (name: RequiredField) => values[name].length > MAX_LENGTHS[name];
-  const isComplete = REQUIRED_FIELDS.every(name => values[name].trim() !== '' && !isTooLong(name));
+  const isTooLong = (name: Field) => values[name].length > MAX_LENGTHS[name];
+  const tooLongMessage = (name: Field) =>
+    isTooLong(name) ? t('more_data_user_request.form.too_long', { max: MAX_LENGTHS[name] }) : undefined;
+  const isComplete = REQUIRED_FIELDS.every(name => values[name].trim() !== '') && !FIELDS.some(name => isTooLong(name));
 
   // The form scrolls inside the dialog on a small screen, and the user may be anywhere in it
   useEffect(() => {
@@ -60,7 +66,7 @@ export function RequestDataDialog({ initialValues, isWaiting = false, isSubmitti
   }, [sendError]);
 
   const textInput = (name: RequiredField) => {
-    const errorMessage = isTooLong(name) ? t('more_data_user_request.form.too_long', { max: MAX_LENGTHS[name] }) : undefined;
+    const errorMessage = tooLongMessage(name);
     return {
       name,
       label: t(`more_data_user_request.form.fields.${name}`),
@@ -97,23 +103,21 @@ export function RequestDataDialog({ initialValues, isWaiting = false, isSubmitti
         placeholder={t('more_data_user_request.form.reason_placeholder')}
         rows={5}
         maxLength={MORE_DATA_REASON_MAX_LENGTH}
+        isError={isTooLong('reason')}
+        errorMessage={tooLongMessage('reason')}
         showCounter
         symbolsLeftText={t('more_data_user_request.form.symbols_left')}
         onChange={onFieldChange}
       />
-      <p className={styles.Consent}>
-        {t('more_data_user_request.form.consent')}
-        {!!themeConfig.privacyPolicyHtml && (
-          <>
-            {' '}
-            <Trans
-              t={t}
-              i18nKey="more_data_user_request.form.privacy"
-              components={{ a: <a href={withBasePath(PRIVACY_POLICY_ROUTE)} rel="noopener noreferrer" target="_blank" /> }}
-            />
-          </>
-        )}
-      </p>
+      {!!themeConfig.privacyPolicyHtml && (
+        <p className={styles.Privacy}>
+          <Trans
+            t={t}
+            i18nKey="more_data_user_request.form.privacy"
+            components={{ a: <a href={withBasePath(PRIVACY_POLICY_ROUTE)} rel="noopener noreferrer" target="_blank" /> }}
+          />
+        </p>
+      )}
       {!!sendError && (
         <div ref={sendErrorRef}>
           <FormMessage type="error" withBackground message={sendError} />
