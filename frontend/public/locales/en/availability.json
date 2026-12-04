@@ -28,7 +28,8 @@
         "no_data_in_selected_area_due_to_filters": "This is due to applied filters",
         "clear_all_filters": "Clear all filters",
         "select_all": "Select all",
-        "no_data_matching_search": "No data in selected area matching your search query"
+        "no_data_matching_search": "No data in selected area matching your search query",
+        "ask_for_data": "Ask for data in this location"
     },
     "datasets_sidebar_summary": {
         "datasets": "Datasets",
@@ -71,7 +72,8 @@
         "location_label": "Location",
         "area_label": "Area covered",
         "area_unit": "km<sup>2</sup>",
-        "download_geojson": "Download GeoJSON"
+        "download_geojson": "Download GeoJSON",
+        "request_more_data": "Request additional soil data"
     },
     "dai_widget": {
         "title": "Coverage map",
@@ -136,6 +138,34 @@
         "already_requested": {
             "title": "You can't access this dataset",
             "text": "You already requested access to <strong>{{datasetName}}</strong>, please check your profile page to see the request status."
+        },
+        "error": {
+            "with_reason": "Couldn't send the request: {{reason}}",
+            "without_reason": "Couldn't send the request. Please try again."
+        },
+        "close": "Close"
+    },
+    "more_data_request": {
+        "sign_in": "Please log in to request additional soil data.",
+        "form": {
+            "title": "Request soil data",
+            "text": "Tell us what data you're missing and where, and we'll do our best to make it available on the platform.",
+            "fields": {
+                "location": "Location",
+                "requestedData": "What kind of data are you looking for?",
+                "reason": "Would you like to share why you need this data?"
+            },
+            "reason_placeholder": "e.g. A research/study to...",
+            "symbols_left": "symbols left",
+            "too_long": "Use up to {{max}} characters",
+            "consent": "I consent to receive email notifications when this data becomes available.",
+            "privacy": "Please refer to our <a>Privacy Policy</a> for more information on how we process your data.",
+            "cancel": "Cancel",
+            "submit": "Request data"
+        },
+        "sent": {
+            "title": "Request sent",
+            "text": "Thank you! We'll do our best to make this data available on the platform."
         },
         "error": {
             "with_reason": "Couldn't send the request: {{reason}}",

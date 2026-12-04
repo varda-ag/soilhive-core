@@ -17,6 +17,10 @@ jest.mock('components/DatasetsSidebar/DatasetsList/DatasetsFilters/DatasetsFilte
   DatasetsFilters: () => <div data-testid="mock-datasets-filters">Mock DatasetsFilters</div>,
 }));
 
+jest.mock('components/MoreDataRequest/MoreDataRequestLink/MoreDataRequestLink', () => ({
+  MoreDataRequestLink: () => null,
+}));
+
 describe('DatasetsList', () => {
   const mockSelectAllDatasets = jest.fn();
   beforeEach(() => {

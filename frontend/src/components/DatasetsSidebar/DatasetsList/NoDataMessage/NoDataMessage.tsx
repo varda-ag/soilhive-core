@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import NoDataIcon from 'assets/icons/no-data-icon.svg?react';
 import useAvailability from '../../../../hooks/useAvailability';
+import { MoreDataRequestLink } from 'components/MoreDataRequest/MoreDataRequestLink/MoreDataRequestLink';
 import styles from './NoDataMessage.module.scss';
 
 interface Props {
@@ -13,7 +14,12 @@ export function NoDataMessage({ isNoData, isNoFilteredData }: Props) {
   const { clearAllFilters } = useAvailability();
 
   const message = isNoData ? (
-    t('datasets_sidebar.no_data_in_selected_area')
+    <>
+      {t('datasets_sidebar.no_data_in_selected_area')}
+      <div>
+        <MoreDataRequestLink className={styles.AskForData} label={t('datasets_sidebar.ask_for_data')} />
+      </div>
+    </>
   ) : isNoFilteredData ? (
     <>
       {t('datasets_sidebar.no_data_in_selected_area_due_to_filters')}

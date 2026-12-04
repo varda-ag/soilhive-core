@@ -1,0 +1,75 @@
+import { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { SignInDialog } from 'components/SignInDialog/SignInDialog';
+import useAvailability from 'hooks/useAvailability';
+import useAvailabilityMap from 'hooks/useAvailabilityMap';
+import { MORE_DATA_REQUESTED_DATA_MAX_LENGTH, useMoreDataRequestCreate } from 'hooks/useMoreDataRequestCreate';
+import { usePickedFilterNames } from 'hooks/usePickedFilterNames';
+import { detailOf } from 'utilities/userRequestError';
+import { useAuthContext } from '../../../auth/AuthContextProvider';
+import { RequestDataDialog, type RequestDataFormValues } from '../RequestDataDialog/RequestDataDialog';
+import { RequestDataSentDialog } from '../RequestDataSentDialog/RequestDataSentDialog';
+
+interface Props {
+  onClose: () => void;
+}
+
+// From a "request data" link on the map (SP-6015) to a sent request for more data about the area
+// selected on it. A signed-out visitor is asked to log in first: only a signed-in user can make one
+// (backend ADR 0081), and the sign-in brings them back to the same selection and filters.
+export function MoreDataRequest({ onClose }: Props) {
+  const { t } = useTranslation('availability');
+  const { isAuthenticated } = useAuthContext();
+
+  if (!isAuthenticated) {
+    return <SignInDialog visible message={t('more_data_request.sign_in')} onClose={onClose} />;
+  }
+  return <SignedInMoreDataRequest onClose={onClose} />;
+}
+
+function SignedInMoreDataRequest({ onClose }: Props) {
+  const { t } = useTranslation('availability');
+  const { locationName } = useAvailabilityMap();
+  const { filterId, isLoadingFilterId } = useAvailability();
+  const pickedFilterNames = usePickedFilterNames();
+  const { mutateAsync: createRequest, isPending: isSubmitting } = useMoreDataRequestCreate();
+  const [isSent, setIsSent] = useState(false);
+  const [sendError, setSendError] = useState<string>();
+
+  // Both stay editable. Taken once, on opening: the filters can't change behind the dialog.
+  const [initialValues] = useState(() => ({
+    location: locationName ?? '',
+    requestedData: pickedFilterNames.join(', ').slice(0, MORE_DATA_REQUESTED_DATA_MAX_LENGTH),
+  }));
+
+  // A refusal keeps the form open with what was typed, and the form says why
+  const sendRequest = useCallback(
+    async ({ location, requestedData, reason }: RequestDataFormValues) => {
+      setSendError(undefined);
+      try {
+        await createRequest({ locationName: location, filterId, requestedData, reason });
+        setIsSent(true);
+      } catch (error) {
+        const detail = detailOf(error);
+        setSendError(detail ? t('more_data_request.error.with_reason', { reason: detail }) : t('more_data_request.error.without_reason'));
+      }
+    },
+    [createRequest, filterId, t],
+  );
+
+  if (isSent) {
+    return <RequestDataSentDialog onClose={onClose} />;
+  }
+  return (
+    <RequestDataDialog
+      initialValues={initialValues}
+      // A filter that failed to save leaves no id: the request is sent without one
+      isWaiting={isLoadingFilterId}
+      isSubmitting={isSubmitting}
+      sendError={sendError}
+      onClose={onClose}
+      onSubmit={sendRequest}
+    />
+  );
+}
