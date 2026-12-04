@@ -1,6 +1,8 @@
 import { Trans, useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
 import { Dialog } from 'components/Dialog/Dialog';
+import { PROFILE_ROUTE } from 'configuration/routes';
 import AlarmBellIcon from 'assets/icons/color-alarm-bell-icon.svg?react';
 import LockCircleIcon from 'assets/icons/color-lock-circle-icon.svg?react';
 
@@ -14,11 +16,17 @@ interface Props {
   onClose: () => void;
 }
 
-// The dashboards plugin's popups after a request (SP-5988), with Close only: the page that lists the
-// user's own requests, which their "Go to profile page" leads to, is not built yet (SP-5989).
+// The dashboards plugin's popups after a request (SP-5988). "Go to profile page" opens the page that
+// lists the user's own requests and their status (SP-5989).
 export function AccessRequestStatusDialog({ status, datasetName, onClose }: Props) {
   const { t } = useTranslation('availability');
+  const navigate = useNavigate();
   const isSent = status === 'sent';
+
+  const goToProfile = () => {
+    navigate(PROFILE_ROUTE);
+    onClose();
+  };
 
   return (
     <Dialog
@@ -26,9 +34,11 @@ export function AccessRequestStatusDialog({ status, datasetName, onClose }: Prop
       header={t(isSent ? 'access_request.sent.title' : 'access_request.already_requested.title')}
       className={styles.AccessRequestStatusDialog}
       contentClassName={styles.Content}
-      primaryText={t('access_request.close')}
+      secondaryText={t('access_request.close')}
+      primaryText={t('access_request.go_to_profile')}
       closeOnOverlay
-      onPrimary={onClose}
+      onSecondary={onClose}
+      onPrimary={goToProfile}
       onClose={onClose}
     >
       {isSent ? <AlarmBellIcon /> : <LockCircleIcon />}

@@ -7,7 +7,7 @@ import { PluginPage } from './components/PluginPage/PluginPage';
 import PluginErrorPage from './components/PluginErrorPage/PluginErrorPage';
 import { ADMIN_ROOT } from './configuration/admin';
 import { ROUTER_BASENAME } from './configuration/basePath';
-import { METADATA_ROUTE, PRIVACY_POLICY_ROUTE, TERMS_OF_USE_ROUTE } from './configuration/routes';
+import { METADATA_ROUTE, PRIVACY_POLICY_ROUTE, PROFILE_ROUTE, TERMS_OF_USE_ROUTE } from './configuration/routes';
 import { AdminPortalGuard } from './guards/AdminPortalGuard';
 import useRemotes from './hooks/useRemotes';
 import useTheme from './hooks/useTheme';
@@ -16,6 +16,7 @@ import { AdminPortalModule } from './modules/AdminPortalModule';
 import AvailabilityModule from './modules/AvailabilityModule';
 import TermsOfUse from './pages/TermsOfUse';
 import Metadata from './pages/Metadata';
+import { Profile } from './pages/Profile/Profile';
 import PrivacyPolicy from 'pages/PrivacyPolicy';
 import { isSinglePageModule } from './utilities/moduleFederation';
 import './utilities/i18n';
@@ -65,6 +66,15 @@ function AppRoutes() {
                 <>
                   <PageTitle title="SoilHive - Metadata" />
                   <Metadata />
+                </>
+              }
+            />
+            <Route
+              path={`${PROFILE_ROUTE}/*`}
+              element={
+                <>
+                  <PageTitle title={t('page_titles.profile')} />
+                  <Profile />
                 </>
               }
             />

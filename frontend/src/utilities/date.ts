@@ -59,3 +59,13 @@ export function dateStringToYYYYMMDD(dateString: Date | null, separator = '-') {
 
   return `${year}${separator}${month}${separator}${day}`;
 }
+
+/** "17 Nov 2026", in the viewer's time zone */
+export function formatShortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** "13:09:21", in the viewer's time zone */
+export function formatTimeOfDay(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}

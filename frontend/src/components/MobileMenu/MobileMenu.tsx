@@ -1,5 +1,6 @@
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
+import UserIcon from 'assets/icons/user-icon.svg?react';
 import { UserAvatar } from 'components/AccountWidget/UserAvatar/UserAvatar';
 import { Button } from 'components/UI';
 import { useAuthContext } from '../../auth/AuthContextProvider';
@@ -8,6 +9,7 @@ import type { NavMenuEntry } from 'types/components';
 import styles from './MobileMenu.module.scss';
 import MobileDropdownMenuItem from './MobileDropdownMenuItem/MobileDropdownMenuItem';
 import MenuLink from 'components/Header/MenuLink/MenuLink';
+import { PROFILE_ROUTE } from 'configuration/routes';
 
 type MobileMenuProps = {
   menuEntries: NavMenuEntry[];
@@ -38,6 +40,13 @@ export default function MobileMenu({ menuEntries, setIsMenuOpen }: MobileMenuPro
                 <p className={styles.Email}>{user?.profile?.email}</p>
               </div>
             </div>
+            <MenuLink
+              to={PROFILE_ROUTE}
+              text={t('user_menu.my_account')}
+              className={styles.ProfileLink}
+              Icon={UserIcon}
+              onClick={closeMenu}
+            />
           </div>
         )}
         <nav className={styles.Nav}>

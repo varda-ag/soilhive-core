@@ -46,6 +46,19 @@ exports[`AccountWidget opens menu when widget button is clicked 1`] = `
       <div
         class="Options"
       >
+        <a
+          class="Option"
+          data-discover="true"
+          data-testid="sh-ui-accountwidget-profile"
+          href="/profile"
+        >
+          <svg
+            data-testid="svg-icon-mock"
+          >
+            mock-svg
+          </svg>
+          Profile
+        </a>
         <div
           class="Option"
         >
