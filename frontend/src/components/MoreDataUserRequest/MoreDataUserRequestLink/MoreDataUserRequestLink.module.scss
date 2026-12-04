@@ -1,0 +1,13 @@
+// `button` outweighs the Button's own `.Button { align-items: center }`
+button.Link {
+  // A label on more than one line keeps the pin beside its first line
+  align-items: flex-start;
+
+  > svg {
+    flex-shrink: 0;
+    // Centred on the first line: half of what the line is taller than the 1rem icon. The first value
+    // is for browsers without the `lh` unit, from the Button's 150% line height
+    margin-top: calc((1.5em - 1rem) / 2);
+    margin-top: calc((1lh - 1rem) / 2);
+  }
+}

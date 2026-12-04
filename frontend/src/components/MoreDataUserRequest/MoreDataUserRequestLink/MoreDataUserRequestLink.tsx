@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import classnames from 'classnames';
 
 import PinIcon from 'assets/icons/small-map-pin-icon.svg?react';
 import { Button } from 'components/UI';
 import type { ComponentSizeType } from 'components/UI/types';
 import useTheme from 'hooks/useTheme';
 import { MoreDataUserRequest } from '../MoreDataUserRequest/MoreDataUserRequest';
+
+import styles from './MoreDataUserRequestLink.module.scss';
 
 interface Props {
   label: string;
@@ -23,7 +26,13 @@ export function MoreDataUserRequestLink({ label, size = 'small', className }: Pr
   }
   return (
     <>
-      <Button type="tertiary" size={size} className={className} dataTestId="sh-more-data-user-request-link" onClick={() => setIsOpen(true)}>
+      <Button
+        type="tertiary"
+        size={size}
+        className={classnames(styles.Link, className)}
+        dataTestId="sh-more-data-user-request-link"
+        onClick={() => setIsOpen(true)}
+      >
         <PinIcon />
         {label}
       </Button>
