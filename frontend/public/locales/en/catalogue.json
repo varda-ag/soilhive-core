@@ -1,0 +1,34 @@
+{
+  "title": "SoilHive data catalogue",
+  "intro_sources": "The SoilHive catalogue is the place to find soil data from many sources, all in one place. For each dataset, you can see who shared it, what it covers, and how you can use it.",
+  "intro_access": "Public datasets are open to registered users, and private datasets stay with their owners.",
+  "stats": {
+    "aria_label": "Catalogue figures",
+    "observations": "Georeferenced Soil Data Points",
+    "years": "Soil observations dating back to {{year}}",
+    "raster_layers": "Raster Layers",
+    "depth": "Soil Depth Range"
+  },
+  "search": {
+    "title": "Find a dataset",
+    "placeholder": "Search by keywords"
+  },
+  "filters": {
+    "soil_properties": "Soil properties",
+    "data_type": "Data type",
+    "access": "Access type"
+  },
+  "card": {
+    "data_type": "Data type:",
+    "visibility": "Visibility:",
+    "public": "Public",
+    "private": "Private",
+    "soil_properties": "Soil properties:",
+    "metadata_info": "Metadata info",
+    "map_attribution": "© OpenStreetMap contributors"
+  },
+  "show_more": "Show more datasets",
+  "no_results": "No datasets match your search",
+  "load_error": "We couldn't load the datasets, please try again later.",
+  "head_description": "Find soil data from many sources, all in one place: who shared each dataset, what it covers, and how you can use it."
+}

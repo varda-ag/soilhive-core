@@ -9,6 +9,8 @@ BrowserRouter
 └── MainLayout (header, sidebar shell)
     │
     ├── /datasets/:id              → Metadata page (SSR-enabled, see ssr.md)
+    ├── /datasets                  → Data catalogue, no header (SSR-enabled, see data-catalogue.md)
+    ├── /data-catalogue            → Data catalogue under the header
     │
     ├── /terms-of-use              → TermsOfUse page (conditional on theme config)
     ├── /privacy-policy            → PrivacyPolicy page (conditional on theme config)

@@ -1,0 +1,38 @@
+.DatasetMap {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 256 / 240;
+  // OpenStreetMap's sea colour, behind tiles still loading and beyond the poles
+  background-color: #aad3df;
+
+  .Tile {
+    position: absolute;
+    display: block;
+    max-width: none;
+    user-select: none;
+  }
+
+  .Box {
+    position: absolute;
+    box-sizing: border-box;
+    background-color: rgba(62, 110, 160, 0.45);
+    border: 1px solid rgba(40, 80, 125, 0.9);
+  }
+
+  .Attribution {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding: 0 4px;
+    font-size: var(--font-size-2xs);
+    line-height: 1.4;
+    color: var(--color-text-primary);
+    background-color: rgba(255, 255, 255, 0.75);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}

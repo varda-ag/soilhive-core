@@ -1,0 +1,52 @@
+@import 'styles/variables/breakpoints';
+
+// Stacked bars, each narrower and lighter than the one above, as in the design
+.CatalogueStats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin: 0;
+
+  .Item {
+    display: flex;
+    // The value shows above its label
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    box-sizing: border-box;
+    padding: 6px 16px 5px;
+    text-align: right;
+    color: var(--color-text-primary);
+
+    &:nth-child(1) {
+      min-width: 224px;
+      background-color: var(--color-neutral-dark-200);
+    }
+
+    &:nth-child(2) {
+      min-width: 200px;
+      background-color: var(--color-neutral-dark-100);
+    }
+
+    &:nth-child(3) {
+      min-width: 160px;
+      background-color: var(--color-neutral-dark-300);
+    }
+
+    &:nth-child(4) {
+      min-width: 110px;
+      background-color: var(--color-neutral-light);
+    }
+  }
+
+  .Value {
+    margin: 0;
+    font-size: var(--font-size-2lg);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .Label {
+    font-size: var(--font-size-2xs);
+    line-height: 1.4;
+  }
+}

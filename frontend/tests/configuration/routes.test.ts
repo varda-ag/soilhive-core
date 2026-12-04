@@ -82,6 +82,19 @@ describe('appBaseUrl', () => {
   });
 });
 
+describe('serverAppBaseUrl', () => {
+  it('has no window fallback: only the base path when APP_BASE_URL is unset', async () => {
+    expect((await loadRoutes(undefined, '/app')).serverAppBaseUrl()).toBe('/app');
+  });
+
+  it('is appBaseUrl() when APP_BASE_URL is set', async () => {
+    const routes = await loadRoutes('https://example.com', '/app');
+
+    expect(routes.serverAppBaseUrl()).toBe('https://example.com/app');
+    expect(routes.serverAppBaseUrl()).toBe(routes.appBaseUrl());
+  });
+});
+
 describe('appUrl', () => {
   it('resolves against the origin', async () => {
     expect((await loadRoutes('https://soil.example.com')).appUrl('/terms-of-use')).toBe('https://soil.example.com/terms-of-use');

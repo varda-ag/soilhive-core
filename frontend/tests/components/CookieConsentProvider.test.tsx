@@ -1,11 +1,16 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import * as CookieConsent from 'vanilla-cookieconsent';
 import { CookieConsentProvider, useCookieConsent } from 'components/CookieConsentProvider';
+import { isInIframe } from 'utilities/embedding';
 
 jest.mock('vanilla-cookieconsent', () => ({
   run: jest.fn(),
   acceptedService: jest.fn(),
   showPreferences: jest.fn(),
+}));
+
+jest.mock('utilities/embedding', () => ({
+  isInIframe: jest.fn(() => false),
 }));
 
 jest.mock('utilities/environmentVariables', () => ({
@@ -38,7 +43,26 @@ describe('CookieConsentProvider', () => {
     consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  afterEach(() => consoleError.mockRestore());
+  afterEach(() => {
+    consoleError.mockRestore();
+    (isInIframe as jest.Mock).mockReturnValue(false);
+  });
+
+  it('shows no banner, loads no GTM and offers no cookie settings inside an iframe', () => {
+    (isInIframe as jest.Mock).mockReturnValue(true);
+    acceptedServiceMock.mockReturnValue(true);
+    const Consumer = () => (useCookieConsent().hasOptionalCookies ? <span>settings</span> : null);
+
+    render(
+      <CookieConsentProvider>
+        <Consumer />
+      </CookieConsentProvider>,
+    );
+
+    expect(runMock).not.toHaveBeenCalled();
+    expect(gtmScripts()).toHaveLength(0);
+    expect(screen.queryByText('settings')).not.toBeInTheDocument();
+  });
 
   it('loads GTM once for a returning visitor who accepted analytics, though the library also reports the consent on load', () => {
     acceptedServiceMock.mockReturnValue(true);

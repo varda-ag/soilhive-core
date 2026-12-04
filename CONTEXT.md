@@ -249,11 +249,11 @@ The share or number of a variable's values in each **Class**, per **Aggregation 
 _Avoid_: Histogram (system-chosen bins, not caller-named Classes), classification, breakdown, variable distribution ("variable" is the parameter's name, not a domain term)
 
 **Year Window**:
-N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 2019–2021), so a year always falls in the same window. Observations with no recorded year get their own bucket. `time_aggregation: "none"` pools every year, the no-year bucket included, into one.
+N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 2019–2021), so a year always falls in the same window. Observations with no recorded year get their own bucket. `time_aggregation: "none"` pools every year, the no-year bucket included, into one. A vector record of `/data-filters/{filterId}/layers` lists single years instead: every year a matching Layer's effective period overlaps.
 _Avoid_: Period, epoch, time bucket, time aggregation (the parameter that sets N, not the window)
 
 **Standard Depth Range**:
-One of the GlobalSoilMap ranges (0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm, deeper than 200). An Observation belongs to the one range holding its Layer's depth midpoint, so a 0–30 cm composite is reported at 15–30 cm.
+One of the GlobalSoilMap ranges (0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm, deeper than 200). An Observation belongs to the one range holding its Layer's depth midpoint, so a 0–30 cm composite is reported at 15–30 cm. A vector record of `/data-filters/{filterId}/layers` lists instead every range its Layers overlap, because a **Filter** matches depth by overlap.
 _Avoid_: Depth interval (a Layer's own `min_depth`–`max_depth`), horizon (a pedological layer, not a fixed range), depth bucket, depth aggregation
 
 **Value Range**:
@@ -323,6 +323,10 @@ _Avoid_: State, stage, publication state, visibility (the access attribute), "ac
 **Published**:
 The Ingestion Status a Dataset must hold to exist for a caller who is not a **Privileged caller**: to be listed, and for its data to be readable on any path. An unpublished Dataset is absent to such a caller, not forbidden, whatever its **Visibility**.
 _Avoid_: Live, public (that is a **Visibility** value), released, available, approved
+
+**Data catalogue**:
+The page listing every **Published** Dataset, public and private, the same for every visitor: a **Privileged caller** is not shown unpublished ones there.
+_Avoid_: Dataset list (the Availability sidebar's list, which follows the **Filter**), datasets page
 
 **Queued**:
 A Dataset with a Bulk Load, Raster Load or **Purge** submitted but not yet started, or waiting to start again after an **Interruption**. A fact about its pending work, not an **Ingestion Status**: it holds alongside whatever status the Dataset has, and ends when the work starts or is withdrawn (docs/adr/0042).
@@ -537,6 +541,7 @@ _Avoid_: Links, references, attachments, additional resources (the Band Mapping 
 
 - **"ID" almost never means the primary key** — see **Public identifier**. "dataset ID" means the Dataset's `slug`: `GET /data-filters/{filterId}/datasets` returns the slug in the `id` field, and the `datasets` query parameter of `GET /soil-data` matches against slugs. The same holds inside a Band Mapping: an additional resource's `file_id` is a **File slug**, resolved through slug history, so a File renamed after the mapping was written still resolves. In domain discussions, say **slug** when you mean the public identifier and reserve "primary key" for the internal UUID — never bare "ID" for either.
 - Export failure messages say **"records"** for **Observations**, the word a user sees as rows in their files. It is a UI label only; in domain discussions and on admin pages say Observations.
+- The **Data catalogue**'s **"data points"** figure counts **Observations** across its Datasets, not point **Features**, and raster Datasets add nothing to it. It is a UI label only; in domain discussions say Observations.
 - The Download Summary's **"soil samples"** count is not a count of **Observations**: it counts distinct (Feature, Layer) pairs per Dataset, so it is smaller by roughly the number of Soil Properties. An Export refused over its Observation limit quotes "records" beside a table that does not add up to them. Unresolved.
 - The UI's **"Downloads"** menu lists **Exports**, not Downloads: each entry is one Export this browser started, and "download again" retrieves its **Export Bundle** once more. "Clearing the download queue" means the browser forgetting its finished Exports; it never touches the `export` job queue, which every caller shares.
 - **The theme config's `exportLimits` holds more than Export Limits.** `exemptAdmins` says whom the limits spare, and `exportRequiresSignIn` refuses Exports to callers with no token. Neither bounds an **Export**'s size: only the area, Observation and Raster Layer limits are **Export Limits**.

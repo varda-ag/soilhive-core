@@ -9,6 +9,7 @@ import itTranslations from '../../public/locales/it/consent.json';
 import deTranslations from '../../public/locales/de/consent.json';
 import esTranslations from '../../public/locales/es/consent.json';
 import { clearAnalyticsCookies, isGoogleTagManagerLoaded, startGoogleTagManager, updateAnalyticsConsent } from 'utilities/analytics';
+import { isInIframe } from 'utilities/embedding';
 
 const TRANSLATIONS = { en: enTranslations, it: itTranslations, es: esTranslations, de: deTranslations };
 
@@ -41,8 +42,12 @@ export const CookieConsentProvider = ({ children }: { children: ReactNode }) => 
   const [analyticsAccepted, setAnalyticsAccepted] = useState(false);
   // Picked here, not by the library's autoDetect, so the header's link uses the same language as the banner
   const [language] = useState(() => getConsentLanguage(navigator.language));
+  // In an iframe the parent page asks for consent: no banner and no GTM here (docs/adr/0088)
+  const [isFramed] = useState(isInIframe);
 
   useEffect(() => {
+    if (isFramed) return;
+
     const categories = {
       [CONSENT_CATEGORIES.NECESSARY]: {
         enabled: true,
@@ -104,13 +109,13 @@ export const CookieConsentProvider = ({ children }: { children: ReactNode }) => 
 
     // Re-apply stored consent on page reload
     handleConsentUpdate();
-  }, [language]);
+  }, [language, isFramed]);
 
   return (
     <CookieConsentContext.Provider
       value={{
         analyticsAccepted,
-        hasOptionalCookies: !!GTM_CONTAINER_ID,
+        hasOptionalCookies: !!GTM_CONTAINER_ID && !isFramed,
         cookieSettingsLabel: TRANSLATIONS[language].cookieSettingsLink,
         showPreferences: CookieConsent.showPreferences,
       }}

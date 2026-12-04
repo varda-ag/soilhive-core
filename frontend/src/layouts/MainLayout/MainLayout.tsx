@@ -4,19 +4,21 @@ import styles from './MainLayout.module.scss';
 import { NotificationBanner } from 'components/NotificationBanner/NotificationBanner';
 import { useState } from 'react';
 import useTheme from 'hooks/useTheme';
-import { METADATA_ROUTE } from 'configuration/routes';
+import { DATASETS_ROUTE, METADATA_ROUTE } from 'configuration/routes';
 
 export function MainLayout() {
   const { isLoadingThemeConfig, themeConfig } = useTheme();
   const [showNotificationBanner, setShowNotificationBanner] = useState(true);
+  // Pages also served alone, with no header
   const isMetadataPage = useMatch(METADATA_ROUTE);
+  const isDatasetsPage = useMatch(DATASETS_ROUTE);
   const onNotificationBannerClose = () => {
     setShowNotificationBanner(false);
   };
 
   return (
     <>
-      {!isMetadataPage && (
+      {!isMetadataPage && !isDatasetsPage && (
         <div className={styles.HeaderWrapper}>
           <Header></Header>
           {!isLoadingThemeConfig && themeConfig.notificationBannerHtml?.trim().length > 0 && showNotificationBanner && (
