@@ -143,13 +143,17 @@ describe('DataCatalogue', () => {
     expect(screen.queryByTestId('sh-catalogue-show-more')).not.toBeInTheDocument();
   });
 
-  it('tags private Datasets', () => {
+  it("shows each Dataset's visibility, and no tag", () => {
     mockCatalogue([catalogueDataset('a'), catalogueDataset('b', { isPrivate: true })]);
     render(<DataCatalogue />);
 
     const [publicCard, privateCard] = screen.getAllByTestId('sh-catalogue-card');
-    expect(publicCard).not.toHaveTextContent('Private');
-    expect(privateCard).toHaveTextContent('Private');
+    expect(within(publicCard).getByText(/^Visibility:/)).toHaveTextContent('Visibility: Public');
+    const visibility = within(privateCard).getByText(/^Visibility:/);
+    expect(visibility).toHaveTextContent('Visibility: Private');
+    // On the right of the data type
+    expect(visibility.previousElementSibling).toHaveTextContent('Data type: Raster');
+    expect(privateCard.querySelector('h2')).toHaveTextContent(/^Dataset b$/);
   });
 
   it("opens a Dataset's metadata page in a new tab, tagged for analytics", () => {

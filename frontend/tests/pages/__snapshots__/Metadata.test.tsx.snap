@@ -275,6 +275,22 @@ exports[`Metadata page renders dataset content and matches snapshot 1`] = `
             class="Label"
           >
             <strong>
+              Visibility:
+            </strong>
+          </p>
+          <div
+            class="Text"
+          >
+            Public
+          </div>
+        </div>
+        <div
+          class="Row"
+        >
+          <p
+            class="Label"
+          >
+            <strong>
               GIS Data Type:
             </strong>
           </p>

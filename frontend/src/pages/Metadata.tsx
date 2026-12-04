@@ -299,6 +299,15 @@ export default function Metadata() {
             hasError={fieldErrors.has('soil_depth_max')}
             onChange={handleFieldChange}
           />
+          {/* Shown, never edited here */}
+          <EditorRow
+            label={t('fields.visibility')}
+            value={dataset?.visibility && t(`visibility_values.${dataset.visibility}`)}
+            isEditable={false}
+            property="visibility"
+            variant="text"
+            onChange={handleFieldChange}
+          />
           <EditorRow
             label={t('fields.gis_datatype')}
             value={GIS_DATATYPE_OPTIONS.find(o => o.code === dataset?.gis_datatype)?.name ?? dataset?.gis_datatype}

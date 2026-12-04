@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Button, Tag } from 'components/UI';
+import { Button } from 'components/UI';
 import { ANALYTICS_CLICKS } from 'configuration/analytics';
 import { withBasePath } from 'configuration/basePath';
 import { metadataPath } from 'configuration/routes';
@@ -23,16 +23,18 @@ export function CatalogueDatasetCard({ dataset, isHidden = false }: Props) {
         <DatasetMap bbox={dataset.bbox} />
       </div>
       <div className={styles.Body}>
-        <div className={styles.Title}>
-          <h2 className={styles.Name}>{dataset.name}</h2>
-          {dataset.isPrivate && <Tag className={styles.PrivateTag} text={t('card.private')} />}
-        </div>
+        <h2 className={styles.Name}>{dataset.name}</h2>
         {dataset.fullName && <p className={styles.FullName}>{dataset.fullName}</p>}
-        {dataset.dataTypeLabel && (
+        <div className={styles.Facts}>
+          {dataset.dataTypeLabel && (
+            <p>
+              {t('card.data_type')} <strong>{dataset.dataTypeLabel}</strong>
+            </p>
+          )}
           <p>
-            {t('card.data_type')} <strong>{dataset.dataTypeLabel}</strong>
+            {t('card.visibility')} <strong>{t(dataset.isPrivate ? 'card.private' : 'card.public')}</strong>
           </p>
-        )}
+        </div>
         {dataset.description && <p className={styles.Description}>{dataset.description}</p>}
         {dataset.soilProperties.length > 0 && (
           <p>

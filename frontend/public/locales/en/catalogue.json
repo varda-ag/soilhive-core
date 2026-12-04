@@ -20,9 +20,11 @@
   },
   "card": {
     "data_type": "Data type:",
+    "visibility": "Visibility:",
+    "public": "Public",
+    "private": "Private",
     "soil_properties": "Soil properties:",
     "metadata_info": "Metadata info",
-    "private": "Private",
     "map_attribution": "© OpenStreetMap contributors"
   },
   "show_more": "Show more datasets",
