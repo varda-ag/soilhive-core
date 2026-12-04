@@ -12,8 +12,11 @@ import {
   FilteredDatasetSummary,
   FilteredDataset,
   FilteredData,
+  FilterLayer,
+  VectorFilterLayer,
   DataFilter,
 } from '../interfaces/DatasetFilter';
+import { MeasuredProperty } from '../interfaces/Dataset';
 import { RequestData } from '../interfaces/RequestData';
 import { ErrorResponse } from '../utils/error';
 import { mergeMin, mergeMax } from '../utils/utils';
@@ -86,6 +89,13 @@ export const derivedFilterNamespace = (source: DerivedFilterSource): string =>
 /** The key the stored `filter` jsonb names its source with, in place of geometries. */
 const derivedFilterSourceKey = (source: DerivedFilterSource): Record<string, string> =>
   'fileId' in source ? { source_file_id: source.fileId } : { source_raster_filter_id: source.rasterFilterId };
+
+/** The distinct procedure slugs, sorted, that `measured` pairs with one of `soilProperties`; a pair with no procedure gives none. */
+const proceduresOf = (measured: MeasuredProperty[], soilProperties: string[]): string[] => {
+  const wanted = new Set(soilProperties);
+  const procedures = measured.filter(pair => wanted.has(pair.soil_property_id) && pair.procedure_id).map(pair => pair.procedure_id);
+  return [...new Set(procedures)].sort();
+};
 
 export default class FilterService {
   insertUserGeometry = async (requestData: RequestData, geometry: Polygon | MultiPolygon): Promise<{ id: string; area: number }> => {
@@ -389,6 +399,41 @@ export default class FilterService {
       ),
     ]);
     return [...vectorDatasets, ...rasterDatasets];
+  };
+
+  /** The layers matching the filter: one record per vector Dataset, then one per matching Raster Layer. */
+  getLayers = async (requestData: RequestData, filterId: string): Promise<FilterLayer[]> => {
+    const filter = await this.getFilterById(requestData, filterId);
+    // As in getCoverage: LOADED Datasets too for an admin
+    const statuses = listedDatasetStatuses(requestData.token);
+    const pooledEntityManager = await getEntityManager();
+    const [vectorDatasets, vectorBuckets, rasterLayers] = await Promise.all([
+      sds.filterVector(pooledEntityManager, filter, requestData.signal, statuses),
+      sds.filterVectorBuckets(pooledEntityManager, filter, requestData.signal, statuses),
+      sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
+    ]);
+    const bucketsById = new Map(vectorBuckets.map(buckets => [buckets.id, buckets]));
+    // filterVector gives one summary per Dataset, so its facets match /coverage
+    const vectorLayers: VectorFilterLayer[] = vectorDatasets
+      .map(ds => {
+        const buckets = bucketsById.get(ds.id);
+        const soilProperties = ds.soil_properties ?? [];
+        return {
+          dataset_id: ds.id,
+          dataset_name: ds.name,
+          data_type: ds.data_type as VectorFilterLayer['data_type'],
+          soil_properties: soilProperties,
+          min_depth: ds.min_depth ?? null,
+          max_depth: ds.max_depth ?? null,
+          min_sampling_date: ds.min_sampling_date ?? null,
+          max_sampling_date: ds.max_sampling_date ?? null,
+          depth_ranges: buckets?.depth_ranges ?? [],
+          years: buckets?.years ?? [],
+          procedures: proceduresOf(buckets?.measured_properties ?? [], soilProperties),
+        };
+      })
+      .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));
+    return [...vectorLayers, ...rasterLayers];
   };
 
   // Cached at the service boundary rather than the query layer: the entry

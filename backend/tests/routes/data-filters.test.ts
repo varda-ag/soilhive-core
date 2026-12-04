@@ -9,7 +9,7 @@ import * as RasterUtilsModule from '../../src/utils/raster';
 import { addRasterData, addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
 import { addRasterFilterData, addRasterFilterMappings, getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
 import { StatusCodes } from 'http-status-codes';
-import { IngestionStatus } from '../../src/types/data';
+import { GISDataType, IngestionStatus } from '../../src/types/data';
 import * as computeRasterFootprints from '../../src/scripts/computeRasterFootprints';
 
 // addRasterData ingests through the real pipeline — at the production MIN_TILES=256 floor that's 60s+ per call even for
@@ -736,6 +736,291 @@ describe('Testing /data-filters routes', () => {
       expect(statusById(adminCoverage.body.datasets)).toEqual({ [layer.dataset.slug]: IngestionStatus.LOADED });
       const adminDatasets = await request(app).get(`/data-filters/${filter.id}/datasets`).set(admin);
       expect(statusById(adminDatasets.body)).toEqual({ [layer.dataset.slug]: IngestionStatus.LOADED });
+    });
+  });
+
+  describe('GET /data-filters/{filterId}/layers', () => {
+    // Covers the default raster fixture's valid pixels
+    const rasterPolygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-82, -35],
+          [-82, -33],
+          [-80, -33],
+          [-80, -35],
+          [-82, -35],
+        ],
+      ],
+    };
+    const addVectorDataset = async (id: number, featureGeometryType: GISDataType, overrides: object = {}) =>
+      (
+        await addSyntheticData({
+          ...syntheticDataOptions,
+          id,
+          featureGeometryType,
+          spatial_extent: [-81.5, -34.5, -81, -34],
+          soilPropertyNames: [`prop_${id}`],
+          ...overrides,
+        })
+      ).dataset;
+    const postFilter = async (parameters: object = {}, geometries: object[] = [rasterPolygon]) =>
+      (await request(app).post('/data-filters').send({ parameters, geometries })).body.id as string;
+    // The vector record /layers should give for a Dataset: its /coverage entry's facets
+    const vectorRecordOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {
+      const ds = coverageDatasets.find(d => d.id === slug)!;
+      return {
+        dataset_id: ds.id,
+        dataset_name: ds.name,
+        data_type: ds.data_type,
+        soil_properties: expect.arrayContaining(ds.soil_properties!),
+        min_depth: ds.min_depth,
+        max_depth: ds.max_depth,
+        min_sampling_date: ds.min_sampling_date,
+        max_sampling_date: ds.max_sampling_date,
+        // Not on /coverage: see the depth_ranges, years and procedures tests
+        depth_ranges: expect.any(Array),
+        years: expect.any(Array),
+        procedures: expect.any(Array),
+      };
+    };
+
+    it('lists one vector record per vector Dataset, then the raster layers coverage counts', async () => {
+      const point = await addVectorDataset(70, GISDataType.POINT);
+      const polygonal = await addVectorDataset(71, GISDataType.POLYGONAL);
+      const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+      const id = await postFilter();
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+      const coverage = await request(app).get(`/data-filters/${id}/coverage`);
+
+      const rasterCount = coverage.body.datasets.find((ds: FilteredDatasetSummary) => ds.id === layer.dataset.slug).raster_layer_count;
+      expect(res.body.slice(0, 2)).toEqual([
+        vectorRecordOf(coverage.body.datasets, point.slug),
+        vectorRecordOf(coverage.body.datasets, polygonal.slug),
+      ]);
+      expect(res.body[0]).toMatchObject({ dataset_id: point.slug, data_type: GISDataType.POINT });
+      const rasterRecords = res.body.slice(2);
+      expect(rasterRecords).toHaveLength(rasterCount);
+      expect(rasterRecords).toContainEqual(
+        expect.objectContaining({
+          data_type: GISDataType.RASTER,
+          id: layer.id,
+          dataset_id: layer.dataset.slug,
+          dataset_name: layer.dataset.name,
+          soil_properties: [layer.soil_property.slug],
+        }),
+      );
+      expect(rasterRecords.every((record: object) => !('file_path' in record) && !('path' in record))).toBe(true);
+      expect(rasterRecords[0]).toHaveProperty('min_sampling_date');
+      expect(rasterRecords[0]).toHaveProperty('max_sampling_date');
+      expect(rasterRecords.every((record: object) => !('reference_period_start' in record) && !('reference_period_stop' in record))).toBe(
+        true,
+      );
+    });
+
+    it('lists no vector record when the data types are raster only', async () => {
+      await addVectorDataset(72, GISDataType.POINT);
+      const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+      const id = await postFilter({ data_types: [GISDataType.RASTER] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body.length).toBeGreaterThan(0);
+      expect(res.body.every((record: { data_type: string }) => record.data_type === GISDataType.RASTER)).toBe(true);
+      expect(res.body[0].dataset_id).toBe(layer.dataset.slug);
+    });
+
+    it('lists only the point Datasets when the data types are point only', async () => {
+      const point = await addVectorDataset(73, GISDataType.POINT);
+      await addVectorDataset(74, GISDataType.POLYGONAL);
+      const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body).toEqual([expect.objectContaining({ dataset_id: point.slug, data_type: GISDataType.POINT })]);
+    });
+
+    it('narrows the depth range and properties of a vector record to the max_depth criterion', async () => {
+      // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
+      const dataset = await addVectorDataset(75, GISDataType.POINT, { depthLayers: 3, soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'] });
+      const id = await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0]).toMatchObject({ dataset_id: dataset.slug, min_depth: 0, max_depth: 20 });
+      expect([...res.body[0].soil_properties].sort()).toEqual(['prop_a', 'prop_b']);
+    });
+
+    it('lists the procedures the Dataset measures its matching soil properties with, from its measured properties', async () => {
+      // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
+      const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 3, soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'] });
+      dataset.measured_properties = [
+        { soil_property_id: 'prop_b', procedure_id: 'proc-y' },
+        { soil_property_id: 'prop_a', procedure_id: 'proc-x' },
+        { soil_property_id: 'prop_b', procedure_id: 'proc-x' },
+        { soil_property_id: 'prop_a', procedure_id: null as unknown as string },
+        { soil_property_id: 'prop_c', procedure_id: 'proc-z' },
+      ];
+      await dataset.save();
+
+      const narrowed = await request(app)
+        .get(`/data-filters/${await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] })}/layers`)
+        .expect(StatusCodes.OK);
+      const all = await request(app)
+        .get(`/data-filters/${await postFilter({ data_types: [GISDataType.POINT] })}/layers`)
+        .expect(StatusCodes.OK);
+
+      // prop_c is out of the depth criterion, so its proc-z is too; the pair with no procedure gives none
+      expect(narrowed.body).toEqual([expect.objectContaining({ dataset_id: dataset.slug, procedures: ['proc-x', 'proc-y'] })]);
+      expect(all.body).toEqual([expect.objectContaining({ dataset_id: dataset.slug, procedures: ['proc-x', 'proc-y', 'proc-z'] })]);
+    });
+
+    it('gives an undated Layer the Dataset reference period, as coverage does', async () => {
+      const dataset = await addVectorDataset(76, GISDataType.POINT, { addNullValues: true });
+      dataset.reference_period_start = '2010-01-01';
+      await dataset.save();
+      const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+      const coverage = await request(app).get(`/data-filters/${id}/coverage`);
+
+      expect(res.body).toEqual([vectorRecordOf(coverage.body.datasets, dataset.slug)]);
+      expect(res.body[0].min_sampling_date).toMatch(/^2010-01-01/);
+    });
+
+    describe('depth_ranges of a vector record', () => {
+      // Sets the recorded depths of the Dataset's Layers, in the order addSyntheticData made them
+      const setLayerDepths = async (datasetId: string, depths: [number, number][]) => {
+        const dataSource = await getDataSource();
+        const schema = process.env.POSTGRES_SCHEMA;
+        const layers: { id: string }[] = await dataSource.query(
+          `SELECT DISTINCT l.id, l.min_depth FROM ${schema}.layers l
+           JOIN ${schema}.dataset_layers dl ON dl.layer_id = l.id
+           WHERE dl.dataset_id = $1 AND l.min_depth IS NOT NULL ORDER BY l.min_depth`,
+          [datasetId],
+        );
+        for (const [index, [min, max]] of depths.entries()) {
+          await dataSource.query(`UPDATE ${schema}.layers SET min_depth = $1, max_depth = $2 WHERE id = $3`, [min, max, layers[index]!.id]);
+        }
+      };
+
+      it('lists the Standard Depth Ranges its Layers overlap, and not on /coverage', async () => {
+        const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 2 });
+        await setLayerDepths(dataset.id, [
+          [0, 30],
+          [100, 150],
+        ]);
+        const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+        const coverage = await request(app).get(`/data-filters/${id}/coverage`).expect(StatusCodes.OK);
+
+        expect(res.body[0].depth_ranges).toEqual([
+          { min_depth: 0, max_depth: 5 },
+          { min_depth: 5, max_depth: 15 },
+          { min_depth: 15, max_depth: 30 },
+          { min_depth: 100, max_depth: 200 },
+        ]);
+        expect(coverage.body.datasets.every((ds: object) => !('depth_ranges' in ds))).toBe(true);
+      });
+
+      it('drops the ranges of the Layers a max_depth criterion excludes', async () => {
+        const dataset = await addVectorDataset(78, GISDataType.POINT, { depthLayers: 2 });
+        await setLayerDepths(dataset.id, [
+          [0, 30],
+          [100, 150],
+        ]);
+        const id = await postFilter({ max_depth: 10, data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+        expect(res.body[0].depth_ranges).toEqual([
+          { min_depth: 0, max_depth: 5 },
+          { min_depth: 5, max_depth: 15 },
+          { min_depth: 15, max_depth: 30 },
+        ]);
+      });
+
+      it('takes the Dataset depth for a Layer without one', async () => {
+        // A 0-10 Layer, and a Layer with no depth
+        const dataset = await addVectorDataset(79, GISDataType.POINT, { addNullValues: true });
+        dataset.soil_depth = { min: 100, max: 150 };
+        await dataset.save();
+        const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+        expect(res.body[0].depth_ranges).toEqual([
+          { min_depth: 0, max_depth: 5 },
+          { min_depth: 5, max_depth: 15 },
+          { min_depth: 100, max_depth: 200 },
+        ]);
+      });
+    });
+
+    describe('years of a vector record', () => {
+      // Dates the 0-10 Layer 2015-06 and the 10-20 Layer 2018
+      const setLayerDates = async (datasetId: string) => {
+        const dataSource = await getDataSource();
+        const schema = process.env.POSTGRES_SCHEMA;
+        await dataSource.query(
+          `UPDATE ${schema}.layers SET sampling_date = CASE WHEN min_depth = 0 THEN '2015-06' ELSE '2018' END
+           WHERE min_depth IS NOT NULL AND id IN (SELECT layer_id FROM ${schema}.dataset_layers WHERE dataset_id = $1)`,
+          [datasetId],
+        );
+      };
+
+      it('lists every year its Layers overlap, the Dataset period for an undated one, and not on /coverage', async () => {
+        // Plus a Layer with no date or depth
+        const dataset = await addVectorDataset(80, GISDataType.POINT, { depthLayers: 2, addNullValues: true });
+        dataset.reference_period_start = '2010';
+        dataset.reference_period_stop = '2012';
+        await dataset.save();
+        await setLayerDates(dataset.id);
+        const id = await postFilter({ data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+        const coverage = await request(app).get(`/data-filters/${id}/coverage`).expect(StatusCodes.OK);
+
+        expect(res.body[0].years).toEqual([2010, 2011, 2012, 2015, 2018]);
+        expect(coverage.body.datasets.every((ds: object) => !('years' in ds))).toBe(true);
+      });
+
+      it('drops the years of the Layers a min_sampling_date criterion excludes', async () => {
+        const dataset = await addVectorDataset(81, GISDataType.POINT, { depthLayers: 2 });
+        await setLayerDates(dataset.id);
+        const id = await postFilter({ min_sampling_date: '2016', data_types: [GISDataType.POINT] });
+
+        const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+        expect(res.body[0].years).toEqual([2018]);
+      });
+    });
+
+    it('lists nothing when no data is in the AOI', async () => {
+      const id = await postFilter({}, [filteringPolygon]);
+
+      const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+
+      expect(res.body).toEqual([]);
+    });
+
+    it('returns 404 for an unknown filter', async () => {
+      await request(app).get('/data-filters/00000000-0000-4000-8000-000000000000/layers').expect(StatusCodes.NOT_FOUND);
+    });
+
+    it('lists the layers of a LOADED raster Dataset to an admin only', async () => {
+      const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.LOADED });
+      const id = await postFilter();
+      const admin = { Authorization: `Bearer ${await getDataAdminToken()}` };
+
+      const anonymous = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+      const asAdmin = await request(app).get(`/data-filters/${id}/layers`).set(admin).expect(StatusCodes.OK);
+
+      expect(anonymous.body).toEqual([]);
+      expect(asAdmin.body.map((record: { id: string }) => record.id)).toContain(layer.id);
     });
   });
 

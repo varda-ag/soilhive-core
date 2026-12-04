@@ -71,6 +71,8 @@ const writeFixture = (name: string, offset = 0, nodataFromCol = WIDTH): string =
 };
 
 const lonLatBox = (west: number, south: number, east: number, north: number): Polygon => getPolygonFromBbox([west, south, east, north]);
+// The whole fixture grid
+const fixtureBox = () => lonLatBox(ORIGIN_X, ORIGIN_Y - HEIGHT * RES, ORIGIN_X + WIDTH * RES, ORIGIN_Y);
 
 const makeFilter = async (geometry?: Polygon | MultiPolygon, parameters: FilterCriteria = {}): Promise<DataFilter> =>
   makeFilterFor(await getEntityManager(), geometry, parameters);
@@ -85,14 +87,15 @@ const addFixtureLayer = async (
     laboratoryMethod?: string;
     referencePeriod?: [string, string];
     nodataFromCol?: number;
+    depth?: [number, number];
   } = {},
 ) =>
   addRasterData(writeFixture(name, options.offset, options.nodataFromCol), {
     dataset: options.dataset ?? 'raster-rows-ds',
     soilProperty: options.soilProperty ?? 'Raster Rows Property',
     layerFields: {
-      min_depth: 0,
-      max_depth: 30,
+      min_depth: options.depth?.[0] ?? 0,
+      max_depth: options.depth?.[1] ?? 30,
       laboratoryMethod: options.laboratoryMethod ?? null,
       reference_period_start: options.referencePeriod?.[0] ?? null,
       reference_period_stop: options.referencePeriod?.[1] ?? null,
@@ -377,7 +380,6 @@ describe('SoilDataStorage.getSoilData raster rows', () => {
     await (await getEntityManager()).query(`UPDATE datasets SET status = $1 WHERE id = $2`, [status, vector.id]);
     return [raster.dataset.slug, vector.slug];
   };
-  const fixtureBox = () => lonLatBox(ORIGIN_X, ORIGIN_Y - HEIGHT * RES, ORIGIN_X + WIDTH * RES, ORIGIN_Y);
 
   it.each<[string, FilterCriteria, IngestionStatus, Token | undefined]>([
     ['Datasets that are not Published, to a Privileged caller', {}, IngestionStatus.LOADED, { isDataAdmin: true } as Token],
@@ -507,6 +509,78 @@ describe('SoilDataStorage.getSoilData raster rows', () => {
         expect(rows).toEqual([]);
       }
     });
+  });
+});
+
+describe('SoilDataStorage.filterRasterLayers', () => {
+  it('lists one row per Raster Layer that coverage counts, with its fields', async () => {
+    const top = await addFixtureLayer('layers-top.tif', { referencePeriod: ['2010', '2015'] });
+    const deep = await addFixtureLayer('layers-deep.tif', { offset: 1000, soilProperty: 'Raster Rows Property B', depth: [30, 60] });
+    const entityManager = await getEntityManager();
+    const filter = await makeFilter(fixtureBox());
+
+    const layers = await sds.filterRasterLayers(entityManager, filter);
+    const [summary] = await sds.filterRaster(entityManager, filter);
+
+    expect(layers).toHaveLength(summary!.raster_layer_count);
+    expect(layers).toEqual([
+      {
+        id: top.id,
+        dataset_id: top.dataset.slug,
+        dataset_name: 'raster-rows-ds',
+        data_type: GISDataType.RASTER,
+        soil_properties: [top.soil_property.slug],
+        procedures: [],
+        min_depth: 0,
+        max_depth: 30,
+        min_sampling_date: '2010',
+        max_sampling_date: '2015',
+        is_categorical: false,
+        resolution_m: expect.any(Number),
+      },
+      expect.objectContaining({ id: deep.id, min_depth: 30, max_depth: 60, soil_properties: [deep.soil_property.slug] }),
+    ]);
+  });
+
+  it("lists the slug of a Raster Layer's procedure", async () => {
+    const layer = await addFixtureLayer('layers-procedure.tif', { laboratoryMethod: 'Raster Rows Lab Method' });
+    const [{ slug }] = await (
+      await getEntityManager()
+    ).query(`SELECT p.slug FROM raster_layers rl JOIN procedures p ON p.id = rl.procedure_id WHERE rl.id = $1`, [layer.id]);
+
+    const layers = await sds.filterRasterLayers(await getEntityManager(), await makeFilter(fixtureBox()));
+
+    expect(slug).toEqual(expect.any(String));
+    expect(layers).toEqual([expect.objectContaining({ id: layer.id, procedures: [slug] })]);
+  });
+
+  it('drops a Raster Layer outside the depth criterion', async () => {
+    const top = await addFixtureLayer('layers-depth-top.tif');
+    await addFixtureLayer('layers-depth-deep.tif', { offset: 1000, soilProperty: 'Raster Rows Property B', depth: [30, 60] });
+
+    const layers = await sds.filterRasterLayers(await getEntityManager(), await makeFilter(fixtureBox(), { max_depth: 20 }));
+
+    expect(layers.map(layer => layer.id)).toEqual([top.id]);
+  });
+
+  it.each<[string, Polygon | undefined, FilterCriteria]>([
+    ['an AOI outside the footprint', lonLatBox(11, 49, 11.5, 49.5), {}],
+    ['no geometries', undefined, {}],
+    ['data types without raster', fixtureBox(), { data_types: [GISDataType.POINT] }],
+  ])('lists nothing for %s', async (_, aoi, parameters) => {
+    await addFixtureLayer('layers-none.tif');
+
+    expect(await sds.filterRasterLayers(await getEntityManager(), await makeFilter(aoi, parameters))).toEqual([]);
+  });
+
+  it('lists the Raster Layers of a Loaded Dataset only when the Loaded status is passed', async () => {
+    const layer = await addFixtureLayer('layers-loaded.tif', { status: IngestionStatus.LOADED });
+    const entityManager = await getEntityManager();
+    const filter = await makeFilter(fixtureBox());
+
+    expect(await sds.filterRasterLayers(entityManager, filter)).toEqual([]);
+    const layers = await sds.filterRasterLayers(entityManager, filter, undefined, [IngestionStatus.PUBLISHED, IngestionStatus.LOADED]);
+    expect(layers.map(row => row.id)).toEqual([layer.id]);
   });
 });
 
