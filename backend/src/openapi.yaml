@@ -4058,6 +4058,7 @@ components:
         - max_sampling_date
         - depth_ranges
         - years
+        - procedures
       properties:
         dataset_id:
           type: string
@@ -4112,6 +4113,13 @@ components:
             its dataset's reference period
           items:
             type: integer
+        procedures:
+          type: array
+          description: >-
+            Slugs, sorted, of the procedures the Dataset measures soil_properties with. Taken from the Dataset's measured
+            properties, so over all its data: not narrowed by the filter's area, depth or dates
+          items:
+            type: string
 
     RasterFilterLayer:
       type: object
@@ -4121,6 +4129,7 @@ components:
         - dataset_name
         - data_type
         - soil_properties
+        - procedures
         - min_depth
         - max_depth
         - min_sampling_date
@@ -4147,6 +4156,12 @@ components:
           items:
             type: string
           description: The slug of the layer's soil property, as a one-item list like a vector record's
+        procedures:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+          description: The slug of the layer's procedure, or an empty list when it has none
         min_depth:
           type: integer
           nullable: true

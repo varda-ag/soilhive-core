@@ -143,9 +143,10 @@ export default class SoilDataStorage {
       SELECT
         ds.slug AS dataset_slug,
         STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
-        STRING_AGG(DISTINCT base_agg.years, ',') AS years
+        STRING_AGG(DISTINCT base_agg.years, ',') AS years,
+        ds.variables_measured AS measured_properties
       ${from}
-      GROUP BY ds.slug
+      GROUP BY ds.slug, ds.variables_measured
     `;
 
     const results = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
@@ -159,6 +160,7 @@ export default class SoilDataStorage {
       id: row.dataset_slug,
       depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
       years: distinctSorted(numbers(row.years)),
+      measured_properties: row.measured_properties ?? [],
     }));
   };
 
@@ -319,6 +321,7 @@ export default class SoilDataStorage {
         ds.slug AS dataset_id,
         ds.name AS dataset_name,
         sp.slug AS soil_property,
+        proc.slug AS procedure,
         ${EFFECTIVE_RASTER_LAYER.minDepth} AS min_depth,
         ${EFFECTIVE_RASTER_LAYER.maxDepth} AS max_depth,
         ${EFFECTIVE_RASTER_LAYER.start} AS min_sampling_date,
@@ -329,6 +332,7 @@ export default class SoilDataStorage {
       INNER JOIN ${schema}.raster_layers rl ON rl.id = sl.id
       INNER JOIN ${schema}.datasets ds ON ds.id = rl.dataset_id
       INNER JOIN ${schema}.soil_properties sp ON sp.id = rl.soil_property_id
+      LEFT JOIN ${schema}.procedures proc ON proc.id = rl.procedure_id AND proc.deleted_at IS NULL
       ORDER BY ds.name, sp.slug, min_depth, min_sampling_date, rl.id
     `;
 
@@ -343,6 +347,7 @@ export default class SoilDataStorage {
       dataset_name: row.dataset_name,
       data_type: GISDataType.RASTER,
       soil_properties: [row.soil_property],
+      procedures: row.procedure ? [row.procedure] : [],
       min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
       max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
       min_sampling_date: row.min_sampling_date,

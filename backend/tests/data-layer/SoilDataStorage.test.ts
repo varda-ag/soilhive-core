@@ -136,6 +136,7 @@ describe('SoilDataStorage class', () => {
             { min_depth: 5, max_depth: 15 },
           ],
           years: [2021],
+          measured_properties: [],
         },
         {
           id: second.slug,
@@ -144,6 +145,7 @@ describe('SoilDataStorage class', () => {
             { min_depth: 5, max_depth: 15 },
           ],
           years: [2022],
+          measured_properties: [],
         },
       ].sort((a, b) => a.id.localeCompare(b.id)),
     );

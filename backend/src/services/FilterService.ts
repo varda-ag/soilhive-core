@@ -16,6 +16,7 @@ import {
   VectorFilterLayer,
   DataFilter,
 } from '../interfaces/DatasetFilter';
+import { MeasuredProperty } from '../interfaces/Dataset';
 import { RequestData } from '../interfaces/RequestData';
 import { ErrorResponse } from '../utils/error';
 import { mergeMin, mergeMax } from '../utils/utils';
@@ -88,6 +89,13 @@ export const derivedFilterNamespace = (source: DerivedFilterSource): string =>
 /** The key the stored `filter` jsonb names its source with, in place of geometries. */
 const derivedFilterSourceKey = (source: DerivedFilterSource): Record<string, string> =>
   'fileId' in source ? { source_file_id: source.fileId } : { source_raster_filter_id: source.rasterFilterId };
+
+/** The distinct procedure slugs, sorted, that `measured` pairs with one of `soilProperties`; a pair with no procedure gives none. */
+const proceduresOf = (measured: MeasuredProperty[], soilProperties: string[]): string[] => {
+  const wanted = new Set(soilProperties);
+  const procedures = measured.filter(pair => wanted.has(pair.soil_property_id) && pair.procedure_id).map(pair => pair.procedure_id);
+  return [...new Set(procedures)].sort();
+};
 
 export default class FilterService {
   insertUserGeometry = async (requestData: RequestData, geometry: Polygon | MultiPolygon): Promise<{ id: string; area: number }> => {
@@ -409,17 +417,19 @@ export default class FilterService {
     const vectorLayers: VectorFilterLayer[] = vectorDatasets
       .map(ds => {
         const buckets = bucketsById.get(ds.id);
+        const soilProperties = ds.soil_properties ?? [];
         return {
           dataset_id: ds.id,
           dataset_name: ds.name,
           data_type: ds.data_type as VectorFilterLayer['data_type'],
-          soil_properties: ds.soil_properties ?? [],
+          soil_properties: soilProperties,
           min_depth: ds.min_depth ?? null,
           max_depth: ds.max_depth ?? null,
           min_sampling_date: ds.min_sampling_date ?? null,
           max_sampling_date: ds.max_sampling_date ?? null,
           depth_ranges: buckets?.depth_ranges ?? [],
           years: buckets?.years ?? [],
+          procedures: proceduresOf(buckets?.measured_properties ?? [], soilProperties),
         };
       })
       .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));

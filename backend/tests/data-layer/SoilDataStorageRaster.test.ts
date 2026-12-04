@@ -530,6 +530,7 @@ describe('SoilDataStorage.filterRasterLayers', () => {
         dataset_name: 'raster-rows-ds',
         data_type: GISDataType.RASTER,
         soil_properties: [top.soil_property.slug],
+        procedures: [],
         min_depth: 0,
         max_depth: 30,
         min_sampling_date: '2010',
@@ -539,6 +540,18 @@ describe('SoilDataStorage.filterRasterLayers', () => {
       },
       expect.objectContaining({ id: deep.id, min_depth: 30, max_depth: 60, soil_properties: [deep.soil_property.slug] }),
     ]);
+  });
+
+  it("lists the slug of a Raster Layer's procedure", async () => {
+    const layer = await addFixtureLayer('layers-procedure.tif', { laboratoryMethod: 'Raster Rows Lab Method' });
+    const [{ slug }] = await (
+      await getEntityManager()
+    ).query(`SELECT p.slug FROM raster_layers rl JOIN procedures p ON p.id = rl.procedure_id WHERE rl.id = $1`, [layer.id]);
+
+    const layers = await sds.filterRasterLayers(await getEntityManager(), await makeFilter(fixtureBox()));
+
+    expect(slug).toEqual(expect.any(String));
+    expect(layers).toEqual([expect.objectContaining({ id: layer.id, procedures: [slug] })]);
   });
 
   it('drops a Raster Layer outside the depth criterion', async () => {

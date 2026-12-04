@@ -778,9 +778,10 @@ describe('Testing /data-filters routes', () => {
         max_depth: ds.max_depth,
         min_sampling_date: ds.min_sampling_date,
         max_sampling_date: ds.max_sampling_date,
-        // Not on /coverage: see the depth_ranges and years tests
+        // Not on /coverage: see the depth_ranges, years and procedures tests
         depth_ranges: expect.any(Array),
         years: expect.any(Array),
+        procedures: expect.any(Array),
       };
     };
 
@@ -850,6 +851,30 @@ describe('Testing /data-filters routes', () => {
       expect(res.body).toHaveLength(1);
       expect(res.body[0]).toMatchObject({ dataset_id: dataset.slug, min_depth: 0, max_depth: 20 });
       expect([...res.body[0].soil_properties].sort()).toEqual(['prop_a', 'prop_b']);
+    });
+
+    it('lists the procedures the Dataset measures its matching soil properties with, from its measured properties', async () => {
+      // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
+      const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 3, soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'] });
+      dataset.measured_properties = [
+        { soil_property_id: 'prop_b', procedure_id: 'proc-y' },
+        { soil_property_id: 'prop_a', procedure_id: 'proc-x' },
+        { soil_property_id: 'prop_b', procedure_id: 'proc-x' },
+        { soil_property_id: 'prop_a', procedure_id: null as unknown as string },
+        { soil_property_id: 'prop_c', procedure_id: 'proc-z' },
+      ];
+      await dataset.save();
+
+      const narrowed = await request(app)
+        .get(`/data-filters/${await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] })}/layers`)
+        .expect(StatusCodes.OK);
+      const all = await request(app)
+        .get(`/data-filters/${await postFilter({ data_types: [GISDataType.POINT] })}/layers`)
+        .expect(StatusCodes.OK);
+
+      // prop_c is out of the depth criterion, so its proc-z is too; the pair with no procedure gives none
+      expect(narrowed.body).toEqual([expect.objectContaining({ dataset_id: dataset.slug, procedures: ['proc-x', 'proc-y'] })]);
+      expect(all.body).toEqual([expect.objectContaining({ dataset_id: dataset.slug, procedures: ['proc-x', 'proc-y', 'proc-z'] })]);
     });
 
     it('gives an undated Layer the Dataset reference period, as coverage does', async () => {
