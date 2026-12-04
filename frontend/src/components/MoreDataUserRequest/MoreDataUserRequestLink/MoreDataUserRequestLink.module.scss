@@ -1,12 +1,4 @@
-// The pin is part of the label's first line rather than a flex item beside it: a label on more
-// than one line fills all the width left and centres its lines in it, away from a pin beside it
-.Pin {
-  width: 1rem;
-  height: 1rem;
-  margin-right: 0.25rem;
-  // Centred on the first line: from the line's top, half of what the line is taller than the icon.
-  // The first value is for browsers without the `lh` unit, from the Button's 150% line height
-  vertical-align: top;
-  margin-top: calc((1.5em - 1rem) / 2);
-  margin-top: calc((1lh - 1rem) / 2);
+// Always on one line, the pin beside the text
+.Link {
+  white-space: nowrap;
 }

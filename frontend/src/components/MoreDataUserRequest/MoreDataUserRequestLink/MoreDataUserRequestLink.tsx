@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import classnames from 'classnames';
 
 import PinIcon from 'assets/icons/small-map-pin-icon.svg?react';
 import { Button } from 'components/UI';
@@ -23,11 +24,15 @@ export function MoreDataUserRequestLink({ label, className }: Props) {
   }
   return (
     <>
-      <Button type="tertiary" size="tiny" className={className} dataTestId="sh-more-data-user-request-link" onClick={() => setIsOpen(true)}>
-        <span>
-          <PinIcon className={styles.Pin} />
-          {label}
-        </span>
+      <Button
+        type="tertiary"
+        size="tiny"
+        className={classnames(styles.Link, className)}
+        dataTestId="sh-more-data-user-request-link"
+        onClick={() => setIsOpen(true)}
+      >
+        <PinIcon />
+        {label}
       </Button>
       {isOpen && <MoreDataUserRequest onClose={() => setIsOpen(false)} />}
     </>
