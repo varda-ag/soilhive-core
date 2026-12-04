@@ -1,4 +1,5 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { Suspense } from 'react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { area } from '@turf/turf';
 
 import { AreaInfoContent } from 'components/Map/AreaInfo/AreaInfoContent/AreaInfoContent';
@@ -166,6 +167,32 @@ describe('AreaInfoContent', () => {
       expect(screen.getByText('plugin card')).toBeInTheDocument();
       expect(screen.getByTestId('download-button')).toBeInTheDocument();
       error.mockRestore();
+    });
+
+    it('hides only a card that suspends, not the page around it, and shows the card once it is ready', async () => {
+      let resolve!: () => void;
+      const pending = new Promise<void>(r => (resolve = r));
+      let isReady = false;
+      const Suspending = () => {
+        if (!isReady) throw pending;
+        return <div>late card</div>;
+      };
+      (useMapInfoCardsHook as jest.Mock).mockReturnValue({ cards: [{ key: 'late', Page: Suspending, context }] });
+
+      render(
+        <Suspense fallback={<div>app fallback</div>}>
+          <AreaInfoContent selection={emptySelection} />
+        </Suspense>,
+      );
+
+      expect(screen.queryByText('app fallback')).not.toBeInTheDocument();
+      expect(screen.queryByText('late card')).not.toBeInTheDocument();
+      expect(screen.getByTestId('download-button')).toBeInTheDocument();
+
+      isReady = true;
+      await act(async () => resolve());
+
+      expect(screen.getByText('late card')).toBeInTheDocument();
     });
   });
 });

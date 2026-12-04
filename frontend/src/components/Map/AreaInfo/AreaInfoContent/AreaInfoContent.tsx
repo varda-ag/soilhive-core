@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { Suspense, useCallback, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import classnames from 'classnames';
 import { area } from '@turf/turf';
@@ -74,9 +74,14 @@ export function AreaInfoContent({ selection, locationName }: Props) {
         )}
       </div>
       {cards.map(({ key, Page, context }) => (
-        // A plugin bug renders nothing instead of breaking the map page.
+        // A plugin bug renders nothing instead of breaking the map page. A card that suspends (e.g. a
+        // useTranslation loading a namespace the plugin did not register for the visitor's language)
+        // hides only itself until it is ready: without its own Suspense it reached the app's root one
+        // and the whole page went blank.
         <ErrorBoundary key={key}>
-          <Page context={context} />
+          <Suspense fallback={null}>
+            <Page context={context} />
+          </Suspense>
         </ErrorBoundary>
       ))}
       <div className={styles.AreaInfoFooter}>
