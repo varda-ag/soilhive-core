@@ -30,6 +30,11 @@ export const getDataFilterDatasets = async (req: Request, res: Response) => {
   res.json(data);
 };
 
+export const getDataFilterLayers = async (req: Request, res: Response) => {
+  const data = await filterService.getLayers(req.customData, req.params['filterId']! as string);
+  res.json(data);
+};
+
 export const getDataFilterGeometries = async (req: Request, res: Response) => {
   const limit = Number(req.query['limit'] ?? 100);
   const cursor = req.query['cursor'] as string | undefined;

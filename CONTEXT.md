@@ -249,11 +249,11 @@ The share or number of a variable's values in each **Class**, per **Aggregation 
 _Avoid_: Histogram (system-chosen bins, not caller-named Classes), classification, breakdown, variable distribution ("variable" is the parameter's name, not a domain term)
 
 **Year Window**:
-N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 2019–2021), so a year always falls in the same window. Observations with no recorded year get their own bucket. `time_aggregation: "none"` pools every year, the no-year bucket included, into one.
+N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 2019–2021), so a year always falls in the same window. Observations with no recorded year get their own bucket. `time_aggregation: "none"` pools every year, the no-year bucket included, into one. A vector record of `/data-filters/{filterId}/layers` lists single years instead: every year a matching Layer's effective period overlaps.
 _Avoid_: Period, epoch, time bucket, time aggregation (the parameter that sets N, not the window)
 
 **Standard Depth Range**:
-One of the GlobalSoilMap ranges (0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm, deeper than 200). An Observation belongs to the one range holding its Layer's depth midpoint, so a 0–30 cm composite is reported at 15–30 cm.
+One of the GlobalSoilMap ranges (0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm, deeper than 200). An Observation belongs to the one range holding its Layer's depth midpoint, so a 0–30 cm composite is reported at 15–30 cm. A vector record of `/data-filters/{filterId}/layers` lists instead every range its Layers overlap, because a **Filter** matches depth by overlap.
 _Avoid_: Depth interval (a Layer's own `min_depth`–`max_depth`), horizon (a pedological layer, not a fixed range), depth bucket, depth aggregation
 
 **Value Range**:

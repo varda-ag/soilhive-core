@@ -1,5 +1,6 @@
 import { DATA_ACCESS_ITEMS, DATA_TYPE_ITEMS } from 'configuration/filters';
 import { IngestionStatus, type BoundingBox, type Dataset, type SoilProperty } from 'types/backend';
+import { htmlToText } from 'utilities/htmlToText';
 
 export const CATALOGUE_PAGE_SIZE = 5;
 
@@ -81,17 +82,19 @@ export function toCatalogueDatasets(datasets: Dataset[], allSoilProperties: Soil
         .filter(property => propertyIds.has(property.id))
         .map(property => ({ id: property.id, name: property.property_name }));
       const dataTypeLabel = DATA_TYPE_ITEMS.find(item => item.id === dataset.gis_datatype)?.label ?? null;
+      // The card shows text alone: a description is the Metadata page's rich text
+      const name = htmlToText(dataset.name);
+      const fullName = dataset.full_name ? htmlToText(dataset.full_name) || null : null;
+      const description = dataset.description ? htmlToText(dataset.description) || null : null;
       const searchText = normaliseSearchText(
-        [dataset.name, dataset.full_name, dataset.description, dataTypeLabel, ...soilProperties.map(property => property.name)]
-          .filter(Boolean)
-          .join(' '),
+        [name, fullName, description, dataTypeLabel, ...soilProperties.map(property => property.name)].filter(Boolean).join(' '),
       );
 
       return {
         id: dataset.id,
-        name: dataset.name,
-        fullName: dataset.full_name ?? null,
-        description: dataset.description ?? null,
+        name,
+        fullName,
+        description,
         dataType: dataset.gis_datatype ?? null,
         dataTypeLabel,
         soilProperties,

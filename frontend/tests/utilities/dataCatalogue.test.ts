@@ -76,6 +76,26 @@ describe('toCatalogueDatasets', () => {
     expect(result.dataTypeLabel).toBe('Polygonal');
     expect(result.isPrivate).toBe(true);
   });
+
+  it('keeps only the text of the name, full name and rich-text description, and searches that alone', () => {
+    const results = toCatalogueDatasets([
+      dataset({
+        id: 'earthworms',
+        name: 'Earthworms <b>Paraná</b>',
+        full_name: '<i>Earthworms</i> of Paraná',
+        description: '<p>Studies in <span style="color: red">Paraná</span>.</p><p>Chemical data: pH &gt; 5.</p>',
+      }),
+      dataset({ id: 'empty', description: '<p><br></p>' }),
+    ]);
+    const [earthworms, empty] = results;
+
+    expect(earthworms.name).toBe('Earthworms Paraná');
+    expect(earthworms.fullName).toBe('Earthworms of Paraná');
+    expect(earthworms.description).toBe('Studies in Paraná. Chemical data: pH > 5.');
+    expect(empty.description).toBeNull();
+    expect(searchCatalogue(results, 'span')).toEqual([]);
+    expect(searchCatalogue(results, 'parana data').map(d => d.id)).toEqual(['earthworms']);
+  });
 });
 
 describe('searchCatalogue', () => {

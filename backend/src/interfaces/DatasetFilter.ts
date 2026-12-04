@@ -1,6 +1,7 @@
 import { Polygon, MultiPolygon } from 'geojson';
 import { GISDataType, IngestionStatus } from '../types/data';
 import { SoilPropertyClasses } from './SoilProperty';
+import type { MeasuredProperty } from './Dataset';
 
 export interface FilterCriteria {
   data_types?: GISDataType[]; // Enum
@@ -45,6 +46,21 @@ export interface FilteredDatasetSummary extends FilterCriteria {
   raster_layer_count?: number;
 }
 
+/** A Standard Depth Range, in cm; `max_depth` is null for the open one. */
+export interface DepthRange {
+  min_depth: number;
+  max_depth: number | null;
+}
+
+/** The Standard Depth Ranges and years a vector Dataset's matching Layers overlap. */
+export interface VectorDatasetBuckets {
+  id: string; // the Dataset's slug
+  depth_ranges: DepthRange[];
+  years: number[];
+  // The Dataset's (soil property, procedure) slug pairs, over all its data
+  measured_properties: MeasuredProperty[];
+}
+
 export interface FilteredData {
   datasets: FilteredDatasetSummary[];
   raster_filters: Record<string, number[]>;
@@ -60,6 +76,46 @@ export interface FilteredDataset {
   // PUBLISHED, or LOADED for a Privileged caller (listedDatasetStatuses)
   status: IngestionStatus;
 }
+
+/** A Raster Layer a Filter matches, as /layers lists it: no storage details. */
+export interface RasterFilterLayer {
+  id: string;
+  dataset_id: string; // the Dataset's slug
+  dataset_name: string;
+  data_type: GISDataType.RASTER;
+  soil_properties: [string]; // the slug of the layer's one soil property, as a list like a vector record's
+  procedures: string[]; // the slug of the layer's procedure, or none
+  // Effective values: the Dataset's when the layer records none
+  min_depth: number | null;
+  max_depth: number | null;
+  min_sampling_date: string | null;
+  max_sampling_date: string | null;
+  is_categorical: boolean;
+  resolution_m: number;
+}
+
+/** A vector Dataset a Filter matches, with its facets as they match the Filter (as /coverage gives them). */
+export interface VectorFilterLayer {
+  dataset_id: string; // the Dataset's slug
+  dataset_name: string;
+  data_type: GISDataType.POINT | GISDataType.POLYGONAL;
+  soil_properties: string[]; // slugs
+  // Effective values: the Dataset's when a Layer records none
+  min_depth: number | null;
+  max_depth: number | null;
+  min_sampling_date: string | null;
+  max_sampling_date: string | null;
+  // The Standard Depth Ranges a matching Layer overlaps (effective depth)
+  depth_ranges: DepthRange[];
+  // The years a matching Layer's period overlaps (effective period)
+  years: number[];
+  // Slugs of the procedures the Dataset measures `soil_properties` with: from its measured
+  // properties, so over all its data, not narrowed by AOI, depth or date
+  procedures: string[];
+}
+
+/** A layer matching a Filter: a vector Dataset, or one Raster Layer. `data_type` tells them apart. */
+export type FilterLayer = VectorFilterLayer | RasterFilterLayer;
 
 export interface FilteredRasterLayer {
   id: string;

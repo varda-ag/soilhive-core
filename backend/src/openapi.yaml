@@ -2398,6 +2398,41 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /data-filters/{filterId}/layers:
+    parameters:
+      - name: filterId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Unique filter identifier
+    get:
+      x-eov-operation-handler: controllers/data-filters
+      x-eov-operation-id: getDataFilterLayers
+      summary: Lists the layers matching the filter
+      description: >-
+        One `vector` record per point or polygonal dataset matching the filter, sorted by dataset name,
+        then one `raster` record per Raster Layer matching the filter: the layers the coverage counts.
+        PUBLISHED datasets, and LOADED ones too for a data-admin, super-admin or internal-request caller,
+        as the coverage does.
+      tags:
+        - data-filters
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        '200':
+          description: The vector datasets, then the Raster Layers, matching the filter
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FilterLayer'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /data-filters/{filterId}/geometries:
     parameters:
       - name: filterId
@@ -3998,6 +4033,156 @@ components:
             The dataset's ingestion status. LOADED only for a data-admin, super-admin or
             internal-request caller, who is shown loaded datasets not yet published, dataset versions
             included; PUBLISHED for everyone else.
+
+    FilterLayer:
+      oneOf:
+        - $ref: '#/components/schemas/VectorFilterLayer'
+        - $ref: '#/components/schemas/RasterFilterLayer'
+      discriminator:
+        propertyName: data_type
+        mapping:
+          point: '#/components/schemas/VectorFilterLayer'
+          polygonal: '#/components/schemas/VectorFilterLayer'
+          raster: '#/components/schemas/RasterFilterLayer'
+
+    VectorFilterLayer:
+      type: object
+      required:
+        - dataset_id
+        - dataset_name
+        - data_type
+        - soil_properties
+        - min_depth
+        - max_depth
+        - min_sampling_date
+        - max_sampling_date
+        - depth_ranges
+        - years
+        - procedures
+      properties:
+        dataset_id:
+          type: string
+          description: Dataset identifier (slug)
+        dataset_name:
+          type: string
+        data_type:
+          type: string
+          enum: [point, polygonal]
+        soil_properties:
+          type: array
+          items:
+            type: string
+          description: Slugs of the soil properties the Dataset has that match the filter
+        min_depth:
+          type: number
+          nullable: true
+          description: Smallest minimum depth (cm) of the matching layers; a layer with none takes its dataset's
+        max_depth:
+          type: number
+          nullable: true
+          description: Largest maximum depth (cm) of the matching layers; a layer with none takes its dataset's
+        min_sampling_date:
+          type: string
+          nullable: true
+          description: Earliest sampling date of the matching layers; a layer with none takes its dataset's reference period
+        max_sampling_date:
+          type: string
+          nullable: true
+          description: Latest sampling date of the matching layers; a layer with none takes its dataset's reference period
+        depth_ranges:
+          type: array
+          description: >-
+            Standard Depth Ranges (cm) that at least one matching layer overlaps, sorted by min_depth; a layer with no
+            depth takes its dataset's
+          items:
+            type: object
+            required:
+              - min_depth
+              - max_depth
+            properties:
+              min_depth:
+                type: number
+              max_depth:
+                type: number
+                nullable: true
+                description: Null for the open range (more than 200 cm)
+        years:
+          type: array
+          description: >-
+            Years, sorted, that the period of at least one matching layer overlaps; a layer with no sampling date takes
+            its dataset's reference period
+          items:
+            type: integer
+        procedures:
+          type: array
+          description: >-
+            Slugs, sorted, of the procedures the Dataset measures soil_properties with. Taken from the Dataset's measured
+            properties, so over all its data: not narrowed by the filter's area, depth or dates
+          items:
+            type: string
+
+    RasterFilterLayer:
+      type: object
+      required:
+        - id
+        - dataset_id
+        - dataset_name
+        - data_type
+        - soil_properties
+        - procedures
+        - min_depth
+        - max_depth
+        - min_sampling_date
+        - max_sampling_date
+        - is_categorical
+        - resolution_m
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Raster Layer identifier
+        dataset_id:
+          type: string
+          description: Dataset identifier (slug)
+        dataset_name:
+          type: string
+        data_type:
+          type: string
+          enum: [raster]
+        soil_properties:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+          description: The slug of the layer's soil property, as a one-item list like a vector record's
+        procedures:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+          description: The slug of the layer's procedure, or an empty list when it has none
+        min_depth:
+          type: integer
+          nullable: true
+          description: The layer's minimum depth (cm), or its dataset's when the layer has none
+        max_depth:
+          type: integer
+          nullable: true
+          description: The layer's maximum depth (cm), or its dataset's when the layer has none
+        min_sampling_date:
+          type: string
+          nullable: true
+          description: The layer's reference period start, or its dataset's when the layer has none
+        max_sampling_date:
+          type: string
+          nullable: true
+          description: The layer's reference period stop, or its dataset's when the layer has none
+        is_categorical:
+          type: boolean
+        resolution_m:
+          type: integer
+          description: Pixel size in metres
 
     FilteredDatasetSummary:
       allOf:
