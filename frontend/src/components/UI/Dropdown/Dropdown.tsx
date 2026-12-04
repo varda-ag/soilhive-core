@@ -10,6 +10,7 @@ import ArrowUpIcon from '../assets/icons/dropdown-arrow-up-icon.svg?react';
 import { FormFieldWrapper } from '../FormFieldWrapper/FormFieldWrapper';
 import { Menu } from '../Menu/Menu';
 import type { ComponentSizeType, MenuOption } from '../types';
+import { isInIframe } from 'utilities/embedding';
 
 import styles from './Dropdown.module.scss';
 
@@ -37,12 +38,35 @@ interface Props {
   isSearchable?: boolean;
   // Shown in place of the menu while no option's name has the typed text.
   noMatchesMessage?: string;
+  // In px. The open menu is at least this wide, past the field if need be, and inside the window.
+  menuMinWidth?: number;
   onChange: (selectedOption: string | string[], name?: string) => void;
 }
 
 // Text as the search compares it: in lower case, without accents, and with plain apostrophes, so
 // "turk" finds "Türkiye" and "cote d'ivoire" finds "Côte d’Ivoire"
 const searchableText = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").toLowerCase();
+
+const WINDOW_MARGIN = 8;
+
+// As wide as the field, or as menuMinWidth: then lined up with the field's left edge, or its right
+// edge when it would go past the window
+const menuPlacement = (rect: DOMRect, minWidth?: number): CSSProperties => {
+  const fieldWidth = rect.width + 4;
+  if (!minWidth || minWidth <= fieldWidth) return { left: rect.left - 2, width: fieldWidth };
+  const width = Math.max(fieldWidth, Math.min(minWidth, window.innerWidth - 2 * WINDOW_MARGIN));
+  const left = rect.left - 2 + width > window.innerWidth - WINDOW_MARGIN ? rect.right + 2 - width : rect.left - 2;
+  return { left: Math.max(WINDOW_MARGIN, left), width };
+};
+
+// With less room than this below the field, the menu opens above it: the menu's max-height
+const MIN_SPACE_BELOW = 240;
+
+// Fixed to the window, under the field or above it
+const menuStyleFor = (rect: DOMRect, isAbove: boolean, minWidth?: number): CSSProperties =>
+  isAbove
+    ? { position: 'fixed', bottom: window.innerHeight - rect.top + 2, ...menuPlacement(rect, minWidth) }
+    : { position: 'fixed', top: rect.bottom + 2, ...menuPlacement(rect, minWidth) };
 
 export function Dropdown({
   className,
@@ -65,6 +89,7 @@ export function Dropdown({
   showSelectedCheckIcon = false,
   isSearchable = false,
   noMatchesMessage,
+  menuMinWidth,
   onChange,
 }: Props) {
   const getOptionsData = useCallback(
@@ -77,6 +102,8 @@ export function Dropdown({
   const [currentValues, setCurrentValues] = useState<string[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  // The menu is open but hidden while it is checked against what the visitor sees (in an iframe)
+  const [isPlacingMenu, setIsPlacingMenu] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -117,20 +144,19 @@ export function Dropdown({
     if (isOpen || isDisabled || isReadOnly) return;
     if (dropdownRef.current) {
       const rect = dropdownRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      if (spaceBelow < 240) {
-        setMenuStyle({ position: 'fixed', bottom: window.innerHeight - rect.top + 2, left: rect.left - 2, width: rect.width + 4 });
-      } else {
-        setMenuStyle({ position: 'fixed', top: rect.bottom + 2, left: rect.left - 2, width: rect.width + 4 });
-      }
+      const isAbove = window.innerHeight - rect.bottom < MIN_SPACE_BELOW;
+      setMenuStyle(menuStyleFor(rect, isAbove, menuMinWidth));
+      // In an iframe the window is the whole page, not the part of it the visitor sees
+      setIsPlacingMenu(!isAbove && isInIframe() && typeof IntersectionObserver !== 'undefined');
     }
     inputRef.current?.focus();
     setIsOpen(true);
-  }, [isOpen, isDisabled, isReadOnly]);
+  }, [isOpen, isDisabled, isReadOnly, menuMinWidth]);
 
   // Closing drops the typed text.
   const closeDropdown = useCallback(() => {
     setIsOpen(false);
+    setIsPlacingMenu(false);
     setSearchText('');
   }, []);
 
@@ -213,6 +239,23 @@ export function Dropdown({
     };
   }, [isOpen, closeDropdown]);
 
+  // In an iframe, the menu opening below the field moves above it when what the visitor sees cuts it
+  // off below. The observer clips the menu by the top-level window, even through a cross-origin frame.
+  useEffect(() => {
+    const menu = portalRef.current;
+    if (!isOpen || !isPlacingMenu || !menu) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      observer.disconnect();
+      const isCutOffBelow = !!entry && (!entry.isIntersecting || entry.intersectionRect.bottom < entry.boundingClientRect.bottom - 1);
+      if (isCutOffBelow && dropdownRef.current) {
+        setMenuStyle(menuStyleFor(dropdownRef.current.getBoundingClientRect(), true, menuMinWidth));
+      }
+      setIsPlacingMenu(false);
+    });
+    observer.observe(menu);
+    return () => observer.disconnect();
+  }, [isOpen, isPlacingMenu, menuMinWidth]);
+
   useEffect(() => {
     if (Array.isArray(value)) {
       setCurrentValues(value);
@@ -246,6 +289,7 @@ export function Dropdown({
           { [styles.Disabled]: isDisabled },
           { [styles.ReadOnly]: isReadOnly },
           { [styles.Searchable]: isSearchable },
+          { [styles.Multiselect]: isMultiselect },
           inputClassName,
         )}
         ref={dropdownRef}
@@ -289,7 +333,7 @@ export function Dropdown({
           createPortal(
             <div
               ref={portalRef}
-              style={menuStyle}
+              style={isPlacingMenu ? { ...menuStyle, visibility: 'hidden' } : menuStyle}
               className={classnames(styles.PortalMenu, { [styles.Hidden]: hasNoMatches && !noMatchesMessage })}
             >
               {/* Hidden, not unmounted, while nothing matches: the Menu reads the selected option only once. */}

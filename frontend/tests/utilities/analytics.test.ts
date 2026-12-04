@@ -9,6 +9,7 @@ import {
   loadGoogleTagManager,
   startGoogleTagManager,
   trackEvent,
+  trackFilterChange,
   trackMapFilterChange,
   updateAnalyticsConsent,
 } from '../../src/utilities/analytics';
@@ -233,7 +234,7 @@ describe('diffFilterValues', () => {
   });
 });
 
-describe('trackMapFilterChange', () => {
+describe('trackMapFilterChange and trackFilterChange', () => {
   beforeEach(() => {
     document.head.querySelectorAll('script').forEach(s => s.remove());
     document.head.appendChild(document.createElement('script'));
@@ -253,6 +254,14 @@ describe('trackMapFilterChange', () => {
       { event: 'map_filter_change', analytics: { filter_name: 'data_type', filter_value: 'raster', filter_action: 'add' } },
       { event: 'map_filter_change', analytics: { filter_name: 'data_type', filter_value: 'polygonal', filter_action: 'add' } },
       { event: 'map_filter_change', analytics: { filter_name: 'data_type', filter_value: 'point', filter_action: 'remove' } },
+    ]);
+  });
+
+  it('sends the event it is given', () => {
+    trackFilterChange('catalogue_filter_change', 'soil_property', ['Nitrogen'], []);
+    const events = ((window as WindowWithDataLayer).dataLayer as Record<string, unknown>[]).filter(entry => entry.event);
+    expect(events.slice(1)).toEqual([
+      { event: 'catalogue_filter_change', analytics: { filter_name: 'soil_property', filter_value: 'Nitrogen', filter_action: 'remove' } },
     ]);
   });
 });

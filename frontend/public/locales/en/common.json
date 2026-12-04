@@ -8,7 +8,8 @@
         "legal": "SoilHive - Legal",
         "terms_of_use": "SoilHive - Terms of Use",
         "privacy_policy": "SoilHive - Privacy Policy",
-        "admin": "SoilHive - Admin"
+        "admin": "SoilHive - Admin",
+        "data_catalogue": "SoilHive - Data catalogue"
     },
     "auth": {
         "login": "Log in",
@@ -31,6 +32,7 @@
     "logo": "Logo",
     "nav_menu": {
         "home": "Home",
+        "data_catalogue": "Data catalogue",
         "legal": "Legal",
         "terms": "Terms of use",
         "privacy_policy": "Privacy policy",
@@ -138,9 +140,9 @@
         "title": "Privacy Policy"
     },
     "legal_page": {
-        "latest_update": "Latest update: {{date}}",
-        "footer_website_text": "Varda Foundation website",
-        "footer_contact_text": "Contact us",
-        "footer_copy": "SoilHive is a Varda Foundation platform"
+        "latest_update": "Latest update: {{date}}"
+    },
+    "site_footer": {
+        "copy": "© {{year}} SoilHive is a Varda Foundation service."
     }
 }

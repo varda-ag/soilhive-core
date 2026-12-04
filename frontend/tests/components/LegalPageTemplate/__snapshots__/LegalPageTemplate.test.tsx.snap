@@ -44,62 +44,25 @@ exports[`LegalPageTemplate component matches snapshot 1`] = `
       />
     </main>
     <footer
-      class="Footer"
+      class="Footer Footer"
     >
       <div
-        class="Links"
-      >
-        <a
-          class="Link"
-          href="https://www.varda.ag/"
-          rel="noreferrer"
-          target="_blank"
-        >
-          Varda Foundation website
-        </a>
-        <a
-          class="Link"
-          href="https://www.varda.ag/#contact"
-          rel="noreferrer"
-          target="_blank"
-        >
-          Contact us
-        </a>
-      </div>
-      <div
-        class="Bottom"
+        class="Container"
       >
         <p
           class="Copy"
         >
-          SoilHive is a Varda Foundation platform
+          © {{year}} SoilHive is a Varda Foundation service.
+           
+          <a
+            class="Link"
+            href="http://localhost"
+            rel="noreferrer"
+            target="_blank"
+          >
+            http://localhost
+          </a>
         </p>
-        <div
-          class="Social"
-        >
-          <a
-            href="https://www.linkedin.com/company/varda-field-data-exchange/"
-            rel="noreferrer"
-            target="_blank"
-          >
-            <svg
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-          </a>
-          <a
-            href="https://www.youtube.com/channel/UCFx4LohqvmBJHyIYChBiong"
-            rel="noreferrer"
-            target="_blank"
-          >
-            <svg
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-          </a>
-        </div>
       </div>
     </footer>
   </div>

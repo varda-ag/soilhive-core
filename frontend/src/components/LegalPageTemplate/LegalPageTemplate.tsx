@@ -2,8 +2,7 @@ import { useTranslation } from 'react-i18next';
 import Skeleton from 'react-loading-skeleton';
 
 import { htmlDisplay } from '../../utilities/html-display';
-import LinkedinIcon from 'assets/icons/linkedin-icon.svg?react';
-import YoutubeIcon from 'assets/icons/youtube-icon.svg?react';
+import { SiteFooter } from 'components/SiteFooter/SiteFooter';
 
 import styles from './LegalPageTemplate.module.scss';
 
@@ -37,27 +36,7 @@ export default function LegalPageTemplate({ htmlContent, title, bannerImage, lat
         <aside className={styles.Sidebar}></aside>
       </main>
 
-      <footer className={styles.Footer}>
-        <div className={styles.Links}>
-          <a href="https://www.varda.ag/" className={styles.Link} target="_blank" rel="noreferrer">
-            {t('legal_page.footer_website_text')}
-          </a>
-          <a href="https://www.varda.ag/#contact" className={styles.Link} target="_blank" rel="noreferrer">
-            {t('legal_page.footer_contact_text')}
-          </a>
-        </div>
-        <div className={styles.Bottom}>
-          <p className={styles.Copy}>{t('legal_page.footer_copy')}</p>
-          <div className={styles.Social}>
-            <a href="https://www.linkedin.com/company/varda-field-data-exchange/" target="_blank" rel="noreferrer">
-              <LinkedinIcon />
-            </a>
-            <a href="https://www.youtube.com/channel/UCFx4LohqvmBJHyIYChBiong" target="_blank" rel="noreferrer">
-              <YoutubeIcon />
-            </a>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter className={styles.Footer} />
     </div>
   );
 }

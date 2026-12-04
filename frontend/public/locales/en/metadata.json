@@ -74,6 +74,7 @@
     "variables_measured": "Variables measured:",
     "min_soil_depth_cm": "Min Soil Depth (cm):",
     "max_soil_depth_cm": "Max Soil Depth (cm):",
+    "visibility": "Visibility:",
     "gis_datatype": "GIS Data Type:",
     "spatial_resolution": "Spatial resolution:",
     "reference_period_start": "Reference coverage start:",
@@ -84,11 +85,10 @@
     "preprocessing_steps": "Preprocessing steps:",
     "related_resources": "Related resources:"
   },
+  "visibility_values": {
+    "public": "Public",
+    "private": "Private"
+  },
   "mandatory_properties_title": "MANDATORY PROPERTIES",
-  "optional_properties_title": "OPTIONAL PROPERTIES",
-  "footer": {
-    "varda_website": "Varda Foundation website",
-    "contact": "Contact us",
-    "copy": "SoilHive is a Varda Foundation platform"
-  }
+  "optional_properties_title": "OPTIONAL PROPERTIES"
 }

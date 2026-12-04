@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import HamburgerIcon from 'assets/icons/medium-hamburger-menu-icon.svg?react';
 import CloseIcon from 'assets/icons/medium-cross-menu-icon.svg?react';
 import PlanetIcon from 'assets/icons/planet-icon.svg?react';
+import BookOpenIcon from 'assets/icons/book-open-icon.svg?react';
 import ScalesIcon from 'assets/icons/scales-icon.svg?react';
 import AwardIcon from 'assets/icons/award-icon.svg?react';
 import LockIcon from 'assets/icons/lock-icon.svg?react';
@@ -20,7 +21,7 @@ import { useAuthContext } from '../../auth/AuthContextProvider';
 import useTheme from 'hooks/useTheme';
 import useRemotes from 'hooks/useRemotes';
 import useDevice from 'hooks/useDevice';
-import { PRIVACY_POLICY_ROUTE, TERMS_OF_USE_ROUTE } from 'configuration/routes';
+import { DATA_CATALOGUE_ROUTE, PRIVACY_POLICY_ROUTE, TERMS_OF_USE_ROUTE } from 'configuration/routes';
 import { isNewTabModule, isSinglePageModule } from 'utilities/moduleFederation';
 import type { NavMenuEntry } from 'types/components';
 import DropdownMenuItem from './DropdownMenuItem/DropdownMenuItem';
@@ -58,9 +59,15 @@ export default function Header() {
         type: 'internal',
         Icon: PlanetIcon,
       } as NavMenuEntry,
+      {
+        name: 'nav_menu.data_catalogue',
+        route: DATA_CATALOGUE_ROUTE,
+        type: 'internal',
+        Icon: BookOpenIcon,
+      } as NavMenuEntry,
     ];
 
-    // Adding plugins after Home
+    // Adding plugins after Home and the Data catalogue
     output.push(...pluginEntries);
 
     const children: NavMenuEntry[] = [];

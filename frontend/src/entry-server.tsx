@@ -6,14 +6,18 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
 import adminTranslations from '../public/locales/en/admin.json';
+import catalogueTranslations from '../public/locales/en/catalogue.json';
 import commonTranslations from '../public/locales/en/common.json';
 import metadataTranslations from '../public/locales/en/metadata.json';
 import { NotificationProvider, ThemeProvider } from './contexts';
 import MetadataPage from './pages/Metadata';
+import DataCataloguePage from './pages/DataCatalogue';
 import { ssrAuthStore } from './auth/ssrAuthStore';
 import { SsrAuthContextProvider } from './auth/AuthContextProvider';
 import { buildMetadataHeadHtml } from './utilities/buildMetadataHead';
-import { METADATA_ROUTE } from './configuration/routes';
+import { buildCatalogueHeadHtml } from './utilities/buildCatalogueHead';
+import { CATALOGUE_DATASETS_QUERY_KEY } from './hooks/useCatalogueDatasets';
+import { DATASETS_ROUTE, METADATA_ROUTE } from './configuration/routes';
 import { ROUTER_BASENAME, withBasePath } from './configuration/basePath';
 import type { Dataset } from 'types/backend';
 
@@ -25,6 +29,7 @@ if (!i18n.isInitialized) {
     resources: {
       en: {
         admin: adminTranslations,
+        catalogue: catalogueTranslations,
         common: commonTranslations,
         metadata: metadataTranslations,
       },
@@ -42,6 +47,7 @@ if (!i18n.isInitialized) {
  */
 const SSR_ROUTES: Record<string, React.ComponentType> = {
   [METADATA_ROUTE]: MetadataPage,
+  [DATASETS_ROUTE]: DataCataloguePage,
 };
 
 /**
@@ -65,12 +71,18 @@ function pathMatchesPattern(pattern: string, pathname: string): boolean {
   return re.test(pathname);
 }
 
+/** The pathname without one trailing slash, as react-router matches it: "/datasets/" is "/datasets" */
+export function withoutTrailingSlash(pathname: string): string {
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+}
+
 /**
  * Returns the matched route pattern (e.g. '/datasets/:id') for a given
- * pathname, or null if no SSR route matches.
+ * pathname, or null if no SSR route matches. A trailing slash is ignored.
  */
 export function matchSSRRoute(pathname: string): string | null {
-  return SSR_ROUTE_PATHS.find(p => pathMatchesPattern(p, pathname)) ?? null;
+  const path = withoutTrailingSlash(pathname);
+  return SSR_ROUTE_PATHS.find(p => pathMatchesPattern(p, path)) ?? null;
 }
 
 /**
@@ -90,13 +102,17 @@ export async function render(
   url: string,
   context?: { authToken?: string | null },
 ): Promise<{ html: string; dehydratedState: unknown; head: string } | { redirect: string } | null> {
-  const pathname = new URL(url, 'http://localhost').pathname;
+  // Without a trailing slash, so the datasetMatch below reads "/datasets/abc/" as "/datasets/abc"
+  const pathname = withoutTrailingSlash(new URL(url, 'http://localhost').pathname);
   const matchedPattern = matchSSRRoute(pathname);
   const PageComponent = matchedPattern ? SSR_ROUTES[matchedPattern] : null;
 
   if (!PageComponent) return null;
 
-  ssrAuthStore.set(context?.authToken ?? null);
+  // The Data catalogue renders as a signed-out visitor, the same for everyone (docs/adr/0088)
+  const isCatalogue = matchedPattern === DATASETS_ROUTE;
+  const authToken = isCatalogue ? null : (context?.authToken ?? null);
+  ssrAuthStore.set(authToken);
 
   const queryClient = new QueryClient();
 
@@ -104,7 +120,7 @@ export async function render(
 
   const buildHeaders = (): HeadersInit => {
     const headers: HeadersInit = { 'Content-Type': 'application/json' };
-    if (context?.authToken) headers['Authorization'] = `Bearer ${context.authToken}`;
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
     return headers;
   };
 
@@ -161,14 +177,40 @@ export async function render(
     }
   }
 
+  if (isCatalogue) {
+    await Promise.all([
+      queryClient.prefetchQuery({
+        queryKey: CATALOGUE_DATASETS_QUERY_KEY,
+        queryFn: async () => {
+          const res = await fetch(`${backendUrl}/datasets`, { headers: buildHeaders() });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        },
+      }),
+      // Without them the cards only lack their soil properties, which the browser fetches again
+      queryClient.prefetchQuery({
+        queryKey: ['soilProperties'],
+        queryFn: async () => {
+          const res = await fetch(`${backendUrl}/soil-properties`, { headers: buildHeaders() });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        },
+      }),
+    ]);
+
+    // The SPA shell then fetches them in the browser
+    if (!queryClient.getQueryData(CATALOGUE_DATASETS_QUERY_KEY)) {
+      ssrAuthStore.set(null);
+      return null;
+    }
+  }
+
   // Prefetch theme config so ThemeProvider has data during renderToString.
   // Logo is intentionally excluded — URL.createObjectURL() is browser-only.
   await queryClient.prefetchQuery({
     queryKey: ['/configs/theme'],
     queryFn: async () => {
-      const headers: HeadersInit = { 'Content-Type': 'application/json' };
-      if (context?.authToken) headers['Authorization'] = `Bearer ${context.authToken}`;
-      const res = await fetch(`${backendUrl}/configs/theme`, { headers });
+      const res = await fetch(`${backendUrl}/configs/theme`, { headers: buildHeaders() });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
@@ -178,6 +220,9 @@ export async function render(
   const dehydratedState = dehydrate(queryClient);
 
   let head = '';
+  if (isCatalogue) {
+    head = buildCatalogueHeadHtml(i18n.t('common:page_titles.data_catalogue'), i18n.t('catalogue:head_description'));
+  }
   if (datasetId) {
     const cachedDataset = queryClient.getQueryData<Dataset>(['dataset', datasetId]);
     if (cachedDataset?.name) {

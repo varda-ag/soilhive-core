@@ -110,57 +110,13 @@
   }
 }
 
+// At the bottom of the page when the text is short, its text lined up with the page's
 .Footer {
   margin-top: auto;
-  background-color: var(--color-brand-dark-green-1000);
-  padding: 3.125rem 0.875rem 1.5rem;
-  color: var(--color-neutral-white);
+  --site-footer-max-width: none;
+  --site-footer-inset: 1rem;
 
   @media (min-width: $bp-desktop) {
-    padding: 12.25rem 1.675rem 2.25rem 9.375rem;
-  }
-
-  .Links {
-    padding-bottom: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.5rem;
-
-    @media (min-width: $bp-desktop) {
-      padding-bottom: 1.5rem;
-      flex-direction: row;
-      justify-content: flex-end;
-      gap: 3.5rem;
-    }
-  }
-
-  .Link {
-    color: var(--color-neutral-white);
-  }
-
-  .Bottom {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-direction: column;
-    padding-top: 1rem;
-    gap: 1rem;
-    border-top: 1px solid var(--color-brand-dark-green-600);
-
-    @media (min-width: $bp-desktop) {
-      flex-direction: row;
-      align-items: flex-start;
-    }
-  }
-
-  .Social {
-    display: flex;
-    align-items: center;
-    gap: 1.25rem;
-
-    a {
-      color: var(--color-neutral-white);
-    }
+    --site-footer-inset: 9.375rem;
   }
 }

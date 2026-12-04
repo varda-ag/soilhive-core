@@ -259,6 +259,21 @@
                   {
                     "type": "TEMPLATE",
                     "key": "parameter",
+                    "value": "catalogue_search_text"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "{{DLV - analytics.catalogue_search_text}}"
+                  }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
                     "value": "result_count"
                   },
                   {
@@ -387,7 +402,7 @@
               {
                 "type": "TEMPLATE",
                 "key": "arg1",
-                "value": "^(location_search|map_filter_change|download_data_request|dataset_name_search|explore_filter_change|explore_pagination|download_format_select)$"
+                "value": "^(location_search|map_filter_change|download_data_request|dataset_name_search|explore_filter_change|explore_pagination|download_format_select|catalogue_search|catalogue_filter_change)$"
               }
             ]
           }
@@ -765,6 +780,31 @@
             "type": "TEMPLATE",
             "key": "name",
             "value": "analytics.dataset_name_search_text"
+          }
+        ],
+        "formatValue": {}
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "20",
+        "name": "DLV - analytics.catalogue_search_text",
+        "type": "v",
+        "parameter": [
+          {
+            "type": "INTEGER",
+            "key": "dataLayerVersion",
+            "value": "2"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "setDefaultValue",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "name",
+            "value": "analytics.catalogue_search_text"
           }
         ],
         "formatValue": {}
