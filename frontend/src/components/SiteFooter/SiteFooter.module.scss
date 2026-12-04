@@ -1,0 +1,28 @@
+// The export README's footer text, in white on the site's dark green.
+// A page lines the text up with its own by setting --site-footer-max-width and --site-footer-inset.
+.Footer {
+  display: flex;
+  align-items: center;
+  min-height: 87px;
+  background-color: var(--color-brand-dark-green-1000);
+  color: var(--color-neutral-white);
+
+  .Container {
+    width: 100%;
+    margin: 0 auto;
+    max-width: var(--site-footer-max-width, 1168px);
+    padding: 0 13px 0 var(--site-footer-inset, 13px);
+  }
+
+  .Copy {
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .Link,
+  .Link:hover,
+  .Link:visited {
+    color: var(--color-neutral-white);
+    text-decoration: underline;
+  }
+}

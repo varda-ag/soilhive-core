@@ -28,6 +28,8 @@ export const ANALYTICS_EVENTS = {
   EXPLORE_FILTER_CHANGE: 'explore_filter_change',
   EXPLORE_PAGINATION: 'explore_pagination',
   DOWNLOAD_FORMAT_SELECT: 'download_format_select',
+  CATALOGUE_SEARCH: 'catalogue_search',
+  CATALOGUE_FILTER_CHANGE: 'catalogue_filter_change',
 } as const;
 
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[keyof typeof ANALYTICS_EVENTS];
@@ -40,4 +42,6 @@ export const ANALYTICS_CLICKS = {
   MAP_STYLE_CHANGE: 'map_style_change',
   EXPLORE_BUTTON: 'click_on_explore_button',
   DOWNLOAD_BUTTON: 'click_on_download_button',
+  METADATA_BUTTON: 'click_on_metadata_button',
+  SHOW_MORE_BUTTON: 'click_on_show_more_button',
 } as const;

@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request } from 'express';
 import compression from 'compression';
-import { render, matchSSRRoute } from '../src/entry-server';
+import { render, matchSSRRoute, withoutTrailingSlash } from '../src/entry-server';
 import { isTokenExpired } from '../src/auth/tokenClaims';
 import { BASE_PATH, normaliseBasePath, withBasePath } from '../src/configuration/basePath';
-import { anchorRelativeUrls } from './indexHtml';
+import { anchorRelativeUrls, fillSsrPage, inlineScriptJson } from './indexHtml';
+import { DATA_CATALOGUE_ROUTE, DATASETS_ROUTE } from '../src/configuration/routes';
 
 // Rsbuild compiles this to dist/server/index.cjs so __dirname is always
 // dist/server/ at runtime.  Client assets are always at dist/client/.
@@ -38,7 +39,7 @@ const _envVars = {
   COOKIE_DOMAIN: process.env.COOKIE_DOMAIN ?? '',
   FEATURE_FLAGS: process.env.FEATURE_FLAGS ?? '',
 };
-const ENV_SCRIPT = `<script>window._env_=${JSON.stringify(_envVars)};</script>`;
+const ENV_SCRIPT = `<script>window._env_=${inlineScriptJson(_envVars)};</script>`;
 
 // Preconnect to the API origin so the browser can warm DNS/TCP/TLS in parallel
 // with bundle execution, cutting handshake latency off the first API request.
@@ -65,6 +66,10 @@ const CARTO_PRECONNECT_LINKS = [
   '<https://tiles.basemaps.cartocdn.com>; rel=preconnect; crossorigin',
 ];
 const CARTO_PRECONNECT_PATHS = new Set(['/', '/availability']);
+
+// The Data catalogue's still maps are OpenStreetMap tiles (docs/adr/0088)
+const OSM_PRECONNECT_LINK = '<https://tile.openstreetmap.org>; rel=preconnect';
+const OSM_PRECONNECT_PATHS = new Set([DATASETS_ROUTE, DATA_CATALOGUE_ROUTE]);
 
 // ---------------------------------------------------------------------------
 // Bootstrap Express
@@ -147,8 +152,11 @@ appRouter.use((req, res) => {
   const url = req.url;
   const pathname = new URL(url, 'http://localhost').pathname;
 
+  // As the routes match it: "/datasets/" is "/datasets"
+  const routePath = withoutTrailingSlash(pathname);
   const linkValues = PRECONNECT_LINK ? [PRECONNECT_LINK] : [];
-  if (CARTO_PRECONNECT_PATHS.has(pathname)) linkValues.push(...CARTO_PRECONNECT_LINKS);
+  if (CARTO_PRECONNECT_PATHS.has(routePath)) linkValues.push(...CARTO_PRECONNECT_LINKS);
+  if (OSM_PRECONNECT_PATHS.has(routePath)) linkValues.push(OSM_PRECONNECT_LINK);
   if (linkValues.length > 0) res.setHeader('Link', linkValues.join(', '));
 
   // Only spend cycles on auth resolution for routes that actually SSR.
@@ -165,15 +173,10 @@ appRouter.use((req, res) => {
         return;
       }
       if (result !== null) {
-        const { html: ssrContent, dehydratedState, head } = result;
         // SSR route: inject server-rendered HTML and mark the root element so
         // the client-side hydration path is chosen instead of a full SPA boot.
-        // baseHtml already has window._env_ inlined (see ENV_SCRIPT); append the
-        // React Query state right after it so both are set before any bundle runs.
-        const headReplaced = head ? baseHtml.replace('<!--ssr-head-->\n    <title>SoilHive</title>', head) : baseHtml;
-        const html = headReplaced
-          .replace('<div id="root"><!--ssr-outlet--></div>', `<div id="root" data-ssr-page="${matchedPattern}">${ssrContent}</div>`)
-          .replace(ENV_SCRIPT, `${ENV_SCRIPT}<script>window.__REACT_QUERY_STATE__=${JSON.stringify(dehydratedState)};</script>`);
+        // baseHtml already has window._env_ inlined (see ENV_SCRIPT).
+        const html = fillSsrPage(baseHtml, ENV_SCRIPT, { ...result, pattern: matchedPattern! });
 
         res.status(200).set({ 'Content-Type': 'text/html' }).send(html);
       } else {

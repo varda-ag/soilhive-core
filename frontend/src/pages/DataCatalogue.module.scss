@@ -1,0 +1,115 @@
+@import 'styles/variables/breakpoints';
+
+.Page {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-neutral-white);
+  color: var(--color-text-primary);
+}
+
+.Main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 16px 56px;
+
+  @media screen and (min-width: $bp-tablet) {
+    padding: 56px 16px 80px;
+  }
+}
+
+.Intro {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin-bottom: 44px;
+
+  @media screen and (min-width: $bp-tablet) {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+}
+
+.IntroText {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 420px;
+  font-size: var(--font-size-md);
+}
+
+.Title {
+  margin: 0;
+  font-size: var(--font-size-3xl);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.Search {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 16px;
+  background-color: var(--color-neutral-white);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+
+  @media screen and (min-width: $bp-tablet) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    padding: 20px 24px;
+  }
+
+  // As the design: search, soil properties, then data type and access at the same width
+  @media screen and (min-width: $bp-desktop) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+// Named for screen readers; the design shows no heading here
+.SearchTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.SearchInput {
+  width: 100%;
+
+  @media screen and (min-width: $bp-tablet) and (max-width: $bp-tablet-max) {
+    grid-column: 1 / -1;
+  }
+}
+
+.Filter {
+  min-width: 0;
+}
+
+// A row of their own under the fields
+.Pills {
+  grid-column: 1 / -1;
+}
+
+.Message {
+  padding: 24px 0;
+  text-align: center;
+}
+
+.Cards {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ShowMore {
+  display: flex;
+  gap: 8px;
+  margin: 32px auto 0;
+}

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MainLayout } from '../../src/layouts/MainLayout/MainLayout';
 import useTheme from 'hooks/useTheme';
+import { useMatch } from 'react-router';
 
 jest.mock('hooks/useTheme', () => ({
   __esModule: true,
@@ -31,6 +32,7 @@ describe('MainLayout', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    (useMatch as jest.Mock).mockReturnValue(null);
   });
 
   it('renders MainLayout and matches the snapshot', () => {
@@ -39,6 +41,14 @@ describe('MainLayout', () => {
     expect(screen.getByTestId('header')).toBeInTheDocument();
     expect(screen.getByTestId('outlet')).toBeInTheDocument();
     expect(container).toMatchSnapshot();
+  });
+
+  it.each(['/datasets/:id', '/datasets'])('renders no header on %s', route => {
+    (useMatch as jest.Mock).mockImplementation(pattern => (pattern === route ? {} : null));
+    render(<MainLayout />);
+
+    expect(screen.queryByTestId('header')).not.toBeInTheDocument();
+    expect(screen.getByTestId('outlet')).toBeInTheDocument();
   });
 
   it('does not render notification banner while theme config is loading', () => {

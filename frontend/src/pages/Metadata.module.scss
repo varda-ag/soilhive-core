@@ -57,48 +57,20 @@
       }
 
       .Left {
-        position: relative;
-
         @media screen and (min-width: $bp-tablet) {
           padding-right: 1.3rem;
         }
 
         @media screen and (min-width: 900px) {
-          padding-top: 76px;
-          padding-left: 61px;
           padding-right: 0;
-        }
-
-        @media screen and (min-width: 1266px) {
-          padding-left: 0;
-        }
-
-        .Worm {
-          position: absolute;
-          top: -27px;
-          left: 0;
-          display: none;
-
-          @media screen and (min-width: 900px) {
-            display: block;
-          }
-
-          @media screen and (min-width: 1266px) {
-            left: -61px;
-          }
         }
 
         .Title {
           max-width: 621px;
           font-weight: 700;
           font-size: var(--font-size-4xl);
-          line-height: 125%;
+          line-height: 44px;
           margin: 0 0 10px 0;
-
-          @media screen and (min-width: $bp-tablet) {
-            font-size: var(--font-size-5xl);
-            margin-bottom: 10px;
-          }
         }
 
         .Introduction {
@@ -286,69 +258,6 @@
       svg {
         margin-top: 0;
       }
-    }
-  }
-
-  .Footer {
-    background: var(--color-brand-dark-green-1000);
-    color: var(--color-neutral-white);
-
-    .FooterTop {
-      padding: 31px 0 37px;
-      display: flex;
-      align-items: flex-end;
-      flex-direction: column;
-      justify-content: flex-end;
-      gap: 7px;
-
-      @media screen and (min-width: $bp-tablet) {
-        padding: 100px 0 25px;
-        display: flex;
-        flex-direction: row;
-        justify-content: flex-end;
-        gap: 57px;
-      }
-    }
-
-    .FooterLink,
-    .FooterLink:hover,
-    .FooterLink:focus,
-    .FooterLink:visited {
-      color: var(--color-neutral-white);
-    }
-
-    .FooterBottom {
-      display: flex;
-      justify-content: space-between;
-      flex-direction: column;
-      align-items: center;
-      padding: 17px 0 20px;
-      border-top: 1px solid var(--color-brand-dark-green-600);
-      gap: 14px;
-
-      @media screen and (min-width: $bp-tablet) {
-        align-items: flex-start;
-        flex-direction: row;
-        padding: 17px 0 53px;
-      }
-    }
-
-    .FooterCopy {
-      font-weight: 300;
-      text-align: center;
-    }
-
-    .FooterSocials {
-      display: flex;
-      gap: 21px;
-    }
-
-    .ellipses {
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      max-width: 220px;
-      display: inline-block;
     }
   }
 

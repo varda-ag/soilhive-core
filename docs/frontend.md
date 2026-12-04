@@ -33,4 +33,5 @@ App available at **http://localhost:3000**. See [frontend/setup.md](frontend/set
 | [frontend/hooks-reference.md](frontend/hooks-reference.md) | All custom hooks with descriptions |
 | [frontend/styling-theming.md](frontend/styling-theming.md) | SCSS architecture, dynamic theming, PrimeReact, UI library, i18n |
 | [frontend/analytics.md](frontend/analytics.md) | Usage analytics: consent, the events sent to Google Analytics, GTM and GA4 setup |
+| [frontend/data-catalogue.md](frontend/data-catalogue.md) | The Data catalogue's two routes, embedding it in an iframe, its maps |
 | [frontend/testing.md](frontend/testing.md) | Jest setup, component testing, hook testing, mocking, patterns |

@@ -9,6 +9,10 @@ import { BASE_PATH, withBasePath } from './basePath';
  */
 export const METADATA_ROUTE = '/datasets/:id';
 
+// The Data catalogue: server-rendered with no header at DATASETS_ROUTE, in the app at DATA_CATALOGUE_ROUTE (docs/adr/0088)
+export const DATASETS_ROUTE = '/datasets';
+export const DATA_CATALOGUE_ROUTE = '/data-catalogue';
+
 export const TERMS_OF_USE_ROUTE = '/terms-of-use';
 export const PRIVACY_POLICY_ROUTE = '/privacy-policy';
 
@@ -58,6 +62,11 @@ export function appBaseUrl(): string {
   return `${appOrigin()}${BASE_PATH}`;
 }
 
+/** appBaseUrl() as the server renders it, with no window.location fallback: hydrate with this */
+export function serverAppBaseUrl(): string {
+  return `${configuredBase ?? ''}${BASE_PATH}`;
+}
+
 /**
  * Absolute URL for an in-app path — for anything that leaves the app: og:url,
  * export payloads, links handed to plugins.
@@ -71,4 +80,9 @@ export function appUrl(path: string): string {
 /** Absolute URL of a dataset's metadata page. */
 export function metadataUrl(datasetId: string): string {
   return appUrl(metadataPath(datasetId));
+}
+
+/** Absolute URL of the Data catalogue, the canonical one of its two addresses. */
+export function dataCatalogueUrl(): string {
+  return appUrl(DATASETS_ROUTE);
 }

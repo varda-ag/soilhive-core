@@ -4,9 +4,10 @@ SoilHive uses SSR selectively: only specific routes are server-rendered. All oth
 
 ## Why selective SSR
 
-Full SSR is complex and costly to maintain. The app only uses it where it produces clear value — the `/datasets/:id` metadata page — because:
+Full SSR is complex and costly to maintain. The app only uses it where it produces clear value — the `/datasets/:id` metadata page and the `/datasets` Data catalogue — because:
 
 - Search engines and social sharing crawlers need pre-rendered HTML to index dataset metadata and generate link previews.
+- The Data catalogue is embedded in other sites and found through search engines; it renders as a signed-out visitor whatever cookie arrives (see [data-catalogue.md](data-catalogue.md)).
 - Every other page is an interactive data explorer where first-paint performance is less critical.
 
 ---
@@ -58,6 +59,10 @@ Browser → GET /datasets/abc
 ```
 
 For non-SSR routes, Express serves `index.html` directly and the SPA boots in the browser.
+
+A trailing slash is ignored when matching, as react-router ignores it: `/datasets/abc/` is rendered as `/datasets/abc`.
+
+The page is filled in by `fillSsrPage` (`server/indexHtml.ts`), and the Datasets' own text ends up in it. So the JSON in an inline `<script>` goes through `inlineScriptJson`, which writes every `<` as `\u003c`: a description holding `</script>` would otherwise end the script. And each `.replace` takes a function, not a string, which would read `$'` or `$&` in that text as patterns.
 
 ---
 

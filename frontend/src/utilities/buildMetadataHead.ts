@@ -5,7 +5,7 @@ const DESCRIPTION =
   'Explore, compare, and download soil data from multiple sources. SoilHive is an open platform designed to bridge global soil information gaps through collaboration.';
 const SITE_NAME = 'SoilHive';
 
-function escapeHtmlAttribute(value: string): string {
+export function escapeHtmlAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 

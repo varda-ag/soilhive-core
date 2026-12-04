@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { Dropdown } from 'components/UI/Dropdown/Dropdown';
+import { isInIframe } from 'utilities/embedding';
+
+jest.mock('utilities/embedding', () => ({
+  isInIframe: jest.fn(() => false),
+}));
 
 jest.mock('components/UI/FormFieldWrapper/FormFieldWrapper', () => ({
   FormFieldWrapper: ({ children, className }: any) => (
@@ -372,6 +377,143 @@ describe('Dropdown component', () => {
       fireEvent.focus(field);
       fireEvent.click(field);
       expect(screen.queryByTestId('mock-menu')).toBeNull();
+    });
+  });
+
+  describe('menuMinWidth', () => {
+    const innerWidth = window.innerWidth;
+
+    // Opens a field at the given place in a window of the given width, and gives the menu's style
+    const openMenu = (field: { left: number; width: number }, windowWidth: number, menuMinWidth?: number) => {
+      window.innerWidth = windowWidth;
+      render(<Dropdown options={OPTIONS} placeholder="Pick" menuMinWidth={menuMinWidth} onChange={jest.fn()} />);
+      jest.spyOn(screen.getByTestId('sh-ui-dropdown'), 'getBoundingClientRect').mockReturnValue({
+        left: field.left,
+        right: field.left + field.width,
+        width: field.width,
+        top: 100,
+        bottom: 150,
+      } as DOMRect);
+      fireEvent.click(screen.getByText('Pick'));
+      return screen.getByTestId('mock-menu').parentElement!.style;
+    };
+
+    afterEach(() => {
+      window.innerWidth = innerWidth;
+    });
+
+    it('opens the menu as wide as the field without it', () => {
+      const style = openMenu({ left: 100, width: 150 }, 1024);
+      expect(style.left).toBe('98px');
+      expect(style.width).toBe('154px');
+    });
+
+    it("opens it wider than a narrower field, from the field's left edge", () => {
+      const style = openMenu({ left: 100, width: 150 }, 1024, 280);
+      expect(style.left).toBe('98px');
+      expect(style.width).toBe('280px');
+    });
+
+    it("lines it up with the field's right edge when it would go past the window", () => {
+      const style = openMenu({ left: 850, width: 150 }, 1024, 280);
+      expect(style.left).toBe('722px');
+      expect(style.width).toBe('280px');
+    });
+
+    it('keeps it inside a narrow window', () => {
+      const style = openMenu({ left: 16, width: 200 }, 250, 280);
+      expect(style.left).toBe('8px');
+      expect(style.width).toBe('234px');
+    });
+
+    it('keeps it as wide as a wider field', () => {
+      const style = openMenu({ left: 16, width: 400 }, 1024, 280);
+      expect(style.left).toBe('14px');
+      expect(style.width).toBe('404px');
+    });
+  });
+
+  describe('in an iframe', () => {
+    // What the observer reports of the menu: how much of it the visitor sees
+    let report: (entry: Pick<IntersectionObserverEntry, 'isIntersecting' | 'intersectionRect' | 'boundingClientRect'>) => void;
+    let observed: Element | undefined;
+
+    // Opens a field at y 100-150 in the frame, and gives the menu
+    const openMenu = (field = { top: 100, bottom: 150 }) => {
+      render(<Dropdown options={OPTIONS} placeholder="Pick" onChange={jest.fn()} />);
+      jest
+        .spyOn(screen.getByTestId('sh-ui-dropdown'), 'getBoundingClientRect')
+        .mockReturnValue({ left: 100, right: 250, width: 150, ...field } as DOMRect);
+      fireEvent.click(screen.getByText('Pick'));
+      return screen.getByTestId('mock-menu').parentElement!;
+    };
+
+    const seen = (isIntersecting: boolean, visibleBottom: number, menuBottom = 392) => ({
+      isIntersecting,
+      intersectionRect: { bottom: visibleBottom } as DOMRectReadOnly,
+      boundingClientRect: { bottom: menuBottom } as DOMRectReadOnly,
+    });
+
+    beforeEach(() => {
+      observed = undefined;
+      (isInIframe as jest.Mock).mockReturnValue(true);
+      window.IntersectionObserver = jest.fn((callback: IntersectionObserverCallback) => {
+        const observer = {
+          observe: (element: Element) => {
+            observed = element;
+          },
+          disconnect: jest.fn(),
+        } as unknown as IntersectionObserver;
+        report = entry => act(() => callback([entry as IntersectionObserverEntry], observer));
+        return observer;
+      }) as unknown as typeof IntersectionObserver;
+    });
+
+    afterEach(() => {
+      (isInIframe as jest.Mock).mockReturnValue(false);
+      delete (window as { IntersectionObserver?: unknown }).IntersectionObserver;
+    });
+
+    it('opens the menu hidden while it is checked against what the visitor sees', () => {
+      const menu = openMenu();
+      expect(observed).toBe(menu);
+      expect(menu.style.visibility).toBe('hidden');
+    });
+
+    it('shows it below the field when the visitor sees all of it', () => {
+      const menu = openMenu();
+      report(seen(true, 392));
+      expect(menu.style.visibility).toBe('');
+      expect(menu.style.top).toBe('152px');
+    });
+
+    it("moves it above the field when the visitor's screen cuts it off below", () => {
+      const menu = openMenu();
+      report(seen(true, 300));
+      expect(menu.style.visibility).toBe('');
+      expect(menu.style.top).toBe('');
+      expect(menu.style.bottom).toBe(`${window.innerHeight - 100 + 2}px`);
+    });
+
+    it('moves it above the field when the visitor sees none of it', () => {
+      const menu = openMenu();
+      report(seen(false, 0));
+      expect(menu.style.bottom).toBe(`${window.innerHeight - 100 + 2}px`);
+    });
+
+    it('opens it above the field at once near the bottom of the frame', () => {
+      const menu = openMenu({ top: window.innerHeight - 60, bottom: window.innerHeight - 10 });
+      expect(window.IntersectionObserver).not.toHaveBeenCalled();
+      expect(menu.style.visibility).toBe('');
+      expect(menu.style.bottom).toBe('62px');
+    });
+
+    it('checks nothing outside an iframe', () => {
+      (isInIframe as jest.Mock).mockReturnValue(false);
+      const menu = openMenu();
+      expect(window.IntersectionObserver).not.toHaveBeenCalled();
+      expect(menu.style.visibility).toBe('');
+      expect(menu.style.top).toBe('152px');
     });
   });
 

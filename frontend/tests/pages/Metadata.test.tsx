@@ -94,6 +94,7 @@ const buildDataset = () => ({
   data_producer: 'Test Producer',
   soilProperties: ['ph', 'organic_carbon'],
   soil_depth: { min: 0, max: 30 },
+  visibility: 'public',
   gis_datatype: 'raster',
   spatial_resolution: '250m',
   reference_period_start: '2020-01-01',
@@ -367,6 +368,14 @@ describe('Metadata page – admin editing behavior', () => {
     expect(getRowLabel('Publication date:')?.querySelector('sup')).toHaveTextContent('*');
     expect(getRowLabel('Description:')?.querySelector('sup')).toHaveTextContent('*');
     expect(getRowLabel('License:')?.querySelector('sup')).toHaveTextContent('*');
+  });
+
+  it('shows the visibility above the GIS data type, read only even for an admin', () => {
+    renderAsAdmin({ dataset: { ...buildAdminDataset(), visibility: 'private' } });
+    const row = getRowLabel('Visibility:')?.closest('.Row');
+    expect(row?.querySelector('.Text')).toHaveTextContent('Private');
+    expect(row?.querySelector('input')).toBeNull();
+    expect(row?.nextElementSibling).toHaveTextContent('GIS Data Type:');
   });
 
   it('does not mark inferred properties as required', () => {
