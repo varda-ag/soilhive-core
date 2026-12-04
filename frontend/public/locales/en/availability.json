@@ -141,6 +141,7 @@
             "with_reason": "Couldn't send the request: {{reason}}",
             "without_reason": "Couldn't send the request. Please try again."
         },
-        "close": "Close"
+        "close": "Close",
+        "go_to_profile": "Go to profile page"
     }
 }

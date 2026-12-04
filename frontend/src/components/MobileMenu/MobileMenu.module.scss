@@ -18,8 +18,31 @@
   overflow-y: auto;
 
   .AccountInformation {
+    flex-direction: column;
+    gap: 1rem;
     border-bottom: 1px solid var(--color-neutral-dark-200);
     padding-bottom: 1.5rem;
+
+    @media (min-width: $bp-tablet) {
+      align-items: center;
+    }
+  }
+
+  .ProfileLink {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    font-size: var(--font-size-md);
+    color: var(--color-neutral-black);
+    text-decoration: none;
+    padding: 0.5rem 0;
+
+    &:visited,
+    &:hover,
+    &:active,
+    &:focus {
+      color: var(--color-neutral-black);
+    }
   }
   .Top {
     @media (min-width: $bp-tablet) {

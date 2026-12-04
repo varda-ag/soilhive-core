@@ -9,7 +9,8 @@
         "terms_of_use": "SoilHive - Terms of Use",
         "privacy_policy": "SoilHive - Privacy Policy",
         "admin": "SoilHive - Admin",
-        "data_catalogue": "SoilHive - Data catalogue"
+        "data_catalogue": "SoilHive - Data catalogue",
+        "profile": "SoilHive - Profile"
     },
     "auth": {
         "login": "Log in",
@@ -21,6 +22,7 @@
         "sign_in_prompt": {
             "title": "Log in to use {{name}}",
             "admin_portal": "the Admin Portal",
+            "profile": "your profile",
             "message": "You need to be logged in to view this page."
         },
         "sign_in_to_download": "Please log in to download.",
