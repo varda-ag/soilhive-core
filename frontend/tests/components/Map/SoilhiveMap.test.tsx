@@ -467,6 +467,57 @@ describe('SoilhiveMap', () => {
     });
   });
 
+  describe('the click of the press that finishes a polygon', () => {
+    const polygon = { type: 'Polygon', coordinates: [] };
+    let now = 0;
+
+    beforeEach(() => {
+      now = 1000;
+      jest.spyOn(performance, 'now').mockImplementation(() => now);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('does not select the H3 cell under the point that finished the polygon', () => {
+      const setSelectedH3Cell = jest.fn();
+      const { rerender } = render(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: true, setSelectedH3Cell } })} />);
+
+      act(() => mockDrawControlProps.mock.lastCall[0].onFinish({ geometry: polygon }));
+      // Drawing has ended by the time the browser sends the click of the same press
+      rerender(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: false, setSelectedH3Cell } })} />);
+      now += 50;
+      fireEvent.click(screen.getByTestId('trigger-cell-click'));
+
+      expect(setSelectedH3Cell).not.toHaveBeenCalled();
+    });
+
+    it('selects an H3 cell clicked later as usual', () => {
+      const setSelectedH3Cell = jest.fn();
+      const { rerender } = render(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: true, setSelectedH3Cell } })} />);
+
+      act(() => mockDrawControlProps.mock.lastCall[0].onFinish({ geometry: polygon }));
+      rerender(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: false, setSelectedH3Cell } })} />);
+      now += 1000;
+      fireEvent.click(screen.getByTestId('trigger-cell-click'));
+
+      expect(setSelectedH3Cell).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores only one click: the next quick click selects the cell', () => {
+      const setSelectedH3Cell = jest.fn();
+      const { rerender } = render(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: true, setSelectedH3Cell } })} />);
+
+      act(() => mockDrawControlProps.mock.lastCall[0].onFinish({ geometry: polygon }));
+      rerender(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: false, setSelectedH3Cell } })} />);
+      fireEvent.click(screen.getByTestId('trigger-cell-click'));
+      fireEvent.click(screen.getByTestId('trigger-cell-click'));
+
+      expect(setSelectedH3Cell).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('a drawn polygon whose outline crosses itself', () => {
     it('shows the error toast through the showNotification it was given', () => {
       const showNotification = jest.fn();
