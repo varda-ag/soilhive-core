@@ -22,8 +22,8 @@ jest.mock('../../../../../src/utilities/download', () => ({
   downloadFile: jest.fn(),
 }));
 
-jest.mock('components/MoreDataRequest/MoreDataRequestLink/MoreDataRequestLink', () => ({
-  MoreDataRequestLink: ({ label }: { label: string }) => <span data-testid="more-data-request-link">{label}</span>,
+jest.mock('components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink', () => ({
+  MoreDataUserRequestLink: ({ label }: { label: string }) => <span data-testid="more-data-user-request-link">{label}</span>,
 }));
 
 jest.mock('components/UI', () => ({
@@ -137,7 +137,7 @@ describe('AreaInfoContent', () => {
   it('offers to request more data about the area, under the download link', () => {
     render(<AreaInfoContent selection={selectionWithFeature} />);
 
-    const request = screen.getByTestId('more-data-request-link');
+    const request = screen.getByTestId('more-data-user-request-link');
     expect(request).toHaveTextContent('map_popup.request_more_data');
     expect(screen.getByTestId('download-button').compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

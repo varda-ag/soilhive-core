@@ -9,7 +9,7 @@ import DownloadIcon from 'assets/icons/small-download-icon.svg?react';
 
 import { Button } from 'components/UI';
 import ErrorBoundary from 'components/ErrorBoundary';
-import { MoreDataRequestLink } from 'components/MoreDataRequest/MoreDataRequestLink/MoreDataRequestLink';
+import { MoreDataUserRequestLink } from 'components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink';
 import { useMapInfoCardsHook } from 'hooks/useMapInfoCardsHook';
 import { downloadFile } from '../../../../utilities/download';
 import type { MapSelection } from '../../../../contexts/AvailabilityMapContext';
@@ -92,7 +92,7 @@ export function AreaInfoContent({ selection, locationName }: Props) {
         </Button>
       </div>
       <div className={styles.AreaInfoRequest}>
-        <MoreDataRequestLink size="tiny" className={styles.AreaInfoRequestLink} label={t('map_popup.request_more_data')} />
+        <MoreDataUserRequestLink size="tiny" className={styles.AreaInfoRequestLink} label={t('map_popup.request_more_data')} />
       </div>
     </div>
   );

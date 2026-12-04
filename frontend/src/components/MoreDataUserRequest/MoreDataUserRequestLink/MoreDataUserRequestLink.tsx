@@ -4,7 +4,7 @@ import PinIcon from 'assets/icons/small-map-pin-icon.svg?react';
 import { Button } from 'components/UI';
 import type { ComponentSizeType } from 'components/UI/types';
 import useTheme from 'hooks/useTheme';
-import { MoreDataRequest } from '../MoreDataRequest/MoreDataRequest';
+import { MoreDataUserRequest } from '../MoreDataUserRequest/MoreDataUserRequest';
 
 interface Props {
   label: string;
@@ -14,7 +14,7 @@ interface Props {
 
 // Opens a request for more data about the area selected on the map. Shown only while the backend
 // takes such requests: the theme config's `userRequests.moreData` (backend ADR 0087).
-export function MoreDataRequestLink({ label, size = 'small', className }: Props) {
+export function MoreDataUserRequestLink({ label, size = 'small', className }: Props) {
   const { themeConfig } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
 
@@ -23,11 +23,11 @@ export function MoreDataRequestLink({ label, size = 'small', className }: Props)
   }
   return (
     <>
-      <Button type="tertiary" size={size} className={className} dataTestId="sh-more-data-request-link" onClick={() => setIsOpen(true)}>
+      <Button type="tertiary" size={size} className={className} dataTestId="sh-more-data-user-request-link" onClick={() => setIsOpen(true)}>
         <PinIcon />
         {label}
       </Button>
-      {isOpen && <MoreDataRequest onClose={() => setIsOpen(false)} />}
+      {isOpen && <MoreDataUserRequest onClose={() => setIsOpen(false)} />}
     </>
   );
 }

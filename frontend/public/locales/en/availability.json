@@ -145,7 +145,7 @@
         },
         "close": "Close"
     },
-    "more_data_request": {
+    "more_data_user_request": {
         "sign_in": "Please log in to request additional soil data.",
         "form": {
             "title": "Request soil data",

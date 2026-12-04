@@ -11,8 +11,8 @@ jest.mock('hooks/useAvailability', () => ({
   default: jest.fn(),
 }));
 
-jest.mock('components/MoreDataRequest/MoreDataRequestLink/MoreDataRequestLink', () => ({
-  MoreDataRequestLink: ({ label }: { label: string }) => <button data-testid="more-data-request-link">{label}</button>,
+jest.mock('components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink', () => ({
+  MoreDataUserRequestLink: ({ label }: { label: string }) => <button data-testid="more-data-user-request-link">{label}</button>,
 }));
 
 describe('NoDataMessage', () => {
@@ -59,7 +59,7 @@ describe('NoDataMessage', () => {
   it('offers to ask for data in an area with none', () => {
     render(<NoDataMessage isNoData={true} isNoFilteredData={false} />);
 
-    expect(screen.getByTestId('more-data-request-link')).toHaveTextContent('datasets_sidebar.ask_for_data');
+    expect(screen.getByTestId('more-data-user-request-link')).toHaveTextContent('datasets_sidebar.ask_for_data');
   });
 
   it.each([
@@ -68,7 +68,7 @@ describe('NoDataMessage', () => {
   ])('does not offer it when %s', (_, isNoData, isNoFilteredData) => {
     render(<NoDataMessage isNoData={isNoData} isNoFilteredData={isNoFilteredData} />);
 
-    expect(screen.queryByTestId('more-data-request-link')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('more-data-user-request-link')).not.toBeInTheDocument();
   });
 
   it('calls clearAllFilters when the clear all button is clicked', () => {

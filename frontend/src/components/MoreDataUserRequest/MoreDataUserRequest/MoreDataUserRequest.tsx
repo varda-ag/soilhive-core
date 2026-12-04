@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import useAvailability from 'hooks/useAvailability';
 import useAvailabilityMap from 'hooks/useAvailabilityMap';
-import { MORE_DATA_REQUESTED_DATA_MAX_LENGTH, useMoreDataRequestCreate } from 'hooks/useMoreDataRequestCreate';
+import { MORE_DATA_REQUESTED_DATA_MAX_LENGTH, useMoreDataUserRequestCreate } from 'hooks/useMoreDataUserRequestCreate';
 import { usePickedFilterNames } from 'hooks/usePickedFilterNames';
 import { detailOf } from 'utilities/userRequestError';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
@@ -18,22 +18,22 @@ interface Props {
 // From a "request data" link on the map (SP-6015) to a sent request for more data about the area
 // selected on it. A signed-out visitor is asked to log in first: only a signed-in user can make one
 // (backend ADR 0081), and the sign-in brings them back to the same selection and filters.
-export function MoreDataRequest({ onClose }: Props) {
+export function MoreDataUserRequest({ onClose }: Props) {
   const { t } = useTranslation('availability');
   const { isAuthenticated } = useAuthContext();
 
   if (!isAuthenticated) {
-    return <SignInDialog visible message={t('more_data_request.sign_in')} onClose={onClose} />;
+    return <SignInDialog visible message={t('more_data_user_request.sign_in')} onClose={onClose} />;
   }
-  return <SignedInMoreDataRequest onClose={onClose} />;
+  return <SignedInMoreDataUserRequest onClose={onClose} />;
 }
 
-function SignedInMoreDataRequest({ onClose }: Props) {
+function SignedInMoreDataUserRequest({ onClose }: Props) {
   const { t } = useTranslation('availability');
   const { locationName } = useAvailabilityMap();
   const { filterId, isLoadingFilterId } = useAvailability();
   const pickedFilterNames = usePickedFilterNames();
-  const { mutateAsync: createRequest, isPending: isSubmitting } = useMoreDataRequestCreate();
+  const { mutateAsync: createRequest, isPending: isSubmitting } = useMoreDataUserRequestCreate();
   const [isSent, setIsSent] = useState(false);
   const [sendError, setSendError] = useState<string>();
 
@@ -52,7 +52,9 @@ function SignedInMoreDataRequest({ onClose }: Props) {
         setIsSent(true);
       } catch (error) {
         const detail = detailOf(error);
-        setSendError(detail ? t('more_data_request.error.with_reason', { reason: detail }) : t('more_data_request.error.without_reason'));
+        setSendError(
+          detail ? t('more_data_user_request.error.with_reason', { reason: detail }) : t('more_data_user_request.error.without_reason'),
+        );
       }
     },
     [createRequest, filterId, t],

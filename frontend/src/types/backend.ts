@@ -403,7 +403,7 @@ export interface AccessRequestCreateBody {
 
 // `POST /user-requests` for a request for more data (backend ADR 0087). `location_name` and
 // `filter_id` come with SP-6095; what data is wanted and why are in `message`.
-export interface MoreDataRequestCreateBody {
+export interface MoreDataUserRequestCreateBody {
   kind: 'more_data';
   location_name: string;
   filter_id?: string;

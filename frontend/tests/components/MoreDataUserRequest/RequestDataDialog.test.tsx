@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { RequestDataDialog } from 'components/MoreDataRequest/RequestDataDialog/RequestDataDialog';
-import { MORE_DATA_LOCATION_MAX_LENGTH, MORE_DATA_REASON_MAX_LENGTH } from 'hooks/useMoreDataRequestCreate';
+import { RequestDataDialog } from 'components/MoreDataUserRequest/RequestDataDialog/RequestDataDialog';
+import { MORE_DATA_LOCATION_MAX_LENGTH, MORE_DATA_REASON_MAX_LENGTH } from 'hooks/useMoreDataUserRequestCreate';
 import useTheme from 'hooks/useTheme';
 
 jest.mock('hooks/useTheme', () => ({
@@ -125,7 +125,7 @@ describe('RequestDataDialog', () => {
     renderDialog();
 
     expect(screen.getByText(/I consent to receive email notifications when this data becomes available\./)).toBeInTheDocument();
-    expect(within(screen.getByTestId('trans-more_data_request.form.privacy')).getByRole('link')).toHaveAttribute(
+    expect(within(screen.getByTestId('trans-more_data_user_request.form.privacy')).getByRole('link')).toHaveAttribute(
       'href',
       expect.stringContaining('privacy'),
     );
@@ -136,6 +136,6 @@ describe('RequestDataDialog', () => {
     renderDialog();
 
     expect(screen.getByText(/I consent to receive email notifications/)).toBeInTheDocument();
-    expect(screen.queryByTestId('trans-more_data_request.form.privacy')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('trans-more_data_user_request.form.privacy')).not.toBeInTheDocument();
   });
 });

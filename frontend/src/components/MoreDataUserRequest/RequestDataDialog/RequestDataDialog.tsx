@@ -10,7 +10,7 @@ import {
   MORE_DATA_LOCATION_MAX_LENGTH,
   MORE_DATA_REASON_MAX_LENGTH,
   MORE_DATA_REQUESTED_DATA_MAX_LENGTH,
-} from 'hooks/useMoreDataRequestCreate';
+} from 'hooks/useMoreDataUserRequestCreate';
 
 import styles from './RequestDataDialog.module.scss';
 
@@ -60,10 +60,10 @@ export function RequestDataDialog({ initialValues, isWaiting = false, isSubmitti
   }, [sendError]);
 
   const textInput = (name: RequiredField) => {
-    const errorMessage = isTooLong(name) ? t('more_data_request.form.too_long', { max: MAX_LENGTHS[name] }) : undefined;
+    const errorMessage = isTooLong(name) ? t('more_data_user_request.form.too_long', { max: MAX_LENGTHS[name] }) : undefined;
     return {
       name,
-      label: t(`more_data_request.form.fields.${name}`),
+      label: t(`more_data_user_request.form.fields.${name}`),
       value: values[name],
       isRequired: true,
       isError: errorMessage !== undefined,
@@ -75,40 +75,40 @@ export function RequestDataDialog({ initialValues, isWaiting = false, isSubmitti
   return (
     <Dialog
       visible
-      header={t('more_data_request.form.title')}
+      header={t('more_data_user_request.form.title')}
       className={styles.RequestDataDialog}
       contentClassName={styles.Content}
-      secondaryText={t('more_data_request.form.cancel')}
-      primaryText={t('more_data_request.form.submit')}
+      secondaryText={t('more_data_user_request.form.cancel')}
+      primaryText={t('more_data_user_request.form.submit')}
       isLoading={isSubmitting}
       isPrimaryDisabled={!isComplete || isWaiting}
       onPrimary={() => onSubmit(values)}
       onSecondary={onClose}
       onClose={onClose}
     >
-      <p className={styles.Text}>{t('more_data_request.form.text')}</p>
+      <p className={styles.Text}>{t('more_data_user_request.form.text')}</p>
       <TextInput {...textInput('location')} />
       <TextInput {...textInput('requestedData')} />
       <TextArea
         name="reason"
-        label={t('more_data_request.form.fields.reason')}
+        label={t('more_data_user_request.form.fields.reason')}
         value={values.reason}
         textareaClassName={styles.TextArea}
-        placeholder={t('more_data_request.form.reason_placeholder')}
+        placeholder={t('more_data_user_request.form.reason_placeholder')}
         rows={5}
         maxLength={MORE_DATA_REASON_MAX_LENGTH}
         showCounter
-        symbolsLeftText={t('more_data_request.form.symbols_left')}
+        symbolsLeftText={t('more_data_user_request.form.symbols_left')}
         onChange={onFieldChange}
       />
       <p className={styles.Consent}>
-        {t('more_data_request.form.consent')}
+        {t('more_data_user_request.form.consent')}
         {!!themeConfig.privacyPolicyHtml && (
           <>
             {' '}
             <Trans
               t={t}
-              i18nKey="more_data_request.form.privacy"
+              i18nKey="more_data_user_request.form.privacy"
               components={{ a: <a href={withBasePath(PRIVACY_POLICY_ROUTE)} rel="noopener noreferrer" target="_blank" /> }}
             />
           </>

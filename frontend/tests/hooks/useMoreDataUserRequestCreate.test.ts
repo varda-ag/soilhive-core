@@ -4,8 +4,8 @@ import {
   MORE_DATA_REASON_MAX_LENGTH,
   MORE_DATA_REQUESTED_DATA_MAX_LENGTH,
   moreDataMessageOf,
-  useMoreDataRequestCreate,
-} from 'hooks/useMoreDataRequestCreate';
+  useMoreDataUserRequestCreate,
+} from 'hooks/useMoreDataUserRequestCreate';
 import { useRequest } from '../../src/api-client';
 
 jest.mock('../../src/api-client', () => ({ useRequest: jest.fn() }));
@@ -28,7 +28,7 @@ const input = {
   reason: ' A soil carbon study ',
 };
 
-describe('useMoreDataRequestCreate', () => {
+describe('useMoreDataUserRequestCreate', () => {
   beforeEach(() => {
     request.mockResolvedValue(created);
   });
@@ -38,7 +38,7 @@ describe('useMoreDataRequestCreate', () => {
   });
 
   it('asks for more data about the place and the map filter, with what is wanted and why in the message', async () => {
-    const { result } = renderHook(() => useMoreDataRequestCreate());
+    const { result } = renderHook(() => useMoreDataUserRequestCreate());
 
     await expect(result.current.mutateAsync(input)).resolves.toEqual(created);
 
@@ -58,7 +58,7 @@ describe('useMoreDataRequestCreate', () => {
   });
 
   it('leaves out the filter when the map has none', async () => {
-    const { result } = renderHook(() => useMoreDataRequestCreate());
+    const { result } = renderHook(() => useMoreDataUserRequestCreate());
 
     await result.current.mutateAsync({ ...input, filterId: undefined });
 
@@ -68,14 +68,14 @@ describe('useMoreDataRequestCreate', () => {
   it('passes on a refusal with its status and problem body', async () => {
     const body = { detail: 'You already have 10 pending requests for more data: wait for an answer, or withdraw one' };
     request.mockRejectedValue({ status: 429, raw: body });
-    const { result } = renderHook(() => useMoreDataRequestCreate());
+    const { result } = renderHook(() => useMoreDataUserRequestCreate());
 
     await expect(result.current.mutateAsync(input)).rejects.toEqual({ status: 429, body });
   });
 
   it('passes on a failure without a response as status 0', async () => {
     request.mockRejectedValue(new TypeError('Failed to fetch'));
-    const { result } = renderHook(() => useMoreDataRequestCreate());
+    const { result } = renderHook(() => useMoreDataUserRequestCreate());
 
     await expect(result.current.mutateAsync(input)).rejects.toEqual({ status: 0, body: undefined });
   });

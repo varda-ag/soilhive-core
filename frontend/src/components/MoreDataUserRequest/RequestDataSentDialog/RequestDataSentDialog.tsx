@@ -17,16 +17,16 @@ export function RequestDataSentDialog({ onClose }: Props) {
   return (
     <Dialog
       visible
-      header={t('more_data_request.sent.title')}
+      header={t('more_data_user_request.sent.title')}
       className={styles.RequestDataSentDialog}
       contentClassName={styles.Content}
-      primaryText={t('more_data_request.close')}
+      primaryText={t('more_data_user_request.close')}
       closeOnOverlay
       onPrimary={onClose}
       onClose={onClose}
     >
       <AlarmBellIcon />
-      <p className={styles.Text}>{t('more_data_request.sent.text')}</p>
+      <p className={styles.Text}>{t('more_data_user_request.sent.text')}</p>
     </Dialog>
   );
 }

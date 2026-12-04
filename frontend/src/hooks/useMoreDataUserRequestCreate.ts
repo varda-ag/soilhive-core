@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import type { AccessRequestCreated, MoreDataRequestCreateBody } from 'types/backend';
+import type { AccessRequestCreated, MoreDataUserRequestCreateBody } from 'types/backend';
 import type { UserRequestError } from 'utilities/userRequestError';
 import { useApiMutation } from './useApiMutation';
 
@@ -21,7 +21,7 @@ export const moreDataMessageOf = (requestedData: string, reason: string): string
   return why === '' ? wanted : `${wanted}${SEPARATOR}${REASON_LABEL}${why}`;
 };
 
-export interface MoreDataRequestInput {
+export interface MoreDataUserRequestInput {
   locationName: string;
   // The map's data filter: its area and the filters picked on it. Left out when the map has none.
   filterId?: string;
@@ -31,19 +31,19 @@ export interface MoreDataRequestInput {
 
 // A request for more data from the signed-in user (backend ADR 0087). No toast: the form says what
 // went wrong, as it stays open.
-export function useMoreDataRequestCreate() {
+export function useMoreDataUserRequestCreate() {
   const {
     mutateAsync: createUserRequest,
     isPending,
     isError,
-  } = useApiMutation<AccessRequestCreated, MoreDataRequestCreateBody>({
+  } = useApiMutation<AccessRequestCreated, MoreDataUserRequestCreateBody>({
     endpoint: '/user-requests',
     method: 'POST',
     showErrorNotification: false,
   });
 
   const mutateAsync = useCallback(
-    async ({ locationName, filterId, requestedData, reason }: MoreDataRequestInput): Promise<AccessRequestCreated> => {
+    async ({ locationName, filterId, requestedData, reason }: MoreDataUserRequestInput): Promise<AccessRequestCreated> => {
       try {
         return await createUserRequest({
           kind: 'more_data',

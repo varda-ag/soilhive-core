@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MoreDataRequest } from 'components/MoreDataRequest/MoreDataRequest/MoreDataRequest';
+import { MoreDataUserRequest } from 'components/MoreDataUserRequest/MoreDataUserRequest/MoreDataUserRequest';
 import useAvailability from 'hooks/useAvailability';
 import useAvailabilityMap from 'hooks/useAvailabilityMap';
-import { MORE_DATA_REQUESTED_DATA_MAX_LENGTH, useMoreDataRequestCreate } from 'hooks/useMoreDataRequestCreate';
+import { MORE_DATA_REQUESTED_DATA_MAX_LENGTH, useMoreDataUserRequestCreate } from 'hooks/useMoreDataUserRequestCreate';
 import { usePickedFilterNames } from 'hooks/usePickedFilterNames';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
 
@@ -12,9 +12,9 @@ jest.mock('../../../src/auth/AuthContextProvider', () => ({
 jest.mock('hooks/useAvailability', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('hooks/useAvailabilityMap', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('hooks/usePickedFilterNames', () => ({ usePickedFilterNames: jest.fn() }));
-jest.mock('hooks/useMoreDataRequestCreate', () => ({
-  ...jest.requireActual('hooks/useMoreDataRequestCreate'),
-  useMoreDataRequestCreate: jest.fn(),
+jest.mock('hooks/useMoreDataUserRequestCreate', () => ({
+  ...jest.requireActual('hooks/useMoreDataUserRequestCreate'),
+  useMoreDataUserRequestCreate: jest.fn(),
 }));
 
 jest.mock('components/SignInDialog/SignInDialog', () => ({
@@ -24,7 +24,7 @@ jest.mock('components/SignInDialog/SignInDialog', () => ({
     </div>
   ),
 }));
-jest.mock('components/MoreDataRequest/RequestDataDialog/RequestDataDialog', () => ({
+jest.mock('components/MoreDataUserRequest/RequestDataDialog/RequestDataDialog', () => ({
   RequestDataDialog: ({ initialValues, isWaiting, isSubmitting, sendError, onSubmit }: any) => (
     <div
       data-testid="request-form"
@@ -38,13 +38,13 @@ jest.mock('components/MoreDataRequest/RequestDataDialog/RequestDataDialog', () =
     </div>
   ),
 }));
-jest.mock('components/MoreDataRequest/RequestDataSentDialog/RequestDataSentDialog', () => ({
+jest.mock('components/MoreDataUserRequest/RequestDataSentDialog/RequestDataSentDialog', () => ({
   RequestDataSentDialog: ({ onClose }: any) => <div data-testid="sent-dialog" onClick={onClose} />,
 }));
 
 const FORM_VALUES = { location: 'Nakuru, Kenya', requestedData: 'pH, Leptosols', reason: 'A soil carbon study' };
 
-describe('MoreDataRequest', () => {
+describe('MoreDataUserRequest', () => {
   const createRequest = jest.fn();
   const onClose = jest.fn();
 
@@ -54,7 +54,7 @@ describe('MoreDataRequest', () => {
     (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: 'Nakuru, Kenya' });
     (useAvailability as jest.Mock).mockReturnValue({ filterId: 'filter-1', isLoadingFilterId: false });
     (usePickedFilterNames as jest.Mock).mockReturnValue(['pH', 'Leptosols']);
-    (useMoreDataRequestCreate as jest.Mock).mockReturnValue({ mutateAsync: createRequest, isPending: false, isError: false });
+    (useMoreDataUserRequestCreate as jest.Mock).mockReturnValue({ mutateAsync: createRequest, isPending: false, isError: false });
   });
 
   const send = async () => {
@@ -63,7 +63,7 @@ describe('MoreDataRequest', () => {
 
   it('asks a signed-out visitor to log in first', () => {
     (useAuthContext as jest.Mock).mockReturnValue({ isAuthenticated: false });
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('sign-in-dialog')).toHaveTextContent('Please log in to request additional soil data.');
     expect(screen.queryByTestId('request-form')).not.toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('MoreDataRequest', () => {
   });
 
   it('starts the form with the place searched for and the filters picked on the map', () => {
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     const form = screen.getByTestId('request-form');
     expect(form).toHaveAttribute('data-location', 'Nakuru, Kenya');
@@ -83,7 +83,7 @@ describe('MoreDataRequest', () => {
   it('starts with empty fields for a drawn area and no filters', () => {
     (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: undefined });
     (usePickedFilterNames as jest.Mock).mockReturnValue([]);
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('request-form')).toHaveAttribute('data-location', '');
     expect(screen.getByTestId('request-form')).toHaveAttribute('data-requested-data', '');
@@ -91,21 +91,21 @@ describe('MoreDataRequest', () => {
 
   it('cuts the picked filters to what the form takes', () => {
     (usePickedFilterNames as jest.Mock).mockReturnValue(['x'.repeat(MORE_DATA_REQUESTED_DATA_MAX_LENGTH + 10)]);
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('request-form').getAttribute('data-requested-data')).toHaveLength(MORE_DATA_REQUESTED_DATA_MAX_LENGTH);
   });
 
   it('waits for the map filter being saved', () => {
     (useAvailability as jest.Mock).mockReturnValue({ filterId: undefined, isLoadingFilterId: true });
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('request-form')).toHaveAttribute('data-waiting', 'true');
   });
 
   it('sends what was typed with the map filter, then says it was sent', async () => {
     createRequest.mockResolvedValue({ id: 'request-1' });
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     await send();
 
@@ -123,7 +123,7 @@ describe('MoreDataRequest', () => {
   it('sends without a filter when the map could not save one', async () => {
     (useAvailability as jest.Mock).mockReturnValue({ filterId: undefined, isLoadingFilterId: false });
     createRequest.mockResolvedValue({ id: 'request-1' });
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     await send();
 
@@ -135,7 +135,7 @@ describe('MoreDataRequest', () => {
       status: 429,
       body: { detail: 'You already have 10 pending requests for more data: wait for an answer, or withdraw one' },
     });
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     await send();
 
@@ -146,7 +146,7 @@ describe('MoreDataRequest', () => {
 
   it('asks to try again after a server failure, whose words are not shown', async () => {
     createRequest.mockRejectedValue({ status: 500, body: { detail: 'relation "user_requests" does not exist' } });
-    render(<MoreDataRequest onClose={onClose} />);
+    render(<MoreDataUserRequest onClose={onClose} />);
 
     await send();
 
