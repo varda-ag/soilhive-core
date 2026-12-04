@@ -20,7 +20,8 @@ export function SiteFooter({ className }: Props) {
   return (
     <footer className={classnames(styles.Footer, className)}>
       <div className={styles.Container}>
-        <p className={styles.Copy}>
+        {/* Around New Year the server's year can differ from the visitor's: keep the server's */}
+        <p className={styles.Copy} suppressHydrationWarning>
           {t('site_footer.copy', { year: new Date().getFullYear() })}{' '}
           {homeUrl ? (
             <a className={styles.Link} href={homeUrl} target="_blank" rel="noreferrer">

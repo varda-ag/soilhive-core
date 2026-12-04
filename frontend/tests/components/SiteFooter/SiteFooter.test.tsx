@@ -3,6 +3,18 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { SiteFooter } from 'components/SiteFooter/SiteFooter';
 
+// The shared mock with {{year}} filled in, so the text holds the year
+jest.mock('react-i18next', () => {
+  const mock = jest.requireActual('../../__mocks__/react-i18next');
+  return {
+    ...mock,
+    useTranslation: (ns: string) => {
+      const { t, ...rest } = mock.useTranslation(ns);
+      return { ...rest, t: (key: string, options?: { year?: number }) => t(key).replace('{{year}}', String(options?.year)) };
+    },
+  };
+});
+
 describe('SiteFooter', () => {
   it("shows the copyright, then the app's home URL as a link", () => {
     render(<SiteFooter />);
@@ -36,5 +48,26 @@ describe('SiteFooter', () => {
 
     act(() => root?.unmount());
     container.remove();
+  });
+
+  it("hydrates with no mismatch when the browser's year is already the next one", () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 23) });
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<SiteFooter />);
+    document.body.appendChild(container);
+
+    jest.setSystemTime(new Date(2027, 0, 1, 1));
+    const onRecoverableError = jest.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    act(() => {
+      root = hydrateRoot(container, <SiteFooter />, { onRecoverableError });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(container.querySelector('p')).toHaveTextContent(/2026 SoilHive/);
+
+    act(() => root?.unmount());
+    container.remove();
+    jest.useRealTimers();
   });
 });
