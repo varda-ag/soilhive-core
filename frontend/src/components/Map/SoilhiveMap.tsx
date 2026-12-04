@@ -207,6 +207,9 @@ const emptySelection: MapSelection = { type: 'FeatureCollection', features: [] }
 const SCALE_LINGER_MS = 1000;
 // How long the ScaleControl's fade-out transition takes
 const SCALE_FADE_MS = 300;
+// terra-draw finishes a polygon on pointerup, and the browser then sends a click for the same press.
+// A map click this soon after the polygon is finished is that click, not a new one.
+const FINISH_DRAWING_CLICK_MS = 300;
 
 const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function SoilhiveMap(
   {
@@ -278,6 +281,8 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
 
   // This prevents onMapMoveEnd from being called concurrently with applySelection
   const isApplyingSelection = useRef(false);
+  // When the last polygon was finished, to ignore the click of the press that finished it
+  const drawingFinishedAtRef = useRef<number | null>(null);
   const [isDaiWidgetOpen, setIsDaiWidgetOpen] = useState(false);
   const dataLayerDAI = useMemo<LayerProps>(
     () => ({
@@ -474,6 +479,11 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
   const onMapClick = useCallback(
     (event: MapLayerMouseEvent) => {
       if (showDrawControl) return;
+      // The click of the press on the first point that finished the polygon. By then drawing has ended,
+      // so without this it would select the H3 cell under that point instead of the drawn area (SP-5984)
+      const finishedAt = drawingFinishedAtRef.current;
+      drawingFinishedAtRef.current = null;
+      if (finishedAt !== null && performance.now() - finishedAt < FINISH_DRAWING_CLICK_MS) return;
       const { lng, lat } = event.lngLat;
       const features: MapGeoJSONFeature[] = event.features ?? [];
       if (selection && isPointInFeatureCollection([lng, lat], selection)) {
@@ -511,6 +521,7 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
   const onFinishDrawing = useCallback(
     (feature: MapGeoJSONFeature) => {
       // Drawing a polygon on the map
+      drawingFinishedAtRef.current = performance.now();
       selectionTypeRef.current = 'drawn-polygon';
       applySelection(feature.geometry as Polygon);
       setShowDrawControl(false);
