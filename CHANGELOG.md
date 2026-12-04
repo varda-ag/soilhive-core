@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.10.0 (2026-12-04)
+
+## What's Changed
+* feat: sp-5991 request access to a private dataset from the map's datasets list by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1007
+* feat: sp-6056 - record the Sign-in email from the id_token by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1010
+* feat: raster filters as aggregation units by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1011
+* fix: sp-5991 give the Access button the same width as Metadata by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1013
+* feat: sp-6014 review access requests to private datasets in the admin console by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1012
+* Feature/sp 6067 by @federicodelsanto in https://github.com/varda-ag/soilhive-core/pull/1009
+* feat: sp-6082 user requests of four kinds with admin notes by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1014
+* fix: sp-6043 add files picked with browse to the row they were picked in by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1016
+* Feature/sp 6089 by @federicodelsanto in https://github.com/varda-ag/soilhive-core/pull/1019
+* fix: sp-6082 read the admins' access request queue in one call by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1017
+* feat: sp-5984 - coverage displaying when drawing on map by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1022
+* feat: sp-6014 internal comments and hints in the access request review by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1018
+* feat: sp-5984 - application blinking on the first map selection fix by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1024
+* feat: sp-5984 - selection over the coverage map fix by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1026
+* feat: sp-6092 data catalogue at /datasets and /data-catalogue by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1023
+* feat: sp-6079 add get /data-filters/{filterid}/layers endpoint by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1015
+* fix: sp-6092 show only the text of a dataset's HTML in the catalogue by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1028
+
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.9.0...v1.10.0
+
 ## 1.9.0 (2026-11-27)
 
 ## What's Changed
