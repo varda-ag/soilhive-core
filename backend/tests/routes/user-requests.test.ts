@@ -404,11 +404,12 @@ describe('User Requests of the other kinds', () => {
     await turnOn(ALL_ON);
   });
 
-  const send = (body: object, token = janeToken) =>
+  // A request for more data needs its place, which `location_name: undefined` leaves out
+  const send = (body: { kind: string; [field: string]: unknown }, token = janeToken) =>
     request(app)
       .post('/user-requests')
       .set(auth(token))
-      .send({ message: 'Please look at this', ...body });
+      .send({ message: 'Please look at this', ...(body.kind === 'more_data' ? { location_name: 'Gelderland' } : {}), ...body });
   const close = (id: string, body: object = {}) => request(app).post(`/user-requests/${id}/close`).set(auth(adminToken)).send(body);
   const mine = async () => (await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK)).body;
 
@@ -473,6 +474,75 @@ describe('User Requests of the other kinds', () => {
     expect((await send({ kind: 'more_data', datasets: [open.slug] })).statusCode).toBe(StatusCodes.CREATED);
     expect((await send({ kind: 'suggestion' })).statusCode).toBe(StatusCodes.CREATED);
     expect((await send({ kind: 'suggestion', datasets: [open.slug] })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+  });
+
+  describe('a request for more data', () => {
+    const SQUARE = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+          [0, 0],
+        ],
+      ],
+    };
+    const postFilter = async (token: string): Promise<string> =>
+      (
+        await request(app)
+          .post('/data-filters')
+          .set(auth(token))
+          .send({ geometries: [SQUARE], parameters: {} })
+          .expect(StatusCodes.CREATED)
+      ).body.id;
+
+    it("names its place and may carry anyone's Filter, both shown to the requester and to admins", async () => {
+      const joesFilter = await postFilter(getUserToken('joe-sub', 'joe@example.com'));
+
+      const res = await send({ kind: 'more_data', location_name: '  My polygon  ', filter_id: joesFilter });
+      expect(res.statusCode).toBe(StatusCodes.CREATED);
+      expect(res.body).toMatchObject({ location_name: 'My polygon', filter_id: joesFilter });
+      expect((await mine())[0]).toMatchObject({ location_name: 'My polygon', filter_id: joesFilter });
+      const [forAdmins] = (await request(app).get('/user-requests?kind=more_data').set(auth(adminToken)).expect(StatusCodes.OK)).body;
+      expect(forAdmins).toMatchObject({ location_name: 'My polygon', filter_id: joesFilter });
+
+      expect((await send({ kind: 'more_data' })).body).toMatchObject({ location_name: 'Gelderland', filter_id: null });
+    });
+
+    it.each([
+      ['no place', { location_name: undefined }, StatusCodes.BAD_REQUEST],
+      ['a blank place', { location_name: ' ' }, StatusCodes.BAD_REQUEST],
+      ['a place over 200 characters', { location_name: 'x'.repeat(201) }, StatusCodes.BAD_REQUEST],
+      ['a Filter id that is no uuid', { filter_id: 'my-filter' }, StatusCodes.BAD_REQUEST],
+      ['an unknown Filter', { filter_id: '0190a000-0000-7000-8000-000000000000' }, StatusCodes.NOT_FOUND],
+    ])('is refused with %s', async (_label, body, status) => {
+      expect((await send({ kind: 'more_data', ...body })).statusCode).toBe(status);
+    });
+
+    it('is the only kind that names a place or carries a Filter', async () => {
+      const filterId = await postFilter(janeToken);
+      const access = { datasets: [secret.slug], capabilities: ['preview'], requester_name: 'Jane', country: 'NL', organisation: 'WUR' };
+
+      for (const extra of [{ location_name: 'Gelderland' }, { filter_id: filterId }]) {
+        for (const body of [{ kind: 'suggestion' }, { kind: 'wrong_data', datasets: [open.slug] }, { kind: 'access', ...access }]) {
+          const refused = await send({ ...body, ...extra });
+          expect(refused.statusCode).toBe(StatusCodes.BAD_REQUEST);
+          expect(refused.body.detail).toContain('Only a request for more data');
+        }
+      }
+    });
+
+    it('keeps its Filter from being deleted while it lasts', async () => {
+      const filterId = await postFilter(janeToken);
+      await send({ kind: 'more_data', filter_id: filterId }).expect(StatusCodes.CREATED);
+
+      const manager = await getEntityManager();
+      await expect(manager.query(`DELETE FROM data_filters WHERE id = $1`, [filterId])).rejects.toThrow(
+        /FK_user_requests_filter_id_data_filters_id/,
+      );
+    });
   });
 
   it.each([

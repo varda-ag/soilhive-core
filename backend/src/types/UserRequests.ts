@@ -28,6 +28,9 @@ export interface UserRequestCreateBody {
   organisation?: string;
   /** A bare domain gets `https://`. */
   organisation_website?: string;
+  // Requests for more data only, which need the place
+  location_name?: string;
+  filter_id?: string;
 }
 
 export interface AccessRequestDecision {
@@ -56,6 +59,9 @@ export interface UserRequestView {
   capabilities: Capability[] | null;
   /** Null on Access Requests made before it was required. */
   message: string | null;
+  // Null on every kind but `more_data`
+  location_name: string | null;
+  filter_id: string | null;
   requester_name: string | null;
   country: string | null;
   organisation: string | null;
