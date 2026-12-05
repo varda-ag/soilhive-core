@@ -155,6 +155,11 @@
                 "requestedData": "What kind of data are you looking for?",
                 "reason": "Would you like to share why you need this data?"
             },
+            "default_location": {
+                "drawn_polygon": "My polygon",
+                "h3_cell": "My map cell",
+                "other": "My area"
+            },
             "reason_placeholder": "e.g. A research/study to...",
             "symbols_left": "symbols left",
             "too_long": "Use up to {{max}} characters",

@@ -84,12 +84,16 @@ describe('MoreDataUserRequest', () => {
     expect(form).toHaveAttribute('data-waiting', 'false');
   });
 
-  it('starts with empty fields for a drawn area and no filters', () => {
-    (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: undefined });
+  it.each([
+    ['drawn-polygon', 'My polygon'],
+    ['h3-cell', 'My map cell'],
+    ['country', 'My area'],
+  ])('names a %s the map has no name for, and starts with no data when no filter is picked', (selectionType, location) => {
+    (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: undefined, selectionType });
     (usePickedFilterNames as jest.Mock).mockReturnValue([]);
     render(<MoreDataUserRequest onClose={onClose} />);
 
-    expect(screen.getByTestId('request-form')).toHaveAttribute('data-location', '');
+    expect(screen.getByTestId('request-form')).toHaveAttribute('data-location', location);
     expect(screen.getByTestId('request-form')).toHaveAttribute('data-requested-data', '');
   });
 
