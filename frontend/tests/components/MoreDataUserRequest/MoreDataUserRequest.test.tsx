@@ -85,17 +85,23 @@ describe('MoreDataUserRequest', () => {
   });
 
   it.each([
-    ['drawn-polygon', 'My polygon'],
-    ['h3-cell', 'My map cell'],
-    ['country', 'My area'],
-  ])('names a %s the map has no name for, and starts with no data when no filter is picked', (selectionType, location) => {
-    (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: undefined, selectionType });
-    (usePickedFilterNames as jest.Mock).mockReturnValue([]);
-    render(<MoreDataUserRequest onClose={onClose} />);
+    ['drawn-polygon', 1, 'My polygon'],
+    ['h3-cell', 1, 'My map cell'],
+    ['country', 1, 'My area'],
+    // Nothing selected: the map view, which the map reports as a drawn polygon
+    ['drawn-polygon', 0, 'Map view'],
+  ])(
+    'names a %s (%i selected) the map has no name for, and starts with no data when no filter is picked',
+    (selectionType, selected, location) => {
+      const selection = { type: 'FeatureCollection', features: Array(selected).fill({ type: 'Feature', geometry: null, properties: {} }) };
+      (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: undefined, selectionType, selection });
+      (usePickedFilterNames as jest.Mock).mockReturnValue([]);
+      render(<MoreDataUserRequest onClose={onClose} />);
 
-    expect(screen.getByTestId('request-form')).toHaveAttribute('data-location', location);
-    expect(screen.getByTestId('request-form')).toHaveAttribute('data-requested-data', '');
-  });
+      expect(screen.getByTestId('request-form')).toHaveAttribute('data-location', location);
+      expect(screen.getByTestId('request-form')).toHaveAttribute('data-requested-data', '');
+    },
+  );
 
   it('cuts the picked filters to what the form takes', () => {
     (usePickedFilterNames as jest.Mock).mockReturnValue(['x'.repeat(MORE_DATA_REQUESTED_DATA_MAX_LENGTH + 10)]);

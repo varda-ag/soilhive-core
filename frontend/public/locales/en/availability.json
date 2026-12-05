@@ -158,6 +158,7 @@
             "default_location": {
                 "drawn_polygon": "My polygon",
                 "h3_cell": "My map cell",
+                "map_view": "Map view",
                 "other": "My area"
             },
             "reason_placeholder": "e.g. A research/study to...",

@@ -21,13 +21,16 @@ interface Props {
 }
 
 // The place a selection starts as when the map has no name for it, as the backend needs one. A
-// searched country or continent has the search's name.
+// searched place has the search's name.
 const DEFAULT_LOCATION_KEYS: Record<SoilhiveMapSelectionType, string> = {
   'drawn-polygon': 'more_data_user_request.form.default_location.drawn_polygon',
   'h3-cell': 'more_data_user_request.form.default_location.h3_cell',
   country: 'more_data_user_request.form.default_location.other',
   continent: 'more_data_user_request.form.default_location.other',
 };
+// With nothing selected the area is the map view, which the map reports as a drawn polygon
+const defaultLocationKey = (isSelected: boolean, selectionType: SoilhiveMapSelectionType): string =>
+  isSelected ? DEFAULT_LOCATION_KEYS[selectionType] : 'more_data_user_request.form.default_location.map_view';
 
 // From a "request data" link on the map (SP-6015) to a sent request for more data about the area
 // selected on it. A signed-out visitor is asked to log in first: only a signed-in user can make one
@@ -44,7 +47,7 @@ export function MoreDataUserRequest({ onClose }: Props) {
 
 function SignedInMoreDataUserRequest({ onClose }: Props) {
   const { t } = useTranslation('availability');
-  const { locationName, selectionType } = useAvailabilityMap();
+  const { locationName, selectionType, selection } = useAvailabilityMap();
   const { filterId, isLoadingFilterId } = useAvailability();
   const pickedFilterNames = usePickedFilterNames();
   const { mutateAsync: createRequest, isPending: isSubmitting } = useMoreDataUserRequestCreate();
@@ -54,7 +57,7 @@ function SignedInMoreDataUserRequest({ onClose }: Props) {
   // Both stay editable. Taken once, on opening: the filters can't change behind the dialog.
   // Cut to what the form takes, so a long place name doesn't open it with an error.
   const [initialValues] = useState(() => ({
-    location: (locationName || t(DEFAULT_LOCATION_KEYS[selectionType])).slice(0, MORE_DATA_LOCATION_MAX_LENGTH),
+    location: (locationName || t(defaultLocationKey(selection.features.length > 0, selectionType))).slice(0, MORE_DATA_LOCATION_MAX_LENGTH),
     requestedData: pickedFilterNames.join(', ').slice(0, MORE_DATA_REQUESTED_DATA_MAX_LENGTH),
   }));
 
