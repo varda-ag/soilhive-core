@@ -1,0 +1,36 @@
+@import 'styles/variables/breakpoints';
+
+// As the design's "Request soil data" popup
+.RequestDataDialog {
+  width: 504px;
+  min-height: auto;
+
+  @media (max-width: $bp-mobile-max) {
+    width: auto;
+  }
+}
+
+.Content {
+  gap: 1rem;
+  padding: 1rem 1rem 1.25rem;
+
+  p {
+    margin: 0;
+  }
+
+  .TextArea textarea {
+    font-size: var(--font-size-md);
+  }
+}
+
+.Text,
+.Privacy {
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-lg);
+}
+
+.Privacy a {
+  color: var(--color-cta-default-solid);
+  font-weight: var(--font-weight-bold);
+  text-decoration: underline;
+}

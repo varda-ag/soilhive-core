@@ -213,6 +213,8 @@ function MyMapPage() {
 }
 ```
 
+Pass `isDisabled: true` while a dialog covers the drop zone, like the host does while its "Request soil data" form is open: a file dragged in then shows no overlay and changes nothing, and the browser does not open it in place of the page either.
+
 For an "upload via a button" flow instead of drag-and-drop, use the `onUploadClick` prop on `SoilhiveMap`. It shows an "Upload a polygon" toolbar item. Call `Map/_shared/utilities/parseGeoJSONFile` directly on the file your own upload UI collects, then call `mapRef.current?.onUpload(result.polygon)`.
 
 ## Using host data and hooks (`PluginContext`)

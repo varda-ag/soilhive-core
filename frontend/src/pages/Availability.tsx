@@ -6,6 +6,8 @@ import SoilhiveMap, { type SoilhiveMapRef } from 'components/Map/SoilhiveMap';
 import { AreaInfoPopup, AreaInfoBar } from 'components/Map/AreaInfo';
 import { UploadPolygonModal } from 'components/Map/UploadPolygonModal/UploadPolygonModal';
 import { MapStyleSwitcher } from 'components/Map/MapStyleSwitcher/MapStyleSwitcher';
+import { MoreDataUserRequest } from 'components/MoreDataUserRequest/MoreDataUserRequest/MoreDataUserRequest';
+import { MoreDataUserRequestContext } from 'components/MoreDataUserRequest/MoreDataUserRequestContext';
 import DatasetsIcon from 'assets/icons/paste-icon.svg?react';
 import FiltersIcon from 'assets/icons/filter2-icon.svg?react';
 import UploadIcon from 'assets/icons/big-cloud-upload-icon.svg?react';
@@ -54,6 +56,8 @@ function Availability() {
   const [isFiltersOpened, setIsFiltersOpened] = useState<boolean>(false);
   const [activeMobileTab, setActiveMobileTab] = useState<string>(DEFAULT_AVAILABILITY_MOBILE_TAB);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  // Held here, not in the links that open it: they come and go with the layout
+  const [isMoreDataRequestOpen, setIsMoreDataRequestOpen] = useState(false);
   const [daiViewport, setDaiViewport] = useState<{ bbox: [number, number, number, number]; resolution: number } | null>(null);
   const [currentMapStyleIndex, setCurrentMapStyleIndex] = useState(0);
   const mapRef = useRef<SoilhiveMapRef>(null);
@@ -100,6 +104,9 @@ function Availability() {
     setSelectedPoint(null);
   }, [setSelectedPoint]);
 
+  const openMoreDataRequest = useCallback(() => setIsMoreDataRequestOpen(true), []);
+  const closeMoreDataRequest = useCallback(() => setIsMoreDataRequestOpen(false), []);
+
   const handleMapSelectionChange = ({
     bounds,
     geometries,
@@ -118,6 +125,8 @@ function Availability() {
   };
 
   const { isDragOver, onDragEnter, onDragOver, onDragLeave, onDrop } = useDragAndDropUpload({
+    // The request form asks about the area selected: a file dropped on it would change that area
+    isDisabled: isMoreDataRequestOpen,
     onUpload: geometry => mapRef.current?.onUpload(geometry),
     onError: error => showNotification({ id: error.id, title: 'Upload failed', message: error.message }),
   });
@@ -129,92 +138,96 @@ function Availability() {
   }, []);
 
   return (
-    <div className={styles.Availability} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      {isDragOver && (
-        <div className="soilhive-map-drop-overlay">
-          <div className="soilhive-map-drop-overlay-content">
-            <UploadIcon />
-            <p className="soilhive-map-drop-overlay-message">{t('map.drop_file_message')}</p>
-            <p className="soilhive-map-drop-overlay-caption">{t('map.drop_file_caption')}</p>
+    <MoreDataUserRequestContext.Provider value={openMoreDataRequest}>
+      <div className={styles.Availability} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+        {isDragOver && (
+          <div className="soilhive-map-drop-overlay">
+            <div className="soilhive-map-drop-overlay-content">
+              <UploadIcon />
+              <p className="soilhive-map-drop-overlay-message">{t('map.drop_file_message')}</p>
+              <p className="soilhive-map-drop-overlay-caption">{t('map.drop_file_caption')}</p>
+            </div>
           </div>
+        )}
+        <div className={styles.Content}>
+          <FilteringSidebar
+            isOpened={isDesktopLayout ? isFiltersOpened : activeMobileTab === AVAILABILITY_MOBILE_TABS.FILTERS}
+            onClose={() => setIsFiltersOpened(false)}
+          />
+          <SoilhiveMap
+            ref={mapRef}
+            initialViewBoundingBox={boundingBox}
+            showGeocoder={true}
+            // Set only by a place picked from the search: the map may open on it again, after a sign-in for one
+            geocoderInitialValue={locationName}
+            showH3Cells={true}
+            onSelectionChange={handleMapSelectionChange}
+            onLocationSearch={trackLocationSearch}
+            onUploadClick={() => setIsUploadModalOpen(true)}
+            showNotification={showNotification}
+            geocoder={localStorage.getItem('MAP_GEOCODER') ?? ('nominatim' as any)}
+            mapStyles={mapStyles}
+            currentMapStyleIndex={currentMapStyleIndex}
+            selectionState={availabilityMap}
+            dai={{
+              data: dai,
+              // The DAI query waits for the new filter, so that wait counts as loading too
+              isLoading: isDaiLoading || isLoadingFilterId,
+              isEnabled: isDaiEnabled,
+              opacity: daiOpacity,
+              showWidget: themeConfig.daiConfig?.isEnabled,
+              isWidgetDefaultExpanded: themeConfig.daiConfig?.defaultValue,
+              onToggle: () => setIsDaiEnabled(prevValue => !prevValue),
+              onOpacityChange: setDaiOpacity,
+              onViewportChange: setDaiViewport,
+            }}
+            footer={
+              !isDesktopLayout && isAreaInfoVisible ? (
+                <AreaInfoBar onClose={onAreaInfoClose} locationName={locationName} selection={selection} />
+              ) : undefined
+            }
+          >
+            {isDesktopLayout && isAreaInfoVisible && (
+              <AreaInfoPopup
+                selectedPoint={selectedPoint as LngLat}
+                onClose={onAreaInfoClose}
+                locationName={locationName}
+                selection={selection}
+              />
+            )}
+            {mapStyles.length > 1 && (
+              <MapStyleSwitcher
+                className="map-style-switcher"
+                mapStyles={mapStyles}
+                currentValue={currentMapStyleIndex}
+                onMapStyleChange={setCurrentMapStyleIndex}
+              />
+            )}
+          </SoilhiveMap>
+          <UploadPolygonModal visible={isUploadModalOpen} onUpload={onUploadFromModal} onClose={() => setIsUploadModalOpen(false)} />
+          {/* Inside the drop zone, so a file dragged over the form meets its handlers, which turn it away */}
+          {isMoreDataRequestOpen && <MoreDataUserRequest onClose={closeMoreDataRequest} />}
+          <DatasetsSidebar
+            isOpened={isDesktopLayout ? isDatasetsOpened : activeMobileTab === AVAILABILITY_MOBILE_TABS.DATASETS}
+            onClose={() => setIsDatasetsOpened(false)}
+          />
         </div>
-      )}
-      <div className={styles.Content}>
-        <FilteringSidebar
-          isOpened={isDesktopLayout ? isFiltersOpened : activeMobileTab === AVAILABILITY_MOBILE_TABS.FILTERS}
-          onClose={() => setIsFiltersOpened(false)}
-        />
-        <SoilhiveMap
-          ref={mapRef}
-          initialViewBoundingBox={boundingBox}
-          showGeocoder={true}
-          // Set only by a place picked from the search: the map may open on it again, after a sign-in for one
-          geocoderInitialValue={locationName}
-          showH3Cells={true}
-          onSelectionChange={handleMapSelectionChange}
-          onLocationSearch={trackLocationSearch}
-          onUploadClick={() => setIsUploadModalOpen(true)}
-          showNotification={showNotification}
-          geocoder={localStorage.getItem('MAP_GEOCODER') ?? ('nominatim' as any)}
-          mapStyles={mapStyles}
-          currentMapStyleIndex={currentMapStyleIndex}
-          selectionState={availabilityMap}
-          dai={{
-            data: dai,
-            // The DAI query waits for the new filter, so that wait counts as loading too
-            isLoading: isDaiLoading || isLoadingFilterId,
-            isEnabled: isDaiEnabled,
-            opacity: daiOpacity,
-            showWidget: themeConfig.daiConfig?.isEnabled,
-            isWidgetDefaultExpanded: themeConfig.daiConfig?.defaultValue,
-            onToggle: () => setIsDaiEnabled(prevValue => !prevValue),
-            onOpacityChange: setDaiOpacity,
-            onViewportChange: setDaiViewport,
-          }}
-          footer={
-            !isDesktopLayout && isAreaInfoVisible ? (
-              <AreaInfoBar onClose={onAreaInfoClose} locationName={locationName} selection={selection} />
-            ) : undefined
-          }
-        >
-          {isDesktopLayout && isAreaInfoVisible && (
-            <AreaInfoPopup
-              selectedPoint={selectedPoint as LngLat}
-              onClose={onAreaInfoClose}
-              locationName={locationName}
-              selection={selection}
-            />
-          )}
-          {mapStyles.length > 1 && (
-            <MapStyleSwitcher
-              className="map-style-switcher"
-              mapStyles={mapStyles}
-              currentValue={currentMapStyleIndex}
-              onMapStyleChange={setCurrentMapStyleIndex}
-            />
-          )}
-        </SoilhiveMap>
-        <UploadPolygonModal visible={isUploadModalOpen} onUpload={onUploadFromModal} onClose={() => setIsUploadModalOpen(false)} />
-        <DatasetsSidebar
-          isOpened={isDesktopLayout ? isDatasetsOpened : activeMobileTab === AVAILABILITY_MOBILE_TABS.DATASETS}
-          onClose={() => setIsDatasetsOpened(false)}
-        />
+
+        {isDesktopLayout && !isFiltersOpened && (
+          <Button className={styles.FiltersButton} type="custom" onClick={() => setIsFiltersOpened(true)}>
+            <FiltersIcon /> Filters <FiltersCounter />
+          </Button>
+        )}
+
+        {isDesktopLayout && !isDatasetsOpened && (
+          <Button className={styles.DatasetsButton} type="custom" onClick={() => setIsDatasetsOpened(true)}>
+            <DatasetsIcon /> {t('availability_mobile_navigation.datasets')}
+          </Button>
+        )}
+
+        {!isDesktopLayout && <AvailabilityMobileNavigation active={activeMobileTab} onChange={setActiveMobileTab} />}
       </div>
-
-      {isDesktopLayout && !isFiltersOpened && (
-        <Button className={styles.FiltersButton} type="custom" onClick={() => setIsFiltersOpened(true)}>
-          <FiltersIcon /> Filters <FiltersCounter />
-        </Button>
-      )}
-
-      {isDesktopLayout && !isDatasetsOpened && (
-        <Button className={styles.DatasetsButton} type="custom" onClick={() => setIsDatasetsOpened(true)}>
-          <DatasetsIcon /> {t('availability_mobile_navigation.datasets')}
-        </Button>
-      )}
-
-      {!isDesktopLayout && <AvailabilityMobileNavigation active={activeMobileTab} onChange={setActiveMobileTab} />}
-    </div>
+    </MoreDataUserRequestContext.Provider>
   );
 }
 

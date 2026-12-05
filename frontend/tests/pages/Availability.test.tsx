@@ -1,10 +1,11 @@
 import React from 'react';
-import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import Availability from '../../src/pages/Availability';
 import { __setIsDesktopLayout } from 'hooks/useDevice';
 import type { SoilhiveMapSelectionChangeEvent } from 'components/Map/SoilhiveMapSelectionChangeEvent';
 import { parseGeoJSONFile } from '../../src/utilities/parseGeoJSONFile';
 import useNotifications from 'hooks/useNotifications';
+import useTheme from 'hooks/useTheme';
 import { trackEvent } from 'utilities/analytics';
 
 jest.mock('utilities/analytics', () => ({ trackEvent: jest.fn() }));
@@ -65,27 +66,44 @@ jest.mock('utilities/map', () => ({
   ]),
 }));
 
-jest.mock('components/Map/AreaInfo', () => ({
-  AreaInfoPopup: ({ onClose, locationName }: any) => (
-    <div data-testid="mock-area-info-popup">
-      Mock AreaInfoPopup - {locationName}
-      <button onClick={onClose}>Close AreaInfoPopup</button>
-    </div>
-  ),
-  AreaInfoBar: ({ onClose, locationName }: any) => (
-    <div data-testid="mock-area-info-bar">
-      Mock AreaInfoBar - {locationName}
-      <button onClick={onClose}>Close AreaInfoBar</button>
-    </div>
-  ),
+jest.mock('components/Map/AreaInfo', () => {
+  // The real link, as the real cards hold it: each layout has its own card, so its own link
+  const { MoreDataUserRequestLink } = jest.requireActual('components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink');
+  return {
+    AreaInfoPopup: ({ onClose, locationName }: any) => (
+      <div data-testid="mock-area-info-popup">
+        Mock AreaInfoPopup - {locationName}
+        <button onClick={onClose}>Close AreaInfoPopup</button>
+        <MoreDataUserRequestLink label="Request additional soil data" />
+      </div>
+    ),
+    AreaInfoBar: ({ onClose, locationName }: any) => (
+      <div data-testid="mock-area-info-bar">
+        Mock AreaInfoBar - {locationName}
+        <button onClick={onClose}>Close AreaInfoBar</button>
+        <MoreDataUserRequestLink label="Request additional soil data" />
+      </div>
+    ),
+  };
+});
+
+jest.mock('components/MoreDataUserRequest/MoreDataUserRequest/MoreDataUserRequest', () => ({
+  // Holds what was typed, as the real form does
+  MoreDataUserRequest: function MockMoreDataUserRequest({ onClose }: any) {
+    const [requestedData, setRequestedData] = React.useState('');
+    return (
+      <div data-testid="mock-more-data-user-request">
+        <input aria-label="Requested data" value={requestedData} onChange={event => setRequestedData(event.target.value)} />
+        <button onClick={onClose}>Close request</button>
+      </div>
+    );
+  },
 }));
 
+const mockTheme = { isLoadingThemeConfig: false, themeConfig: { daiConfig: { isEnabled: false, defaultValue: false } } };
 jest.mock('hooks/useTheme', () => ({
   __esModule: true,
-  default: jest.fn().mockReturnValue({
-    isLoadingThemeConfig: false,
-    themeConfig: { daiConfig: { isEnabled: false, defaultValue: false } },
-  }),
+  default: jest.fn(() => mockTheme),
 }));
 
 jest.mock('hooks/useDai', () => ({
@@ -414,6 +432,78 @@ describe('Availability', () => {
       fireEvent.click(screen.getByText('Upload from modal'));
 
       expect(mockOnUpload).toHaveBeenCalledWith({ type: 'Polygon', coordinates: [] });
+    });
+  });
+
+  describe('request for more data', () => {
+    const page = () => (
+      <AvailabilityMapContext.Provider value={{ ...mockContextValue, selectedPoint: { lng: 1, lat: 2 }, showDrawControl: false }}>
+        <Availability />
+      </AvailabilityMapContext.Provider>
+    );
+    const openRequest = (card: string) =>
+      fireEvent.click(within(screen.getByTestId(card)).getByRole('button', { name: /Request additional soil data/ }));
+
+    beforeEach(() => {
+      (useTheme as jest.Mock).mockReturnValue({
+        ...mockTheme,
+        themeConfig: { ...mockTheme.themeConfig, userRequests: { moreData: true } },
+      });
+    });
+
+    afterEach(() => {
+      (useTheme as jest.Mock).mockReturnValue(mockTheme);
+    });
+
+    it('keeps the form open, with what was typed, when the layout changes', () => {
+      __setIsDesktopLayout(true);
+      const { rerender } = render(page());
+      openRequest('mock-area-info-popup');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Requested data' }), { target: { value: 'pH' } });
+
+      // A narrower window: the bar at the bottom of the map takes the popup's place
+      __setIsDesktopLayout(false);
+      rerender(page());
+
+      expect(screen.queryByTestId('mock-area-info-popup')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mock-area-info-bar')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Requested data' })).toHaveValue('pH');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close request' }));
+      expect(screen.queryByTestId('mock-more-data-user-request')).not.toBeInTheDocument();
+    });
+
+    it('takes no file dropped on the open form, which asks about the area the file would change', async () => {
+      __setIsDesktopLayout(true);
+      const { container } = render(page());
+      openRequest('mock-area-info-popup');
+      const form = screen.getByTestId('mock-more-data-user-request');
+
+      fireEvent.dragEnter(form);
+      expect(container.querySelector('.soilhive-map-drop-overlay')).not.toBeInTheDocument();
+
+      const dataTransfer = { dropEffect: 'copy' };
+      const dragOverEvent = createEvent.dragOver(form);
+      Object.defineProperty(dragOverEvent, 'dataTransfer', { value: dataTransfer });
+      fireEvent(form, dragOverEvent);
+      // The pointer says the file can't be dropped there
+      expect(dataTransfer.dropEffect).toBe('none');
+
+      const dropEvent = createEvent.drop(form);
+      Object.defineProperty(dropEvent, 'dataTransfer', { value: { files: [new File(['{}'], 'shape.geojson')] } });
+      await act(async () => {
+        fireEvent(form, dropEvent);
+      });
+
+      // Nor does the browser open the file in place of the page
+      expect(dropEvent.defaultPrevented).toBe(true);
+      expect(parseGeoJSONFile).not.toHaveBeenCalled();
+      expect(mockOnUpload).not.toHaveBeenCalled();
+
+      // Once the form is closed, a file dragged in is taken again
+      fireEvent.click(screen.getByRole('button', { name: 'Close request' }));
+      fireEvent.dragEnter(container.firstChild as HTMLElement);
+      expect(container.querySelector('.soilhive-map-drop-overlay')).toBeInTheDocument();
     });
   });
 

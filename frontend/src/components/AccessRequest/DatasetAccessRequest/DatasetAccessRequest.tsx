@@ -5,6 +5,8 @@ import type { PluginAccessRequestCapability, PluginAccessRequestError } from 'fr
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { useAccessRequestCreate } from 'hooks/useAccessRequestCreate';
 import { useMyAccessRequests } from 'hooks/useMyAccessRequests';
+// The backend's own words name the Dataset
+import { detailOf } from 'utilities/userRequestError';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
 import { RequestAccessDialog, type RequestAccessFormValues } from '../RequestAccessDialog/RequestAccessDialog';
 import { AccessRequestStatusDialog } from '../AccessRequestStatusDialog/AccessRequestStatusDialog';
@@ -30,17 +32,6 @@ export function DatasetAccessRequest({ dataset, onClose }: Props) {
   }
   return <SignedInDatasetAccessRequest dataset={dataset} onClose={onClose} />;
 }
-
-// The backend's own words, which name the Dataset, for a refusal of the request (a 4xx). None for a
-// server failure, whose words are the server's own, nor for a refusal without a response.
-const detailOf = (error: unknown): string | undefined => {
-  const { status, body } = (error ?? {}) as Partial<PluginAccessRequestError>;
-  if (status === undefined || status < 400 || status >= 500) {
-    return undefined;
-  }
-  const detail = (body as { detail?: unknown } | undefined)?.detail;
-  return typeof detail === 'string' && detail !== '' ? detail : undefined;
-};
 
 function SignedInDatasetAccessRequest({ dataset, onClose }: Props) {
   const { t } = useTranslation('availability');

@@ -8,6 +8,19 @@
     font-weight: 700;
     font-size: 1rem;
   }
+  .AskForData {
+    // The link stays on one line: it may reach into the side padding, so it fits in the desktop
+    // sidebar, and stays centred if it is wider still
+    display: flex;
+    justify-content: center;
+    margin-top: 0.75rem;
+    margin-inline: -2rem;
+
+    // While the service takes no requests for more data, the link renders nothing
+    &:empty {
+      display: none;
+    }
+  }
   > .Actions {
     > .ClearAll {
       line-height: 3rem;
