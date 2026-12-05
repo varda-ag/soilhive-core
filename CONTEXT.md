@@ -453,6 +453,8 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - Nothing in a sent **User Request** changes but its admin note: not its kind, not what its requester wrote. Its requester may only withdraw it, and a finished or withdrawn request is never reopened
 - A **User Request** has one admin note, seen and edited only by callers with the data-admin or super-admin scope, in any state; its requester never sees it, and it goes when the request does
 - A **User Request** about wrong data names one or more **Datasets**, one for more data may name some, and a suggestion names none. Each Dataset they name is one the requester could read when they asked: with `preview`, or about wrong data with `preview` or `download`
+- A **User Request** for more data always names the place it is about, in the requester's own words, which nothing checks. No other kind names a place
+- A **User Request** for more data may carry one **Filter**: the area and criteria the requester's map showed. It may be any Filter that exists, whoever owns it, and the Filter lasts as long as the request does. No other kind carries one
 - A **Dataset** takes no **Access Requests** until an admin allows them. Turning that off stops new requests only: pending ones can still be approved or denied
 - A deployment takes no **User Requests** about wrong data, for more data or with a suggestion until an admin turns that kind on, each kind on its own. Turning one off stops new requests only: pending ones can still be closed
 - An **Access Request** is approved only for a **Dataset** still published, private and not archived, whatever it was when asked; denying it is always possible
@@ -560,6 +562,8 @@ _Avoid_: Links, references, attachments, additional resources (the Band Mapping 
 - **An Access Request's "country" could be the requester's, their organisation's or their study area's.** Resolved: it is the country the requester lives or works in. A study area belongs in the request's message.
 
 - **"Additional data request" sounds like a Data Request.** Resolved: it is a **User Request** for more data, and its name never contains "data request", which stays a **Run**'s answer.
+
+- **A User Request's `location_name` is not a location in the Feature sense.** "Location" is an avoided name for a **Feature**. Resolved: `location_name` is the requester's name for the place a request for more data is about, typed by them or taken from the map search, and it names no Feature.
 
 - **"Self-signed token" named three different tokens** — the password-mode sign-in token, the job-to-API internal token and the presigned download token all came from one platform secret. Resolved: only the first is a domain concept, the **Password-grant token**, and of the three it is the only one whose key is published. The **Plugin token** is a fourth, signed with a key of its own and published apart.
 

@@ -1,5 +1,6 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import BaseTable from './BaseTable';
+import DataFilterEntity from './DataFilter';
 import { Capability } from '../types/enums';
 import type { UserRequestKind, UserRequestStatus } from '../types/UserRequests';
 
@@ -22,6 +23,18 @@ export default class UserRequestEntity extends BaseTable {
 
   @Column({ type: 'text', nullable: true })
   message: string | null;
+
+  /** A request for more data's place, in the requester's words; null on the other kinds. */
+  @Column({ type: 'text', nullable: true })
+  location_name: string | null;
+
+  /** The Filter a request for more data may carry, of any owner. It can't be deleted while this lasts. */
+  @Column({ type: 'uuid', nullable: true })
+  filter_id: string | null;
+
+  @ManyToOne(() => DataFilterEntity, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'filter_id' })
+  filter: DataFilterEntity | null;
 
   // What the requester said about themselves, unchecked. Null when not given.
   @Column({ type: 'text', nullable: true })

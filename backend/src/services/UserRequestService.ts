@@ -109,6 +109,7 @@ export default class UserRequestService {
       await this.assertKindTaken(requestData, kind);
     }
     const capabilities = this.capabilitiesOf(body);
+    const place = await this.placeOf(requestData, body);
     // user-requests.yaml checks lengths and the country code
     const required = kind === 'access';
     if (required && !body.country) {
@@ -134,7 +135,7 @@ export default class UserRequestService {
       .createQueryBuilder()
       .insert()
       .into(UserRequestEntity)
-      .values({ kind, requested_by: subject, capabilities, ...details })
+      .values({ kind, requested_by: subject, capabilities, ...place, ...details })
       .returning('*')
       .execute();
     const request = raw[0] as UserRequestEntity;
@@ -382,6 +383,31 @@ export default class UserRequestService {
     return capabilities;
   };
 
+  /** Where a request for more data is about: the place it names and, if given, the Filter its map showed. */
+  private placeOf = async (
+    requestData: RequestData,
+    body: UserRequestCreateBody,
+  ): Promise<{ location_name: string | null; filter_id: string | null }> => {
+    if (body.kind !== 'more_data') {
+      if (body.location_name !== undefined || body.filter_id !== undefined) {
+        throw invalid('Only a request for more data names a place or a Filter');
+      }
+      return { location_name: null, filter_id: null };
+    }
+    const location_name = textOf(body.location_name, 'location_name', true);
+    const filter_id = body.filter_id ?? null;
+    if (filter_id) {
+      // Whoever owns it: anyone with a Filter's id can read it (docs/adr/0085)
+      const found: unknown[] = await requestData.entityManager.query(`SELECT 1 FROM data_filters WHERE id = $1 AND deleted_at IS NULL`, [
+        filter_id,
+      ]);
+      if (found.length === 0) {
+        throw new ErrorResponse(`Filter ${filter_id} not found`, StatusCodes.NOT_FOUND);
+      }
+    }
+    return { location_name, filter_id };
+  };
+
   /** The Datasets the request names, each once, checked against what its kind allows. */
   private datasetsOf = async (
     requestData: RequestData,
@@ -508,6 +534,8 @@ export default class UserRequestService {
       requested_by: request.requested_by,
       capabilities: request.capabilities,
       message: request.message,
+      location_name: request.location_name,
+      filter_id: request.filter_id,
       requester_name: request.requester_name,
       country: request.country,
       organisation: request.organisation,
