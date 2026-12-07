@@ -98,6 +98,8 @@ jest.mock('primereact/api', () => {
 
 jest.mock('hooks/useDevice');
 
+jest.mock('hooks/useMapLink', () => ({ useMapLinkPath: () => '/?filterId=home-filter&coverageFilterId=home-coverage' }));
+
 const vectorDataset = { id: 'v1', name: 'Vector Dataset', licenses: [], dataType: GISDataType.POINT, layerCount: 100 };
 const rasterDataset = { id: 'r1', name: 'Raster Dataset', licenses: [], dataType: GISDataType.RASTER, layerCount: 5 };
 
@@ -386,8 +388,8 @@ describe('DownloadSummary', () => {
     describe('when no page of the app is behind this one, as after a sign-in', () => {
       beforeEach(() => (useLocation as jest.Mock).mockReturnValue({ key: 'default' }));
 
-      it('goes to the map', () => {
-        expect(clickBack('availability')).toHaveBeenCalledWith('/');
+      it('goes to the map, as its Map link has it (docs/adr/0089)', () => {
+        expect(clickBack('availability')).toHaveBeenCalledWith('/?filterId=home-filter&coverageFilterId=home-coverage');
       });
 
       it('goes to the Data Explorer of the same selection', () => {

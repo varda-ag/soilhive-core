@@ -24,22 +24,9 @@ import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import { useFilteredDatasetsQuery } from 'hooks/useFilteredDatasetsQuery';
 import { useEntitlements } from 'hooks/useEntitlementsHook';
 import { SPLIT_FILTERING_QUERIES } from 'utilities/environmentVariables';
-import { useRestoredPageState } from '../auth/signinPageState';
+import { useRestoredMapLink } from '../utilities/restoredMapLink';
 import { trackEvent, trackMapFilterChange } from 'utilities/analytics';
 import { ANALYTICS_EVENTS } from 'configuration/analytics';
-
-// The filters and the Datasets ticked on the map, carried through an OIDC sign-in so the visitor comes
-// back to them (docs/adr/0075)
-export const AVAILABILITY_SIGNIN_STATE_KEY = 'availability';
-export type AvailabilitySigninState = {
-  selectedDatasets: string[];
-  isAllSelected: boolean;
-  searchValue: string;
-  datasetFrontendFilters: DatasetFrontendFilters;
-  datasetFilters: FilterCriteria;
-  selectedSoilProperties: string[];
-  selectedTimeFilter: TimeFilterState;
-};
 
 type AvailabilityContextType = {
   allSoilProperties: SoilProperty[];
@@ -69,6 +56,7 @@ type AvailabilityContextType = {
   appliedFiltersCount: number;
   filterId: string | undefined;
   isLoadingFilterId: boolean;
+  coverageFilterId: string | undefined;
   selectedFilters: BackendStoredDataFilter | undefined;
   isFiltersSelected: boolean;
   selectDataset: (id: string) => void;
@@ -95,8 +83,9 @@ type AvailabilityProviderProps = {
 
 export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ children }) => {
   const { geometryFilter } = useAvailabilityMap();
-  const restored = useRestoredPageState<AvailabilitySigninState>(AVAILABILITY_SIGNIN_STATE_KEY);
-  // Not the Datasets a "Select all" ticked for the signed-out visitor: it ticks again below, after the sign-in
+  const restored = useRestoredMapLink('availability');
+  const linkedFilters = useRestoredMapLink('filters');
+  // "Select all" ticks below, once the Datasets this visitor may tick have loaded
   const [selectedDatasets, setSelectedDatasets] = useState<string[]>(restored?.isAllSelected ? [] : (restored?.selectedDatasets ?? []));
   const [searchValue, setSearchValue] = useState<string>(restored?.searchValue ?? '');
   const [datasetFrontendFilters, setDatasetFrontendFilters] = useState<DatasetFrontendFilters>(
@@ -122,8 +111,18 @@ export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ chil
     [geometryFilter, coverageFilterParameters],
   );
 
-  const { filterId: fullFilterId, selectedFilters, isLoading: isLoadingFullFilter } = useDataFilterQuery(fullFilterPayload);
-  const { filterId: coverageFilterId, isLoading: isLoadingCoverageFilter } = useDataFilterQuery(coverageFilterPayload);
+  // A Map link's Filters are used as they are until the visitor changes something (docs/adr/0089)
+  const {
+    filterId: fullFilterId,
+    selectedFilters,
+    isLoading: isLoadingFullFilter,
+  } = useDataFilterQuery(fullFilterPayload, true, undefined, linkedFilters?.full);
+  const { filterId: coverageFilterId, isLoading: isLoadingCoverageFilter } = useDataFilterQuery(
+    coverageFilterPayload,
+    true,
+    undefined,
+    linkedFilters?.coverage,
+  );
 
   const { data: fullFilterResults, isLoading: isFullCoverageLoading } = useFilteredCoverageQuery(coverageFilterId);
   const { data: geometryFilterResults, isLoading: isPartialCoverageLoading } = useFilteredCoverageQuery(
@@ -204,9 +203,9 @@ export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ chil
     return isLoadingCoverageFilter || (SPLIT_FILTERING_QUERIES ? isFullDatasetsLoading : isFullCoverageLoading);
   }, [isLoadingCoverageFilter, isFullDatasetsLoading, isFullCoverageLoading]);
 
-  // A "Select all" ticked before a sign-in ticks again once the Datasets and the signed-in user's
-  // entitlements have loaded, so it takes in the Datasets the sign-in unlocked (docs/adr/0075). Once,
-  // like a click on it, and not if the visitor changed the selection meanwhile.
+  // A Map link's "Select all" ticks once the Datasets and the visitor's entitlements have loaded, so it
+  // takes in the Datasets this visitor may tick (docs/adr/0089). Once, like a click on it, and not if
+  // the visitor changed the selection meanwhile.
   const isRestoredSelectAllPending = useRef(restored?.isAllSelected === true);
   useEffect(() => {
     if (!isRestoredSelectAllPending.current || !scopedDatasets || isDatasetsLoading || isLoadingEntitlements) return;
@@ -321,6 +320,7 @@ export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ chil
         appliedFiltersCount,
         filterId: fullFilterId,
         isLoadingFilterId: isLoadingFullFilter,
+        coverageFilterId,
         selectedFilters,
         isFiltersSelected,
         selectDataset,

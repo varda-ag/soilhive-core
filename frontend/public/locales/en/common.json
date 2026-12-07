@@ -144,5 +144,9 @@
     },
     "site_footer": {
         "copy": "© {{year}} SoilHive is a Varda Foundation service."
+    },
+    "map_link": {
+        "unavailable_title": "This map link no longer works",
+        "unavailable_message": "Its filters are no longer available, so the map opens without them."
     }
 }

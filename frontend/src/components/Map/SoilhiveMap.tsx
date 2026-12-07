@@ -127,6 +127,8 @@ interface SoilhiveMapProps {
   scrollZoom?: boolean;
   dragPan?: boolean;
   onSelectionChange?: (event: SoilhiveMapSelectionChangeEvent) => void;
+  /** Reports the bounds the map shows after the visitor moved it, with or without a selection. */
+  onViewChange?: (bounds: [number, number, number, number]) => void;
   /**
    * Reports how the visitor picked an area, for the host's usage analytics. Only the visitor's own
    * actions report one, not the map moving or a selection restored from outside.
@@ -226,6 +228,7 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
     scrollZoom = true,
     dragPan = true,
     onSelectionChange,
+    onViewChange,
     onLocationSearch,
     onSelectionToolbarVisibilityChange,
     onUploadClick,
@@ -403,10 +406,11 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
         onSelectionChange?.({ bounds, selectionType: selectionTypeRef.current, locationName });
         setIsPointResultSelection(false);
       }
+      if (isUserInteraction) onViewChange?.(bounds);
 
       updateH3Cells({ bounds, zoomLevel });
     },
-    [isPointResultSelection, onSelectionChange, selection.features.length, updateH3Cells],
+    [isPointResultSelection, onSelectionChange, onViewChange, selection.features.length, updateH3Cells],
   );
 
   const onLoad = useCallback(

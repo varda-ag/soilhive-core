@@ -1,15 +1,16 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import { useLocation } from 'react-router';
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
-import { useAvailabilitySigninState } from 'hooks/useAvailabilitySigninState';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
 
 jest.mock('../../../src/auth/AuthContextProvider', () => ({
   useAuthContext: jest.fn(),
 }));
 
-jest.mock('hooks/useAvailabilitySigninState', () => ({
-  useAvailabilitySigninState: jest.fn(),
-}));
+jest.mock('react-router', () => ({ useLocation: jest.fn() }));
+
+const mockMapLinkPath = '/?filterId=full-id&coverageFilterId=coverage-id&bbox=1,2,3,4&coverageMap=true';
+jest.mock('hooks/useMapLink', () => ({ useMapLinkPath: () => mockMapLinkPath }));
 
 jest.mock('components/Dialog/Dialog', () => ({
   Dialog: ({ visible, header, ariaLabel, closeOnOverlay, secondaryText, primaryText, onPrimary, onSecondary, children }: any) =>
@@ -25,12 +26,12 @@ jest.mock('components/Dialog/Dialog', () => ({
 describe('SignInDialog', () => {
   const login = jest.fn();
   const onClose = jest.fn();
-  const availabilityState = { availabilityMap: { locationName: 'Nakuru, Kenya' }, availability: { searchValue: '' } };
+  const pageState = { downloadSummary: { datasetIds: ['a'], format: 'gpkg' } };
 
   beforeEach(() => {
     jest.clearAllMocks();
     (useAuthContext as jest.Mock).mockReturnValue({ login });
-    (useAvailabilitySigninState as jest.Mock).mockReturnValue(() => availabilityState);
+    (useLocation as jest.Mock).mockReturnValue({ pathname: '/download' });
   });
 
   it('renders nothing while not visible', () => {
@@ -68,21 +69,29 @@ describe('SignInDialog', () => {
     expect(login).not.toHaveBeenCalled();
   });
 
-  it("closes and logs in on Log in, carrying the map's selection and filters", () => {
+  it("closes and logs in on Log in off Home, carrying Home's Map link for its state and Back (docs/adr/0089)", () => {
     render(<SignInDialog visible={true} onClose={onClose} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(login).toHaveBeenCalledWith(availabilityState);
+    expect(login).toHaveBeenCalledWith({ mapLink: mockMapLinkPath });
   });
 
-  it("carries the page's own state beside them", () => {
-    const pageState = { downloadSummary: { datasetIds: ['a'], format: 'gpkg' } };
+  it("carries the page's own state beside it", () => {
     render(<SignInDialog visible={true} pageState={pageState} onClose={onClose} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
-    expect(login).toHaveBeenCalledWith({ ...availabilityState, ...pageState });
+    expect(login).toHaveBeenCalledWith({ mapLink: mockMapLinkPath, ...pageState });
+  });
+
+  it('carries no Map link on Home, whose URL the sign-in returns to is one', () => {
+    (useLocation as jest.Mock).mockReturnValue({ pathname: '/' });
+    render(<SignInDialog visible={true} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    expect(login).toHaveBeenCalledWith({});
   });
 });

@@ -27,6 +27,7 @@ import useNotifications from 'hooks/useNotifications';
 import useTheme from 'hooks/useTheme';
 import { useDai } from 'hooks/useDai';
 import { useDragAndDropUpload } from 'hooks/useDragAndDropUpload';
+import { useMapLinkWriter } from 'hooks/useMapLink';
 import type { SoilhiveMapLocationSearchEvent, SoilhiveMapSelectionChangeEvent } from 'components/Map/SoilhiveMapSelectionChangeEvent';
 import { trackEvent } from 'utilities/analytics';
 import { ANALYTICS_EVENTS } from 'configuration/analytics';
@@ -67,6 +68,7 @@ function Availability() {
   const { showNotification } = useNotifications();
   const { themeConfig } = useTheme();
   const { filterId, isLoadingFilterId } = useAvailability();
+  useMapLinkWriter();
 
   // SoilhiveMap no longer reads AvailabilityMapContext itself — this page owns it and passes the
   // whole thing through as `selectionState`, plus pulls out the fields it needs for its own
@@ -162,6 +164,8 @@ function Availability() {
             geocoderInitialValue={locationName}
             showH3Cells={true}
             onSelectionChange={handleMapSelectionChange}
+            // The camera, for the Map link: with a selection the box is not the AOI (docs/adr/0089)
+            onViewChange={setBoundingBox}
             onLocationSearch={trackLocationSearch}
             onUploadClick={() => setIsUploadModalOpen(true)}
             showNotification={showNotification}
