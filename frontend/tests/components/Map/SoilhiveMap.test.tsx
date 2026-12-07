@@ -22,7 +22,7 @@ const mockMapApi = {
 };
 
 jest.mock('react-map-gl/maplibre', () => ({
-  Map: ({ children, attributionControl, mapStyle, onRender, onZoomStart, onZoomEnd, onClick, ref }: any) => {
+  Map: ({ children, attributionControl, mapStyle, onRender, onZoomStart, onZoomEnd, onMoveEnd, onClick, ref }: any) => {
     jest.requireActual('react').useImperativeHandle(ref, () => mockMapApi);
     return (
       <div data-testid="map" data-attribution-control={JSON.stringify(attributionControl)} data-map-style={mapStyle}>
@@ -54,6 +54,11 @@ jest.mock('react-map-gl/maplibre', () => ({
               originalEvent: undefined,
             })
           }
+        />
+        {/* A move the visitor made, unlike the zoom end above */}
+        <button
+          data-testid="trigger-user-move-end"
+          onClick={() => onMoveEnd?.({ target: { getBounds: () => mockMapApi.getBounds(), getZoom: () => 5 }, originalEvent: {} })}
         />
         {children}
       </div>
@@ -432,6 +437,48 @@ describe('SoilhiveMap', () => {
       fireEvent.click(screen.getByTestId('trigger-zoom-end'));
 
       expect(onLocationSearch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the name of a point picked in the search box', () => {
+    const polygon = { type: 'Polygon', coordinates: [] };
+    const pickPoint = () =>
+      act(() =>
+        mockGeocoderProps.mock.lastCall[0].onFeatureSelect({
+          feature: { type: 'Feature', geometry: { type: 'Point', coordinates: [36, -1] }, properties: { display_name: 'Nairobi, Kenya' } },
+          placeType: 'city',
+        }),
+      );
+
+    it('names the map view the point moves to, until the visitor moves the map', () => {
+      const onSelectionChange = jest.fn();
+      render(<SoilhiveMap {...makeProps({ showGeocoder: true, onSelectionChange })} />);
+
+      pickPoint();
+      fireEvent.click(screen.getByTestId('trigger-zoom-end'));
+      expect(onSelectionChange.mock.lastCall[0]).toEqual({
+        bounds: [0, 0, 1, 1],
+        selectionType: 'drawn-polygon',
+        locationName: 'Nairobi, Kenya',
+      });
+
+      fireEvent.click(screen.getByTestId('trigger-user-move-end'));
+      expect(onSelectionChange.mock.lastCall[0].locationName).toBeUndefined();
+    });
+
+    it.each(['drawn', 'uploaded', 'clicked'])('never names a selection %s after it', how => {
+      const onSelectionChange = jest.fn();
+      const ref = createRef<SoilhiveMapRef>();
+      const selectionState = { showDrawControl: how === 'drawn' };
+      render(<SoilhiveMap {...makeProps({ showGeocoder: true, onSelectionChange, selectionState })} ref={ref} />);
+
+      pickPoint();
+      if (how === 'drawn') act(() => mockDrawControlProps.mock.lastCall[0].onFinish({ geometry: polygon }));
+      if (how === 'uploaded') act(() => ref.current!.onUpload(polygon as any));
+      if (how === 'clicked') fireEvent.click(screen.getByTestId('trigger-cell-click'));
+
+      expect(onSelectionChange.mock.lastCall[0]).toMatchObject({ geometries: [polygon] });
+      expect(onSelectionChange.mock.lastCall[0].locationName).toBeUndefined();
     });
   });
 

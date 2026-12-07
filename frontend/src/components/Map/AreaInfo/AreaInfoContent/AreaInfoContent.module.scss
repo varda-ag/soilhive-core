@@ -35,9 +35,24 @@
   color: var(--color-neutral-dark-600);
 }
 
-.AreaInfoFooter {
+.AreaInfoFooter,
+.AreaInfoRequest {
   display: flex;
   justify-content: center;
   padding-top: 0.25rem;
   border-top: 1px solid var(--color-neutral-dark-300);
+}
+
+.AreaInfoRequest {
+  margin-top: 0.25rem;
+
+  // While the service takes no requests for more data, the link renders nothing
+  &:empty {
+    display: none;
+  }
+
+  // Narrow sides, so the link fits on one line in the popup
+  .AreaInfoRequestLink {
+    padding-inline: 0.25rem;
+  }
 }

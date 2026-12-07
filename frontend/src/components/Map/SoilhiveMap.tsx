@@ -277,7 +277,8 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
   const scaleUnmountTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drawControlRef = useRef<DrawControlRef>(null);
   const selectionTypeRef = useRef<SoilhiveMapSelectionType>('drawn-polygon');
-  const locationNameRef = useRef<string>(undefined);
+  // The name of a point or line picked in the search box, for the map view it moves to
+  const pointResultNameRef = useRef<string>(undefined);
 
   // This prevents onMapMoveEnd from being called concurrently with applySelection
   const isApplyingSelection = useRef(false);
@@ -329,8 +330,9 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
     }, 0);
   }, [onSelectionToolbarVisibilityChange, setShowDrawControl, setShowSelectionToolbar, setSelectedPoint]);
 
+  // Only a place picked in the search box has a name: a drawn, uploaded or clicked selection has none
   const applySelection = useCallback(
-    (geometry: Polygon | MultiPolygon, point?: Point, moveBounds?: boolean) => {
+    (geometry: Polygon | MultiPolygon, point?: Point, moveBounds?: boolean, locationName?: string) => {
       isApplyingSelection.current = true;
       const simplifiedGeometry: Polygon | MultiPolygon = simplifyGeometry(geometry);
       const largestPolygon = simplifiedGeometry.type === 'MultiPolygon' ? largestPolygonFn(simplifiedGeometry) : simplifiedGeometry;
@@ -346,9 +348,8 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
         bounds: moveBounds ? bbox : mapRef.current.getBounds().toArray().flat(),
         geometries: [simplifiedGeometry as Polygon | MultiPolygon],
         selectionType: selectionTypeRef.current,
-        locationName: locationNameRef.current,
+        locationName,
       });
-      locationNameRef.current = undefined;
       isApplyingSelection.current = false;
     },
     [onSelectionChange, onSelectionToolbarVisibilityChange, setSelectedPoint, setSelection, setShowSelectionToolbar],
@@ -396,7 +397,10 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
         // If the user moves the map and there is no selection,
         // update the (implicit) selection to the current bounds
         selectionTypeRef.current = 'drawn-polygon';
-        onSelectionChange?.({ bounds, selectionType: selectionTypeRef.current });
+        // A point or line from the search names the view it moved to; the user's own move drops the name
+        const locationName = isPointResultSelection ? pointResultNameRef.current : undefined;
+        pointResultNameRef.current = undefined;
+        onSelectionChange?.({ bounds, selectionType: selectionTypeRef.current, locationName });
         setIsPointResultSelection(false);
       }
 
@@ -502,14 +506,15 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
   const onSearchResultSelect = useCallback(
     ({ feature, placeType }: { feature: MapGeoJSONFeature; center: Point; placeType?: string }) => {
       selectionTypeRef.current = placeType === 'continent' ? 'continent' : 'country';
-      locationNameRef.current = feature?.properties?.display_name;
-      onLocationSearch?.({ method: 'search', placeType, placeName: feature?.properties?.display_name });
+      const placeName = feature?.properties?.display_name;
+      onLocationSearch?.({ method: 'search', placeType, placeName });
 
       if (feature.geometry.type === 'Polygon' || feature.geometry.type === 'MultiPolygon') {
         // Selecting a search result from the geocoder
-        applySelection(feature.geometry, undefined, true);
+        applySelection(feature.geometry, undefined, true, placeName);
       } else {
         // Just move bounds
+        pointResultNameRef.current = placeName;
         mapRef.current.fitBounds(bboxFn(feature), { padding: 40 });
         // This is necessary to trigger new bbox coverage query
         setIsPointResultSelection(true);
