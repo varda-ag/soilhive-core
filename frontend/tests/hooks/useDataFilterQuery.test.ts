@@ -134,6 +134,17 @@ describe('useDataFilterQuery', () => {
       expect(result.current).toEqual({ filterId: 'linked-id', selectedFilters: LINKED, isLoading: false, isError: false });
     });
 
+    it('uses it while the filters differ from it only in the order of a list', () => {
+      useApiQueryMock.mockReturnValue({ data: undefined, isLoading: false } as any);
+      const stored = { id: 'linked-id', filter: { geometries: [MOCK_GEOMETRY], parameters: { soil_properties: ['usda-texture', 'ph'] } } };
+      const filters: DataFilterDTO = { geometries: [MOCK_GEOMETRY], parameters: { soil_properties: ['ph', 'usda-texture'] } };
+
+      const { result } = renderHook(() => useDataFilterQuery(filters, true, 500, stored));
+
+      expect(useApiQueryMock).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+      expect(result.current.filterId).toBe('linked-id');
+    });
+
     it('POSTs once the visitor has changed something', () => {
       useApiQueryMock.mockReturnValue({ data: MOCK_STORED_FILTER, isLoading: false } as any);
       const changed: DataFilterDTO = { ...MOCK_FILTERS, parameters: { min_depth: 0, max_depth: 30 } };

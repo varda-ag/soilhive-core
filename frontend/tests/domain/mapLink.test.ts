@@ -158,6 +158,36 @@ describe('isSameFilterContent', () => {
       false,
     );
   });
+
+  // The backend deduplicates Filters on these as sets and hands back the order first sent
+  it('ignores the order of the values in a list criterion, and their repeats', () => {
+    expect(
+      isSameFilterContent(
+        {
+          geometries: [nakuru],
+          parameters: {
+            soil_properties: ['nitrogen-total', 'usda-texture'],
+            data_types: [GISDataType.RASTER, GISDataType.POINT],
+            raster_filters: { soil_group: [3, 1, 12] },
+          },
+        },
+        {
+          geometries: [nakuru],
+          parameters: {
+            soil_properties: ['usda-texture', 'nitrogen-total', 'usda-texture'],
+            data_types: [GISDataType.POINT, GISDataType.RASTER],
+            raster_filters: { soil_group: [1, 12, 3] },
+          },
+        },
+      ),
+    ).toBe(true);
+  });
+
+  it('tells apart an empty list, which matches nothing, from none at all', () => {
+    expect(isSameFilterContent({ geometries: [nakuru], parameters: { data_types: [] } }, { geometries: [nakuru], parameters: {} })).toBe(
+      false,
+    );
+  });
 });
 
 describe('restoreMapLink', () => {
@@ -214,6 +244,23 @@ describe('restoreMapLink', () => {
     const restored = restoreMapLink({ ...link, allDatasets: true, datasets: [] }, fullFilter, coverageFilter, daiConfig)!;
 
     expect(restored.availability).toMatchObject({ selectedDatasets: [], isAllSelected: true });
+  });
+
+  // A visitor ticked them in another order than whoever first sent the coverage Filter's content
+  it('uses a coverage Filter that came back with its soil properties in another order', () => {
+    const full = {
+      id: 'full-id',
+      filter: { geometries: [nakuru], parameters: { soil_properties: ['nitrogen-total', 'usda-texture'], visibility: 'public' as const } },
+    };
+    const coverage = {
+      id: 'coverage-id',
+      filter: { geometries: [nakuru], parameters: { soil_properties: ['usda-texture', 'nitrogen-total'] } },
+    };
+
+    const restored = restoreMapLink(link, full, coverage, daiConfig);
+
+    expect(restored?.filters).toEqual({ full, coverage });
+    expect(restored?.availability.datasetFilters).toEqual(full.filter.parameters);
   });
 
   it('cannot use a coverage Filter that is not the full one without Data type and Data access', () => {

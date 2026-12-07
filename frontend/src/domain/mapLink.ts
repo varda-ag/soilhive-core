@@ -127,9 +127,36 @@ export function buildMapLinkSearch(state: MapLinkState): string {
   return params.map(([name, value]) => `${name}=${encode(value)}`).join('&');
 }
 
-/** Whether two Filter payloads are the same content, whatever the order of their keys. */
+// The criteria the backend compares as sets when it deduplicates a Filter (computeFilterHash,
+// docs/adr/0007). It hands back the Filter as first sent, so their order says nothing about the
+// content: two visitors who ticked the same soil properties in another order share one Filter.
+const LIST_CRITERIA = ['data_types', 'licenses', 'horizons', 'soil_properties'] as const;
+
+const sortedUnique = <T extends string | number>(values: readonly T[]): T[] =>
+  [...new Set(values)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+// An empty list stays as it is: the backend tells it apart from a missing one, which matches everything
+function canonicalCriteria(parameters: FilterCriteria = {}): FilterCriteria {
+  const canonical: FilterCriteria = { ...parameters };
+  for (const key of LIST_CRITERIA) {
+    const values = parameters[key];
+    if (values) Object.assign(canonical, { [key]: sortedUnique(values as string[]) });
+  }
+  if (parameters.raster_filters) {
+    canonical.raster_filters = Object.fromEntries(
+      Object.entries(parameters.raster_filters).map(([table, values]) => [table, sortedUnique(values ?? [])]),
+    );
+  }
+  return canonical;
+}
+
+/**
+ * Whether two Filter payloads are the same content as the backend judges it: whatever the order of
+ * their keys, and of the values in a list criterion.
+ */
 export function isSameFilterContent(a: DataFilterDTO, b: DataFilterDTO): boolean {
-  return hashKey([a]) === hashKey([b]);
+  const canonical = (dto: DataFilterDTO) => ({ ...dto, parameters: canonicalCriteria(dto.parameters) });
+  return hashKey([canonical(a)]) === hashKey([canonical(b)]);
 }
 
 const yearOf = (date: string | undefined) => (date ? Number(date.slice(0, 4)) || undefined : undefined);
