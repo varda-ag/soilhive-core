@@ -7,10 +7,13 @@ import { parseGeoJSONFile } from '../../src/utilities/parseGeoJSONFile';
 import useNotifications from 'hooks/useNotifications';
 import useTheme from 'hooks/useTheme';
 import { trackEvent } from 'utilities/analytics';
+import { useMapLinkWriter } from 'hooks/useMapLink';
 
 jest.mock('utilities/analytics', () => ({ trackEvent: jest.fn() }));
+jest.mock('hooks/useMapLink', () => ({ useMapLinkWriter: jest.fn() }));
 
 let mockOnMapSelectionChange: ((event: any) => void) | undefined;
+let mockOnViewChange: ((bounds: [number, number, number, number]) => void) | undefined;
 let mockOnUploadClick: (() => void) | undefined;
 let mockOnLocationSearch: ((event: any) => void) | undefined;
 let mockCurrentMapStyleIndex: number | undefined;
@@ -21,10 +24,11 @@ const mockShowNotification = jest.fn();
 /* eslint-disable react-hooks/globals */
 jest.mock('components/Map/SoilhiveMap', () => {
   const MockSoilhiveMap = React.forwardRef(function SoilhiveMap(
-    { onSelectionChange, onLocationSearch, onUploadClick, currentMapStyleIndex, showNotification, children, footer }: any,
+    { onSelectionChange, onViewChange, onLocationSearch, onUploadClick, currentMapStyleIndex, showNotification, children, footer }: any,
     ref: any,
   ) {
     mockOnMapSelectionChange = onSelectionChange;
+    mockOnViewChange = onViewChange;
     mockOnLocationSearch = onLocationSearch;
     mockOnUploadClick = onUploadClick;
     mockCurrentMapStyleIndex = currentMapStyleIndex;
@@ -292,6 +296,21 @@ describe('Availability', () => {
     fireEvent.click(navButtons[0]);
 
     expect(screen.getByTestId('mock-datasets-sidebar')).toHaveAttribute('data-opened', 'false');
+  });
+
+  it('keeps its URL a Map link of what it shows (docs/adr/0089)', () => {
+    render(<Availability />);
+
+    expect(useMapLinkWriter).toHaveBeenCalled();
+  });
+
+  it('keeps where the visitor moved the map as its box, for the Map link, even with a selection', () => {
+    render(<Availability />);
+
+    act(() => mockOnViewChange!([1, 2, 3, 4]));
+
+    expect(mockContextValue.setBoundingBox).toHaveBeenCalledWith([1, 2, 3, 4]);
+    expect(mockSetGeometryFilter).not.toHaveBeenCalled();
   });
 
   it('calls setGeometryFilter with geometries when both bbox and geometries are provided', () => {

@@ -121,6 +121,39 @@ describe('useDataFilterQuery', () => {
     expect(useApiQueryMock).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
   });
 
+  describe("with a Map link's Filter (docs/adr/0089)", () => {
+    // Its stored form, keys in the jsonb column's order
+    const LINKED = { id: 'linked-id', filter: { parameters: { max_depth: 50, min_depth: 0 }, geometries: [MOCK_GEOMETRY] } };
+
+    it('uses it as it is, without a POST, while the filters are its content', () => {
+      useApiQueryMock.mockReturnValue({ data: undefined, isLoading: false } as any);
+
+      const { result } = renderHook(() => useDataFilterQuery(MOCK_FILTERS, true, 500, LINKED));
+
+      expect(useApiQueryMock).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+      expect(result.current).toEqual({ filterId: 'linked-id', selectedFilters: LINKED, isLoading: false, isError: false });
+    });
+
+    it('POSTs once the visitor has changed something', () => {
+      useApiQueryMock.mockReturnValue({ data: MOCK_STORED_FILTER, isLoading: false } as any);
+      const changed: DataFilterDTO = { ...MOCK_FILTERS, parameters: { min_depth: 0, max_depth: 30 } };
+
+      const { result } = renderHook(() => useDataFilterQuery(changed, true, 500, LINKED));
+
+      expect(useApiQueryMock).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, body: changed }));
+      expect(result.current.filterId).toBe('stored-filter-id');
+    });
+
+    it('is loading while the debounce is pending', () => {
+      useDebounceMock.mockImplementation(() => ({ value: { filters: MOCK_FILTERS, enabled: true }, isPending: true }));
+      useApiQueryMock.mockReturnValue({ data: undefined, isLoading: false } as any);
+
+      const { result } = renderHook(() => useDataFilterQuery({ ...MOCK_FILTERS, parameters: {} }, true, 500, LINKED));
+
+      expect(result.current).toMatchObject({ filterId: 'linked-id', isLoading: true });
+    });
+  });
+
   it('passes filters and enabled through useDebounce with 300ms delay', () => {
     useApiQueryMock.mockReturnValue({ data: undefined, isLoading: false } as any);
 

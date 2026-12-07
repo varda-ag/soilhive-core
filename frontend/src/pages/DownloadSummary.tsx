@@ -21,6 +21,7 @@ import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownlo
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { useOnceDefined } from 'hooks/useOnceDefined';
 import { useGoBack } from 'hooks/useGoBack';
+import { useMapLinkPath } from 'hooks/useMapLink';
 import { useRestoredPageState } from '../auth/signinPageState';
 import Skeleton from 'react-loading-skeleton';
 import { GISDataType } from '../types/backend';
@@ -102,13 +103,14 @@ function DownloadSummary() {
   const restored = useRestoredPageState<DownloadSummarySigninState>(DOWNLOAD_SUMMARY_SIGNIN_STATE_KEY);
 
   // With no page of this app behind this one (after a sign-in, or opened from a link), Back still goes where
-  // it says. The Data Explorer is rebuilt from its URL and the map keeps its selection.
+  // it says. The Data Explorer is rebuilt from its URL and the map from its Map link (docs/adr/0089).
   const explorerParams = new URLSearchParams();
   if (selectionType) explorerParams.append('selectionType', selectionType);
   if (locationName) explorerParams.append('locationName', locationName);
   if (filterId) explorerParams.append('filterId', filterId);
   if (datasetsParam) explorerParams.append('datasets', datasetsParam);
-  const goBack = useGoBack(comingFromDataExplorer ? { pathname: '/explore', search: `?${explorerParams.toString()}` } : '/');
+  const mapLinkPath = useMapLinkPath();
+  const goBack = useGoBack(comingFromDataExplorer ? { pathname: '/explore', search: `?${explorerParams.toString()}` } : mapLinkPath);
 
   const activeFormatOptions = SCENARIO_FORMATS[scenario].options;
 

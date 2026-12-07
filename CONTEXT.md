@@ -168,6 +168,10 @@ _Avoid_: Bounding box (the edges on the globe), geographical extent (a free-text
 The narrowest west, south, east and north edges on the globe around a **Dataset**'s data or a georeferenced raster **File**, west greater than east when that box crosses the antimeridian, even if no single File does. What a map shows; never used to select data.
 _Avoid_: Spatial extent (what queries test), Georeference (four corners in the File's own CRS), bounds, envelope
 
+**Viewport**:
+The area the map shows on screen. With nothing selected on the map it is the **AOI**; with a selection it only says where the map is looking.
+_Avoid_: Bounding box (a **Dataset**'s or **File**'s own edges), bounds, map extent
+
 **Dataset Version** (`version_of`):
 A Dataset row of its own that holds data being added to a PUBLISHED Dataset until an admin publishes it (ADR 0077). It is private, never PUBLISHED, and its name and descriptive metadata are its Dataset's, read-only. It goes through the usual ingestion steps by its own slug. **Publishing** it moves its rows into its Dataset in one transaction and deletes it; the Dataset keeps its id, slug and grants, and takes the next **Revision**. **Resetting** it removes everything loaded into it and puts its Files back to PENDING. **Discarding** it removes it with its Files and data, as a bulk delete removes a Dataset. A Dataset has at most one open Dataset Version, and a published one never has its data loaded into directly.
 _Avoid_: Draft, copy, staging dataset, Load Buffer (a rejected design), version (bare — see Flagged ambiguities)
@@ -328,6 +332,10 @@ _Avoid_: Live, public (that is a **Visibility** value), released, available, app
 The page listing every **Published** Dataset, public and private, the same for every visitor: a **Privileged caller** is not shown unpublished ones there.
 _Avoid_: Dataset list (the Availability sidebar's list, which follows the **Filter**), datasets page
 
+**Map link**:
+Home's URL once the visitor has changed something, reproducing the map for anyone who opens it, signed in or not: the **Filters** it names, the **Viewport**, the selection and the ticked **Datasets**. It works only while those Filters exist.
+_Avoid_: Share link (an **Invite**'s avoided term), permalink (it stops working when its Filters go), saved view, bookmark (nothing is saved but the Filters)
+
 **Queued**:
 A Dataset with a Bulk Load, Raster Load or **Purge** submitted but not yet started, or waiting to start again after an **Interruption**. A fact about its pending work, not an **Ingestion Status**: it holds alongside whatever status the Dataset has, and ends when the work starts or is withdrawn (docs/adr/0042).
 _Avoid_: QUEUED status, pending (an Ingestion Status), waiting
@@ -408,6 +416,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **DatasetLayer** has one or more **Observations**
 - A **Layer** carries the `sampling_date`, `min_depth`, and `max_depth` for its associated **Observations** — there is no date on **Observation** itself
 - A **Filter** defines the scope for **DAI** computation; the effective **AOI** is the intersection of the Filter's geometries with the map viewport
+- A **Map link** names the **Filters** behind the map and uses them as they are: opening one creates no Filter, and one whose Filters are gone opens plain Home with a warning
 - A **Raster Load** is scoped to one **Dataset** and performs one **Raster Ingest** per **Band** named by each raster File's **Band Mapping**; a **Bulk Load** is the equivalent for point and polygonal **Datasets**
 - A PUBLISHED **Dataset** has at most one open **Dataset Version**; data is added to it only through one. Publishing the Version moves its **DatasetLayers**, **Raster Layers** and **Dataset File Mappings** into the Dataset and increments its **Revision**; a DatasetLayer both already have keeps the Dataset's row and gains the Version's Observations
 - A Spatial **File** has at most one **Georeference** and at most one **CRS**; it is georeferenced only with both, and a Georeference without a CRS cannot be placed on a map

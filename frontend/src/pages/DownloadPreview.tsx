@@ -23,6 +23,7 @@ import { useDownloadPreview } from 'hooks/useDownloadPreview';
 import useDevice from 'hooks/useDevice';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
 import { useGoBack } from 'hooks/useGoBack';
+import { useMapLinkPath } from 'hooks/useMapLink';
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { VardaFoundationAttribution } from 'components/VardaFoundationAttribution/VardaFoundationAttribution';
 import { ANALYTICS_CLICKS } from 'configuration/analytics';
@@ -35,8 +36,8 @@ function DownloadPreview() {
   const { isMobileDevice } = useDevice();
   const isSignInRequired = useIsSignInRequiredToDownload();
   const [isSignInDialogOpen, setIsSignInDialogOpen] = useState(false);
-  // The map keeps its selection, restored after a sign-in too
-  const goBack = useGoBack('/');
+  // The map keeps its selection, restored after a sign-in too: Home's state is its Map link (docs/adr/0089)
+  const goBack = useGoBack(useMapLinkPath());
 
   const [searchParams] = useSearchParams();
   const selectionType = searchParams.get('selectionType') ?? undefined;

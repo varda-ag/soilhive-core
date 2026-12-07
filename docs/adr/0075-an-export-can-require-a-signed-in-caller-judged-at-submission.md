@@ -1,5 +1,7 @@
 # An Export can require a signed-in caller, judged only at submission
 
+**Status:** Amended by ADR 0089 (Home's selection and filters come back through its URL, not the sign-in's state)
+
 Administrators can require a signed-in caller to export, an option the legacy platform had. The flag is `exportRequiresSignIn` in the theme config's `exportLimits`, saved from the Export settings page beside the Export Limits, though it is not one: it bounds who may export, not how much. While it is set, `POST /jobs` refuses an Export from a caller with no token with `401`, before any Dataset is checked, since signing in may grant the `download` the caller lacks. The frontend keeps its download buttons enabled. As on the legacy platform, a signed-out visitor who clicks one gets a "Please log in to download." dialog with Cancel and Log in. Under OIDC the sign-in reloads the app, and like the legacy platform it brings the visitor back to the page they were on, with the map's selection and filters, and on the Download Summary the Datasets and format chosen there; the visitor then clicks Download again. These travel in the sign-in's own state, beside the path to return to, so only a sign-in that succeeded brings them back. The Download Summary's and the Data Explorer's Back go to the page their label names when the identity provider is behind them.
 
 ## Considered options

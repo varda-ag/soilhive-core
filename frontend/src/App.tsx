@@ -3,6 +3,7 @@ import { AuthContextProvider } from './auth/AuthContextProvider';
 import { RefetchOnSignInChange } from './auth/RefetchOnSignInChange';
 import { ThemeProvider, NotificationProvider, DownloadsProvider, RemotesProvider } from './contexts';
 import { AvailabilityMapProvider } from './contexts/AvailabilityMapContext';
+import { MapLinkGate } from './components/MapLinkGate/MapLinkGate';
 import './utilities/i18n';
 import './App.module.scss';
 import AppRoutes from './Routes';
@@ -21,9 +22,11 @@ function App() {
             <ThemeProvider>
               <DownloadsProvider>
                 <RemotesProvider>
-                  <AvailabilityMapProvider>
-                    <AppRoutes />
-                  </AvailabilityMapProvider>
+                  <MapLinkGate>
+                    <AvailabilityMapProvider>
+                      <AppRoutes />
+                    </AvailabilityMapProvider>
+                  </MapLinkGate>
                 </RemotesProvider>
               </DownloadsProvider>
             </ThemeProvider>

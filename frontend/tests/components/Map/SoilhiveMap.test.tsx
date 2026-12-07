@@ -18,6 +18,10 @@ const mockMapApi = {
       [0, 0],
       [1, 1],
     ],
+    getWest: () => 0,
+    getSouth: () => 0,
+    getEast: () => 1,
+    getNorth: () => 1,
   }),
 };
 
@@ -437,6 +441,30 @@ describe('SoilhiveMap', () => {
       fireEvent.click(screen.getByTestId('trigger-zoom-end'));
 
       expect(onLocationSearch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the camera, for the Map link (docs/adr/0089)', () => {
+    const selection = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [] } }] };
+
+    it('reports where the visitor moved the map, with a selection that the move leaves as it is', () => {
+      const onViewChange = jest.fn();
+      const onSelectionChange = jest.fn();
+      render(<SoilhiveMap {...makeProps({ onViewChange, onSelectionChange, selectionState: { selection } })} />);
+
+      fireEvent.click(screen.getByTestId('trigger-user-move-end'));
+
+      expect(onViewChange).toHaveBeenCalledWith([0, 0, 1, 1]);
+      expect(onSelectionChange).not.toHaveBeenCalled();
+    });
+
+    it('reports no move the visitor did not make', () => {
+      const onViewChange = jest.fn();
+      render(<SoilhiveMap {...makeProps({ onViewChange })} />);
+
+      fireEvent.click(screen.getByTestId('trigger-zoom-end'));
+
+      expect(onViewChange).not.toHaveBeenCalled();
     });
   });
 

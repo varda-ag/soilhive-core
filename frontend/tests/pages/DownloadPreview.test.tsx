@@ -16,6 +16,8 @@ jest.mock('components/SignInDialog/SignInDialog', () => ({
   SignInDialog: ({ visible }: any) => (visible ? <div data-testid="sign-in-dialog" /> : null),
 }));
 
+jest.mock('hooks/useMapLink', () => ({ useMapLinkPath: () => '/?filterId=home-filter&coverageFilterId=home-coverage' }));
+
 jest.mock('hooks/useDataFilterQuery', () => {
   return { useDataFilterQuery: jest.fn().mockReturnValue({ filterId: 'test-filter-id', isLoading: false }) };
 });
@@ -134,7 +136,7 @@ describe('DownloadPreview', () => {
     expect(navigateMockFn).toHaveBeenCalledWith(-1);
   });
 
-  it('goes to the map on Back when no page of the app is behind this one, as after a sign-in', async () => {
+  it('goes to the map, as its Map link has it, on Back when no page of the app is behind this one, as after a sign-in', async () => {
     (useLocation as jest.Mock).mockReturnValue({ key: 'default' });
     const navigateMockFn = jest.fn();
     (useNavigate as jest.Mock).mockReturnValue(navigateMockFn);
@@ -143,7 +145,7 @@ describe('DownloadPreview', () => {
     await act(async () => screen.getByTestId('download-preview-back-button').click());
 
     // Not -1: the identity provider's page is behind this one
-    expect(navigateMockFn).toHaveBeenCalledWith('/');
+    expect(navigateMockFn).toHaveBeenCalledWith('/?filterId=home-filter&coverageFilterId=home-coverage');
   });
 
   it('reads a raster dataset through the preview filter, unsorted', () => {

@@ -1,0 +1,177 @@
+import { hashKey } from '@tanstack/react-query';
+import { bbox as turfBbox } from '@turf/turf';
+import type { MultiPolygon, Polygon } from 'geojson';
+import type { BackendStoredDataFilter, DataFilterDTO, FilterCriteria } from 'types/backend';
+import type { DatasetFrontendFilters, TimeFilterState } from 'types/availability';
+import type { SoilhiveMapSelectionType } from '../components/Map/SoilhiveMapSelectionChangeEvent';
+import type { MapSelection } from '../contexts/AvailabilityMapContext';
+import { withoutDataScopeCriteria } from './applyDataScopeCriteria';
+
+// A Map link: Home's URL, naming the page's Filters by id (docs/adr/0089)
+
+type BoundingBox = [number, number, number, number];
+
+export const MAP_LINK_PARAMS = [
+  'filterId',
+  'coverageFilterId',
+  'bbox',
+  'selectionType',
+  'locationName',
+  'datasets',
+  'allDatasets',
+  'search',
+  'coverageMap',
+] as const;
+
+// Where a sign-in started off Home carries the Map link, for Home's state and Back
+export const MAP_LINK_SIGNIN_STATE_KEY = 'mapLink';
+
+const SELECTION_TYPES: SoilhiveMapSelectionType[] = ['drawn-polygon', 'h3-cell', 'country', 'continent'];
+
+export type MapLink = {
+  filterId: string;
+  coverageFilterId?: string;
+  bbox?: BoundingBox;
+  // Absent when nothing is selected: the AOI is then the Filter's box
+  selectionType?: SoilhiveMapSelectionType;
+  locationName?: string;
+  datasets: string[];
+  allDatasets: boolean;
+  search: string;
+  coverageMap?: boolean;
+};
+
+/** What Home's state needs to be written as a Map link. */
+export type MapLinkState = {
+  filterId: string;
+  coverageFilterId: string;
+  boundingBox: BoundingBox;
+  selectionType?: SoilhiveMapSelectionType;
+  locationName?: string;
+  selectedDatasets: string[];
+  isAllSelected: boolean;
+  searchValue: string;
+  isDaiEnabled: boolean;
+};
+
+export type RestoredMapState = {
+  selection: MapSelection;
+  geometryFilter: (Polygon | MultiPolygon)[];
+  boundingBox: BoundingBox;
+  selectionType: SoilhiveMapSelectionType;
+  locationName?: string;
+  showSelectionToolbar: boolean;
+  isDaiEnabled: boolean;
+};
+
+export type RestoredAvailabilityState = {
+  selectedDatasets: string[];
+  isAllSelected: boolean;
+  searchValue: string;
+  datasetFrontendFilters: DatasetFrontendFilters;
+  datasetFilters: FilterCriteria;
+  selectedSoilProperties: string[];
+  selectedTimeFilter: TimeFilterState;
+};
+
+export type RestoredMapLink = {
+  map: RestoredMapState;
+  availability: RestoredAvailabilityState;
+  filters: { full: BackendStoredDataFilter; coverage: BackendStoredDataFilter };
+};
+
+/** Undefined unless the URL names a Filter: other params alone (e.g. `utm_source`) are no Map link. */
+export function parseMapLink(search: string): MapLink | undefined {
+  const params = new URLSearchParams(search);
+  const filterId = params.get('filterId');
+  if (!filterId) return undefined;
+  const selectionType = params.get('selectionType') as SoilhiveMapSelectionType | null;
+  return {
+    filterId,
+    coverageFilterId: params.get('coverageFilterId') || undefined,
+    bbox: parseBbox(params.get('bbox')),
+    selectionType: selectionType && SELECTION_TYPES.includes(selectionType) ? selectionType : undefined,
+    locationName: params.get('locationName') || undefined,
+    datasets: (params.get('datasets') ?? '').split(',').filter(Boolean),
+    allDatasets: params.get('allDatasets') === 'true',
+    search: params.get('search') ?? '',
+    coverageMap: params.has('coverageMap') ? params.get('coverageMap') === 'true' : undefined,
+  };
+}
+
+function parseBbox(value: string | null): BoundingBox | undefined {
+  const numbers = (value ?? '').split(',').map(Number);
+  return numbers.length === 4 && numbers.every(Number.isFinite) ? (numbers as BoundingBox) : undefined;
+}
+
+// About 1 m: too little to change what the map shows
+const roundCoordinate = (value: number) => String(Number(value.toFixed(5)) || 0);
+
+// Commas left readable: no value they separate can hold one
+const encode = (value: string) => encodeURIComponent(value).replace(/%2C/g, ',');
+
+export function buildMapLinkSearch(state: MapLinkState): string {
+  const params: [string, string][] = [
+    ['filterId', state.filterId],
+    ['coverageFilterId', state.coverageFilterId],
+    ['bbox', state.boundingBox.map(roundCoordinate).join(',')],
+  ];
+  if (state.selectionType) {
+    params.push(['selectionType', state.selectionType]);
+    if (state.locationName) params.push(['locationName', state.locationName]);
+  }
+  if (state.isAllSelected) params.push(['allDatasets', 'true']);
+  else if (state.selectedDatasets.length) params.push(['datasets', state.selectedDatasets.join(',')]);
+  if (state.searchValue) params.push(['search', state.searchValue]);
+  params.push(['coverageMap', String(state.isDaiEnabled)]);
+  return params.map(([name, value]) => `${name}=${encode(value)}`).join('&');
+}
+
+/** Whether two Filter payloads are the same content, whatever the order of their keys. */
+export function isSameFilterContent(a: DataFilterDTO, b: DataFilterDTO): boolean {
+  return hashKey([a]) === hashKey([b]);
+}
+
+const yearOf = (date: string | undefined) => (date ? Number(date.slice(0, 4)) || undefined : undefined);
+
+/**
+ * Home's starting state from a Map link and its two Filters, used as they are. Undefined when they
+ * can't be: a Filter with no geometries, or a coverage Filter that isn't the full one without
+ * Data type and Data access.
+ */
+export function restoreMapLink(
+  link: MapLink,
+  full: BackendStoredDataFilter,
+  coverage: BackendStoredDataFilter,
+  daiConfig: { isEnabled?: boolean; defaultValue?: boolean } | undefined,
+): RestoredMapLink | undefined {
+  const { geometries, parameters = {} } = full.filter;
+  if (!geometries?.length) return undefined;
+  if (!isSameFilterContent({ geometries, parameters: withoutDataScopeCriteria(parameters) }, coverage.filter)) return undefined;
+
+  const isSelected = !!link.selectionType;
+  const features = geometries.map(geometry => ({ type: 'Feature' as const, geometry, properties: {} }));
+  return {
+    map: {
+      selection: { type: 'FeatureCollection', features: isSelected ? features : [] },
+      geometryFilter: geometries,
+      boundingBox: link.bbox ?? (turfBbox({ type: 'FeatureCollection', features }) as BoundingBox),
+      selectionType: link.selectionType ?? 'drawn-polygon',
+      locationName: isSelected ? link.locationName : undefined,
+      showSelectionToolbar: isSelected,
+      // Off where administrators have since turned the Coverage map off
+      isDaiEnabled: !!daiConfig?.isEnabled && (link.coverageMap ?? !!daiConfig.defaultValue),
+    },
+    availability: {
+      selectedDatasets: link.allDatasets ? [] : link.datasets,
+      isAllSelected: link.allDatasets,
+      searchValue: link.search,
+      // Every option ticked and none ticked are the same criteria: the panel shows none
+      datasetFrontendFilters: { type: parameters.data_types ?? [], visibility: parameters.visibility ? [parameters.visibility] : [] },
+      datasetFilters: parameters,
+      selectedSoilProperties: parameters.soil_properties ?? [],
+      selectedTimeFilter: { min: yearOf(parameters.min_sampling_date), max: yearOf(parameters.max_sampling_date) },
+    },
+    filters: { full, coverage },
+  };
+}

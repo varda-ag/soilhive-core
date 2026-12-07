@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
-import { AVAILABILITY_SIGNIN_STATE_KEY, AvailabilityProvider, type AvailabilitySigninState } from '../../src/contexts/AvailabilityContext';
-import { setRestoredPageState } from '../../src/auth/signinPageState';
+import { AvailabilityProvider } from '../../src/contexts/AvailabilityContext';
+import type { RestoredAvailabilityState } from '../../src/domain/mapLink';
+import { setRestoredMapLink } from '../../src/utilities/restoredMapLink';
 import useAvailability from 'hooks/useAvailability';
 import { useAuthContext } from '../../src/auth/AuthContextProvider';
 import { useDataFilterQuery } from 'hooks/useDataFilterQuery';
@@ -336,9 +337,9 @@ describe('AvailabilityContext', () => {
       expect(trackEvent).toHaveBeenCalledWith('map_filter_change', { filter_action: 'clear_all' });
     });
 
-    it('sends nothing for the filters a sign-in brought back', () => {
-      setRestoredPageState({
-        [AVAILABILITY_SIGNIN_STATE_KEY]: {
+    it('sends nothing for the filters a Map link brought', () => {
+      setRestoredMapLink({
+        availability: {
           selectedDatasets: [],
           isAllSelected: false,
           searchValue: 'soil',
@@ -346,14 +347,14 @@ describe('AvailabilityContext', () => {
           datasetFilters: { soil_properties: ['ph'] },
           selectedSoilProperties: ['ph'],
           selectedTimeFilter: {},
-        } satisfies AvailabilitySigninState,
+        },
       });
 
       renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
 
       expect(trackMapFilterChange).not.toHaveBeenCalled();
       expect(trackEvent).not.toHaveBeenCalled();
-      setRestoredPageState(undefined);
+      setRestoredMapLink(undefined);
     });
   });
 
@@ -429,8 +430,8 @@ describe('AvailabilityContext', () => {
     });
   });
 
-  describe('after a sign-in started from the map (docs/adr/0075)', () => {
-    const restoredState: AvailabilitySigninState = {
+  describe('opened from a Map link (docs/adr/0089)', () => {
+    const restoredState: RestoredAvailabilityState = {
       selectedDatasets: [privateDownloadableDataset.id],
       isAllSelected: false,
       searchValue: 'private',
@@ -439,20 +440,36 @@ describe('AvailabilityContext', () => {
       selectedSoilProperties: ['ph'],
       selectedTimeFilter: { min: 2000, max: 2010 },
     };
+    const filters = {
+      full: { id: 'linked-full', filter: { geometries: [], parameters: restoredState.datasetFilters } },
+      coverage: { id: 'linked-coverage', filter: { geometries: [], parameters: { soil_properties: ['ph'] } } },
+    };
+    const openMapLink = (availability: RestoredAvailabilityState) => setRestoredMapLink({ availability, filters });
 
-    afterEach(() => setRestoredPageState(undefined));
+    afterEach(() => setRestoredMapLink(undefined));
 
-    it('puts back the filters and the Datasets ticked before it', () => {
-      setRestoredPageState({ [AVAILABILITY_SIGNIN_STATE_KEY]: restoredState });
+    it("puts back the filters and the ticked Datasets, on the link's own Filters", () => {
+      openMapLink(restoredState);
 
       const { result } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
 
       expect(result.current).toMatchObject(restoredState);
-      expect(useDataFilterQuery).toHaveBeenCalledWith({ geometries: [], parameters: restoredState.datasetFilters });
+      expect(useDataFilterQuery).toHaveBeenCalledWith(
+        { geometries: [], parameters: restoredState.datasetFilters },
+        true,
+        undefined,
+        filters.full,
+      );
+      expect(useDataFilterQuery).toHaveBeenCalledWith(
+        { geometries: [], parameters: { soil_properties: ['ph'] } },
+        true,
+        undefined,
+        filters.coverage,
+      );
     });
 
     it('starts afresh when the map is opened again later', () => {
-      setRestoredPageState({ [AVAILABILITY_SIGNIN_STATE_KEY]: restoredState });
+      openMapLink(restoredState);
       renderHook(() => useAvailability(), { wrapper: AvailabilityProvider }).unmount();
 
       const { result } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
@@ -460,12 +477,12 @@ describe('AvailabilityContext', () => {
       expect(result.current.selectedDatasets).toEqual([]);
       expect(result.current.searchValue).toBe('');
       expect(result.current.datasetFilters).toEqual({});
+      expect(useDataFilterQuery).toHaveBeenLastCalledWith(expect.anything(), true, undefined, undefined);
     });
 
-    describe('with "Select all" ticked before it', () => {
-      // What "Select all" ticked for the signed-out visitor: the public Dataset only
-      const selectAllState: AvailabilitySigninState = {
-        selectedDatasets: [publicDataset.id],
+    describe('with "Select all"', () => {
+      const selectAllState: RestoredAvailabilityState = {
+        selectedDatasets: [],
         isAllSelected: true,
         searchValue: '',
         datasetFrontendFilters: { type: [], visibility: [] },
@@ -473,22 +490,22 @@ describe('AvailabilityContext', () => {
         selectedSoilProperties: [],
         selectedTimeFilter: {},
       };
-      const availableToTheSignedInUser = [publicDataset.id, privateDownloadableDataset.id, privatePreviewOnlyDataset.id].sort();
+      const availableToTheVisitor = [publicDataset.id, privateDownloadableDataset.id, privatePreviewOnlyDataset.id].sort();
 
-      it('ticks every Dataset now available, those the sign-in unlocked included', () => {
-        setRestoredPageState({ [AVAILABILITY_SIGNIN_STATE_KEY]: selectAllState });
+      it('ticks every Dataset this visitor may tick', () => {
+        openMapLink(selectAllState);
 
         const { result } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
 
         expect(result.current.isAllSelected).toBe(true);
-        expect([...result.current.selectedDatasets].sort()).toEqual(availableToTheSignedInUser);
-        expect(result.current.availableDatasets.map(dataset => dataset.id).sort()).toEqual(availableToTheSignedInUser);
+        expect([...result.current.selectedDatasets].sort()).toEqual(availableToTheVisitor);
+        expect(result.current.availableDatasets.map(dataset => dataset.id).sort()).toEqual(availableToTheVisitor);
       });
 
-      it("waits for the signed-in user's entitlements before ticking them", () => {
+      it("waits for the visitor's entitlements before ticking them", () => {
         const loadedEntitlements = (useEntitlements as jest.Mock)();
         (useEntitlements as jest.Mock).mockReturnValue({ can: () => false, isLoading: true });
-        setRestoredPageState({ [AVAILABILITY_SIGNIN_STATE_KEY]: selectAllState });
+        openMapLink(selectAllState);
 
         const { result, rerender } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
         expect(result.current.selectedDatasets).toEqual([]);
@@ -496,13 +513,13 @@ describe('AvailabilityContext', () => {
         (useEntitlements as jest.Mock).mockReturnValue(loadedEntitlements);
         rerender();
 
-        expect([...result.current.selectedDatasets].sort()).toEqual(availableToTheSignedInUser);
+        expect([...result.current.selectedDatasets].sort()).toEqual(availableToTheVisitor);
       });
 
       it('leaves it unticked when the visitor unticks it before the Datasets load', () => {
         const loadedCoverage = (useFilteredCoverageQuery as jest.Mock)();
         (useFilteredCoverageQuery as jest.Mock).mockReturnValue({ data: undefined, isLoading: true });
-        setRestoredPageState({ [AVAILABILITY_SIGNIN_STATE_KEY]: selectAllState });
+        openMapLink(selectAllState);
 
         const { result, rerender } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
         act(() => {

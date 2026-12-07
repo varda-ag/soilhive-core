@@ -57,8 +57,8 @@ Fetches the list of soil properties from `/soil-properties`. Used widely in filt
 ### `useConfig(id)`
 Fetches a theme config object from `/configs/:id`.
 
-### `useDataFilterQuery(filters)`
-Fires a filtered dataset query against the backend based on the current filter state from `AvailabilityContext` and geometry from `AvailabilityMapContext`.
+### `useDataFilterQuery(filters, enabled?, debounceTime?, linked?)`
+Fires a filtered dataset query against the backend based on the current filter state from `AvailabilityContext` and geometry from `AvailabilityMapContext`. While `filters` is the content of `linked`, a Filter a Map link named, it returns that Filter's id and POSTs nothing (ADR 0089).
 
 ### `useFilter(filterId)`
 Fetches a stored filter by id from `/data-filters/:id`. Disabled until `filterId` is set. Plugins get it as `context.useFilter` (see [plugin-development.md](plugin-development.md)).
@@ -95,6 +95,9 @@ Drives the download preview panel. Fetches coverage data for the selected datase
 
 ### `useDownloadSummary()`
 Fetches the summary for a completed or in-progress download. Used on the Download Summary page.
+
+### `useMapLinkSearch()`, `useMapLinkPath()`, `useMapLinkWriter()`
+Home's Map link (ADR 0089). `useMapLinkSearch` builds the query string from the two contexts: `''` at the starting view, `undefined` while a Filter id is pending. `useMapLinkPath` gives `/?…` for Back and sign-in. `useMapLinkWriter` replaces Home's URL with it.
 
 ### `useDatasetsPublicationList()`
 Admin-only. Fetches the full list of datasets for the Admin console table, including unpublished ones. Provides mutations for creating, updating, and deleting datasets.
