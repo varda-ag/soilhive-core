@@ -7,13 +7,10 @@ import { Table } from 'components/Table/Table';
 import { Button, Tag } from 'components/UI';
 import { compareStatus, type AccessRequestRow } from 'hooks/useAdminAccessRequests';
 import type { TableColumn } from 'types/components';
+import { formatShortDate, formatTimeOfDay } from 'utilities/date';
 import { AccessRequestReview } from './AccessRequestReview/AccessRequestReview';
 
 import styles from './AccessRequestsTable.module.scss';
-
-// "17 Nov 2026" and "13:09:21", in the admin's time zone
-const dateOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 interface Props {
   rows: AccessRequestRow[];
@@ -67,8 +64,8 @@ export function AccessRequestsTable({ rows, isFiltered }: Props) {
         sortable: true,
         bodyTemplate: row => (
           <time className={styles.Date} dateTime={row.createdAt}>
-            <span>{dateOf(row.createdAt)}</span>
-            <span>{timeOf(row.createdAt)}</span>
+            <span>{formatShortDate(row.createdAt)}</span>
+            <span>{formatTimeOfDay(row.createdAt)}</span>
           </time>
         ),
       },

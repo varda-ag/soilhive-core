@@ -1,0 +1,53 @@
+@import 'styles/variables/breakpoints';
+
+.DataRequests {
+  min-height: 100%;
+  padding: 2.5rem 1.5rem 3rem;
+  background-color: var(--color-bg-admin);
+
+  @media (max-width: $bp-mobile-max) {
+    padding: 1rem 0.75rem 2rem;
+  }
+}
+
+.Card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 69.625rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem;
+  background-color: var(--color-neutral-white);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.125rem 0.75rem 0.125rem rgba(85, 85, 85, 0.24);
+
+  @media (max-width: $bp-mobile-max) {
+    padding: 1.25rem 1rem;
+  }
+}
+
+.Header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.Title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-black);
+}
+
+.Description {
+  margin: 0;
+  max-width: 47rem;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-lg);
+  color: var(--color-neutral-black);
+}
+
+.Tabs {
+  border-bottom: 1px solid var(--color-neutral-dark-300);
+}

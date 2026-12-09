@@ -35,6 +35,19 @@ exports[`Mobile menu renders authenticated user info 1`] = `
             </p>
           </div>
         </div>
+        <a
+          data-testid="mock-router-navlink"
+          href="/profile"
+        >
+          <svg
+            data-testid="svg-icon-mock"
+          >
+            mock-svg
+          </svg>
+          <span>
+            Profile
+          </span>
+        </a>
       </div>
       <nav
         class="Nav"

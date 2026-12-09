@@ -1,0 +1,30 @@
+@import 'styles/variables/breakpoints';
+
+.DeleteAccessRequestDialog {
+  width: 32rem;
+  min-height: auto;
+
+  @media (max-width: $bp-mobile-max) {
+    width: auto;
+  }
+}
+
+.Content {
+  gap: 1rem;
+  align-items: center;
+  padding: 1.5rem 1.5rem 1.25rem;
+  text-align: center;
+}
+
+.Icon {
+  width: 3.5rem;
+  height: 3.5rem;
+  color: var(--color-neutral-black);
+}
+
+.Text {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-lg);
+  overflow-wrap: anywhere;
+}

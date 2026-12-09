@@ -9,4 +9,13 @@ describe('Loader component', () => {
     expect(container.firstChild?.firstChild).toHaveClass('Loader');
     expect(container).toMatchSnapshot();
   });
+
+  it('dims what is under it, unless transparent', () => {
+    const { container, rerender } = render(<Loader />);
+    expect(container.firstChild).not.toHaveClass('Transparent');
+
+    rerender(<Loader transparent />);
+    expect(container.firstChild).toHaveClass('LoaderOverlay', 'Transparent');
+    expect(container.firstChild?.firstChild).toHaveClass('Loader');
+  });
 });
