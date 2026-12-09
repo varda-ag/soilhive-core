@@ -97,6 +97,8 @@ describe('MyPrivateDatasetRequests', () => {
     const { container } = render(<MyPrivateDatasetRequests />);
 
     expect(container.querySelector('.Loader')).toBeInTheDocument();
+    // The spinner alone on white: nothing is under it to dim yet
+    expect(container.querySelector('.LoaderOverlay')).toHaveClass('Transparent');
     expect(screen.queryByTestId('my-access-requests-table')).not.toBeInTheDocument();
   });
 

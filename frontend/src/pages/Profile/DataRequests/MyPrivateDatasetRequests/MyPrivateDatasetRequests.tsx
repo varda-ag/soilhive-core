@@ -50,7 +50,8 @@ export function MyPrivateDatasetRequests() {
 
   return (
     <div className={styles.MyPrivateDatasetRequests}>
-      {isLoading && <Loader />}
+      {/* Nothing to dim yet: the spinner on the page's white */}
+      {isLoading && <Loader transparent />}
       {/* Not an empty list, which would look like no requests at all */}
       {!isLoading && isError && <FormMessage type="error" withBackground message={t('private_datasets.load_failed')} />}
       {!isLoading && !isError && (
