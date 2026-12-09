@@ -1,11 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import {
-  MORE_DATA_MESSAGE_MAX_LENGTH,
-  MORE_DATA_REASON_MAX_LENGTH,
-  MORE_DATA_REQUESTED_DATA_MAX_LENGTH,
-  moreDataMessageOf,
-  useMoreDataUserRequestCreate,
-} from 'hooks/useMoreDataUserRequestCreate';
+import { useMoreDataUserRequestCreate } from 'hooks/useMoreDataUserRequestCreate';
 import { useRequest } from '../../src/api-client';
 
 jest.mock('../../src/api-client', () => ({ useRequest: jest.fn() }));
@@ -24,6 +18,7 @@ const created = { id: 'request-1', kind: 'more_data', status: 'pending', created
 const input = {
   locationName: ' Nakuru, Kenya ',
   filterId: 'filter-1',
+  coverageFilterId: 'coverage-filter-1',
   requestedData: ' pH, Organic carbon ',
   reason: ' A soil carbon study ',
 };
@@ -37,7 +32,7 @@ describe('useMoreDataUserRequestCreate', () => {
     jest.clearAllMocks();
   });
 
-  it('asks for more data about the place and the map filter, with what is wanted and why in the message', async () => {
+  it('asks for more data about the place and the map filters, with what is wanted apart from why', async () => {
     const { result } = renderHook(() => useMoreDataUserRequestCreate());
 
     await expect(result.current.mutateAsync(input)).resolves.toEqual(created);
@@ -50,19 +45,33 @@ describe('useMoreDataUserRequestCreate', () => {
         body: {
           kind: 'more_data',
           location_name: 'Nakuru, Kenya',
+          requested_data: 'pH, Organic carbon',
           filter_id: 'filter-1',
-          message: 'Requested data: pH, Organic carbon\n\nWhy: A soil carbon study',
+          coverage_filter_id: 'coverage-filter-1',
+          message: 'A soil carbon study',
         },
       }),
     );
   });
 
-  it('leaves out the filter when the map has none', async () => {
+  it('leaves out the filters when the map has none, and the coverage one without the full one', async () => {
     const { result } = renderHook(() => useMoreDataUserRequestCreate());
 
+    await result.current.mutateAsync({ ...input, filterId: undefined, coverageFilterId: undefined });
     await result.current.mutateAsync({ ...input, filterId: undefined });
 
-    expect(request.mock.calls[0][0].body).not.toHaveProperty('filter_id');
+    for (const [{ body }] of request.mock.calls) {
+      expect(body).not.toHaveProperty('filter_id');
+      expect(body).not.toHaveProperty('coverage_filter_id');
+    }
+  });
+
+  it('leaves out the message when no reason is given', async () => {
+    const { result } = renderHook(() => useMoreDataUserRequestCreate());
+
+    await result.current.mutateAsync({ ...input, reason: '   ' });
+
+    expect(request.mock.calls[0][0].body).not.toHaveProperty('message');
   });
 
   it('passes on a refusal with its status and problem body', async () => {
@@ -78,18 +87,5 @@ describe('useMoreDataUserRequestCreate', () => {
     const { result } = renderHook(() => useMoreDataUserRequestCreate());
 
     await expect(result.current.mutateAsync(input)).rejects.toEqual({ status: 0, body: undefined });
-  });
-});
-
-describe('moreDataMessageOf', () => {
-  it('says why only when a reason is given', () => {
-    expect(moreDataMessageOf('pH', '')).toBe('Requested data: pH');
-    expect(moreDataMessageOf('pH', '   ')).toBe('Requested data: pH');
-  });
-
-  it('fits in what the backend takes, at the longest the form allows', () => {
-    const message = moreDataMessageOf('d'.repeat(MORE_DATA_REQUESTED_DATA_MAX_LENGTH), 'r'.repeat(MORE_DATA_REASON_MAX_LENGTH));
-
-    expect(message).toHaveLength(MORE_DATA_MESSAGE_MAX_LENGTH);
   });
 });

@@ -1,19 +1,21 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ColumnSortEvent } from 'primereact/column';
-import classnames from 'classnames';
 
 import { Table } from 'components/Table/Table';
-import { Button, Tag } from 'components/UI';
+import { useUnsavedAdminNotes } from 'components/AdminPortal/UserRequestAdminNotes/UserRequestAdminNotes';
+import {
+  RequestDateCell,
+  RequesterCell,
+  ReviewButton,
+  StatusTag,
+  useExpandedRows,
+} from 'components/AdminPortal/UserRequestCells/UserRequestCells';
 import { compareStatus, type AccessRequestRow } from 'hooks/useAdminAccessRequests';
 import type { TableColumn } from 'types/components';
 import { AccessRequestReview } from './AccessRequestReview/AccessRequestReview';
 
 import styles from './AccessRequestsTable.module.scss';
-
-// "17 Nov 2026" and "13:09:21", in the admin's time zone
-const dateOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 interface Props {
   rows: AccessRequestRow[];
@@ -23,23 +25,8 @@ interface Props {
 // The Access Requests one row per Dataset. "Review" opens a row to show the request and decide it.
 export function AccessRequestsTable({ rows, isFiltered }: Props) {
   const { t } = useTranslation('admin');
-  // Several can be open at once, so a message typed in one isn't lost by opening another
-  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
-
-  const toggle = useCallback((id: string) => {
-    setExpandedRows(({ [id]: isExpanded, ...others }) => (isExpanded ? others : { ...others, [id]: true }));
-  }, []);
-  // By row, the internal comments a save failed on: closing a row removes its panel, so they're
-  // kept here and shown again when it's opened
-  const [unsavedNotes, setUnsavedNotes] = useState<Record<string, string>>({});
-  const handleUnsavedNotesChange = useCallback((id: string, notes: string | null) => {
-    setUnsavedNotes(current => {
-      if (notes !== null) return { ...current, [id]: notes };
-      if (!(id in current)) return current;
-      const { [id]: _saved, ...others } = current;
-      return others;
-    });
-  }, []);
+  const { expandedRows, toggle } = useExpandedRows();
+  const { unsavedNotes, onUnsavedNotesChange } = useUnsavedAdminNotes();
 
   const statusSortFunction = useCallback(
     (event: ColumnSortEvent) =>
@@ -50,55 +37,36 @@ export function AccessRequestsTable({ rows, isFiltered }: Props) {
   const columns: TableColumn<AccessRequestRow>[] = useMemo(
     () => [
       {
-        name: t('user_requests.private_datasets.columns.requester'),
+        name: t('user_requests.columns.requester'),
         value: 'requesterName',
         sortable: true,
-        bodyTemplate: row => (
-          <div className={styles.Requester}>
-            <span className={styles.RequesterName}>{row.requesterName}</span>
-            {row.requesterName !== row.email && <span className={styles.RequesterEmail}>{row.email}</span>}
-          </div>
-        ),
+        bodyTemplate: row => <RequesterCell name={row.requesterName} email={row.email} />,
       },
       { name: t('user_requests.private_datasets.columns.dataset'), value: 'datasetName', sortable: true },
       {
-        name: t('user_requests.private_datasets.columns.requested_at'),
+        name: t('user_requests.columns.requested_at'),
         value: 'createdAt',
         sortable: true,
-        bodyTemplate: row => (
-          <time className={styles.Date} dateTime={row.createdAt}>
-            <span>{dateOf(row.createdAt)}</span>
-            <span>{timeOf(row.createdAt)}</span>
-          </time>
-        ),
+        bodyTemplate: row => <RequestDateCell iso={row.createdAt} />,
       },
       {
-        name: t('user_requests.private_datasets.columns.status'),
+        name: t('user_requests.columns.status'),
         value: 'status',
         sortable: true,
         sortFunction: statusSortFunction,
-        bodyTemplate: row => (
-          <Tag text={t(`user_requests.private_datasets.status.${row.status}`)} className={classnames(styles.Status, styles[row.status])} />
-        ),
+        bodyTemplate: row => <StatusTag status={row.status} text={t(`user_requests.private_datasets.status.${row.status}`)} />,
       },
       {
         name: '',
         value: 'review',
-        bodyTemplate: row => {
-          const isExpanded = !!expandedRows[row.id];
-          return (
-            <Button
-              dataTestId="sh-access-request-review-toggle"
-              className={styles.ReviewButton}
-              type={isExpanded ? 'tertiary' : 'secondary'}
-              size="tiny"
-              ariaExpanded={isExpanded}
-              onClick={() => toggle(row.id)}
-            >
-              {t('user_requests.private_datasets.review')}
-            </Button>
-          );
-        },
+        bodyTemplate: row => (
+          <ReviewButton
+            dataTestId="sh-access-request-review-toggle"
+            isExpanded={!!expandedRows[row.id]}
+            text={t('user_requests.review')}
+            onClick={() => toggle(row.id)}
+          />
+        ),
       },
     ],
     [t, statusSortFunction, expandedRows, toggle],
@@ -106,9 +74,9 @@ export function AccessRequestsTable({ rows, isFiltered }: Props) {
 
   const rowExpansionTemplate = useCallback(
     (row: AccessRequestRow) => (
-      <AccessRequestReview row={row} unsavedNotes={unsavedNotes[row.id]} onUnsavedNotesChange={handleUnsavedNotesChange} />
+      <AccessRequestReview row={row} unsavedNotes={unsavedNotes[row.id]} onUnsavedNotesChange={onUnsavedNotesChange} />
     ),
-    [unsavedNotes, handleUnsavedNotesChange],
+    [unsavedNotes, onUnsavedNotesChange],
   );
 
   return (

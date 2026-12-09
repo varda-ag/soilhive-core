@@ -127,6 +127,28 @@ export function buildMapLinkSearch(state: MapLinkState): string {
   return params.map(([name, value]) => `${name}=${encode(value)}`).join('&');
 }
 
+/**
+ * A Map link to the place a request for more data is about: the requester's Filters, with their
+ * area drawn and named as the requester named it.
+ */
+export function buildRequestMapLinkSearch({
+  filterId,
+  coverageFilterId,
+  locationName,
+}: {
+  filterId: string;
+  coverageFilterId: string;
+  locationName: string;
+}): string {
+  const params: [string, string][] = [
+    ['filterId', filterId],
+    ['coverageFilterId', coverageFilterId],
+    ['selectionType', 'drawn-polygon'],
+    ['locationName', locationName],
+  ];
+  return params.map(([name, value]) => `${name}=${encode(value)}`).join('&');
+}
+
 // The criteria the backend compares as sets when it deduplicates a Filter (computeFilterHash,
 // docs/adr/0007). It hands back the Filter as first sent, so their order says nothing about the
 // content: two visitors who ticked the same soil properties in another order share one Filter.

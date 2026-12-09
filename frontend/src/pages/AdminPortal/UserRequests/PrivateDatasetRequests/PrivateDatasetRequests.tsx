@@ -7,6 +7,7 @@ import { FormMessage, Loader, TextInput } from 'components/UI';
 import { useAdminAccessRequests } from 'hooks/useAdminAccessRequests';
 import type { AccessRequestItemStatus } from 'types/backend';
 
+import tabStyles from '../UserRequestsTab.module.scss';
 import styles from './PrivateDatasetRequests.module.scss';
 
 const STATUSES: AccessRequestItemStatus[] = ['pending', 'approved', 'denied', 'withdrawn'];
@@ -41,39 +42,39 @@ export function PrivateDatasetRequests() {
   }, [rows, searchValue, statusFilter, datasetFilter]);
 
   return (
-    <div className={styles.PrivateDatasetRequests}>
-      <div className={styles.Wrapper}>
-        <div className={styles.Header}>
-          <h2 className={styles.Title}>{t('user_requests.private_datasets.title')}</h2>
-          <p className={styles.Description}>{t('user_requests.private_datasets.description')}</p>
+    <div className={tabStyles.Tab}>
+      <div className={tabStyles.Wrapper}>
+        <div className={tabStyles.Header}>
+          <h2 className={tabStyles.Title}>{t('user_requests.private_datasets.title')}</h2>
+          <p className={tabStyles.Description}>{t('user_requests.private_datasets.description')}</p>
         </div>
         {isLoading && <Loader />}
         {/* Not an empty or partial list, which would look like nothing (or nothing older) to decide */}
         {!isLoading && isError && <FormMessage type="error" withBackground message={t('user_requests.private_datasets.load_failed')} />}
         {!isLoading && !isError && (
           <>
-            <div className={styles.Filters}>
+            <div className={tabStyles.Filters}>
               <TextInput
-                className={styles.Search}
+                className={tabStyles.Search}
                 size="small"
                 value={searchValue}
-                placeholder={t('user_requests.private_datasets.search_placeholder')}
+                placeholder={t('user_requests.search_placeholder')}
                 isSearch
                 isClearable
                 onChange={setSearchValue}
               />
               <MultiSelect
-                className={styles.StatusFilter}
-                panelClassName={styles.FilterPanel}
+                className={tabStyles.StatusFilter}
+                panelClassName={tabStyles.FilterPanel}
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.value)}
                 options={statusOptions}
-                placeholder={t('user_requests.private_datasets.filter_by_status')}
+                placeholder={t('user_requests.filter_by_status')}
                 showSelectAll={false}
               />
               <MultiSelect
                 className={styles.DatasetFilter}
-                panelClassName={styles.FilterPanel}
+                panelClassName={tabStyles.FilterPanel}
                 value={datasetFilter}
                 onChange={e => setDatasetFilter(e.value)}
                 options={datasetOptions}
