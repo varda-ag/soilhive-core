@@ -25,6 +25,10 @@ jest.mock('hooks/useDownloads', () => ({
   default: jest.fn().mockReturnValue({ startDownload: jest.fn(), setIsOpened: jest.fn() }),
 }));
 
+jest.mock('hooks/useMapLink', () => ({
+  useMapLinkPath: jest.fn().mockReturnValue('/'),
+}));
+
 jest.mock('hooks/useIsSignInRequiredToDownload', () => ({
   useIsSignInRequiredToDownload: jest.fn().mockReturnValue(false),
 }));

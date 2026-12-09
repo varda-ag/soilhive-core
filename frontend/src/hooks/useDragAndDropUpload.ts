@@ -5,6 +5,9 @@ import { parseGeoJSONFile, type GeoJSONParseError } from '../utilities/parseGeoJ
 export interface UseDragAndDropUploadOptions {
   onUpload: (geometry: Polygon | MultiPolygon) => void;
   onError?: (error: GeoJSONParseError) => void;
+  // While a dialog covers the drop zone, e.g. a form about the area a dropped file would change:
+  // a file dragged in shows no overlay and, dropped, changes nothing, nor does the browser open it
+  isDisabled?: boolean;
 }
 
 export interface DragAndDropUploadHandlers {
@@ -30,31 +33,45 @@ export interface DragAndDropUploadHandlers {
  * (styling, copy, and error surfacing — e.g. the host's toast notifications vs. a plugin's own UI —
  * all differ per consumer).
  */
-export function useDragAndDropUpload({ onUpload, onError }: UseDragAndDropUploadOptions): DragAndDropUploadHandlers {
+export function useDragAndDropUpload({ onUpload, onError, isDisabled = false }: UseDragAndDropUploadOptions): DragAndDropUploadHandlers {
   const [isDragOver, setIsDragOver] = useState(false);
   const dragCounterRef = useRef(0);
 
-  const onDragEnter = useCallback((event: React.DragEvent<HTMLElement>) => {
-    event.preventDefault();
-    dragCounterRef.current += 1;
-    if (dragCounterRef.current === 1) setIsDragOver(true);
-  }, []);
+  const onDragEnter = useCallback(
+    (event: React.DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      if (isDisabled) return;
+      dragCounterRef.current += 1;
+      if (dragCounterRef.current === 1) setIsDragOver(true);
+    },
+    [isDisabled],
+  );
 
-  const onDragOver = useCallback((event: React.DragEvent<HTMLElement>) => {
-    event.preventDefault();
-  }, []);
+  const onDragOver = useCallback(
+    (event: React.DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      // The pointer says the file can't be dropped
+      if (isDisabled && event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+    },
+    [isDisabled],
+  );
 
-  const onDragLeave = useCallback((event: React.DragEvent<HTMLElement>) => {
-    event.preventDefault();
-    dragCounterRef.current -= 1;
-    if (dragCounterRef.current === 0) setIsDragOver(false);
-  }, []);
+  const onDragLeave = useCallback(
+    (event: React.DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      if (isDisabled) return;
+      dragCounterRef.current -= 1;
+      if (dragCounterRef.current === 0) setIsDragOver(false);
+    },
+    [isDisabled],
+  );
 
   const onDrop = useCallback(
     (event: React.DragEvent<HTMLElement>) => {
       event.preventDefault();
       dragCounterRef.current = 0;
       setIsDragOver(false);
+      if (isDisabled) return;
 
       const file = event.dataTransfer.files?.[0];
       if (!file) return;
@@ -67,7 +84,7 @@ export function useDragAndDropUpload({ onUpload, onError }: UseDragAndDropUpload
         onUpload(result.polygon);
       });
     },
-    [onUpload, onError],
+    [onUpload, onError, isDisabled],
   );
 
   return { isDragOver, onDragEnter, onDragOver, onDragLeave, onDrop };

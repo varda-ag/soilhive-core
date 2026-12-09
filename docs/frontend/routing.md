@@ -48,6 +48,16 @@ Large feature areas are split into **module files** that own their sub-route def
 
 This keeps `Routes.tsx` short and lets each feature area manage its own sub-routes independently.
 
+## Map link
+
+Home's URL is a **Map link** of what the map shows, so a copied URL opens the same map for anyone, signed in or not (ADR 0089).
+
+- `filterId` and `coverageFilterId` name the page's two Filters; the other params are `bbox` (the camera), `selectionType` (only with a selection), `locationName`, `datasets` or `allDatasets=true`, `search` and `coverageMap`.
+- `MapLinkGate` (around `AvailabilityMapProvider` in `App.tsx`) reads it once per page load and loads both Filters before the providers mount. They are used as they are: `useDataFilterQuery` POSTs nothing while the payload is a linked Filter's content.
+- If either Filter can't be used, the page opens plain with a warning and creates no Filter.
+- `useMapLinkWriter` (on Home) replaces the URL after each change. A plain `/` stays plain until the visitor changes something.
+- A sign-in started on `/explore` or `/download` carries the Map link in its page state, for Home's state and Back.
+
 ## Admin root path
 
 The admin section root is configurable via `src/configuration/admin.ts`:

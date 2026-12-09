@@ -5,26 +5,11 @@ import { bboxPolygon } from '@turf/turf';
 
 import useTheme from '../hooks/useTheme';
 import type { SoilhiveMapSelectionType } from '../components/Map/SoilhiveMapSelectionChangeEvent';
-import { useRestoredPageState } from '../auth/signinPageState';
+import { useRestoredMapLink } from '../utilities/restoredMapLink';
 
 export type MapSelection = { type: string; features: GeoJSON.GeoJSON[] };
 
 type SelectionType = SoilhiveMapSelectionType;
-
-// The selection on the map, carried through an OIDC sign-in so the visitor comes back to it (docs/adr/0075).
-// Left out: the H3 cell, a map feature that does not survive storage (the selection keeps its shape), and the
-// point of the area card, a maplibre class this module does not load; a click in the selection reopens it.
-export const AVAILABILITY_MAP_SIGNIN_STATE_KEY = 'availabilityMap';
-export type AvailabilityMapSigninState = {
-  selection: MapSelection;
-  geometryFilter: (Polygon | MultiPolygon)[];
-  boundingBox: [number, number, number, number];
-  selectionType: SelectionType;
-  locationName?: string;
-  showSelectionToolbar: boolean;
-  isDaiEnabled: boolean;
-  daiOpacity: number;
-};
 
 type AvailabilityMapContextType = {
   selectedPoint: LngLat | null;
@@ -64,7 +49,8 @@ type AvailabilityMapProviderProps = {
 
 export const AvailabilityMapProvider: React.FC<AvailabilityMapProviderProps> = ({ children }) => {
   const { themeConfig, isLoadingThemeConfig } = useTheme();
-  const restored = useRestoredPageState<AvailabilityMapSigninState>(AVAILABILITY_MAP_SIGNIN_STATE_KEY);
+  // The H3 cell and the area card's point are left out: a click in the selection reopens the card (docs/adr/0089)
+  const restored = useRestoredMapLink('map');
 
   const [selectedPoint, setSelectedPoint] = useState<LngLat | null>(null);
   const [selectedH3Cell, setSelectedH3Cell] = useState<MapGeoJSONFeature | null>(null);
@@ -81,13 +67,13 @@ export const AvailabilityMapProvider: React.FC<AvailabilityMapProviderProps> = (
   const [isDaiEnabled, setIsDaiEnabled] = useState<boolean>(
     restored?.isDaiEnabled ?? (themeConfig.daiConfig?.isEnabled && themeConfig.daiConfig?.defaultValue),
   );
-  const [daiOpacity, setDaiOpacity] = useState(restored?.daiOpacity ?? 80);
+  const [daiOpacity, setDaiOpacity] = useState(80);
 
   // The state above is seeded from themeConfig, but themeConfig starts out as
   // defaultThemeConfig until the real config finishes loading. Since this
   // provider can now mount before that load completes, re-apply the real
-  // values once, the first time loading finishes. Not over a selection a
-  // sign-in brought back: it was made under the real config.
+  // values once, the first time loading finishes. Not over a Map link's
+  // state: MapLinkGate built it under the real config.
   const hasSyncedInitialConfig = useRef(!!restored);
   useEffect(() => {
     if (isLoadingThemeConfig || hasSyncedInitialConfig.current) return;

@@ -3,12 +3,9 @@ import { bboxPolygon } from '@turf/turf';
 import type { Polygon } from 'geojson';
 import useTheme from 'hooks/useTheme';
 import useAvailabilityMap from 'hooks/useAvailabilityMap';
-import {
-  AVAILABILITY_MAP_SIGNIN_STATE_KEY,
-  AvailabilityMapProvider,
-  type AvailabilityMapSigninState,
-} from '../../src/contexts/AvailabilityMapContext';
-import { setRestoredPageState } from '../../src/auth/signinPageState';
+import { AvailabilityMapProvider } from '../../src/contexts/AvailabilityMapContext';
+import type { RestoredMapState } from '../../src/domain/mapLink';
+import { setRestoredMapLink } from '../../src/utilities/restoredMapLink';
 
 jest.mock('hooks/useTheme', () => ({
   __esModule: true,
@@ -29,7 +26,7 @@ const nakuru: Polygon = {
     ],
   ],
 };
-const restoredState: AvailabilityMapSigninState = {
+const restoredState: RestoredMapState = {
   selection: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: nakuru, properties: {} }] },
   geometryFilter: [nakuru],
   boundingBox: [36, -0.4, 36.2, -0.2],
@@ -37,12 +34,12 @@ const restoredState: AvailabilityMapSigninState = {
   locationName: 'Nakuru, Kenya',
   showSelectionToolbar: true,
   isDaiEnabled: false,
-  daiOpacity: 40,
 };
+const openMapLink = () => setRestoredMapLink({ map: restoredState });
 
 describe('AvailabilityMapProvider', () => {
   beforeEach(() => (useTheme as jest.Mock).mockReturnValue(loadedTheme));
-  afterEach(() => setRestoredPageState(undefined));
+  afterEach(() => setRestoredMapLink(undefined));
 
   it('starts from the whole initial area of the theme config', () => {
     const { result } = renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider });
@@ -53,18 +50,27 @@ describe('AvailabilityMapProvider', () => {
     expect(result.current.selectedPoint).toBeNull();
   });
 
-  it('puts back the selection a sign-in started from the map carried (docs/adr/0075)', () => {
-    setRestoredPageState({ [AVAILABILITY_MAP_SIGNIN_STATE_KEY]: restoredState });
+  it('starts from the selection of the Map link this page load opened (docs/adr/0089)', () => {
+    openMapLink();
 
     const { result } = renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider });
 
-    expect(result.current).toMatchObject(restoredState);
+    expect(result.current).toMatchObject({ ...restoredState, daiOpacity: 80 });
     // The area card stays closed until a click in the selection
     expect(result.current.selectedPoint).toBeNull();
   });
 
+  it('starts afresh when mounted again later', () => {
+    openMapLink();
+    renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider }).unmount();
+
+    const { result } = renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider });
+
+    expect(result.current.selection.features).toEqual([]);
+  });
+
   it('keeps that selection when the theme config finishes loading after it', () => {
-    setRestoredPageState({ [AVAILABILITY_MAP_SIGNIN_STATE_KEY]: restoredState });
+    openMapLink();
     (useTheme as jest.Mock).mockReturnValue({ ...loadedTheme, isLoadingThemeConfig: true });
 
     const { result, rerender } = renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider });
