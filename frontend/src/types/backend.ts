@@ -425,18 +425,20 @@ export type AccessRequestItemStatus = 'pending' | 'approved' | 'denied' | 'withd
 // GET /user-requests/mine: the caller's own requests of every kind, with each Dataset's item. The
 // item status is null on the kinds that decide nothing per Dataset.
 export interface UserRequestOwn extends AccessRequestCreated {
+  // What the requester wrote, e.g. the intended use. Null only on requests made before the form asked for it.
+  message: string | null;
   items: {
     dataset: { slug: string; name: string };
     status: AccessRequestItemStatus | null;
+    // The admin's message to the requester, on an approval as on a denial
+    reason: string | null;
+    decided_at: string | null;
   }[];
 }
 
 export interface AccessRequestOwn extends UserRequestOwn {
   kind: 'access';
-  items: {
-    dataset: { slug: string; name: string };
-    status: AccessRequestItemStatus;
-  }[];
+  items: (UserRequestOwn['items'][number] & { status: AccessRequestItemStatus })[];
 }
 
 // GET /user-requests?kind=access: the admins' view (backend/src/types/UserRequests.ts). Each Dataset in it

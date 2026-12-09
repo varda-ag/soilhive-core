@@ -1,10 +1,10 @@
 import { useState, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { useClickAway } from 'react-use';
 
 import LogoutIcon from 'assets/icons/logout-icon.svg?react';
-// Should be here for Profile menu
-// import UserIcon from 'assets/icons/user-icon.svg?react';
+import UserIcon from 'assets/icons/user-icon.svg?react';
 import SettingsIcon from 'assets/icons/settings-icon.svg?react';
 import { useAuthContext } from '../../auth/AuthContextProvider';
 import { UserAvatar } from './UserAvatar/UserAvatar';
@@ -12,6 +12,7 @@ import { UserAvatar } from './UserAvatar/UserAvatar';
 import styles from './AccountWidget.module.scss';
 import { ADMIN_ROOT } from '../../configuration/admin';
 import { withBasePath } from '../../configuration/basePath';
+import { PROFILE_ROUTE } from '../../configuration/routes';
 import { ADMIN_PORTAL_ACCESS, useEntitlements } from 'hooks/useEntitlementsHook';
 import { LoginButton } from './LoginButton/LoginButton';
 
@@ -48,11 +49,10 @@ export function AccountWidget() {
             </div>
           </div>
           <div className={styles.Options}>
-            {/* Should be here for Profile menu */}
-            {/* <a className={styles.Option} href={'#'} target="_blank" rel="noopener noreferrer">
+            <Link data-testid="sh-ui-accountwidget-profile" className={styles.Option} to={PROFILE_ROUTE} onClick={() => setMenuOpen(false)}>
               <UserIcon />
               {t('user_menu.my_account')}
-            </a> */}
+            </Link>
             {can(ADMIN_PORTAL_ACCESS) && (
               <a className={styles.Option} href={withBasePath(ADMIN_ROOT)} target="_blank" rel="noopener noreferrer">
                 <SettingsIcon />

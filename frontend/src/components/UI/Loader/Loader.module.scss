@@ -11,6 +11,10 @@
   align-items: center;
   justify-content: center;
 
+  &.Transparent {
+    background-color: transparent;
+  }
+
   .Loader {
     border-radius: 100%;
     border: 4px solid black;

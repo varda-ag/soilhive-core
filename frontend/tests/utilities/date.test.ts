@@ -5,6 +5,8 @@ import {
   firstDayOfTheMonth,
   lastDayOfTheMonth,
   dateStringToYYYYMMDD,
+  formatShortDate,
+  formatTimeOfDay,
 } from '../../src/utilities/date';
 import { testTimezones } from '../setupTests';
 
@@ -167,5 +169,19 @@ describe('dateStringToYYYYMMDD', () => {
 
   it('returns date string separated by custom separator', () => {
     expect(dateStringToYYYYMMDD(new Date(2025, 2, 5), '/')).toBe('2025/03/05');
+  });
+});
+
+// A local time, so the expected text holds in any time zone
+describe('formatShortDate and formatTimeOfDay', () => {
+  const iso = new Date(2026, 10, 7, 9, 5, 3).toISOString();
+
+  it('gives the day, the short month name and the year', () => {
+    expect(formatShortDate(iso)).toBe('7 Nov 2026');
+  });
+
+  it('gives the time on a 24-hour clock, with seconds', () => {
+    expect(formatTimeOfDay(iso)).toBe('09:05:03');
+    expect(formatTimeOfDay(new Date(2026, 10, 7, 21, 30, 0).toISOString())).toBe('21:30:00');
   });
 });

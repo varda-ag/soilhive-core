@@ -2,14 +2,11 @@ import { useCallback, useState } from 'react';
 import classnames from 'classnames';
 
 import { Button, Tag } from 'components/UI';
+import { formatShortDate, formatTimeOfDay } from 'utilities/date';
 
 import styles from './UserRequestCells.module.scss';
 
 // What the admins' User Request tables share, so each tab looks the same
-
-// "17 Nov 2026" and "13:09:21", in the admin's time zone
-const dateOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** The rows whose Review is open. Several can be, so a message typed in one isn't lost by opening another. */
 export function useExpandedRows() {
@@ -33,8 +30,8 @@ export function RequesterCell({ name, email }: { name: string; email: string }) 
 export function RequestDateCell({ iso }: { iso: string }) {
   return (
     <time className={styles.Date} dateTime={iso}>
-      <span>{dateOf(iso)}</span>
-      <span>{timeOf(iso)}</span>
+      <span>{formatShortDate(iso)}</span>
+      <span>{formatTimeOfDay(iso)}</span>
     </time>
   );
 }

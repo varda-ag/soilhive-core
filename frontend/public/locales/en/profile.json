@@ -1,0 +1,43 @@
+{
+    "data_requests": {
+        "title": "My data requests",
+        "description": "From here, you can view your requests for access to private datasets and/or additional soil data, along with their status ('Pending', 'Approved' or 'Denied') and any messages left by the administrator regarding them.",
+        "tabs": {
+            "private_datasets": "Private datasets"
+        }
+    },
+    "private_datasets": {
+        "filter_by_status": "All statuses",
+        "columns": {
+            "dataset": "Requested dataset",
+            "intended_use": "Intended use",
+            "requested_at": "Request date",
+            "status": "Status"
+        },
+        "status": {
+            "pending": "Pending",
+            "approved": "Approved",
+            "denied": "Denied"
+        },
+        "show_message": "Show the message from the admin",
+        "hide_message": "Hide the message from the admin",
+        "no_message": "No message from the admin",
+        "message_from_admin": "Message from the admin",
+        "delete": "Delete this request",
+        "empty_message": "You haven't requested access to any private dataset yet.",
+        "empty_filtered_message": "None of your requests has the selected status.",
+        "load_failed": "Your requests could not be loaded. Please try again later.",
+        "delete_dialog": {
+            "title": "Delete request access",
+            "text": "Are you sure you want to delete your request for access to the <strong>\"{{datasetName}}\"</strong> dataset?",
+            "also_deleted": "It was sent together with your request for <strong>{{datasetNames}}</strong>, which will be deleted too.",
+            "cancel": "Cancel",
+            "confirm": "Delete"
+        },
+        "delete_failed": {
+            "title": "Request not deleted",
+            "message": "Your request could not be deleted. Please try again later.",
+            "already_decided": "An administrator has already answered this request, so it can no longer be deleted."
+        }
+    }
+}
