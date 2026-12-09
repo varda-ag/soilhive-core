@@ -48,7 +48,7 @@ const mine = [
 ];
 
 const mockQuery = (overrides: object = {}) =>
-  (useApiQuery as jest.Mock).mockReturnValue({ data: mine, isLoading: false, isError: false, ...overrides });
+  (useApiQuery as jest.Mock).mockReturnValue({ data: mine, isLoading: false, isFetchedAfterMount: true, isError: false, ...overrides });
 
 describe('useMyAccessRequestRows', () => {
   afterEach(() => {
@@ -110,10 +110,29 @@ describe('useMyAccessRequestRows', () => {
   });
 
   it('has no rows while loading or after a failed read', () => {
-    mockQuery({ data: undefined, isLoading: true });
+    mockQuery({ data: undefined, isLoading: true, isFetchedAfterMount: false });
     expect(renderHook(() => useMyAccessRequestRows()).result.current).toEqual({ rows: [], isLoading: true, isError: false });
 
     mockQuery({ data: undefined, isError: true });
     expect(renderHook(() => useMyAccessRequestRows()).result.current).toEqual({ rows: [], isLoading: false, isError: true });
+  });
+
+  // From an earlier visit, or from the map's Access popup on the same key: an admin may have answered since
+  it('is loading, with no rows, while a list cached from before is read again', () => {
+    mockQuery({ isFetchedAfterMount: false });
+    expect(renderHook(() => useMyAccessRequestRows()).result.current).toEqual({ rows: [], isLoading: true, isError: false });
+  });
+
+  it('has no rows after a failed read, also with a list cached from before', () => {
+    mockQuery({ isError: true });
+    expect(renderHook(() => useMyAccessRequestRows()).result.current).toEqual({ rows: [], isLoading: false, isError: true });
+  });
+
+  it('is not loading while the list is read again after a delete, so the table stays', () => {
+    mockQuery();
+    const { result } = renderHook(() => useMyAccessRequestRows());
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.rows).toHaveLength(4);
   });
 });

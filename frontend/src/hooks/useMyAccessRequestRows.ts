@@ -48,9 +48,11 @@ const rowsOf = (request: AccessRequestOwn): MyAccessRequestRow[] =>
 
 // The signed-in user's own Access Requests, one row per Dataset, newest first as the backend sends
 // them. Their other kinds of User Request are left out (ADR 0087). Read again each time the page
-// opens, since an admin may have decided meanwhile. No toast: the page says the read failed.
+// opens, since an admin may have decided meanwhile, and loading until then: a list cached from an
+// earlier visit, or by the map's Access popup on the same key, would show answered requests as
+// pending. No toast: the page says the read failed.
 export function useMyAccessRequestRows() {
-  const { data, isLoading, isError } = useApiQuery<UserRequestOwn[]>({
+  const { data, isLoading, isFetchedAfterMount, isError } = useApiQuery<UserRequestOwn[]>({
     endpoint: '/user-requests/mine',
     method: 'GET',
     queryKey: MY_ACCESS_REQUESTS_QUERY_KEY,
@@ -59,7 +61,9 @@ export function useMyAccessRequestRows() {
     disableCache: true,
   });
 
-  const rows = useMemo(() => (data ?? []).filter(isAccessRequest).flatMap(rowsOf), [data]);
+  const isCurrent = isFetchedAfterMount && !isError;
+  const rows = useMemo(() => (isCurrent && data ? data.filter(isAccessRequest).flatMap(rowsOf) : []), [data, isCurrent]);
 
-  return { rows, isLoading, isError };
+  // Not loading while the list is read again later, e.g. after a delete: the table stays meanwhile
+  return { rows, isLoading: isLoading || !isFetchedAfterMount, isError };
 }
