@@ -18,6 +18,12 @@ i18n
   // for all options read: https://www.i18next.com/overview/configuration-options
   .init({
     fallbackLng: 'en',
+    // Only English has UI text, so every browser language resolves to 'en' and
+    // each namespace is fetched once. Plugins add their text under 'en' too.
+    supportedLngs: ['en'],
+    // Every page uses 'common'; there is no 'translation' namespace.
+    ns: ['common'],
+    defaultNS: 'common',
     backend: {
       loadPath: withBasePath('/locales/{{lng}}/{{ns}}.json'),
     },
