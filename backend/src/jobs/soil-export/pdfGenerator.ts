@@ -159,12 +159,15 @@ function sectionHeading(doc: PDFKit.PDFDocument, title: string, y?: number): num
   const startY = (y ?? doc.y) + 6;
   doc.font(FONT.regular).fontSize(18).fillColor(COLOR.teal).text(title, MARGIN, startY);
   const ruleY = doc.y + 2;
+  // save/restore keeps the thick rule's line width from carrying over to what is drawn next
   doc
+    .save()
     .moveTo(MARGIN, ruleY)
     .lineTo(PAGE_WIDTH - MARGIN, ruleY)
     .strokeColor(COLOR.rule)
     .lineWidth(5.0)
-    .stroke();
+    .stroke()
+    .restore();
   doc.moveDown(1.2);
   return doc.y;
 }
@@ -487,6 +490,8 @@ function drawTable<T>(doc: PDFKit.PDFDocument, params: GeneratePdfParams, column
 
   const drawRow = (cells: string[], y: number, height: number, header: boolean): void => {
     let x = MARGIN;
+    // Set here, not inherited: the line width left by what was drawn before the table differs by page
+    doc.lineWidth(0.5);
     cells.forEach((text, i) => {
       const width = columns[i]!.width;
       if (header) doc.rect(x, y, width, height).fillAndStroke('#F5F5F5', COLOR.rule);
