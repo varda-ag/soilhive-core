@@ -387,7 +387,7 @@ export interface InviteCreated {
   expires_at: string;
 }
 
-// The kinds of User Request (backend ADR 0087). The app makes and shows only `access` ones so far.
+// The kinds of User Request (backend ADR 0087). The app makes and shows only `access` and `more_data` ones so far.
 export type UserRequestKind = 'access' | 'more_data' | 'wrong_data' | 'suggestion';
 
 // `POST /user-requests` for an Access Request (backend/src/types/UserRequests.ts).
@@ -440,6 +440,17 @@ export interface UserRequestOwn extends AccessRequestCreated {
 export interface AccessRequestOwn extends UserRequestOwn {
   kind: 'access';
   items: (UserRequestOwn['items'][number] & { status: AccessRequestItemStatus })[];
+}
+
+// GET /user-requests/mine for a request for more data. Closing it is the only answer.
+export interface MoreDataUserRequestOwn extends UserRequestOwn {
+  kind: 'more_data';
+  location_name: string;
+  // Null on requests sent before SP-6097, whose `message` holds both texts
+  requested_data: string | null;
+  // The admin's message to the requester when closing
+  reason: string | null;
+  closed_at: string | null;
 }
 
 // GET /user-requests?kind=access: the admins' view (backend/src/types/UserRequests.ts). Each Dataset in it

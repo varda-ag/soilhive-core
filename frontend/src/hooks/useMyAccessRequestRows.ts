@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import type { AccessRequestItemStatus, AccessRequestOwn, UserRequestOwn } from 'types/backend';
-import { useApiQuery } from './useApiQuery';
-import { MY_ACCESS_REQUESTS_QUERY_KEY } from './useMyAccessRequests';
+import { useMyUserRequests } from './useMyUserRequests';
 
 // A withdrawn item is one the user deleted, so the profile page never shows it
 export type MyAccessRequestStatus = Exclude<AccessRequestItemStatus, 'withdrawn'>;
@@ -46,24 +45,10 @@ const rowsOf = (request: AccessRequestOwn): MyAccessRequestRow[] =>
         ],
   );
 
-// The signed-in user's own Access Requests, one row per Dataset, newest first as the backend sends
-// them. Their other kinds of User Request are left out (ADR 0087). Read again each time the page
-// opens, since an admin may have decided meanwhile, and loading until then: a list cached from an
-// earlier visit, or by the map's Access popup on the same key, would show answered requests as
-// pending. No toast: the page says the read failed.
+// The signed-in user's own Access Requests, one row per Dataset, newest first. Their other kinds of
+// User Request are left out (ADR 0087).
 export function useMyAccessRequestRows() {
-  const { data, isLoading, isFetchedAfterMount, isError } = useApiQuery<UserRequestOwn[]>({
-    endpoint: '/user-requests/mine',
-    method: 'GET',
-    queryKey: MY_ACCESS_REQUESTS_QUERY_KEY,
-    enabled: true,
-    showErrorNotification: false,
-    disableCache: true,
-  });
-
-  const isCurrent = isFetchedAfterMount && !isError;
-  const rows = useMemo(() => (isCurrent && data ? data.filter(isAccessRequest).flatMap(rowsOf) : []), [data, isCurrent]);
-
-  // Not loading while the list is read again later, e.g. after a delete: the table stays meanwhile
-  return { rows, isLoading: isLoading || !isFetchedAfterMount, isError };
+  const { requests, isLoading, isError } = useMyUserRequests();
+  const rows = useMemo(() => requests?.filter(isAccessRequest).flatMap(rowsOf) ?? [], [requests]);
+  return { rows, isLoading, isError };
 }

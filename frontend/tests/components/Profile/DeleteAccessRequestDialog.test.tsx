@@ -1,14 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
+import i18next from 'i18next';
+import { initReactI18next } from 'react-i18next';
 import { DeleteAccessRequestDialog } from 'components/Profile/DeleteAccessRequestDialog/DeleteAccessRequestDialog';
 import type { MyAccessRequestRow } from 'hooks/useMyAccessRequestRows';
 
-// The shared test double of react-i18next, with a Trans that shows the names it is given
-jest.mock('react-i18next', () => ({
-  ...jest.requireActual('../../__mocks__/react-i18next'),
-  Trans: ({ i18nKey, values }: { i18nKey: string; values?: Record<string, string> }) => (
-    <span>{[i18nKey, ...Object.values(values ?? {})].join(' | ')}</span>
-  ),
-}));
+// The real react-i18next, set up as the app sets it up (escapeValue off), so the test sees the
+// text Trans really shows: a Dataset name may hold a '<'
+jest.unmock('react-i18next');
 
 jest.mock('components/Dialog/Dialog', () => ({
   Dialog: ({ header, primaryText, secondaryText, isLoading, onPrimary, onSecondary, children }: any) => (
@@ -19,6 +19,8 @@ jest.mock('components/Dialog/Dialog', () => ({
     </div>
   ),
 }));
+
+const profile = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public', 'locales', 'en', 'profile.json'), 'utf-8'));
 
 const row: MyAccessRequestRow = {
   id: 'r1/a',
@@ -33,13 +35,25 @@ const row: MyAccessRequestRow = {
 };
 
 describe('DeleteAccessRequestDialog', () => {
+  beforeAll(async () => {
+    await i18next.use(initReactI18next).init({
+      lng: 'en',
+      resources: { en: { profile } },
+      interpolation: { escapeValue: false },
+      showSupportNotice: false,
+    });
+  });
+
   it('asks before deleting the request, with Cancel and Delete', () => {
     const onConfirm = jest.fn();
     const onCancel = jest.fn();
     render(<DeleteAccessRequestDialog row={row} isDeleting={false} onConfirm={onConfirm} onCancel={onCancel} />);
 
     expect(screen.getByTestId('mock-dialog')).toHaveAttribute('data-header', 'Delete request access');
-    expect(screen.getByTestId('dialog-content')).toHaveTextContent('private_datasets.delete_dialog.text | Downforce Technologies Limited');
+    expect(screen.getByTestId('dialog-content')).toHaveTextContent(
+      'Are you sure you want to delete your request for access to the "Downforce Technologies Limited" dataset?',
+    );
+    expect(screen.getByTestId('dialog-content').querySelector('strong')).toHaveTextContent('"Downforce Technologies Limited"');
     expect(screen.queryByTestId('sh-delete-access-request-others')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -59,8 +73,24 @@ describe('DeleteAccessRequestDialog', () => {
     );
 
     expect(screen.getByTestId('sh-delete-access-request-others')).toHaveTextContent(
-      'private_datasets.delete_dialog.also_deleted | Dataset B, Dataset C',
+      'It was sent together with your request for Dataset B, Dataset C, which will be deleted too.',
     );
+  });
+
+  it('shows Dataset names holding "<", "&" or tags just as they are written', () => {
+    const datasetName = `Plots with pH < 5 & <strong>Lot 3</strong>`;
+    const otherName = `Soil 'east' / "west" <1 m`;
+    render(
+      <DeleteAccessRequestDialog
+        row={{ ...row, datasetName, otherPendingDatasetNames: [otherName] }}
+        isDeleting={false}
+        onConfirm={jest.fn()}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    const strongs = screen.getByTestId('dialog-content').querySelectorAll('strong');
+    expect(Array.from(strongs, strong => strong.textContent)).toEqual([`"${datasetName}"`, otherName]);
   });
 
   it('locks while the request is being deleted', () => {

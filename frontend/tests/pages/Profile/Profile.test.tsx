@@ -14,6 +14,10 @@ jest.mock('../../../src/pages/Profile/DataRequests/MyPrivateDatasetRequests/MyPr
   MyPrivateDatasetRequests: () => <div data-testid="my-private-dataset-requests" />,
 }));
 
+jest.mock('../../../src/pages/Profile/DataRequests/MyAdditionalDataRequests/MyAdditionalDataRequests', () => ({
+  MyAdditionalDataRequests: () => <div data-testid="my-additional-data-requests" />,
+}));
+
 function Location() {
   return <div data-testid="location">{useLocation().pathname}</div>;
 }
@@ -45,7 +49,12 @@ describe('Profile', () => {
 
     expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/private-datasets');
     expect(screen.getByRole('heading', { name: 'My data requests' })).toBeInTheDocument();
-    expect(screen.getByText(/From here, you can view your requests for access to private datasets/)).toBeInTheDocument();
+    // No list of statuses, which differ from tab to tab
+    expect(
+      screen.getByText(
+        'From here, you can view your requests for access to private datasets and/or additional soil data, along with their status and any messages left by the administrator regarding them.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('my-private-dataset-requests')).toBeInTheDocument();
   });
 
@@ -56,6 +65,20 @@ describe('Profile', () => {
     expect(tab.className).toContain('TabActive');
     fireEvent.click(tab);
     expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/private-datasets');
+  });
+
+  it('opens the Additional data tab on its own address, and from its tab', () => {
+    renderProfile('/profile/data-requests/additional-data');
+
+    expect(screen.getByTestId('my-additional-data-requests')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Additional data' }).className).toContain('TabActive');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Private datasets' }));
+    expect(screen.getByTestId('my-private-dataset-requests')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Additional data' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/additional-data');
+    expect(screen.getByTestId('my-additional-data-requests')).toBeInTheDocument();
   });
 
   it.each(['/profile/unknown', '/profile/data-requests/unknown'])('sends an unknown address %s back to the requests', path => {

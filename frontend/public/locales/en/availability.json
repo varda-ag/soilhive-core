@@ -171,12 +171,13 @@
         },
         "sent": {
             "title": "Request sent",
-            "text": "Thank you! We'll do our best to make this data available on the platform."
+            "text": "Thank you! We'll do our best to make this data available on the platform. You can check its status in your profile page."
         },
         "error": {
             "with_reason": "Couldn't send the request: {{reason}}",
             "without_reason": "Couldn't send the request. Please try again."
         },
-        "close": "Close"
+        "close": "Close",
+        "go_to_profile": "Go to profile page"
     }
 }
