@@ -14,9 +14,8 @@ export function useMetadata(datasetId: string | undefined) {
   const updateDataset = useUpdateDatasetMutation(datasetId!);
   const queryClient = useQueryClient();
 
-  const [dataset, setDataset] = useState<
-    (Omit<Dataset, 'licenses'> & { licenses: License[]; soilProperties: string[] | undefined }) | undefined
-  >(undefined);
+  // The unsaved edits. Rebuilt only when the dataset itself changes, never when a list it refers to does.
+  const [dataset, setDataset] = useState<(Omit<Dataset, 'licenses'> & { licenses: string[] }) | undefined>(undefined);
 
   const {
     data: allLicenses,
@@ -28,10 +27,6 @@ export function useMetadata(datasetId: string | undefined) {
     queryKey: ['licenses'],
     enabled: true,
   });
-
-  const allLicensesMap = useMemo(() => {
-    return new Map(allLicenses?.map(license => [license.id, license]) ?? []);
-  }, [allLicenses]);
 
   const { data: allSoilProperties, isLoading: areSoilPropertiesLoading, isError: areSoilPropertiesError } = useSoilProperties();
 
@@ -45,18 +40,8 @@ export function useMetadata(datasetId: string | undefined) {
   }, [rawDataset, allSoilProperties]);
 
   useEffect(() => {
-    setDataset(
-      rawDataset
-        ? {
-            ...rawDataset,
-            licenses: (rawDataset.licenses ?? [])
-              .map(licenseId => allLicensesMap.get(licenseId))
-              .filter((license): license is License => license !== undefined),
-            soilProperties,
-          }
-        : undefined,
-    );
-  }, [rawDataset, allLicensesMap, soilProperties]);
+    setDataset(rawDataset ? { ...rawDataset, licenses: rawDataset.licenses ?? [] } : undefined);
+  }, [rawDataset]);
 
   const datasetInferredProperties = dataset?.inferred_properties;
 
@@ -99,32 +84,27 @@ export function useMetadata(datasetId: string | undefined) {
     return errors.size === 0;
   }, [dataset, inferredProperties]);
 
-  const updateField = useCallback(
-    (property: string, value: string | string[]) => {
-      setDataset(prev => {
-        if (!prev) return prev;
-        if (property === 'soil_depth_min') {
-          const min = value ? Number(value) : undefined;
-          return { ...prev, soil_depth: { ...((prev.soil_depth as object) ?? {}), min } };
-        }
-        if (property === 'soil_depth_max') {
-          const max = value ? Number(value) : undefined;
-          return { ...prev, soil_depth: { ...((prev.soil_depth as object) ?? {}), max } };
-        }
-        if (property === 'licenses') {
-          const licenseId = value as string;
-          const license = allLicensesMap.get(licenseId);
-          const licenseObj: License = license ?? ({ id: licenseId, name: licenseId } as License);
-          return { ...prev, licenses: licenseId ? [licenseObj] : [] };
-        }
-        if (property === 'related_resources') {
-          return { ...prev, related_resources: value as string[] };
-        }
-        return { ...prev, [property]: (value as string) || null };
-      });
-    },
-    [allLicensesMap],
-  );
+  const updateField = useCallback((property: string, value: string | string[]) => {
+    setDataset(prev => {
+      if (!prev) return prev;
+      if (property === 'soil_depth_min') {
+        const min = value ? Number(value) : undefined;
+        return { ...prev, soil_depth: { ...((prev.soil_depth as object) ?? {}), min } };
+      }
+      if (property === 'soil_depth_max') {
+        const max = value ? Number(value) : undefined;
+        return { ...prev, soil_depth: { ...((prev.soil_depth as object) ?? {}), max } };
+      }
+      if (property === 'licenses') {
+        const licenseId = value as string;
+        return { ...prev, licenses: licenseId ? [licenseId] : [] };
+      }
+      if (property === 'related_resources') {
+        return { ...prev, related_resources: value as string[] };
+      }
+      return { ...prev, [property]: (value as string) || null };
+    });
+  }, []);
 
   const handleFieldChange = useCallback(
     (property: string, value: string | string[]) => {
@@ -176,7 +156,7 @@ export function useMetadata(datasetId: string | undefined) {
         patch.soil_depth = dataset.soil_depth;
       }
 
-      const newLicenseIds = dataset.licenses.map(l => l.id);
+      const newLicenseIds = dataset.licenses;
       const oldLicenseIds = rawDataset.licenses ?? [];
       if (JSON.stringify(newLicenseIds) !== JSON.stringify(oldLicenseIds)) {
         patch.licenses = newLicenseIds;
@@ -207,6 +187,7 @@ export function useMetadata(datasetId: string | undefined) {
   return {
     dataset,
     allLicenses,
+    soilProperties,
     inferredProperties,
     isLoading: isDatasetLoading || areLicensesLoading || areSoilPropertiesLoading,
     isError: isDatasetError || areLicensesError || areSoilPropertiesError,

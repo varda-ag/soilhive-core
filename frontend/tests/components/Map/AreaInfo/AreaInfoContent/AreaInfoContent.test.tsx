@@ -5,6 +5,7 @@ import { area } from '@turf/turf';
 import { AreaInfoContent } from 'components/Map/AreaInfo/AreaInfoContent/AreaInfoContent';
 import { downloadFile } from '../../../../../src/utilities/download';
 import { useMapInfoCardsHook } from 'hooks/useMapInfoCardsHook';
+import useAvailability from 'hooks/useAvailability';
 import type { MapSelection } from '../../../../../src/contexts/AvailabilityMapContext';
 
 jest.mock('react-i18next', () => ({
@@ -13,6 +14,8 @@ jest.mock('react-i18next', () => ({
 }));
 
 jest.mock('hooks/useMapInfoCardsHook', () => ({ useMapInfoCardsHook: jest.fn() }));
+
+jest.mock('hooks/useAvailability', () => ({ __esModule: true, default: jest.fn() }));
 
 jest.mock('@turf/turf', () => ({
   area: jest.fn(),
@@ -57,6 +60,7 @@ describe('AreaInfoContent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (useMapInfoCardsHook as jest.Mock).mockReturnValue({ cards: [] });
+    (useAvailability as jest.Mock).mockReturnValue({ isNoData: false, isCoverageLoading: false });
     global.URL.createObjectURL = createObjectURL;
     global.URL.revokeObjectURL = revokeObjectURL;
   });
@@ -140,6 +144,22 @@ describe('AreaInfoContent', () => {
     const request = screen.getByTestId('more-data-user-request-link');
     expect(request).toHaveTextContent('map_popup.request_more_data');
     expect(screen.getByTestId('download-button').compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves the request to the dataset list when the area has no data at all', () => {
+    (useAvailability as jest.Mock).mockReturnValue({ isNoData: true, isCoverageLoading: false });
+
+    render(<AreaInfoContent selection={selectionWithFeature} />);
+
+    expect(screen.queryByTestId('more-data-user-request-link')).not.toBeInTheDocument();
+  });
+
+  it('waits for the area data before offering the request', () => {
+    (useAvailability as jest.Mock).mockReturnValue({ isNoData: false, isCoverageLoading: true });
+
+    render(<AreaInfoContent selection={selectionWithFeature} />);
+
+    expect(screen.queryByTestId('more-data-user-request-link')).not.toBeInTheDocument();
   });
 
   describe('plugin cards', () => {

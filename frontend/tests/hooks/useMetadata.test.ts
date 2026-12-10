@@ -105,7 +105,7 @@ describe('useMetadata', () => {
     expect(result.current.isError).toBe(true);
   });
 
-  it('resolves license ids against the licenses map and filters out unknown ids', () => {
+  it('keeps the dataset license ids, whether or not the license list has them', () => {
     mockUseDataset.mockReturnValue({
       data: { ...baseDataset, licenses: ['lic-1', 'lic-missing'] } satisfies Dataset,
       isLoading: false,
@@ -115,7 +115,38 @@ describe('useMetadata', () => {
 
     const { result } = renderHook(() => useMetadata('abc'));
 
-    expect(result.current.dataset?.licenses).toEqual([licenseA]);
+    expect(result.current.dataset?.licenses).toEqual(['lic-1', 'lic-missing']);
+  });
+
+  it('keeps unsaved edits when the license or soil property list changes', () => {
+    mockUseDataset.mockReturnValue({ data: { ...baseDataset, licenses: [] } satisfies Dataset, isLoading: false, isError: false });
+    mockUseApiQuery.mockReturnValue({ data: [licenseA], isLoading: false, isError: false });
+    const { result, rerender } = renderHook(() => useMetadata('abc'));
+
+    act(() => {
+      result.current.updateField('name', 'Edited');
+      result.current.updateField('licenses', 'lic-new');
+    });
+    // A license just created joins the list
+    mockUseApiQuery.mockReturnValue({ data: [licenseA, { ...licenseA, id: 'lic-new' }], isLoading: false, isError: false });
+    mockUseSoilProperties.mockReturnValue({ data: [soilPropPh], isLoading: false, isError: false });
+    rerender();
+
+    expect(result.current.dataset?.name).toBe('Edited');
+    expect(result.current.dataset?.licenses).toEqual(['lic-new']);
+  });
+
+  it('drops unsaved edits when the dataset itself changes', () => {
+    mockUseDataset.mockReturnValue({ data: { ...baseDataset, name: 'Saved' } satisfies Dataset, isLoading: false, isError: false });
+    const { result, rerender } = renderHook(() => useMetadata('abc'));
+
+    act(() => {
+      result.current.updateField('name', 'Edited');
+    });
+    mockUseDataset.mockReturnValue({ data: { ...baseDataset, name: 'Saved again' } satisfies Dataset, isLoading: false, isError: false });
+    rerender();
+
+    expect(result.current.dataset?.name).toBe('Saved again');
   });
 
   it('derives soilProperties from measured_properties intersected with allSoilProperties', () => {
@@ -134,7 +165,7 @@ describe('useMetadata', () => {
 
     const { result } = renderHook(() => useMetadata('abc'));
 
-    expect(result.current.dataset?.soilProperties).toEqual(['pH']);
+    expect(result.current.soilProperties).toEqual(['pH']);
   });
 
   it('returns undefined soilProperties when dataset has no measured_properties', () => {
@@ -143,7 +174,7 @@ describe('useMetadata', () => {
 
     const { result } = renderHook(() => useMetadata('abc'));
 
-    expect(result.current.dataset?.soilProperties).toBeUndefined();
+    expect(result.current.soilProperties).toBeUndefined();
   });
 
   it('returns allLicenses from the licenses query', () => {
@@ -236,25 +267,14 @@ describe('useMetadata', () => {
       expect((result.current.dataset?.soil_depth as { min?: number } | null)?.min).toBeUndefined();
     });
 
-    it('resolves a known license id to the full License object', () => {
-      const { result } = renderHook(() => useMetadata('abc'));
-
-      act(() => {
-        result.current.updateField('licenses', 'lic-1');
-      });
-
-      expect(result.current.dataset?.licenses).toEqual([licenseA]);
-    });
-
-    it('creates a placeholder when license id is not in the map', () => {
+    it('stores the license id, also one the license list does not have yet', () => {
       const { result } = renderHook(() => useMetadata('abc'));
 
       act(() => {
         result.current.updateField('licenses', 'lic-unknown');
       });
 
-      expect(result.current.dataset?.licenses).toHaveLength(1);
-      expect(result.current.dataset?.licenses[0].id).toBe('lic-unknown');
+      expect(result.current.dataset?.licenses).toEqual(['lic-unknown']);
     });
 
     it('clears licenses when value is empty string', () => {

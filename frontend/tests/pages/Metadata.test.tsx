@@ -92,7 +92,6 @@ const buildDataset = () => ({
   description: 'A test dataset description',
   author: 'Test Author',
   data_producer: 'Test Producer',
-  soilProperties: ['ph', 'organic_carbon'],
   soil_depth: { min: 0, max: 30 },
   visibility: 'public',
   gis_datatype: 'raster',
@@ -100,7 +99,7 @@ const buildDataset = () => ({
   reference_period_start: '2020-01-01',
   reference_period_stop: '2020-12-31',
   publication_date: '2021-06-01',
-  licenses: [{ id: 'lic-1', url: 'https://license.example', full_name: 'Test License' }],
+  licenses: ['lic-1'],
   citation: 'Test citation',
   spatial_extent: {
     type: 'Polygon',
@@ -124,16 +123,13 @@ const buildAdminDataset = () => ({
   description: '<p>A description</p>',
   author: 'Test Author',
   data_producer: 'Test Producer',
-  soilProperties: ['ph'],
   soil_depth: { min: 0, max: 30 },
   gis_datatype: 'raster',
   spatial_resolution: '250m',
   reference_period_start: '2020-01-01',
   reference_period_stop: '2020-12-31',
   publication_date: '2021-06-01',
-  licenses: [
-    { id: 'lic-1', url: 'https://license.example', full_name: 'Test License', name: 'TL', created_at: new Date(), updated_at: null },
-  ],
+  licenses: ['lic-1'],
   citation: 'Test citation',
   spatial_extent: null,
   inferred_properties: [],
@@ -143,6 +139,7 @@ const buildAdminDataset = () => ({
 const baseHookMock = (overrides: object = {}) => ({
   dataset: undefined,
   allLicenses: [],
+  soilProperties: undefined,
   inferredProperties: new Set(),
   isLoading: false,
   isError: false,
@@ -182,6 +179,7 @@ describe('Metadata page', () => {
       baseHookMock({
         dataset: buildDataset(),
         allLicenses: [{ id: 'lic-1', url: 'https://license.example', full_name: 'Test License' }],
+        soilProperties: ['ph', 'organic_carbon'],
       }),
     );
     const { container } = render(<Metadata />);

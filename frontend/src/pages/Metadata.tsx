@@ -39,8 +39,18 @@ export default function Metadata() {
   const [isMapPopupOpen, setIsMapPopupOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   useEffect(() => setIsMounted(true), []);
-  const { dataset, allLicenses, inferredProperties, isLoading, isError, handleFieldChange, fieldErrors, validate, saveAll } =
-    useMetadata(id);
+  const {
+    dataset,
+    allLicenses,
+    soilProperties,
+    inferredProperties,
+    isLoading,
+    isError,
+    handleFieldChange,
+    fieldErrors,
+    validate,
+    saveAll,
+  } = useMetadata(id);
   const { can } = useEntitlements();
   const { isLoading: isAuthLoading } = useAuthContext();
   const { isMobileLayout } = useDevice();
@@ -275,7 +285,7 @@ export default function Metadata() {
           {/* `variables_measured` will always be present in inferredProperties in newly ingested datasets. So it will always be uneditable. */}
           <EditorRow
             label={t('fields.variables_measured')}
-            value={dataset?.soilProperties?.join(', ')}
+            value={soilProperties?.join(', ')}
             isEditable={false}
             property="soilProperties"
             variant="text"
@@ -356,7 +366,7 @@ export default function Metadata() {
           />
           <LicenseRow
             label={t('fields.license')}
-            currentLicenseIds={dataset?.licenses?.map(l => l.id) ?? []}
+            currentLicenseIds={dataset?.licenses ?? []}
             allLicenses={allLicenses ?? []}
             isEditable={isAdmin && !inferredProperties.has('licenses')}
             property="licenses"
