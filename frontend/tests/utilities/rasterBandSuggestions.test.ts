@@ -259,6 +259,11 @@ describe('suggestBandMappings', () => {
     expect(suggest(files, { f1: { '1': { property_id: 'clay' } } }, ['f2'])).toEqual({});
   });
 
+  it('suggests nothing for a band a saved Band Mapping leaves out, even an empty one', () => {
+    expect(suggest([file('f1', 'clay_0-30.tif')], { f1: {} })).toEqual({});
+    expect(suggest([file('f1', 'stack_0-30.tif', 2)], { f1: { '1': { property_id: 'clay' } } })).toEqual({});
+  });
+
   describe('from another Dataset (detected_band_mapping)', () => {
     const detected = (
       f: FileDescriptor,

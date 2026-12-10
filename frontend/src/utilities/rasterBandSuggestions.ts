@@ -246,7 +246,7 @@ export const isDepthShared = (a: BandRow, b: BandRow, factsByFileId: Record<stri
 export interface SuggestionInput {
   rows: BandRow[];
   files: FileDescriptor[];
-  /** Saved Band Mappings, by File: every File of the Dataset, loaded ones included. */
+  /** Saved Band Mappings, by File: every File of the Dataset, loaded ones included. A File with none is absent. */
   savedByFileId: Record<string, DataMappingObject>;
   /** Files already loaded: their rows are shown as loaded and never changed. */
   readOnlyFileIds: Set<string>;
@@ -260,8 +260,9 @@ const savedEntry = (saved: DataMappingObject | undefined, bandKey: number): Prop
 };
 
 /**
- * The suggested values for each row that has nothing saved, keyed by column name. Rows with a saved
- * entry, and rows of loaded Files, get none.
+ * The suggested values for each row of a File with no saved Band Mapping, keyed by column name.
+ * Rows of a File saved before (bands it leaves out were left unmapped on purpose) and rows of
+ * loaded Files get none.
  *
  * Per field, the first source with a value wins. "Own text" is the File's name and the band's
  * description: the description first for a multi-band File, whose name says nothing about each
@@ -294,7 +295,10 @@ export function suggestBandMappings({
     const file = fileById[row.fileId];
     const facts = factsByFileId[row.fileId];
     if (!file || !facts || readOnlyFileIds.has(row.fileId)) continue;
-    if (savedByFileId[row.fileId]?.[String(row.bandKey)] !== undefined) continue;
+    // A File with a saved Band Mapping has been through the step, whether the mapping names some of
+    // its bands or none ({} is only saved on Save or Continue): a band it leaves out was left
+    // unmapped on purpose
+    if (savedByFileId[row.fileId] !== undefined) continue;
 
     // The same band of another File of the series that has a saved property
     const source = rasterFiles

@@ -511,7 +511,7 @@ export function useRasterMappingStep(datasetId?: string) {
 
   // Initialise the mapping table from the raster bands detected on the uploaded file(s),
   // hydrating each row with any previously saved mapping (looked up per file/band via
-  // dataMappingByFileId) and procedure details. A row with nothing saved starts from its
+  // dataMappingByFileId) and procedure details. A row of a File with nothing saved starts from its
   // suggestion, if it has one.
   useEffect(() => {
     if (!files) return;

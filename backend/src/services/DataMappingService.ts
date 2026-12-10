@@ -284,11 +284,6 @@ export default class DataMappingService {
     });
   };
 
-  getDataMappings = async (requestData: RequestData): Promise<DataMappingEntity[]> => {
-    const repo = requestData.entityManager.getRepository(DataMappingEntity);
-    return await repo.find();
-  };
-
   /**
    * The mappings of tabular Files, what a new vector File's columns are matched against. A Band
    * Mapping is keyed by band number, so a column named `1` would otherwise take a band's entry:

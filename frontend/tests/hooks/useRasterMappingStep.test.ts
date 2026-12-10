@@ -1393,6 +1393,20 @@ describe('useRasterMappingStep', () => {
         expect(result.current.depthValidationMessage).toBeNull();
       });
 
+      it('leaves a band unmapped when its File was saved without it', () => {
+        setup([{ name: 'clay_0-30.tif', saved: {} }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        expect(row(result, 'clay_0-30.tif')).toMatchObject({ conceptId: null, minDepth: null, maxDepth: null });
+      });
+
+      it('leaves a band unmapped when its File was saved with only its other band', () => {
+        setup([{ name: 'clay_0-30.tif', bandCount: 2, saved: { '1': { property_id: 'clay', min_depth: 0, max_depth: 30 } } }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        expect(row(result, 'clay_0-30.tif (band 1)')).toMatchObject({ conceptId: 'clay', minDepth: '0', maxDepth: '30' });
+        // Without the saved mapping, its name would give band 2 the depth 0-30
+        expect(row(result, 'clay_0-30.tif (band 2)')).toMatchObject({ conceptId: null, minDepth: null, maxDepth: null });
+      });
+
       it('copies the same band of a saved File of the series in this Dataset', () => {
         setup([
           { name: 'clay_0-5cm.tif', saved: { '1': { property_id: 'clay', conversion_id: 'pct', min_depth: 0, max_depth: 5 } } },
