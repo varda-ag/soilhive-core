@@ -1,17 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ColumnSortEvent } from 'primereact/column';
 import classnames from 'classnames';
 
-import ArrowIcon from 'assets/icons/arrow-down-icon.svg?react';
-import TrashIcon from 'assets/icons/trash-icon.svg?react';
+import { RequestDateCell, useExpandedRows } from 'components/AdminPortal/UserRequestCells/UserRequestCells';
+import { AdminMessage, DeleteButton, ExpandButton, StatusTag } from 'components/Profile/MyUserRequestCells/MyUserRequestCells';
 import { Table } from 'components/Table/Table';
-import { Tag } from 'components/UI';
 import { compareStatus } from 'hooks/useAdminAccessRequests';
 import type { MyAccessRequestRow } from 'hooks/useMyAccessRequestRows';
 import type { TableColumn } from 'types/components';
-import { formatShortDate, formatTimeOfDay } from 'utilities/date';
 
+import cellStyles from 'components/Profile/MyUserRequestCells/MyUserRequestCells.module.scss';
 import styles from './MyAccessRequestsTable.module.scss';
 
 interface Props {
@@ -24,11 +23,7 @@ interface Props {
 // a pending one can be deleted: the backend withdraws nothing else.
 export function MyAccessRequestsTable({ rows, isFiltered, onDelete }: Props) {
   const { t } = useTranslation('profile');
-  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
-
-  const toggle = useCallback((id: string) => {
-    setExpandedRows(({ [id]: isExpanded, ...others }) => (isExpanded ? others : { ...others, [id]: true }));
-  }, []);
+  const { expandedRows, toggle } = useExpandedRows();
 
   const statusSortFunction = useCallback(
     (event: ColumnSortEvent) =>
@@ -41,26 +36,7 @@ export function MyAccessRequestsTable({ rows, isFiltered, onDelete }: Props) {
       {
         name: '',
         value: 'expand',
-        bodyTemplate: row => {
-          // Nothing to open without a message from the admin
-          const hasMessage = !!row.reason?.trim();
-          const isExpanded = hasMessage && !!expandedRows[row.id];
-          const label = !hasMessage ? 'no_message' : isExpanded ? 'hide_message' : 'show_message';
-          return (
-            <button
-              type="button"
-              data-testid="sh-my-access-request-expand"
-              className={classnames(styles.ExpandButton, { [styles.Expanded]: isExpanded })}
-              disabled={!hasMessage}
-              aria-expanded={hasMessage ? isExpanded : undefined}
-              aria-label={t(`private_datasets.${label}`)}
-              title={t(`private_datasets.${label}`)}
-              onClick={() => toggle(row.id)}
-            >
-              <ArrowIcon />
-            </button>
-          );
-        },
+        bodyTemplate: row => <ExpandButton reason={row.reason} isExpanded={!!expandedRows[row.id]} onToggle={() => toggle(row.id)} />,
       },
       {
         name: t('private_datasets.columns.dataset'),
@@ -71,70 +47,43 @@ export function MyAccessRequestsTable({ rows, isFiltered, onDelete }: Props) {
       {
         name: t('private_datasets.columns.intended_use'),
         value: 'message',
-        bodyTemplate: row => <span className={styles.IntendedUse}>{row.message?.trim() || '—'}</span>,
+        bodyTemplate: row => <span className={cellStyles.Text}>{row.message?.trim() || '—'}</span>,
       },
       {
-        name: t('private_datasets.columns.requested_at'),
+        name: t('data_requests.columns.requested_at'),
         value: 'createdAt',
         sortable: true,
-        bodyTemplate: row => (
-          <time className={styles.Date} dateTime={row.createdAt}>
-            <span>{formatShortDate(row.createdAt)}</span>
-            <span>{formatTimeOfDay(row.createdAt)}</span>
-          </time>
-        ),
+        bodyTemplate: row => <RequestDateCell iso={row.createdAt} />,
       },
       {
-        name: t('private_datasets.columns.status'),
+        name: t('data_requests.columns.status'),
         value: 'status',
         sortable: true,
         sortFunction: statusSortFunction,
-        bodyTemplate: row => (
-          <Tag text={t(`private_datasets.status.${row.status}`)} className={classnames(styles.Status, styles[row.status])} />
-        ),
+        bodyTemplate: row => <StatusTag status={row.status} text={t(`private_datasets.status.${row.status}`)} />,
       },
       {
         name: '',
         value: 'delete',
         // null, not false: the table prints a false body as text
-        bodyTemplate: row =>
-          row.status === 'pending' ? (
-            <button
-              type="button"
-              data-testid="sh-my-access-request-delete"
-              className={styles.DeleteButton}
-              aria-label={t('private_datasets.delete')}
-              title={t('private_datasets.delete')}
-              onClick={() => onDelete(row)}
-            >
-              <TrashIcon />
-            </button>
-          ) : null,
+        bodyTemplate: row => (row.status === 'pending' ? <DeleteButton onClick={() => onDelete(row)} /> : null),
       },
     ],
     [t, statusSortFunction, expandedRows, toggle, onDelete],
   );
 
-  const rowExpansionTemplate = useCallback(
-    (row: MyAccessRequestRow) => (
-      <div className={styles.Message} data-testid="sh-my-access-request-message">
-        <p className={styles.MessageTitle}>{t('private_datasets.message_from_admin')}</p>
-        <p className={styles.MessageText}>{row.reason}</p>
-      </div>
-    ),
-    [t],
-  );
+  const rowExpansionTemplate = useCallback((row: MyAccessRequestRow) => <AdminMessage reason={row.reason} />, []);
 
   return (
-    <div className={styles.MyAccessRequestsTable}>
+    <div className={cellStyles.Table}>
       <Table
         value={rows}
         columns={columns}
-        columnClassName={styles.TableColumn}
+        columnClassName={classnames(cellStyles.TableColumn, styles.Column)}
         dataKey="id"
         expandedRows={expandedRows}
         rowExpansionTemplate={rowExpansionTemplate}
-        emptyMessage={t(isFiltered ? 'private_datasets.empty_filtered_message' : 'private_datasets.empty_message')}
+        emptyMessage={t(isFiltered ? 'data_requests.empty_filtered_message' : 'private_datasets.empty_message')}
       />
     </div>
   );

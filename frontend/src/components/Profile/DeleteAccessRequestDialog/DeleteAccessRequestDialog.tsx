@@ -1,10 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 
-import TrashIcon from 'assets/icons/trash-icon.svg?react';
-import { Dialog } from 'components/Dialog/Dialog';
+import { DeleteUserRequestDialog } from 'components/Profile/DeleteUserRequestDialog/DeleteUserRequestDialog';
 import type { MyAccessRequestRow } from 'hooks/useMyAccessRequestRows';
-
-import styles from './DeleteAccessRequestDialog.module.scss';
 
 interface Props {
   row: MyAccessRequestRow;
@@ -19,21 +16,13 @@ export function DeleteAccessRequestDialog({ row, isDeleting, onConfirm, onCancel
   const { t } = useTranslation('profile');
 
   return (
-    <Dialog
-      visible
-      header={t('private_datasets.delete_dialog.title')}
-      className={styles.DeleteAccessRequestDialog}
-      contentClassName={styles.Content}
-      secondaryText={t('private_datasets.delete_dialog.cancel')}
-      primaryText={t('private_datasets.delete_dialog.confirm')}
-      isLoading={isDeleting}
-      closeOnOverlay
-      onSecondary={onCancel}
-      onPrimary={onConfirm}
-      onClose={onCancel}
+    <DeleteUserRequestDialog
+      title={t('private_datasets.delete_dialog.title')}
+      isDeleting={isDeleting}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
     >
-      <TrashIcon className={styles.Icon} />
-      <p className={styles.Text}>
+      <p>
         <Trans
           t={t}
           i18nKey="private_datasets.delete_dialog.text"
@@ -42,7 +31,7 @@ export function DeleteAccessRequestDialog({ row, isDeleting, onConfirm, onCancel
         />
       </p>
       {row.otherPendingDatasetNames.length > 0 && (
-        <p className={styles.Text} data-testid="sh-delete-access-request-others">
+        <p data-testid="sh-delete-access-request-others">
           <Trans
             t={t}
             i18nKey="private_datasets.delete_dialog.also_deleted"
@@ -51,6 +40,6 @@ export function DeleteAccessRequestDialog({ row, isDeleting, onConfirm, onCancel
           />
         </p>
       )}
-    </Dialog>
+    </DeleteUserRequestDialog>
   );
 }

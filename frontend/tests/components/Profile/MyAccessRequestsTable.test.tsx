@@ -23,7 +23,7 @@ const rows = [
 ];
 
 const bodyRows = () => screen.getAllByRole('row').slice(1);
-const expandButtons = () => screen.getAllByTestId('sh-my-access-request-expand');
+const expandButtons = () => screen.getAllByTestId('sh-my-user-request-expand');
 
 describe('MyAccessRequestsTable', () => {
   it('names its columns as in the design', () => {
@@ -57,14 +57,14 @@ describe('MyAccessRequestsTable', () => {
     expect(expandButtons()[0]).toHaveAccessibleName('Show the message from the admin');
 
     fireEvent.click(expandButtons()[0]);
-    const message = screen.getByTestId('sh-my-access-request-message');
+    const message = screen.getByTestId('sh-my-user-request-message');
     expect(message).toHaveTextContent('Message from the admin');
     expect(message).toHaveTextContent('Hi, we contacted the data owner.');
     expect(expandButtons()[0]).toHaveAttribute('aria-expanded', 'true');
     expect(expandButtons()[0]).toHaveAccessibleName('Hide the message from the admin');
 
     fireEvent.click(expandButtons()[0]);
-    expect(screen.queryByTestId('sh-my-access-request-message')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sh-my-user-request-message')).not.toBeInTheDocument();
   });
 
   it("can't open a row the admin left no message on", () => {
@@ -88,8 +88,8 @@ describe('MyAccessRequestsTable', () => {
     render(<MyAccessRequestsTable rows={rows} isFiltered={false} onDelete={onDelete} />);
 
     const [approved, denied, pending] = bodyRows();
-    expect(within(approved).queryByTestId('sh-my-access-request-delete')).not.toBeInTheDocument();
-    expect(within(denied).queryByTestId('sh-my-access-request-delete')).not.toBeInTheDocument();
+    expect(within(approved).queryByTestId('sh-my-user-request-delete')).not.toBeInTheDocument();
+    expect(within(denied).queryByTestId('sh-my-user-request-delete')).not.toBeInTheDocument();
     // Nothing at all in their last cell, not even the text "false"
     for (const tr of [approved, denied]) {
       const cells = within(tr).getAllByRole('cell');

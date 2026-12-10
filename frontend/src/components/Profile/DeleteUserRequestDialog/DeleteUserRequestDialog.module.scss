@@ -1,6 +1,6 @@
 @import 'styles/variables/breakpoints';
 
-.DeleteAccessRequestDialog {
+.DeleteUserRequestDialog {
   width: 32rem;
   min-height: auto;
 
@@ -22,7 +22,8 @@
   color: var(--color-neutral-black);
 }
 
-.Text {
+// Each paragraph of the question
+.Content > p {
   margin: 0;
   font-size: var(--font-size-md);
   line-height: var(--line-height-lg);

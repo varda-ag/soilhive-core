@@ -9,7 +9,7 @@ import { useMyAccessRequestRows, type MyAccessRequestRow, type MyAccessRequestSt
 import useNotifications from 'hooks/useNotifications';
 import { useUserRequestWithdraw } from 'hooks/useUserRequestWithdraw';
 
-import styles from './MyPrivateDatasetRequests.module.scss';
+import styles from '../DataRequestsTab.module.scss';
 
 const STATUSES: MyAccessRequestStatus[] = ['pending', 'approved', 'denied'];
 
@@ -39,8 +39,8 @@ export function MyPrivateDatasetRequests() {
       showNotification({
         id: 'access_request_delete_failed',
         type: 'error',
-        title: t('private_datasets.delete_failed.title'),
-        message: t(isAnswered ? 'private_datasets.delete_failed.already_decided' : 'private_datasets.delete_failed.message'),
+        title: t('data_requests.delete_failed.title'),
+        message: t(isAnswered ? 'private_datasets.delete_failed.already_decided' : 'data_requests.delete_failed.message'),
       });
     }
     setRowToDelete(null);
@@ -49,11 +49,11 @@ export function MyPrivateDatasetRequests() {
   const closeDialog = useCallback(() => setRowToDelete(null), []);
 
   return (
-    <div className={styles.MyPrivateDatasetRequests}>
+    <div className={styles.DataRequestsTab}>
       {/* Nothing to dim yet: the spinner on the page's white */}
       {isLoading && <Loader transparent />}
       {/* Not an empty list, which would look like no requests at all */}
-      {!isLoading && isError && <FormMessage type="error" withBackground message={t('private_datasets.load_failed')} />}
+      {!isLoading && isError && <FormMessage type="error" withBackground message={t('data_requests.load_failed')} />}
       {!isLoading && !isError && (
         <>
           <div className={styles.Filters}>
@@ -63,7 +63,7 @@ export function MyPrivateDatasetRequests() {
               value={statusFilter}
               onChange={e => setStatusFilter(e.value)}
               options={statusOptions}
-              placeholder={t('private_datasets.filter_by_status')}
+              placeholder={t('data_requests.filter_by_status')}
               showSelectAll={false}
             />
           </div>

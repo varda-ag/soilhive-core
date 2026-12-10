@@ -24,14 +24,16 @@ export const PROFILE_ROUTES = {
   DATA_REQUESTS: 'data-requests',
 };
 
-// The tabs of the data requests page. Additional data will be the next one.
+// The tabs of the data requests page, one per kind of request
 export const DATA_REQUESTS_ROUTES = {
   PRIVATE_DATASETS: 'private-datasets',
+  ADDITIONAL_DATA: 'additional-data',
 };
 
 export const PROFILE_PATHS = {
   DATA_REQUESTS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}`,
   DATA_REQUESTS_PRIVATE_DATASETS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}/${DATA_REQUESTS_ROUTES.PRIVATE_DATASETS}`,
+  DATA_REQUESTS_ADDITIONAL_DATA: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}/${DATA_REQUESTS_ROUTES.ADDITIONAL_DATA}`,
 };
 
 /** In-app path to a dataset's metadata page, for router links; a plain href needs withBasePath. */

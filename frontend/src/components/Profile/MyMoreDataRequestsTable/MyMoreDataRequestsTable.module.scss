@@ -1,0 +1,9 @@
+// The second and third columns; the others are set in MyUserRequestCells
+.Column {
+  &:nth-child(2) {
+    width: 22%;
+  }
+  &:nth-child(3) {
+    width: 37%;
+  }
+}

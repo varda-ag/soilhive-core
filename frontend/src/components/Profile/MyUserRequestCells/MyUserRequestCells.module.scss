@@ -1,0 +1,136 @@
+.Table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+
+  // Narrow screens scroll the table sideways rather than squeezing its columns. A width, not a
+  // min-width: the shared table sets min-width 100% inline, which still widens it on wide screens.
+  :global(.p-datatable-table) {
+    width: 50rem;
+  }
+
+  // Every table has the same first, fourth, fifth and last columns; each sets the other two. The
+  // percentages leave room for the two fixed columns, or the delete column would shrink to nothing
+  // whenever no row is pending, moving the others sideways.
+  .TableColumn {
+    vertical-align: middle;
+
+    &:nth-child(1) {
+      width: 3.5rem;
+      padding-right: 0;
+    }
+    &:nth-child(4) {
+      width: 13%;
+      min-width: 8.5rem;
+    }
+    &:nth-child(5) {
+      width: 13%;
+      min-width: 8rem;
+    }
+    &:nth-child(6) {
+      width: 4rem;
+      text-align: right;
+    }
+
+    :global(.p-sortable-column-icon) {
+      margin-left: 0;
+    }
+  }
+
+  // What an open row shows below it. As specific as the shared table's own cell rule, which comes
+  // first, so this one wins.
+  :global(.p-datatable.sh-primereact-table .p-datatable-tbody > tr.p-datatable-row-expansion) > td {
+    background-color: var(--color-bg-admin);
+    padding: 1.25rem 1.5rem;
+  }
+}
+
+.ExpandButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-neutral-black);
+  cursor: pointer;
+
+  svg {
+    transform: rotate(-90deg);
+    transition: transform 0.15s ease;
+  }
+
+  &.Expanded svg {
+    transform: none;
+  }
+
+  &:disabled {
+    color: var(--color-neutral-dark-200);
+    cursor: default;
+  }
+}
+
+// Text the user wrote, line breaks kept
+.Text {
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.Status {
+  width: 6.375rem;
+  justify-content: center;
+
+  // Pending keeps the Tag's own default colours. Closed is green, as on the admins' page.
+  &.approved,
+  &.finished {
+    background-color: var(--color-brand-green-100);
+    border-color: var(--color-brand-green-600);
+    color: var(--color-brand-green-1000);
+  }
+  &.denied {
+    background-color: var(--color-accent-danger-050);
+    border-color: var(--color-accent-danger-600);
+    color: var(--color-accent-danger-1000);
+  }
+}
+
+.DeleteButton {
+  display: inline-flex;
+  padding: 0.25rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: none;
+  color: var(--color-neutral-black);
+  cursor: pointer;
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  &:hover {
+    color: var(--color-accent-danger-1000);
+  }
+}
+
+.Message {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--font-size-sm);
+  color: var(--color-neutral-black);
+}
+
+.MessageTitle {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+.MessageText {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

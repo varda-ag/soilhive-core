@@ -6,9 +6,10 @@ import { formatShortDate, formatTimeOfDay } from 'utilities/date';
 
 import styles from './UserRequestCells.module.scss';
 
-// What the admins' User Request tables share, so each tab looks the same
+// What the admins' User Request tables share, so each tab looks the same. The user's own tables on
+// the profile page use the open rows and the date too.
 
-/** The rows whose Review is open. Several can be, so a message typed in one isn't lost by opening another. */
+/** The rows that are open. Several can be, so a message typed in one isn't lost by opening another. */
 export function useExpandedRows() {
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const toggle = useCallback((id: string) => {
