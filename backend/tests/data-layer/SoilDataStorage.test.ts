@@ -32,7 +32,6 @@ import { invalidGeometryPayload } from './invalidGeometryPayload.ts';
 import { getVectorMaskCtes, renderCtes } from '../../src/data-layer/FilteringMasks';
 import { FilterCriteria } from '../../src/interfaces/DatasetFilter';
 import path from 'path';
-import { EntityManager } from 'typeorm';
 import * as computeRasterFootprints from '../../src/scripts/computeRasterFootprints';
 import { writableAsset } from '../assets';
 
@@ -132,28 +131,17 @@ describe('SoilDataStorage class', () => {
     // Layer 0-10 carries prop_a, Layer 10-20 carries prop_b, both sampled on 2021-01-01; the Dataset spans 0-20 and 2021
     const addTwoPropertyDataset = () =>
       addSyntheticData({ ...syntheticDataOptions, id: 1, depthLayers: 2, soilPropertyNames: ['prop_a', 'prop_b'] });
-    const byFilterLayer = <T extends { soil_property: string; procedures: string[] }>(rows: T[]): T[] =>
-      [...rows].sort(
-        (a, b) => a.soil_property.localeCompare(b.soil_property) || (a.procedures[0] ?? '').localeCompare(b.procedures[0] ?? ''),
-      );
-
-    const procedureSlug = async (entityManager: EntityManager, name: string): Promise<string> =>
-      (
-        await entityManager.query(
-          `SELECT p.slug FROM procedures p JOIN vocabulary v ON v.id = p.sample_pretreatment_id WHERE v.name = $1`,
-          [name],
-        )
-      )[0].slug;
+    const byFilterLayer = <T extends { soil_property: string; procedure: string | null }>(rows: T[]): T[] =>
+      [...rows].sort((a, b) => a.soil_property.localeCompare(b.soil_property) || (a.procedure ?? '').localeCompare(b.procedure ?? ''));
 
     it('gives one row per Soil Property of a vector Dataset, with its own bounds, depth ranges, years and procedure', async () => {
-      const { dataset } = await addTwoPropertyDataset();
+      const { dataset, procedure } = await addTwoPropertyDataset();
       const entityManager = await getEntityManager();
-      const procedure = await procedureSlug(entityManager, 'test_procedure_1');
       const sds = new SoilDataStorage();
 
       const rows = await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon));
 
-      const common = { dataset_id: dataset.slug, dataset_name: dataset.name, data_type: GISDataType.POINT, procedures: [procedure] };
+      const common = { dataset_id: dataset.slug, dataset_name: dataset.name, data_type: GISDataType.POINT, procedure: procedure!.slug };
       expect(byFilterLayer(rows)).toEqual([
         {
           ...common,
@@ -185,7 +173,7 @@ describe('SoilDataStorage class', () => {
     });
 
     it('gives one row per procedure of the matching Observations, and one with no procedure for those that have none', async () => {
-      const { dataset, features, soilProperties } = await addTwoPropertyDataset();
+      const { dataset, features, soilProperties, procedure: firstProcedure } = await addTwoPropertyDataset();
       const entityManager = await getEntityManager();
       // A 30-40 Layer from 2023: prop_a measured with a second procedure, prop_b with none
       const layer = await addLayer(undefined, '2023-05-01', 30, 40, 'A9');
@@ -200,25 +188,25 @@ describe('SoilDataStorage class', () => {
       await entityManager
         .getRepository(DatasetEntity)
         .update(dataset.id, { measured_properties: [{ soil_property_id: 'prop_a', procedure_id: 'proc-without-observations' }] });
-      const first = await procedureSlug(entityManager, 'test_procedure_1');
+      const first = firstProcedure!.slug;
       const sds = new SoilDataStorage();
 
       const rows = byFilterLayer(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
 
       expect(
-        rows.map(({ soil_property, procedures, min_depth, max_depth, years }) => ({
+        rows.map(({ soil_property, procedure, min_depth, max_depth, years }) => ({
           soil_property,
-          procedures,
+          procedure,
           min_depth,
           max_depth,
           years,
         })),
       ).toEqual(
         byFilterLayer([
-          { soil_property: 'prop_a', procedures: [first], min_depth: 0, max_depth: 10, years: [2021] },
-          { soil_property: 'prop_a', procedures: [second.slug], min_depth: 30, max_depth: 40, years: [2023] },
-          { soil_property: 'prop_b', procedures: [], min_depth: 30, max_depth: 40, years: [2023] },
-          { soil_property: 'prop_b', procedures: [first], min_depth: 10, max_depth: 20, years: [2021] },
+          { soil_property: 'prop_a', procedure: first, min_depth: 0, max_depth: 10, years: [2021] },
+          { soil_property: 'prop_a', procedure: second.slug, min_depth: 30, max_depth: 40, years: [2023] },
+          { soil_property: 'prop_b', procedure: null, min_depth: 30, max_depth: 40, years: [2023] },
+          { soil_property: 'prop_b', procedure: first, min_depth: 10, max_depth: 20, years: [2021] },
         ]),
       );
     });

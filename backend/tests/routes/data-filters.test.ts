@@ -754,17 +754,18 @@ describe('Testing /data-filters routes', () => {
         ],
       ],
     };
+    // The Dataset, and the procedure of all its Observations
+    const addVectorData = (id: number, featureGeometryType: GISDataType, overrides: object = {}) =>
+      addSyntheticData({
+        ...syntheticDataOptions,
+        id,
+        featureGeometryType,
+        spatial_extent: [-81.5, -34.5, -81, -34],
+        soilPropertyNames: [`prop_${id}`],
+        ...overrides,
+      }).then(({ dataset, procedure }) => ({ dataset, procedure: procedure!.slug }));
     const addVectorDataset = async (id: number, featureGeometryType: GISDataType, overrides: object = {}) =>
-      (
-        await addSyntheticData({
-          ...syntheticDataOptions,
-          id,
-          featureGeometryType,
-          spatial_extent: [-81.5, -34.5, -81, -34],
-          soilPropertyNames: [`prop_${id}`],
-          ...overrides,
-        })
-      ).dataset;
+      (await addVectorData(id, featureGeometryType, overrides)).dataset;
     const postFilter = async (parameters: object = {}, geometries: object[] = [rasterPolygon]) =>
       (await request(app).post('/data-filters').send({ parameters, geometries })).body.id as string;
     type VectorRecord = Pick<
@@ -792,17 +793,6 @@ describe('Testing /data-filters routes', () => {
         max_sampling_date: own.map(record => record.max_sampling_date).reduce(mergeMax, null),
       };
     };
-    // The slug of the procedure addSyntheticData measures Dataset <id> with
-    const procedureOf = async (id: number): Promise<string> =>
-      (
-        await (
-          await getDataSource()
-        ).query(
-          `SELECT p.slug FROM ${process.env.POSTGRES_SCHEMA}.procedures p
-           JOIN ${process.env.POSTGRES_SCHEMA}.vocabulary v ON v.id = p.sample_pretreatment_id WHERE v.name = $1`,
-          [`test_procedure_${id}`],
-        )
-      )[0].slug;
     const coverageFacetsOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {
       const ds = coverageDatasets.find(d => d.id === slug)!;
       return {
@@ -817,8 +807,8 @@ describe('Testing /data-filters routes', () => {
     it('lists one vector record per vector Dataset and Soil Property, then the raster layers coverage counts', async () => {
       // Each: a 0-10 Layer carrying a_<id> and a 10-20 Layer carrying b_<id>
       const twoProperties = (id: number) => ({ depthLayers: 2, soilPropertyNames: [`a_${id}`, `b_${id}`] });
-      const point = await addVectorDataset(70, GISDataType.POINT, twoProperties(70));
-      const polygonal = await addVectorDataset(71, GISDataType.POLYGONAL, twoProperties(71));
+      const { dataset: point, procedure: pointProcedure } = await addVectorData(70, GISDataType.POINT, twoProperties(70));
+      const { dataset: polygonal, procedure: polygonalProcedure } = await addVectorData(71, GISDataType.POLYGONAL, twoProperties(71));
       const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
       const id = await postFilter();
 
@@ -826,7 +816,7 @@ describe('Testing /data-filters routes', () => {
       const coverage = await request(app).get(`/data-filters/${id}/coverage`);
 
       const rasterCount = coverage.body.datasets.find((ds: FilteredDatasetSummary) => ds.id === layer.dataset.slug).raster_layer_count;
-      const procedures = { [point.slug]: await procedureOf(70), [polygonal.slug]: await procedureOf(71) };
+      const procedures = { [point.slug]: pointProcedure, [polygonal.slug]: polygonalProcedure };
       const vectorRecord = (dataset: { slug: string; name: string }, dataType: GISDataType, soilProperty: string, minDepth: number) => ({
         id: `${dataset.slug}:${soilProperty}:${procedures[dataset.slug]}`,
         dataset_id: dataset.slug,
@@ -893,11 +883,13 @@ describe('Testing /data-filters routes', () => {
 
     it('lists only the Soil Properties of the Layers the max_depth criterion keeps, each with its own depth', async () => {
       // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
-      const dataset = await addVectorDataset(75, GISDataType.POINT, { depthLayers: 3, soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'] });
+      const { dataset, procedure } = await addVectorData(75, GISDataType.POINT, {
+        depthLayers: 3,
+        soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'],
+      });
       const id = await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] });
 
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
-      const procedure = await procedureOf(75);
 
       expect(res.body).toEqual([
         expect.objectContaining({ id: `${dataset.slug}:prop_a:${procedure}`, soil_properties: ['prop_a'], min_depth: 0, max_depth: 10 }),
@@ -907,10 +899,12 @@ describe('Testing /data-filters routes', () => {
 
     it('gives each record the procedure of its matching Observations, not those of the measured properties', async () => {
       // Layers 0-10 (prop_a), 10-20 (prop_b)
-      const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 2, soilPropertyNames: ['prop_a', 'prop_b'] });
+      const { dataset, procedure } = await addVectorData(77, GISDataType.POINT, {
+        depthLayers: 2,
+        soilPropertyNames: ['prop_a', 'prop_b'],
+      });
       dataset.measured_properties = [{ soil_property_id: 'prop_a', procedure_id: 'proc-without-observations' }];
       await dataset.save();
-      const procedure = await procedureOf(77);
 
       const res = await request(app)
         .get(`/data-filters/${await postFilter({ data_types: [GISDataType.POINT] })}/layers`)
@@ -923,14 +917,13 @@ describe('Testing /data-filters routes', () => {
     });
 
     it('lists one record per procedure of a Soil Property, and one with no procedure for the Observations that have none', async () => {
-      const dataset = await addVectorDataset(78, GISDataType.POINT, { depthLayers: 1, soilPropertyNames: ['prop_a'] });
+      const { dataset, procedure: first } = await addVectorData(78, GISDataType.POINT, { depthLayers: 1, soilPropertyNames: ['prop_a'] });
       const [{ id: datasetLayerId }] = await (
         await getDataSource()
       ).query(`SELECT id FROM ${process.env.POSTGRES_SCHEMA}.dataset_layers WHERE dataset_id = $1 LIMIT 1`, [dataset.id]);
       const second = await addProcedure('zz_second_procedure');
       await addObservations([1001], second.id, datasetLayerId);
       await addObservations([1002], null as unknown as string, datasetLayerId);
-      const first = await procedureOf(78);
 
       const res = await request(app)
         .get(`/data-filters/${await postFilter({ data_types: [GISDataType.POINT] })}/layers`)

@@ -167,7 +167,7 @@ export default class SoilDataStorage {
       max_sampling_date: row.max_sampling_date,
       depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
       years: distinctSorted(numbers(row.years)),
-      procedures: row.procedure !== null ? [row.procedure] : [],
+      procedure: row.procedure,
     }));
   };
 
@@ -1838,7 +1838,7 @@ const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
 /**
  * The DatasetLayers a Filter matches among vector Datasets in `statuses`: AOI, raster filters, depth,
  * period, property, licence and visibility. Shared by filterVector and filterVectorLayers, so both
- * read the same Layers. `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
+ * read the same Layers (filterVectorLayers only those whose DatasetLayers have Observations). `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
  * the `aggregates` built from the effective Layer bounds, over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
  * rows of the matching Datasets, joined to `ds` and `license`. With `byFilterLayer`, base_agg has one
  * row per (Dataset, licence, Soil Property, procedure) of the matching Observations instead, with the
@@ -1983,7 +1983,8 @@ const matchingDatasetLayersSql = async (
       -- groups equals the distinct (dataset, feature, layer) tuple count that
       -- COUNT(DISTINCT datasets_feature_layer_hash) used to compute over raw rows —
       -- (feature, layer) pairs are disjoint across layer groups — while sorting only
-      -- uuids instead of 64-char hash text.
+      -- uuids instead of 64-char hash text. With byFilterLayer: one row per (dataset, layer,
+      -- property, procedure) of the Observations instead, so the joins below run per row.
       , per_layer AS (
         SELECT
           dl.dataset_id,

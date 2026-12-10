@@ -386,6 +386,7 @@ export interface SyntheticDataset {
   features?: FeatureEntity[];
   raster_layers?: RasterLayerEntity[];
   soilProperties: SoilPropertyEntity[];
+  procedure?: ProcedureEntity; // the procedure of every Observation of a vector Dataset
 }
 
 export const addSyntheticData = async (syntheticDataOptions): Promise<SyntheticDataset> => {
@@ -472,7 +473,7 @@ export const addSyntheticData = async (syntheticDataOptions): Promise<SyntheticD
   if (syntheticDataOptions.showProgress) {
     log.info(`Synthetic data creation complete. Dataset ID: ${dataset.id}`);
   }
-  return { dataset, features, soilProperties };
+  return { dataset, features, soilProperties, procedure };
 };
 
 export interface SyntheticIngestionDataset {

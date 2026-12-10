@@ -64,8 +64,8 @@ export interface VectorFilterLayerRow {
   max_sampling_date: string | null;
   depth_ranges: DepthRange[];
   years: number[];
-  // The slug of the matching Observations' procedure, or none for those that have none
-  procedures: [] | [string];
+  // The slug of the matching Observations' procedure, or null for those that have none
+  procedure: string | null;
 }
 
 export interface FilteredData {
