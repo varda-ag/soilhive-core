@@ -1,0 +1,322 @@
+/**
+ * Suggested values for the raster mapping step (backend/docs/raster-band-suggestions-plan.md, step 1).
+ *
+ * A Band Mapping is keyed by band number, so the vector way of suggesting a mapping — the same
+ * column name was mapped before — has nothing to match on. What a raster File does have is its
+ * name, and often the other Files of its Dataset: tiles of one map, or one property at several
+ * depths. These rules read the name, and reuse the Dataset's own saved Band Mappings for Files
+ * whose names differ only in their numbers.
+ *
+ * Pure functions only, so the rules can be tested against many names without React.
+ */
+import type { DataMappingObject, FileDescriptor, PropertyMapping, RasterFileDescriptorMetadata, SoilProperty } from 'types/backend';
+import { isValidDepthPair } from './rasterDepth';
+
+export type RasterFile = FileDescriptor & { metadata: RasterFileDescriptorMetadata };
+
+export const isRasterFile = (file: FileDescriptor): file is RasterFile => !!file.metadata && !!file.metadata.is_raster;
+
+/** What a File's name says, worked out once per File. */
+export interface NameFacts {
+  /** The name with every run of digits as `#`: Files with the same key are one series. */
+  seriesKey: string;
+  depth: { min: string; max: string } | null;
+  referencePeriod: { start: string; stop: string } | null;
+  bandCount: number;
+}
+
+/** The values a suggestion can fill on a row, named as the mapping step names them. */
+export interface BandSuggestion {
+  conceptId?: string;
+  unitId?: string;
+  procedureId?: string;
+  minDepth?: string;
+  maxDepth?: string;
+  referencePeriodStart?: string;
+  referencePeriodStop?: string;
+  layerDescription?: string;
+}
+
+export interface BandRow {
+  columnName: string;
+  fileId: string;
+  bandKey: number;
+}
+
+// ---------------------------------------------------------------------------
+// Names
+// ---------------------------------------------------------------------------
+
+/** Lower case, without the extension. An extension starts with a letter, so `0-0.3m` keeps its `.3m`. */
+export const nameStem = (fileName: string): string => fileName.toLowerCase().replace(/\.[a-z][a-z0-9]{0,4}$/, '');
+
+export const seriesKey = (fileName: string): string => nameStem(fileName).replace(/\d+/g, '#');
+
+const NUMBER = String.raw`\d+(?:\.\d+)?`;
+
+// Two numbers joined by `-`, `_` or `..`, with an optional unit (centimetres when there is none):
+// `0-5cm`, `0_30`, `0..30`, `0-0.3m`. Not inside a word or a longer number, so `h2o_5` or
+// `v1.0-5` are not read as depths.
+const DEPTH_PAIR = new RegExp(String.raw`(?<![a-z0-9.])(${NUMBER})\s*(?:\.\.|-|_)\s*(${NUMBER})\s*(cm|m)?(?![a-z0-9])`);
+
+// A run of digits starting with 0, read as 0 to the rest: `030` is 0–30, `0100` is 0–100. The rest
+// must be two digits or more and not start with 0, so tile numbers such as `01` or `001` aren't read
+// as depths.
+const DEPTH_FROM_ZERO = /(?<![a-z0-9.])0([1-9]\d+)\s*(cm|m)?(?![a-z0-9.])/;
+
+const YEAR = /(?<!\d)(?:19|20)\d{2}(?!\d)/g;
+
+const isYearLike = (value: string): boolean => /^(?:19|20)\d{2}$/.test(value);
+
+// `03` or `004`: a zero-padded counter, such as a tile's row or column. `0` alone is the surface.
+const isZeroPadded = (value: string): boolean => /^0\d/.test(value);
+
+/** Centimetres as text, or null when the value isn't a whole number of centimetres. */
+const toCentimetres = (value: string, unit: string | undefined): string | null => {
+  const cm = unit === 'm' ? Number(value) * 100 : Number(value);
+  const rounded = Math.round(cm);
+  return Math.abs(cm - rounded) < 1e-9 ? String(rounded) : null;
+};
+
+interface DepthMatch {
+  min: string;
+  max: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * Every match, overlapping ones included: each search starts one character after the last match
+ * began, so `2015_0-30` still finds `0-30` after `2015_0` is turned down as a year.
+ */
+function* overlappingMatches(pattern: RegExp, text: string): Generator<RegExpExecArray> {
+  const re = new RegExp(pattern.source, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    yield m;
+    re.lastIndex = m.index + 1;
+  }
+}
+
+function depthMatches(stem: string): DepthMatch[] {
+  const matches: DepthMatch[] = [];
+  for (const m of overlappingMatches(DEPTH_PAIR, stem)) {
+    const [text, from, to, unit] = m;
+    // Without a unit, a pair of years such as `2000_2020` is a reference period, and a pair of
+    // padded counters such as `tile_03_04` is a tile, not a depth.
+    if (!unit && [from, to].some(n => isYearLike(n) || isZeroPadded(n))) continue;
+    const min = toCentimetres(from, unit);
+    const max = toCentimetres(to, unit);
+    if (min !== null && max !== null) matches.push({ min, max, start: m.index, end: m.index + text.length });
+  }
+  for (const m of overlappingMatches(DEPTH_FROM_ZERO, stem)) {
+    const [text, to, unit] = m;
+    const max = toCentimetres(to, unit);
+    if (max !== null) matches.push({ min: '0', max, start: m.index, end: m.index + text.length });
+  }
+  return matches.filter(d => isValidDepthPair(d.min, d.max));
+}
+
+/** The depth range a name holds, in centimetres. Nothing when it holds none, or two different ones. */
+export function depthFromName(stem: string): { min: string; max: string } | null {
+  const ranges = new Set(depthMatches(stem).map(d => `${d.min}|${d.max}`));
+  if (ranges.size !== 1) return null;
+  const [min, max] = [...ranges][0].split('|');
+  return { min, max };
+}
+
+/** One year gives start and stop of that year; two give start and stop, earliest first; more give nothing. */
+export function referencePeriodFromName(stem: string): { start: string; stop: string } | null {
+  const depths = depthMatches(stem);
+  const years = new Set<string>();
+  for (const m of stem.matchAll(YEAR)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (depths.some(d => start < d.end && end > d.start)) continue;
+    years.add(m[0]);
+  }
+  if (years.size === 0 || years.size > 2) return null;
+  const sorted = [...years].sort();
+  return { start: sorted[0], stop: sorted[sorted.length - 1] };
+}
+
+// Bands that describe how sure a prediction is rather than the soil itself. Leaving a band unmapped
+// is how it is kept out of the load (CONTEXT.md, Band Mapping), so they get no property.
+const UNCERTAINTY_WORDS = new Set(['sd', 'std', 'stdev', 'uncertainty', 'uncert', 'variance', 'count', 'error']);
+const UNCERTAINTY_QUANTILE = /(?:^|[^a-z0-9])q0?[._]?(?:05|95)(?![0-9])/;
+
+const words = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/**
+ * Where a phrase (an acronym, slug or name) is found in a name's words, as a span of word
+ * positions, or null. The phrase must appear as whole words, in order, or as one word with its
+ * parts joined.
+ */
+function phraseSpan(nameWords: string[], phrase: string | undefined): { start: number; end: number } | null {
+  if (!phrase) return null;
+  const phraseWords = words(phrase);
+  // One letter matches too much (`n`, `p`, `k`): a property is then found by its name instead.
+  if (phraseWords.join('').length < 2) return null;
+  for (let i = 0; i + phraseWords.length <= nameWords.length; i++) {
+    if (phraseWords.every((w, j) => nameWords[i + j] === w)) return { start: i, end: i + phraseWords.length };
+  }
+  const joinedAt = phraseWords.length > 1 ? nameWords.indexOf(phraseWords.join('')) : -1;
+  return joinedAt >= 0 ? { start: joinedAt, end: joinedAt + 1 } : null;
+}
+
+const hasClasses = (property: SoilProperty): boolean => !!property.classes && Object.keys(property.classes).length > 0;
+
+/**
+ * The soil property a name points to. A property found inside the words of another one's match
+ * doesn't count (`carbon` within `soil_organic_carbon`), so the name of the longer one wins. Nothing
+ * when no property is found, when two are found in different words (`clay_soc`), or when the name
+ * marks an uncertainty band. A band with class labels can only be a property with classes.
+ */
+export function propertyFromName(stem: string, properties: SoilProperty[], hasCategoryLabels: boolean): string | null {
+  const nameWords = words(stem);
+  if (nameWords.some(w => UNCERTAINTY_WORDS.has(w)) || UNCERTAINTY_QUANTILE.test(stem)) return null;
+
+  // Each property's widest match among its acronym, slug and name
+  const found: { id: string; start: number; end: number }[] = [];
+  for (const property of properties) {
+    if (hasCategoryLabels && !hasClasses(property)) continue;
+    const spans = [property.property_acronym, property.id, property.property_name]
+      .map(phrase => phraseSpan(nameWords, phrase))
+      .filter(span => span !== null);
+    if (spans.length === 0) continue;
+    const widest = spans.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a));
+    found.push({ id: property.id, ...widest });
+  }
+
+  const within = (a: { start: number; end: number }, b: { start: number; end: number }) =>
+    b.start <= a.start && a.end <= b.end && b.end - b.start > a.end - a.start;
+  const outermost = found.filter(a => !found.some(b => within(a, b)));
+  return outermost.length === 1 ? outermost[0].id : null;
+}
+
+export function nameFacts(file: RasterFile): NameFacts {
+  const stem = nameStem(file.name);
+  return {
+    seriesKey: seriesKey(file.name),
+    depth: depthFromName(stem),
+    referencePeriod: referencePeriodFromName(stem),
+    bandCount: file.metadata.raster_bands.length,
+  };
+}
+
+/**
+ * Whether two rows are the same band of two Files of one series, so that what one measures the
+ * other measures too: Files whose names differ only in numbers, with the same bands.
+ */
+export function isSameSeriesBand(a: BandRow, b: BandRow, factsByFileId: Record<string, NameFacts>): boolean {
+  if (a.fileId === b.fileId || a.bandKey !== b.bandKey) return false;
+  const fa = factsByFileId[a.fileId];
+  const fb = factsByFileId[b.fileId];
+  return !!fa && !!fb && fa.seriesKey === fb.seriesKey && fa.bandCount === fb.bandCount;
+}
+
+/** Whether depth is shared within a series: only when neither name holds one, as with tiles of one map. */
+export const isDepthShared = (a: BandRow, b: BandRow, factsByFileId: Record<string, NameFacts>): boolean =>
+  !factsByFileId[a.fileId]?.depth && !factsByFileId[b.fileId]?.depth;
+
+// ---------------------------------------------------------------------------
+// Suggestions
+// ---------------------------------------------------------------------------
+
+export interface SuggestionInput {
+  rows: BandRow[];
+  files: FileDescriptor[];
+  /** Saved Band Mappings, by File: every File of the Dataset, loaded ones included. */
+  savedByFileId: Record<string, DataMappingObject>;
+  /** Files already loaded: their rows are shown as loaded and never changed. */
+  readOnlyFileIds: Set<string>;
+  /** The properties the step offers (parents left out). */
+  properties: SoilProperty[];
+}
+
+const savedEntry = (saved: DataMappingObject | undefined, bandKey: number): PropertyMapping | null => {
+  const entry = saved?.[String(bandKey)];
+  return entry && typeof entry !== 'string' && entry.property_id ? entry : null;
+};
+
+/**
+ * The suggested values for each row that has nothing saved, keyed by column name. Rows with a saved
+ * entry, and rows of loaded Files, get none.
+ *
+ * Per field, the first source with a value wins:
+ * - property, unit, laboratory method, description, additional resources: the same band of
+ *   another File of the series in this Dataset; for the property, then the File's name;
+ * - depth: the File's name; then the other File, only when neither name holds a depth;
+ * - reference period: the File's name; then the other File.
+ *
+ * A property is suggested only with a valid depth, so a row the user hasn't touched never blocks
+ * Continue.
+ */
+export function suggestBandMappings({
+  rows,
+  files,
+  savedByFileId,
+  readOnlyFileIds,
+  properties,
+}: SuggestionInput): Record<string, BandSuggestion> {
+  const rasterFiles = files.filter(isRasterFile);
+  const factsByFileId = Object.fromEntries(rasterFiles.map(f => [f.id, nameFacts(f)]));
+  const fileById = Object.fromEntries(rasterFiles.map(f => [f.id, f]));
+  const result: Record<string, BandSuggestion> = {};
+
+  for (const row of rows) {
+    const file = fileById[row.fileId];
+    const facts = factsByFileId[row.fileId];
+    if (!file || !facts || readOnlyFileIds.has(row.fileId)) continue;
+    if (savedByFileId[row.fileId]?.[String(row.bandKey)] !== undefined) continue;
+
+    // The same band of another File of the series that has a saved property
+    const source = rasterFiles
+      .map(other => ({ other, entry: savedEntry(savedByFileId[other.id], row.bandKey) }))
+      .find(({ other, entry }) => entry && isSameSeriesBand(row, { ...row, fileId: other.id }, factsByFileId));
+    const fromSeries = source?.entry ?? null;
+    const shareDepth = !!source && isDepthShared(row, { ...row, fileId: source.other.id }, factsByFileId);
+
+    const suggestion: BandSuggestion = {};
+
+    const depth =
+      facts.depth ??
+      (shareDepth && fromSeries?.min_depth != null && fromSeries.max_depth != null
+        ? { min: String(fromSeries.min_depth), max: String(fromSeries.max_depth) }
+        : null);
+    if (depth) {
+      suggestion.minDepth = depth.min;
+      suggestion.maxDepth = depth.max;
+    }
+
+    // Name rules for the property only help a single-band File: a multi-band File's name says
+    // nothing about each band.
+    const band = file.metadata.raster_bands.find(b => b.band_number === row.bandKey);
+    const fromName = facts.bandCount === 1 ? propertyFromName(nameStem(file.name), properties, !!band?.category_labels) : null;
+    const conceptId = fromSeries?.property_id ?? fromName;
+    if (conceptId && depth) {
+      suggestion.conceptId = conceptId;
+      if (fromSeries?.property_id) {
+        if (fromSeries.conversion_id) suggestion.unitId = fromSeries.conversion_id;
+        if (fromSeries.procedure_id) suggestion.procedureId = fromSeries.procedure_id;
+      }
+    }
+
+    const referencePeriod =
+      facts.referencePeriod ??
+      (fromSeries?.reference_period_start || fromSeries?.reference_period_stop
+        ? { start: fromSeries.reference_period_start ?? '', stop: fromSeries.reference_period_stop ?? '' }
+        : null);
+    if (referencePeriod?.start) suggestion.referencePeriodStart = referencePeriod.start;
+    if (referencePeriod?.stop) suggestion.referencePeriodStop = referencePeriod.stop;
+
+    if (fromSeries?.layer_description) suggestion.layerDescription = fromSeries.layer_description;
+
+    if (Object.keys(suggestion).length > 0) result[row.columnName] = suggestion;
+  }
+  return result;
+}

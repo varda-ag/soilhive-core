@@ -775,11 +775,11 @@ describe('useRasterMappingStep', () => {
       expect(message).toEqual({ message: 'Min and max depth cannot be negative.', type: 'error' });
     });
 
-    // 5000cm is 50m down — an order of magnitude past routine sampling, so anything beyond it is
+    // 3000cm is 30m down — an order of magnitude past routine sampling, so anything beyond it is
     // a units slip or a stray digit.
     it.each([
       ['0', '5001', 'a max just past the ceiling'],
-      ['10', '50000', 'millimetres entered as centimetres'],
+      ['10', '30000', 'millimetres entered as centimetres'],
       ['6000', '7000', 'both depths past the ceiling'],
       // Inverted as well as out of range: naming the ceiling is more use than naming the inversion.
       ['6000', '100', 'an inverted pair whose min is past the ceiling'],
@@ -829,21 +829,22 @@ describe('useRasterMappingStep', () => {
     // Whichever row comes first, the reported message is the most fundamental problem present —
     // fixing the fraction is pointless while another row has no depth at all.
     it('reports the most fundamental problem across rows, not the first one found', () => {
-      setupWithColumns(['col1', 'col2']);
+      // Names that differ in more than numbers: two unrelated Files, so neither follows the other's depth.
+      setupWithColumns(['colA', 'colB']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleConceptChange('col2', 'ph');
-        // col1 is fractional; col2 has no depth at all.
-        result.current.handleMinDepthChange('col1', '10.5');
-        result.current.handleMaxDepthChange('col1', '20');
+        result.current.handleConceptChange('colA', 'ph');
+        result.current.handleConceptChange('colB', 'ph');
+        // colA is fractional; colB has no depth at all.
+        result.current.handleMinDepthChange('colA', '10.5');
+        result.current.handleMaxDepthChange('colA', '20');
       });
       expect(result.current.depthValidationMessage).toEqual({
         message: 'Min and max depth are required for every mapped layer.',
         type: 'error',
       });
-      expect(result.current.depthErrors.col1).toEqual({ min: true, max: false });
-      expect(result.current.depthErrors.col2).toEqual({ min: true, max: true });
+      expect(result.current.depthErrors.colA).toEqual({ min: true, max: false });
+      expect(result.current.depthErrors.colB).toEqual({ min: true, max: true });
     });
 
     it('blocks continue while a depth is fractional or negative, and allows it once corrected', () => {
@@ -1128,26 +1129,29 @@ describe('useRasterMappingStep', () => {
     });
 
     it('excludes unmapped columns from the mapping request', async () => {
+      // Two unrelated Files: one of a series (col1, col2) would take the other's property.
+      setupWithColumns(['colA', 'colB']);
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
-        // col2 intentionally left unmapped
+        result.current.handleConceptChange('colA', 'soil-ph');
+        // colB intentionally left unmapped
       });
       await act(async () => {
         await result.current.handleContinue();
       });
-      const payload = mockCreateMapping.mock.calls[0][0];
-      expect(payload).toEqual({ '1': { property_id: 'soil-ph' } });
+      expect(mockCreateMapping.mock.calls.map(([payload]) => payload)).toEqual([{ '1': { property_id: 'soil-ph' } }, {}]);
     });
 
     it('still seeds an empty mapping request for a file whose bands were never mapped, so it always ends up with a mappingId', async () => {
-      // col2's file has no prior saved mapping and none of its bands get mapped here — it must
+      // colB's file has no prior saved mapping and none of its bands get mapped here — it must
       // still resolve to a mappingId pointing at an empty mapping. Otherwise the raster-load job's
       // prepareStagedBands throws RL_MAPPING_NOT_CONFIGURED for it, failing the whole job.
+      // Two unrelated Files: one of a series (col1, col2) would take the other's property.
+      setupWithColumns(['colA', 'colB']);
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
-        // col2 intentionally left unmapped
+        result.current.handleConceptChange('colA', 'soil-ph');
+        // colB intentionally left unmapped
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1156,7 +1160,7 @@ describe('useRasterMappingStep', () => {
       expect(mockCreateMapping).toHaveBeenCalledWith({});
       expect(mockUpdateDatasetFileMapping).toHaveBeenCalledWith({
         datasetId: '42',
-        datasetFileMappingId: 'dfm-col2',
+        datasetFileMappingId: 'dfm-colB',
         mappingId: 'new-mapping-1',
       });
     });
@@ -1306,6 +1310,205 @@ describe('useRasterMappingStep', () => {
         await result.current.handleSaveAndContinueLater();
       });
       expect(mockResetChanges).toHaveBeenCalled();
+    });
+  });
+  describe('suggested values and edits that other rows follow', () => {
+    // Stable references — new arrays on every render would re-trigger the columnMappings useEffect.
+    const properties = [
+      { id: 'clay', property_name: 'Clay', property_acronym: 'CLAY', category_id: 'c1', original_units_of_measurement: {} },
+      { id: 'sand', property_name: 'Sand', property_acronym: 'SAND', category_id: 'c1', original_units_of_measurement: {} },
+    ];
+
+    interface FileSpec {
+      name: string;
+      bandCount?: number;
+      status?: string;
+      saved?: Record<string, unknown>;
+    }
+
+    const setup = (specs: FileSpec[]) => {
+      const filesData = specs.map(f => ({
+        id: fileIdFor(f.name),
+        name: f.name,
+        status: f.status ?? 'PENDING',
+        metadata: {
+          is_raster: true,
+          raster_bands: Array.from({ length: f.bandCount ?? 1 }, (_, i) => ({ band_number: i + 1 })),
+        },
+      }));
+      const datasetFileMappings = datasetFileMappingsFor(specs.map(f => f.name));
+      const mappingsData = specs.filter(f => f.saved).map(f => ({ id: `mapping-${f.name}`, data_mapping: f.saved }));
+      mockUseSoilProperties.mockReturnValue({ data: properties, isLoading: false });
+      mockUseApiQuery.mockImplementation(({ endpoint }: { endpoint: string }) => {
+        if (endpoint.includes('/files')) return { data: filesData, isLoading: false };
+        if (endpoint.includes('/mappings')) return { data: mappingsData, isLoading: false };
+        if (endpoint.includes('dataset-file-mapping')) return { data: datasetFileMappings, isLoading: false };
+        return { data: undefined, isLoading: false };
+      });
+    };
+
+    const row = (result: { current: ReturnType<typeof useRasterMappingStep> }, columnName: string) =>
+      result.current.columnMappings.find(m => m.columnName === columnName)!;
+
+    describe('suggestions', () => {
+      it('starts a row with nothing saved from what its file name says', () => {
+        setup([{ name: 'clay_030_2015.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        expect(row(result, 'clay_030_2015.tif')).toMatchObject({
+          conceptId: 'clay',
+          minDepth: '0',
+          maxDepth: '30',
+          referencePeriodStart: '2015',
+          referencePeriodStop: '2015',
+        });
+      });
+
+      it('lets Continue through with only suggested rows mapped', () => {
+        setup([{ name: 'clay_0-30.tif' }, { name: 'notes_layer.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        expect(result.current.mappedCount).toBe(1);
+        expect(result.current.isContinueEnabled).toBe(true);
+      });
+
+      it('suggests no property for a row whose depth is unknown', () => {
+        setup([{ name: 'clay_2015.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        expect(row(result, 'clay_2015.tif')).toMatchObject({ conceptId: null, referencePeriodStart: '2015' });
+        expect(result.current.depthValidationMessage).toBeNull();
+      });
+
+      it('copies the same band of a saved File of the series in this Dataset', () => {
+        setup([
+          { name: 'clay_0-5cm.tif', saved: { '1': { property_id: 'clay', conversion_id: 'pct', min_depth: 0, max_depth: 5 } } },
+          { name: 'clay_5-15cm.tif' },
+        ]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        expect(row(result, 'clay_5-15cm.tif')).toMatchObject({ conceptId: 'clay', unitId: 'pct', minDepth: '5', maxDepth: '15' });
+      });
+
+      it('leaves a row with a saved entry, and the rows of a loaded File, as they are', () => {
+        setup([
+          { name: 'clay_0-5cm.tif', saved: { '1': { property_id: 'sand', min_depth: 10, max_depth: 20 } } },
+          { name: 'clay_5-15cm.tif', status: 'LOADED' },
+        ]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        expect(row(result, 'clay_0-5cm.tif')).toMatchObject({ conceptId: 'sand', minDepth: '10', maxDepth: '20' });
+        expect(row(result, 'clay_5-15cm.tif')).toMatchObject({ conceptId: null, minDepth: null, isReadOnly: true });
+      });
+    });
+
+    describe('edits that other rows follow', () => {
+      it('carries a property to the same band of the other Files of the series, not to other Files', () => {
+        setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_5-15cm.tif' }, { name: 'silt_0-5cm.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleConceptChange('loam_0-5cm.tif', 'clay');
+          result.current.handleUnitChange('loam_0-5cm.tif', 'pct');
+        });
+        expect(row(result, 'loam_5-15cm.tif')).toMatchObject({ conceptId: 'clay', unitId: 'pct', minDepth: '5', maxDepth: '15' });
+        expect(row(result, 'silt_0-5cm.tif').conceptId).toBeNull();
+      });
+
+      it('does not carry a property to the other bands of the same File', () => {
+        setup([{ name: 'loam_0-5cm.tif', bandCount: 2 }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleConceptChange('loam_0-5cm.tif (band 1)', 'clay');
+        });
+        expect(row(result, 'loam_0-5cm.tif (band 2)').conceptId).toBeNull();
+      });
+
+      it('carries depth between tiles, whose names hold none', () => {
+        setup([{ name: 'loam_tile_1.tif' }, { name: 'loam_tile_2.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleConceptChange('loam_tile_1.tif', 'clay');
+          result.current.handleMinDepthChange('loam_tile_1.tif', '0');
+          result.current.handleMaxDepthChange('loam_tile_1.tif', '3');
+          result.current.handleMaxDepthChange('loam_tile_1.tif', '30');
+        });
+        expect(row(result, 'loam_tile_2.tif')).toMatchObject({ conceptId: 'clay', minDepth: '0', maxDepth: '30' });
+        expect(result.current.isContinueEnabled).toBe(true);
+      });
+
+      it('does not carry a property to a row whose depth is missing and comes from its own name', () => {
+        setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_0-6000cm.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleConceptChange('loam_0-5cm.tif', 'clay');
+        });
+        expect(row(result, 'loam_0-6000cm.tif').conceptId).toBeNull();
+        expect(result.current.isContinueEnabled).toBe(true);
+      });
+
+      it('keeps the followers of a cleared property mapped, and stops them following', () => {
+        setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_5-15cm.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleConceptChange('loam_0-5cm.tif', 'clay');
+        });
+        act(() => {
+          result.current.handleConceptChange('loam_0-5cm.tif', '');
+        });
+        expect(row(result, 'loam_5-15cm.tif').conceptId).toBe('clay');
+        act(() => {
+          result.current.handleConceptChange('loam_0-5cm.tif', 'sand');
+        });
+        expect(row(result, 'loam_5-15cm.tif').conceptId).toBe('clay');
+      });
+
+      it('carries a reference period to every row as it is typed, and clears it with the source', () => {
+        setup([{ name: 'loam_a.tif' }, { name: 'silt_b.tif', bandCount: 2 }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          for (const value of ['2', '20', '202', '2020']) result.current.handleReferencePeriodStartChange('loam_a.tif', value);
+        });
+        expect(result.current.columnMappings.map(m => m.referencePeriodStart)).toEqual(['2020', '2020', '2020']);
+        act(() => {
+          result.current.handleReferencePeriodStartChange('loam_a.tif', '');
+        });
+        expect(result.current.columnMappings.map(m => m.referencePeriodStart)).toEqual([null, null, null]);
+      });
+
+      it('lets a follower keep a value the user gives it, and never replaces a suggested value', () => {
+        setup([{ name: 'loam_a.tif' }, { name: 'silt_b.tif' }, { name: 'sand_c_2015.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleReferencePeriodStartChange('loam_a.tif', '2020');
+        });
+        act(() => {
+          result.current.handleReferencePeriodStartChange('silt_b.tif', '2019');
+        });
+        act(() => {
+          result.current.handleReferencePeriodStartChange('loam_a.tif', '2021');
+        });
+        expect(row(result, 'silt_b.tif').referencePeriodStart).toBe('2019');
+        expect(row(result, 'sand_c_2015.tif').referencePeriodStart).toBe('2015');
+      });
+
+      it('keeps additional resources on their own row, and carries the laboratory method only within the series', () => {
+        setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_5-15cm.tif' }, { name: 'silt_x.tif' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleAdditionalResourcesChange('loam_0-5cm.tif', [{ file_id: 'manual' }]);
+          result.current.handleDetailChange('loam_0-5cm.tif', 'laboratoryMethod', 'ICP-OES');
+          result.current.handleLayerDescriptionChange('loam_0-5cm.tif', 'Loam');
+        });
+        expect(row(result, 'loam_0-5cm.tif').additionalResources).toEqual([{ file_id: 'manual' }]);
+        expect(row(result, 'loam_5-15cm.tif').additionalResources).toEqual([]);
+        expect(row(result, 'silt_x.tif').additionalResources).toEqual([]);
+        expect(row(result, 'loam_5-15cm.tif')).toMatchObject({ details: { laboratoryMethod: 'ICP-OES' }, layerDescription: 'Loam' });
+        expect(row(result, 'silt_x.tif')).toMatchObject({ details: { laboratoryMethod: null }, layerDescription: null });
+      });
+
+      it('never changes the rows of a loaded File', () => {
+        setup([{ name: 'loam_a.tif' }, { name: 'silt_b.tif', status: 'LOADED' }]);
+        const { result } = renderHook(() => useRasterMappingStep('1'));
+        act(() => {
+          result.current.handleReferencePeriodStartChange('loam_a.tif', '2020');
+        });
+        expect(row(result, 'silt_b.tif').referencePeriodStart).toBeNull();
+      });
     });
   });
 });

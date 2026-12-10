@@ -97,6 +97,7 @@ export interface SoilProperty {
   parent_property_id?: string;
   category_id: string;
   original_units_of_measurement: Record<string, string>;
+  classes?: Record<string, { label: string }> | null; // Keyed by integer code; null when the property is not categorical
 }
 
 export interface SoilPropertyCategory {
@@ -498,6 +499,7 @@ export interface FileRasterBandDescriptor {
   max_value?: number;
   no_data_value?: number | 'NaN' | 'Infinity' | '-Infinity'; // gdalinfo writes non-finite values as strings
   overviews?: Array<[number, number]>; // [width, height] in pixels
+  category_labels?: Record<string, string>; // { pixel value: label }, from the band's attribute table or category names
 }
 
 /** Four [x, y] corners: upper-left, upper-right, lower-right, lower-left. */

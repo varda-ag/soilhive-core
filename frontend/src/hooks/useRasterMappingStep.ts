@@ -6,9 +6,18 @@ import { useDatasetIngestionState } from './useDatasetIngestionState';
 import { useProcedureByColumn } from './useProcedureByColumn';
 import { useSoilPropertyOptions } from './useSoilPropertyOptions';
 import { GISDataType } from 'types/backend';
+import { type DepthErrorType, getDepthErrors, isValidDepthPair } from 'utilities/rasterDepth';
+import {
+  type BandSuggestion,
+  type NameFacts,
+  isDepthShared,
+  isRasterFile,
+  isSameSeriesBand,
+  nameFacts,
+  suggestBandMappings,
+} from 'utilities/rasterBandSuggestions';
 import type {
   FileDescriptor,
-  RasterFileDescriptorMetadata,
   VocabularyItem,
   PropertyMapping,
   DataMappingRequest,
@@ -40,9 +49,6 @@ export interface ColumnMapping {
   // removing the File and uploading it again.
   isReadOnly: boolean;
 }
-
-const isRasterFile = (file: FileDescriptor): file is FileDescriptor & { metadata: RasterFileDescriptorMetadata } =>
-  !!file.metadata && !!file.metadata.is_raster;
 
 // One row per raster band, named after the file it came from — a raster with multiple bands
 // gets one row per band (e.g. "file_bulk_raster.tif (band 1)"), while a single-band raster is
@@ -141,11 +147,6 @@ function buildDataMappingRequestsByFile(
 // Helpers
 // ---------------------------------------------------------------------------
 
-type DepthErrorType = 'missing' | 'non_numeric' | 'not_integer' | 'negative' | 'too_deep' | 'range';
-
-// 50 m below the surface, well past any soil survey
-const MAX_DEPTH_CM = 5000;
-
 /**
  * Most fundamental first, so the message names the thing to fix rather than a consequence: a
  * value that is absent cannot be judged numeric, one that is not a number cannot be judged for
@@ -219,44 +220,6 @@ function hasReferencePeriodError(value: string | null): boolean {
   return day < 1 || day > daysInMonth(year, month);
 }
 
-/**
- * The rules a single depth answers on its own, in the order DEPTH_ERROR_PRIORITY gives.
- *
- * A depth is centimetres below the surface and lands in an `int` column on `raster_layers`, so a
- * fractional value is not stored as given — Postgres rounds it on the way in, and the layer then
- * describes an interval nobody chose. A negative depth describes nothing at all.
- *
- * Zero is allowed: it is the surface, and `0`–`30` is the commonest topsoil interval there is.
- * Max needs no separate floor, since `min < max` already puts it at 1 or above.
- *
- * The ceiling is checked here rather than on max alone: an inverted pair like `6000`-`100` is out
- * of range on the min, and saying so is more use than reporting only that min is not less
- * than max.
- */
-function getDepthValueError(depth: string | null): DepthErrorType | null {
-  if (!depth) return 'missing';
-  const value = Number(depth);
-  if (!Number.isFinite(value)) return 'non_numeric';
-  if (!Number.isInteger(value)) return 'not_integer';
-  if (value < 0) return 'negative';
-  if (value > MAX_DEPTH_CM) return 'too_deep';
-  return null;
-}
-
-/**
- * Keyed per field, so a pair with one bad value turns only that input red rather than both.
- *
- * `range` is the one error belonging to the pair and not to either value, so it marks both. It is
- * reached only once each depth is individually valid, for the reason the priority list gives: a
- * pair failing any single-value rule cannot be compared as a range.
- */
-function getDepthErrors(minDepth: string | null, maxDepth: string | null): { min: DepthErrorType | null; max: DepthErrorType | null } {
-  const min = getDepthValueError(minDepth);
-  const max = getDepthValueError(maxDepth);
-  if (min !== null || max !== null) return { min, max };
-  return Number(minDepth) >= Number(maxDepth) ? { min: 'range', max: 'range' } : { min: null, max: null };
-}
-
 function isMappingChanged(
   columnMappings: ColumnMapping[],
   dataMappingByFileId: Record<string, DataMappingObject>,
@@ -296,6 +259,136 @@ function isMappingChanged(
 
   return false;
 }
+
+// ---------------------------------------------------------------------------
+// Edits that other rows follow
+// ---------------------------------------------------------------------------
+
+/**
+ * The fields an edit carries to other rows. `concept` is the property together with its unit.
+ *
+ * - Same band of another File of the series (names that differ only in numbers): the property,
+ *   laboratory method and layer description, since such Files measure the same thing.
+ * - The same, for depths, only when neither name holds a depth (tiles of one map). When names do
+ *   hold depths they differ on purpose.
+ * - Every other row: the reference period, which usually holds for the whole Dataset.
+ */
+type FollowField =
+  | 'concept'
+  | 'laboratoryMethod'
+  | 'layerDescription'
+  | 'minDepth'
+  | 'maxDepth'
+  | 'referencePeriodStart'
+  | 'referencePeriodStop';
+
+/**
+ * Per row and field, the row whose edit set it: the row's own name once the user edits it there.
+ * Absent while the field is as it was when the step opened (empty, saved or suggested).
+ */
+type FieldOwners = Record<string, Partial<Record<FollowField, string>>>;
+
+const DATASET_WIDE_FIELDS = new Set<FollowField>(['referencePeriodStart', 'referencePeriodStop']);
+const DEPTH_FIELDS = new Set<FollowField>(['minDepth', 'maxDepth']);
+
+function readField(m: ColumnMapping, field: FollowField): string | null {
+  switch (field) {
+    case 'concept':
+      return m.conceptId;
+    case 'laboratoryMethod':
+      return m.details.laboratoryMethod;
+    default:
+      return m[field];
+  }
+}
+
+function isEmptyField(m: ColumnMapping, field: FollowField): boolean {
+  const value = readField(m, field);
+  return value === null || value === '';
+}
+
+function copyField(target: ColumnMapping, source: ColumnMapping, field: FollowField): ColumnMapping {
+  switch (field) {
+    case 'concept':
+      return { ...target, conceptId: source.conceptId, unitId: source.unitId };
+    case 'laboratoryMethod':
+      return { ...target, details: { ...target.details, laboratoryMethod: source.details.laboratoryMethod } };
+    default:
+      return { ...target, [field]: source[field] };
+  }
+}
+
+function followsInScope(field: FollowField, source: ColumnMapping, target: ColumnMapping, facts: Record<string, NameFacts>): boolean {
+  if (DATASET_WIDE_FIELDS.has(field)) return true;
+  if (!isSameSeriesBand(source, target, facts)) return false;
+  return !DEPTH_FIELDS.has(field) || isDepthShared(source, target, facts);
+}
+
+/**
+ * Applies the user's edit of one field of one row, then carries it to the rows that follow it.
+ *
+ * A row in scope takes the new value when it already follows this row for that field, or when the
+ * field is empty and nobody has edited it there. So typing updates the rows filled from the first
+ * keystroke, a row the user edited keeps its own value, and a saved or suggested value is never
+ * replaced.
+ *
+ * Clearing a field clears it on its followers too, except the property: clearing one row's
+ * property is how a band is kept out of the load, so its followers keep theirs.
+ *
+ * A property is only carried to a row whose depth is valid, or will follow this row's depth, so an
+ * edit never leaves another row blocking Continue.
+ */
+function followEdit(
+  mappings: ColumnMapping[],
+  owners: FieldOwners,
+  columnName: string,
+  field: FollowField,
+  apply: (m: ColumnMapping) => ColumnMapping,
+  facts: Record<string, NameFacts>,
+): { mappings: ColumnMapping[]; owners: FieldOwners } {
+  const before = mappings.find(m => m.columnName === columnName);
+  if (!before) return { mappings, owners };
+  const source = apply(before);
+  const cleared = isEmptyField(source, field);
+  const nextOwners: FieldOwners = { ...owners, [columnName]: { ...owners[columnName], [field]: columnName } };
+
+  const nextMappings = mappings.map(target => {
+    if (target.columnName === columnName) return source;
+    if (target.isReadOnly || !followsInScope(field, source, target, facts)) return target;
+    const owner = owners[target.columnName]?.[field];
+    const follows = owner === columnName;
+
+    if (cleared) {
+      if (!follows) return target;
+      if (field === 'concept') {
+        nextOwners[target.columnName] = { ...nextOwners[target.columnName], [field]: target.columnName };
+        return target;
+      }
+      return copyField(target, source, field);
+    }
+
+    if (!follows && (owner !== undefined || !isEmptyField(target, field))) return target;
+    const next = copyField(target, source, field);
+    if (field === 'concept' && !isValidDepthPair(next.minDepth, next.maxDepth) && !isDepthShared(source, target, facts)) {
+      return target;
+    }
+    nextOwners[target.columnName] = { ...nextOwners[target.columnName], [field]: columnName };
+    return next;
+  });
+
+  return { mappings: nextMappings, owners: nextOwners };
+}
+
+const fromSuggestion = (s: BandSuggestion | undefined) => ({
+  conceptId: s?.conceptId ?? null,
+  unitId: s?.unitId ?? null,
+  minDepth: s?.minDepth ?? null,
+  maxDepth: s?.maxDepth ?? null,
+  referencePeriodStart: s?.referencePeriodStart ?? null,
+  referencePeriodStop: s?.referencePeriodStop ?? null,
+  layerDescription: s?.layerDescription ?? null,
+  additionalResources: [],
+});
 
 // ---------------------------------------------------------------------------
 // Hook
@@ -354,21 +447,41 @@ export function useRasterMappingStep(datasetId?: string) {
 
   const columns = useMemo(() => buildColumns(files ?? []), [files]);
 
-  // Extract procedures from existing (loaded from the server) mappings, so we can fetch them and pre-populate the details fields.
+  const { soilPropertyOptions, isLoadingSoilProperties, unitOptionsByConcept, selectableProperties } = useSoilPropertyOptions();
+
+  // What each raster File's name says: its series, depth and reference period.
+  const nameFactsByFileId = useMemo(
+    (): Record<string, NameFacts> => Object.fromEntries((files ?? []).filter(isRasterFile).map(f => [f.id, nameFacts(f)])),
+    [files],
+  );
+
+  // Values for the rows with nothing saved, from the File names and the Dataset's other Band
+  // Mappings (backend/docs/raster-band-suggestions-plan.md, step 1).
+  const suggestions = useMemo(
+    () =>
+      suggestBandMappings({
+        rows: columns,
+        files: files ?? [],
+        savedByFileId: dataMappingByFileId,
+        readOnlyFileIds: loadedFileIds,
+        properties: selectableProperties,
+      }),
+    [columns, files, dataMappingByFileId, loadedFileIds, selectableProperties],
+  );
+
+  // The procedures of saved mappings, and of suggestions copied from another File, so their details
+  // show and saving reuses the procedure instead of creating one.
   const proceduresInMapping = useMemo(() => {
     const result: { columnName: string; procedureId: string }[] = [];
     for (const { columnName, fileId, bandKey } of columns) {
       const entry = dataMappingByFileId[fileId]?.[String(bandKey)];
-      if (entry && typeof entry !== 'string' && entry.procedure_id) {
-        result.push({ columnName, procedureId: entry.procedure_id });
-      }
+      const procedureId = entry && typeof entry !== 'string' ? entry.procedure_id : suggestions[columnName]?.procedureId;
+      if (procedureId) result.push({ columnName, procedureId });
     }
     return result;
-  }, [columns, dataMappingByFileId]);
+  }, [columns, dataMappingByFileId, suggestions]);
 
   const { procedureByColumn, isLoadingProcedures } = useProcedureByColumn(proceduresInMapping);
-
-  const { soilPropertyOptions, isLoadingSoilProperties, unitOptionsByConcept } = useSoilPropertyOptions();
 
   const { data: vocabularyItems, isLoading: isLoadingVocabulary } = useApiQuery<VocabularyItem[]>({
     endpoint: '/vocabulary',
@@ -385,77 +498,83 @@ export function useRasterMappingStep(datasetId?: string) {
     isLoadingProcedures ||
     isLoadingDatasetFileMappings;
 
-  const [columnMappings, setColumnMappings] = useState<ColumnMapping[]>([]);
+  // The rows, with who set each field that follows edits (see followEdit), kept in one state so an
+  // edit updates both at once.
+  const [{ mappings: columnMappings }, setTable] = useState<{ mappings: ColumnMapping[]; owners: FieldOwners }>({
+    mappings: [],
+    owners: {},
+  });
 
   // Initialise the mapping table from the raster bands detected on the uploaded file(s),
   // hydrating each row with any previously saved mapping (looked up per file/band via
-  // dataMappingByFileId) and procedure details.
+  // dataMappingByFileId) and procedure details. A row with nothing saved starts from its
+  // suggestion, if it has one.
   useEffect(() => {
     if (!files) return;
 
-    setColumnMappings(
-      columns.map(({ columnName, fileId, bandKey }) => {
-        const isGeometryDetectedField = false;
-        const isReadOnly = loadedFileIds.has(fileId);
-        const existing = dataMappingByFileId[fileId]?.[String(bandKey)];
-        if (!existing) {
-          return {
-            columnName,
-            fileId,
-            bandKey,
-            conceptId: null,
-            unitId: null,
-            minDepth: null,
-            maxDepth: null,
-            referencePeriodStart: null,
-            referencePeriodStop: null,
-            layerDescription: null,
-            additionalResources: [],
-            details: { ...EMPTY_DETAILS },
-            isGeometryDetectedField,
-            isReadOnly,
-          };
-        }
-        if (typeof existing === 'string') {
-          return {
-            columnName,
-            fileId,
-            bandKey,
-            conceptId: existing,
-            unitId: null,
-            minDepth: null,
-            maxDepth: null,
-            referencePeriodStart: null,
-            referencePeriodStop: null,
-            layerDescription: null,
-            additionalResources: [],
-            details: { ...EMPTY_DETAILS },
-            isGeometryDetectedField,
-            isReadOnly,
-          };
-        }
+    const mappings = columns.map(({ columnName, fileId, bandKey }): ColumnMapping => {
+      const isGeometryDetectedField = false;
+      const isReadOnly = loadedFileIds.has(fileId);
+      const existing = dataMappingByFileId[fileId]?.[String(bandKey)];
+      if (!existing) {
         const proc = procedureByColumn[columnName];
-        const details: RowDetails = proc ? { laboratoryMethod: proc.laboratory_method ?? null } : { ...EMPTY_DETAILS };
-
         return {
           columnName,
           fileId,
           bandKey,
-          conceptId: existing.property_id,
-          unitId: existing.conversion_id ?? null,
-          minDepth: existing.min_depth != null ? String(existing.min_depth) : null,
-          maxDepth: existing.max_depth != null ? String(existing.max_depth) : null,
-          referencePeriodStart: existing.reference_period_start ?? null,
-          referencePeriodStop: existing.reference_period_stop ?? null,
-          layerDescription: existing.layer_description ?? null,
-          additionalResources: existing.additional_resources ?? [],
-          details,
+          ...fromSuggestion(suggestions[columnName]),
+          details: proc ? { laboratoryMethod: proc.laboratory_method ?? null } : { ...EMPTY_DETAILS },
           isGeometryDetectedField,
           isReadOnly,
         };
-      }),
-    );
-  }, [files, columns, procedureByColumn, dataMappingByFileId, loadedFileIds]);
+      }
+      if (typeof existing === 'string') {
+        return {
+          columnName,
+          fileId,
+          bandKey,
+          conceptId: existing,
+          unitId: null,
+          minDepth: null,
+          maxDepth: null,
+          referencePeriodStart: null,
+          referencePeriodStop: null,
+          layerDescription: null,
+          additionalResources: [],
+          details: { ...EMPTY_DETAILS },
+          isGeometryDetectedField,
+          isReadOnly,
+        };
+      }
+      const proc = procedureByColumn[columnName];
+      const details: RowDetails = proc ? { laboratoryMethod: proc.laboratory_method ?? null } : { ...EMPTY_DETAILS };
+
+      return {
+        columnName,
+        fileId,
+        bandKey,
+        conceptId: existing.property_id,
+        unitId: existing.conversion_id ?? null,
+        minDepth: existing.min_depth != null ? String(existing.min_depth) : null,
+        maxDepth: existing.max_depth != null ? String(existing.max_depth) : null,
+        referencePeriodStart: existing.reference_period_start ?? null,
+        referencePeriodStop: existing.reference_period_stop ?? null,
+        layerDescription: existing.layer_description ?? null,
+        additionalResources: existing.additional_resources ?? [],
+        details,
+        isGeometryDetectedField,
+        isReadOnly,
+      };
+    });
+    setTable({ mappings, owners: {} });
+  }, [files, columns, procedureByColumn, dataMappingByFileId, loadedFileIds, suggestions]);
+
+  // Applies an edit to one row and carries it to the rows that follow it.
+  const editRow = useCallback(
+    (columnName: string, field: FollowField, apply: (m: ColumnMapping) => ColumnMapping) =>
+      setTable(prev => followEdit(prev.mappings, prev.owners, columnName, field, apply, nameFactsByFileId)),
+    [nameFactsByFileId],
+  );
 
   const detailOptions = useMemo((): DetailOptionMap => {
     const base: DetailOptionMap = {
@@ -543,52 +662,60 @@ export function useRasterMappingStep(datasetId?: string) {
   // resolve, so saving early would persist an empty mapping over any saved data.
   const isSaveEnabled = useMemo(() => !isLoading, [isLoading]);
 
-  const handleConceptChange = useCallback((columnName: string, value: string) => {
-    const conceptId = value || null;
+  const handleConceptChange = useCallback(
+    (columnName: string, value: string) => {
+      const conceptId = value || null;
+      // Clear the unit whenever the concept is removed
+      editRow(columnName, 'concept', m => ({ ...m, conceptId, unitId: conceptId === null ? null : m.unitId }));
+    },
+    [editRow],
+  );
 
-    setColumnMappings(prev =>
-      prev.map(m => {
-        if (m.columnName !== columnName) return m;
-        // Clear the unit whenever the concept is removed
-        const unitId = conceptId === null ? null : m.unitId;
-        return { ...m, conceptId, unitId };
-      }),
-    );
-  }, []);
+  const handleUnitChange = useCallback(
+    (columnName: string, value: string) => editRow(columnName, 'concept', m => ({ ...m, unitId: value || null })),
+    [editRow],
+  );
 
-  const handleUnitChange = useCallback((columnName: string, value: string) => {
-    setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, unitId: value || null } : m)));
-  }, []);
+  const handleMinDepthChange = useCallback(
+    (columnName: string, value: string) => editRow(columnName, 'minDepth', m => ({ ...m, minDepth: value || null })),
+    [editRow],
+  );
 
-  const handleMinDepthChange = useCallback((columnName: string, value: string) => {
-    setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, minDepth: value || null } : m)));
-  }, []);
+  const handleMaxDepthChange = useCallback(
+    (columnName: string, value: string) => editRow(columnName, 'maxDepth', m => ({ ...m, maxDepth: value || null })),
+    [editRow],
+  );
 
-  const handleMaxDepthChange = useCallback((columnName: string, value: string) => {
-    setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, maxDepth: value || null } : m)));
-  }, []);
+  const handleDetailChange = useCallback(
+    (columnName: string, field: keyof RowDetails, value: string) =>
+      editRow(columnName, field, m => ({ ...m, details: { ...m.details, [field]: value || null } })),
+    [editRow],
+  );
 
-  const handleDetailChange = useCallback((columnName: string, field: keyof RowDetails, value: string) => {
-    setColumnMappings(prev =>
-      prev.map(m => (m.columnName === columnName ? { ...m, details: { ...m.details, [field]: value || null } } : m)),
-    );
-  }, []);
+  const handleReferencePeriodStartChange = useCallback(
+    (columnName: string, value: string) =>
+      editRow(columnName, 'referencePeriodStart', m => ({ ...m, referencePeriodStart: value || null })),
+    [editRow],
+  );
 
-  const handleReferencePeriodStartChange = useCallback((columnName: string, value: string) => {
-    setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, referencePeriodStart: value || null } : m)));
-  }, []);
+  const handleReferencePeriodStopChange = useCallback(
+    (columnName: string, value: string) => editRow(columnName, 'referencePeriodStop', m => ({ ...m, referencePeriodStop: value || null })),
+    [editRow],
+  );
 
-  const handleReferencePeriodStopChange = useCallback((columnName: string, value: string) => {
-    setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, referencePeriodStop: value || null } : m)));
-  }, []);
+  const handleLayerDescriptionChange = useCallback(
+    (columnName: string, value: string) => editRow(columnName, 'layerDescription', m => ({ ...m, layerDescription: value || null })),
+    [editRow],
+  );
 
-  const handleLayerDescriptionChange = useCallback((columnName: string, value: string) => {
-    setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, layerDescription: value || null } : m)));
-  }, []);
-
-  const handleAdditionalResourcesChange = useCallback((columnName: string, value: { file_id: string }[]) => {
-    setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, additionalResources: value } : m)));
-  }, []);
+  const handleAdditionalResourcesChange = useCallback(
+    (columnName: string, value: { file_id: string }[]) =>
+      setTable(prev => ({
+        ...prev,
+        mappings: prev.mappings.map(m => (m.columnName === columnName ? { ...m, additionalResources: value } : m)),
+      })),
+    [],
+  );
 
   const save = useCallback(async () => {
     // A loaded File keeps the mapping it was loaded with: the backend refuses changing it.
