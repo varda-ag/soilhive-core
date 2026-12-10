@@ -1,14 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
+import i18next from 'i18next';
+import { initReactI18next } from 'react-i18next';
 import { DeleteMoreDataRequestDialog } from 'components/Profile/DeleteMoreDataRequestDialog/DeleteMoreDataRequestDialog';
 import type { MyMoreDataRequestRow } from 'hooks/useMyMoreDataRequestRows';
 
-// The shared test double of react-i18next, with a Trans that shows the names it is given
-jest.mock('react-i18next', () => ({
-  ...jest.requireActual('../../__mocks__/react-i18next'),
-  Trans: ({ i18nKey, values }: { i18nKey: string; values?: Record<string, string> }) => (
-    <span>{[i18nKey, ...Object.values(values ?? {})].join(' | ')}</span>
-  ),
-}));
+// The real react-i18next, set up as the app sets it up (escapeValue off), so the test sees the
+// text Trans really shows: the place name is typed by the user and may hold a '<'
+jest.unmock('react-i18next');
 
 jest.mock('components/Dialog/Dialog', () => ({
   Dialog: ({ header, primaryText, secondaryText, isLoading, onPrimary, onSecondary, children }: any) => (
@@ -20,6 +20,8 @@ jest.mock('components/Dialog/Dialog', () => ({
   ),
 }));
 
+const profile = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public', 'locales', 'en', 'profile.json'), 'utf-8'));
+
 const row: MyMoreDataRequestRow = {
   id: 'r1',
   locationName: 'Turin, Italy',
@@ -30,18 +32,39 @@ const row: MyMoreDataRequestRow = {
 };
 
 describe('DeleteMoreDataRequestDialog', () => {
+  beforeAll(async () => {
+    await i18next.use(initReactI18next).init({
+      lng: 'en',
+      resources: { en: { profile } },
+      interpolation: { escapeValue: false },
+      showSupportNotice: false,
+    });
+  });
+
   it('asks before deleting the request, naming its place, with Cancel and Delete', () => {
     const onConfirm = jest.fn();
     const onCancel = jest.fn();
     render(<DeleteMoreDataRequestDialog row={row} isDeleting={false} onConfirm={onConfirm} onCancel={onCancel} />);
 
     expect(screen.getByTestId('mock-dialog')).toHaveAttribute('data-header', 'Delete request for additional data');
-    expect(screen.getByTestId('dialog-content')).toHaveTextContent('additional_data.delete_dialog.text | Turin, Italy');
+    expect(screen.getByTestId('dialog-content')).toHaveTextContent(
+      'Are you sure you want to delete your request for additional data for "Turin, Italy"?',
+    );
+    expect(screen.getByTestId('dialog-content').querySelector('strong')).toHaveTextContent('"Turin, Italy"');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a place name holding "<", "&" or tags just as the user typed it', () => {
+    const locationName = `Fields with pH < 5 & <strong>Lot 3</strong> 'east' / "west"`;
+    render(<DeleteMoreDataRequestDialog row={{ ...row, locationName }} isDeleting={false} onConfirm={jest.fn()} onCancel={jest.fn()} />);
+
+    const strongs = screen.getByTestId('dialog-content').querySelectorAll('strong');
+    expect(strongs).toHaveLength(1);
+    expect(strongs[0].textContent).toBe(`"${locationName}"`);
   });
 
   it('locks while the request is being deleted', () => {

@@ -22,11 +22,15 @@ export function DeleteMoreDataRequestDialog({ row, isDeleting, onConfirm, onCanc
       onCancel={onCancel}
     >
       <p>
+        {/* The user typed the place name, so it is escaped before Trans reads the text as markup and
+            unescaped after: a "<" in it shows as typed and never turns into a tag */}
         <Trans
           t={t}
           i18nKey="additional_data.delete_dialog.text"
           components={{ strong: <strong /> }}
           values={{ locationName: row.locationName }}
+          tOptions={{ interpolation: { escapeValue: true } }}
+          shouldUnescape
         />
       </p>
     </DeleteUserRequestDialog>

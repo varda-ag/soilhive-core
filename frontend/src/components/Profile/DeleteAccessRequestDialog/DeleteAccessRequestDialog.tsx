@@ -23,11 +23,15 @@ export function DeleteAccessRequestDialog({ row, isDeleting, onConfirm, onCancel
       onCancel={onCancel}
     >
       <p>
+        {/* Dataset names are escaped before Trans reads the text as markup and unescaped after:
+            a "<" in a name shows as written and never turns into a tag */}
         <Trans
           t={t}
           i18nKey="private_datasets.delete_dialog.text"
           components={{ strong: <strong /> }}
           values={{ datasetName: row.datasetName }}
+          tOptions={{ interpolation: { escapeValue: true } }}
+          shouldUnescape
         />
       </p>
       {row.otherPendingDatasetNames.length > 0 && (
@@ -37,6 +41,8 @@ export function DeleteAccessRequestDialog({ row, isDeleting, onConfirm, onCancel
             i18nKey="private_datasets.delete_dialog.also_deleted"
             components={{ strong: <strong /> }}
             values={{ datasetNames: row.otherPendingDatasetNames.join(', ') }}
+            tOptions={{ interpolation: { escapeValue: true } }}
+            shouldUnescape
           />
         </p>
       )}
