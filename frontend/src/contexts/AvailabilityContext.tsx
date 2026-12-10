@@ -244,6 +244,7 @@ export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ chil
   const appliedFiltersCount = useMemo<number>(() => {
     return (
       (datasetFilters.soil_properties?.length || 0) +
+      (datasetFilters.licenses?.length || 0) +
       (datasetFilters.min_sampling_date && datasetFilters.max_sampling_date ? 1 : 0) +
       datasetFrontendFilters.type.length +
       datasetFrontendFilters.visibility.length +
@@ -271,9 +272,10 @@ export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ chil
       selectedTimeFilter.min ||
       selectedTimeFilter.max ||
       selectedSoilProperties.length ||
+      datasetFilters.licenses?.length ||
       Object.keys(datasetFilters.raster_filters ?? {}).length
     );
-  }, [datasetFrontendFilters, selectedTimeFilter, selectedSoilProperties, datasetFilters.raster_filters]);
+  }, [datasetFrontendFilters, selectedTimeFilter, selectedSoilProperties, datasetFilters.licenses, datasetFilters.raster_filters]);
 
   const availableDatasets = useMemo(() => {
     const allowedDatasets = (scopedDatasets ?? []).filter(

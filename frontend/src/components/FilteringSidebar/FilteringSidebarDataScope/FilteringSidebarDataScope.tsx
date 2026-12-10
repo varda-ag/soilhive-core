@@ -1,4 +1,5 @@
 import { TimeFilter } from './TimeFilter/TimeFilter';
+import { LicenseFilter } from '../LicenseFilter/LicenseFilter';
 import { Accordion, MultiselectButtons, SelectionPills } from 'components/UI';
 import Skeleton from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
@@ -26,7 +27,7 @@ export function FilteringSidebarDataScope() {
   return (
     <div className={styles.FilteringSidebarDataScope}>
       <Accordion
-        title={t('filtering_sidebar_content.data_type', 'Data type')}
+        title={t('filtering_sidebar_content.data_type', 'Type')}
         type="secondary"
         pillsSlot={typeFilterPills.length ? <SelectionPills selections={typeFilterPills} onRemove={typeFilterPillRemove} /> : null}
       >
@@ -58,7 +59,7 @@ export function FilteringSidebarDataScope() {
         )}
       </Accordion>
       <Accordion
-        title={t('filtering_sidebar_content.data_access', 'Data access')}
+        title={t('filtering_sidebar_content.data_access', 'Access')}
         type="secondary"
         pillsSlot={accessFilterPills.length ? <SelectionPills selections={accessFilterPills} onRemove={accessFilterPillRemove} /> : null}
       >
@@ -70,6 +71,7 @@ export function FilteringSidebarDataScope() {
           />
         </div>
       </Accordion>
+      <LicenseFilter />
     </div>
   );
 }

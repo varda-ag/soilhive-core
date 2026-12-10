@@ -18,14 +18,14 @@ _Avoid_: Sample, location, site, "the dataset's features" (a Dataset references 
 
 **Data Type** (`gis_datatype`):
 The spatial modality of a Dataset: `point`, `polygonal`, or `raster`. Every Dataset has exactly one. Data Type is coarser than Geometry Type: `polygonal` covers both Polygon and MultiPolygon geometries.
-_Avoid_: Geometry type (the finer PostGIS-level concept), format, "data access" (a UI label for Visibility)
+_Avoid_: Geometry type (the finer PostGIS-level concept), format, "access" (the UI label for Visibility)
 
 **Geometry Type**:
 The PostGIS-level type of a single Feature's geometry (`ST_Point`, `ST_Polygon`, `ST_MultiPolygon`). A property of one Feature, not of a Dataset. Two Features with different Geometry Types can share the same Data Type.
 _Avoid_: Data type (the Dataset-level modality), shape
 
 **Layer**:
-A depth/date slice — `min_depth`, `max_depth`, `horizon`, `sampling_date` and licence — identified **by that combination alone** and therefore shared, exactly like a **Feature**: every Dataset sampling 0–30 cm on the same date under the same licence references one Layer. A Layer belongs to no Feature and no Dataset; a **DatasetLayer** is what ties it to both.
+A depth/date slice — `min_depth`, `max_depth`, `horizon`, `sampling_date` and license — identified **by that combination alone** and therefore shared, exactly like a **Feature**: every Dataset sampling 0–30 cm on the same date under the same license references one Layer. A Layer belongs to no Feature and no Dataset; a **DatasetLayer** is what ties it to both.
 _Avoid_: Measurement, record, "the feature's layers" (a Layer is not owned by a Feature)
 
 **Partial date**:
@@ -37,8 +37,12 @@ The join record that links a Feature to a Layer within a Dataset and associates 
 _Avoid_: Measurement record, join
 
 **Dataset fallback**:
-For matching a **Filter** and summarising what matched (never for the dates and depths on rows or in **Soil Statistics**), a **DatasetLayer** whose **Layer** records no sampling date, depth bound or licence takes its **Dataset**'s reference period, matching depth bound or licences in its place (each depth bound separately). It matches by overlap, as a **Raster Layer** does: a fallback period matches any date range it overlaps, and fallback licences match when any one of them is selected. It applies per DatasetLayer, so in a Dataset where only some Layers are dated, the undated ones take the period the dated ones were summarised into.
+For matching a **Filter** and summarising what matched (never for the dates and depths on rows or in **Soil Statistics**), a **DatasetLayer** whose **Layer** records no sampling date, depth bound or license takes its **Dataset**'s reference period, matching depth bound or licenses in its place (each depth bound separately). It matches by overlap, as a **Raster Layer** does: a fallback period matches any date range it overlaps, and fallback licenses match when any one of them is selected. It applies per DatasetLayer, so in a Dataset where only some Layers are dated, the undated ones take the period the dated ones were summarised into.
 _Avoid_: Layer default, inherited date (a Layer is shared across Datasets and inherits nothing — the fallback belongs to the DatasetLayer)
+
+**License**:
+The terms under which soil data may be used, with a name and a link to its full text. A **Layer** records at most one and a **Dataset** lists any number; a **Filter**'s licenses keep the DatasetLayers under any one of them (see **Dataset fallback**).
+_Avoid_: Licence (the code and the UI spell it "license"), terms of use, rights, "data license"
 
 **Observation**:
 A single numeric measurement value. Each Observation belongs to exactly one DatasetLayer (and thus one soil property + one Layer).
@@ -548,7 +552,7 @@ _Avoid_: Links, references, attachments, additional resources (the Band Mapping 
 - **"Pod crash" was used for every "job heartbeat timeout".** Resolved: the timeout only says the worker stopped checking in, and a deploy or scale-down is an Interruption too, so say **Interruption**.
 - **"Preview" names both a Capability and a view.** Resolved: `preview` is the **Capability**; the table on the Data Explorer page is the **Preview table**, which needs that Capability. Never say "the preview" for the table.
 
-- The UI's **"Data access"** filter (options "Private"/"Public") filters by **Visibility** — the entitlement-agnostic Dataset attribute. Selecting "Private" means "datasets whose visibility is private", never "datasets I have access to". Likewise the UI's **"Data type"** filter maps to the `data_types` criterion (`gis_datatype`). In domain discussions prefer **Visibility** and **data type**; "access" is a UI label only.
+- The UI's **"Access"** filter (options "Private"/"Public") filters by **Visibility** — the entitlement-agnostic Dataset attribute. Selecting "Private" means "datasets whose visibility is private", never "datasets I have access to". Likewise the UI's **"Type"** filter maps to the `data_types` criterion (`gis_datatype`). In domain discussions prefer **Visibility** and **data type**; "access" is a UI label only.
 
 - **"ID" almost never means the primary key** — see **Public identifier**. "dataset ID" means the Dataset's `slug`: `GET /data-filters/{filterId}/datasets` returns the slug in the `id` field, and the `datasets` query parameter of `GET /soil-data` matches against slugs. The same holds inside a Band Mapping: an additional resource's `file_id` is a **File slug**, resolved through slug history, so a File renamed after the mapping was written still resolves. In domain discussions, say **slug** when you mean the public identifier and reserve "primary key" for the internal UUID — never bare "ID" for either.
 - Export failure messages say **"records"** for **Observations**, the word a user sees as rows in their files. It is a UI label only; in domain discussions and on admin pages say Observations.

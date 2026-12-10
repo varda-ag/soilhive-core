@@ -10,13 +10,16 @@
         "soil_parameters": "Soil parameters",
         "land_environment": "Land & environment",
         "soil_properties": "Soil Properties",
-        "data_type": "Data type",
-        "data_access": "Data access",
+        "data_type": "Type",
+        "data_access": "Access",
+        "data_license": "License",
         "time": "Time"
     },
     "filter": {
         "no_filter_available": "No filter is available",
-        "search_placeholder": "Search"
+        "search_placeholder": "Search",
+        "search_license": "Search license",
+        "open_license": "Open {{name}} in a new tab"
     },
     "datasets_sidebar": {
         "header": "Available Datasets",
