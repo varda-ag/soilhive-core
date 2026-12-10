@@ -3,6 +3,7 @@ import DataCatalogue from '../../src/pages/DataCatalogue';
 import { useCatalogueDatasets } from 'hooks/useCatalogueDatasets';
 import { trackEvent, trackFilterChange } from 'utilities/analytics';
 import { catalogueFilterOptions, normaliseSearchText, type CatalogueDataset, type CatalogueStats } from 'utilities/dataCatalogue';
+import type { License } from 'types/backend';
 
 jest.mock('hooks/useCatalogueDatasets', () => ({
   useCatalogueDatasets: jest.fn(),
@@ -24,6 +25,7 @@ const catalogueDataset = (id: string, overrides: Partial<CatalogueDataset> = {})
     dataType: 'raster',
     dataTypeLabel: 'Raster',
     soilProperties: [property('pH'), property('Clay')],
+    licenses: [] as string[],
     bbox: [10, 40, 20, 50] as CatalogueDataset['bbox'],
     isPrivate: false,
     ...overrides,
@@ -43,11 +45,16 @@ const STATS: CatalogueStats = {
   depth: '0-2m',
 };
 
+const LICENSES = [
+  { id: 'cc-by-4-0', name: 'CC BY 4.0' },
+  { id: 'odbl-v1-0', name: 'ODbL v1.0' },
+] as License[];
+
 const mockCatalogue = (datasets: CatalogueDataset[], overrides: Partial<ReturnType<typeof useCatalogueDatasets>> = {}) =>
   (useCatalogueDatasets as jest.Mock).mockReturnValue({
     datasets,
     stats: STATS,
-    filterOptions: catalogueFilterOptions(datasets),
+    filterOptions: catalogueFilterOptions(datasets, LICENSES),
     isLoading: false,
     isError: false,
     ...overrides,
@@ -60,6 +67,7 @@ const visibleCards = () => screen.getAllByTestId('sh-catalogue-card').filter(car
 const SOIL_PROPERTIES = 0;
 const DATA_TYPE = 1;
 const ACCESS = 2;
+const LICENSE = 3;
 const filter = (index: number) => screen.getAllByTestId('sh-ui-dropdown')[index];
 
 /** Opens one filter, clicks each option named, and closes it */
@@ -84,6 +92,11 @@ const wosis = catalogueDataset('wosis', {
   dataTypeLabel: 'Point',
   soilProperties: [property('Nitrogen')],
 });
+const soilGrids = catalogueDataset('soilgrids', { name: 'SoilGrids', licenses: ['cc-by-4-0'] });
+const openSoil = catalogueDataset('opensoil', { name: 'OpenSoil', licenses: ['cc-by-4-0', 'odbl-v1-0'] });
+
+const moreFiltersButton = () => screen.queryByTestId('sh-catalogue-more-filters');
+const cardNames = () => visibleCards().map(card => card.querySelector('h2')?.textContent);
 
 describe('DataCatalogue', () => {
   afterEach(() => {
@@ -340,6 +353,67 @@ describe('DataCatalogue', () => {
     act(() => jest.advanceTimersByTime(1000));
 
     expect(trackEvent).toHaveBeenCalledWith('catalogue_search', { catalogue_search_text: 'nitrogen', result_count: 1 });
+  });
+
+  it('offers no "Show more filters" while no listed Dataset has a license', () => {
+    mockCatalogue(twelve);
+    render(<DataCatalogue />);
+
+    expect(moreFiltersButton()).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('sh-ui-dropdown')).toHaveLength(3);
+  });
+
+  it('shows License on "Show more filters", and the button no more', () => {
+    mockCatalogue([...twelve, soilGrids]);
+    render(<DataCatalogue />);
+    expect(screen.getAllByTestId('sh-ui-dropdown')).toHaveLength(3);
+
+    fireEvent.click(moreFiltersButton()!);
+
+    expect(filter(LICENSE)).toHaveTextContent('License');
+    expect(moreFiltersButton()).not.toBeInTheDocument();
+  });
+
+  it('offers the licenses the listed Datasets have, by short name', () => {
+    mockCatalogue([...twelve, soilGrids, openSoil]);
+    render(<DataCatalogue />);
+    fireEvent.click(moreFiltersButton()!);
+
+    fireEvent.click(filter(LICENSE).firstElementChild!);
+
+    expect(
+      within(screen.getByTestId('sh-ui-menu'))
+        .getAllByTestId('sh-ui-menuoption')
+        .map(option => option.textContent),
+    ).toEqual(['CC BY 4.0', 'ODbL v1.0']);
+  });
+
+  it('shows only the Datasets listing any of the licenses picked, with a pill each', () => {
+    mockCatalogue([...twelve, soilGrids, openSoil]);
+    const { container } = render(<DataCatalogue />);
+    fireEvent.click(moreFiltersButton()!);
+
+    choose(LICENSE, 'ODbL v1.0');
+    expect(cardNames()).toEqual(['OpenSoil']);
+    expect(pills(container)).toEqual(['ODbL v1.0']);
+
+    choose(LICENSE, 'CC BY 4.0');
+    // In the order mocked: the A–Z sort is toCatalogueDatasets', not the page's
+    expect(cardNames()).toEqual(['SoilGrids', 'OpenSoil']);
+    expect(pills(container)).toEqual(['ODbL v1.0', 'CC BY 4.0']);
+  });
+
+  it('reports a license picked or dropped by its short name', () => {
+    mockCatalogue([...twelve, soilGrids]);
+    render(<DataCatalogue />);
+    fireEvent.click(moreFiltersButton()!);
+
+    choose(LICENSE, 'CC BY 4.0');
+    expect(trackFilterChange).toHaveBeenLastCalledWith('catalogue_filter_change', 'data_license', [], ['CC BY 4.0']);
+
+    fireEvent.click(screen.getByLabelText('Remove CC BY 4.0'));
+    expect(trackFilterChange).toHaveBeenLastCalledWith('catalogue_filter_change', 'data_license', ['CC BY 4.0'], []);
+    expect(visibleCards()).toHaveLength(5);
   });
 
   it('names /datasets as the canonical URL while shown', () => {

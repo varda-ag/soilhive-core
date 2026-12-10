@@ -12,7 +12,7 @@ import {
   toCatalogueDatasets,
   updatePicks,
 } from '../../src/utilities/dataCatalogue';
-import { GISDataType, IngestionStatus, type Dataset, type SoilProperty } from '../../src/types/backend';
+import { GISDataType, IngestionStatus, type Dataset, type License, type SoilProperty } from '../../src/types/backend';
 
 const dataset = (overrides: Partial<Dataset>): Dataset =>
   ({
@@ -29,6 +29,9 @@ const dataset = (overrides: Partial<Dataset>): Dataset =>
   }) as Dataset;
 
 const soilProperty = (id: string, name: string) => ({ id, property_name: name }) as SoilProperty;
+
+// On the wire a License's id is its slug
+const license = (id: string, name: string) => ({ id, name }) as License;
 
 describe('publishedDatasets', () => {
   it('leaves out the unpublished Datasets a Privileged caller is also sent', () => {
@@ -70,11 +73,34 @@ describe('toCatalogueDatasets', () => {
     ]);
   });
 
+  it('skips the null entries some older Datasets hold', () => {
+    const [result] = toCatalogueDatasets(
+      [
+        dataset({
+          measured_properties: [null, { soil_property_id: 'ph', procedure_id: 'x' }] as unknown as Dataset['measured_properties'],
+        }),
+      ],
+      [soilProperty('ph', 'pH')],
+    );
+    expect(result.soilProperties).toEqual([{ id: 'ph', name: 'pH' }]);
+  });
+
   it('labels the data type as the map filter does, and marks private Datasets', () => {
     const [result] = toCatalogueDatasets([dataset({ gis_datatype: GISDataType.POLYGONAL, visibility: 'private' })]);
     expect(result.dataType).toBe('polygonal');
     expect(result.dataTypeLabel).toBe('Polygonal');
     expect(result.isPrivate).toBe(true);
+  });
+
+  it("keeps the Dataset's own licenses, or none, skipping null entries", () => {
+    const [none, nulls, some] = toCatalogueDatasets([
+      dataset({ name: 'A' }),
+      dataset({ name: 'B', licenses: [null] as unknown as string[] }),
+      dataset({ name: 'C', licenses: ['cc-by-4-0', 'odbl-v1-0'] }),
+    ]);
+    expect(none.licenses).toEqual([]);
+    expect(nulls.licenses).toEqual([]);
+    expect(some.licenses).toEqual(['cc-by-4-0', 'odbl-v1-0']);
   });
 
   it('keeps only the text of the name, full name and rich-text description, and searches that alone', () => {
@@ -137,6 +163,7 @@ describe('filterCatalogue', () => {
           { soil_property_id: 'n', procedure_id: 'x' },
           { soil_property_id: 'p', procedure_id: 'x' },
         ],
+        licenses: ['cc-by-4-0'],
       }),
       dataset({
         id: 'lucas',
@@ -144,6 +171,7 @@ describe('filterCatalogue', () => {
         gis_datatype: GISDataType.POINT,
         visibility: 'private',
         measured_properties: [{ soil_property_id: 'ph', procedure_id: 'x' }],
+        licenses: ['cc-by-4-0', 'odbl-v1-0'],
       }),
       dataset({
         id: 'wosis',
@@ -170,6 +198,12 @@ describe('filterCatalogue', () => {
     expect(ids({ soilProperties: ['n'], dataTypes: ['point'] })).toEqual(['wosis']);
     expect(ids({ dataTypes: ['point'], access: ['private'] })).toEqual(['lucas']);
     expect(ids({ soilProperties: ['ph'], access: ['public'] })).toEqual([]);
+    expect(ids({ dataTypes: ['raster'], licenses: ['odbl-v1-0'] })).toEqual([]);
+  });
+
+  it('matches a Dataset whose own list has any license picked, and never one with no license', () => {
+    expect(ids({ licenses: ['odbl-v1-0'] })).toEqual(['lucas']);
+    expect(ids({ licenses: ['cc-by-4-0', 'odbl-v1-0'] })).toEqual(['afsis', 'lucas']);
   });
 });
 
@@ -202,7 +236,7 @@ describe('filtersOf', () => {
         { filter: 'access', code: 'public' },
         { filter: 'soilProperties', code: 'clay' },
       ]),
-    ).toEqual({ soilProperties: ['ph', 'clay'], dataTypes: [], access: ['public'] });
+    ).toEqual({ soilProperties: ['ph', 'clay'], dataTypes: [], access: ['public'], licenses: [] });
   });
 
   it('is no filter at all with no picks', () => {
@@ -236,7 +270,25 @@ describe('catalogueFilterOptions', () => {
       ],
       dataTypes: [{ code: 'point', name: 'Point' }],
       access: [{ code: 'public', name: 'Public' }],
+      licenses: [],
     });
+  });
+
+  it('offers each license some Dataset lists once, by short name A–Z, or by slug when unknown', () => {
+    const options = catalogueFilterOptions(
+      toCatalogueDatasets([
+        dataset({ id: 'a', licenses: ['odbl-v1-0', 'cc-by-4-0'] }),
+        dataset({ id: 'b', licenses: ['cc-by-4-0', 'gone'] }),
+        dataset({ id: 'c' }),
+      ]),
+      [license('cc-by-4-0', 'CC BY 4.0'), license('odbl-v1-0', 'ODbL v1.0'), license('cc0-1-0', 'CC0 1.0')],
+    );
+
+    expect(options.licenses).toEqual([
+      { code: 'cc-by-4-0', name: 'CC BY 4.0' },
+      { code: 'gone', name: 'gone' },
+      { code: 'odbl-v1-0', name: 'ODbL v1.0' },
+    ]);
   });
 
   it('lists data types and access in the map filter order', () => {

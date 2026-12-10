@@ -31,7 +31,10 @@ export function useMetadata(datasetId: string | undefined) {
   const { data: allSoilProperties, isLoading: areSoilPropertiesLoading, isError: areSoilPropertiesError } = useSoilProperties();
 
   const soilProperties = useMemo(() => {
-    const datasetSoilPropertyIds = rawDataset?.measured_properties?.map(measuredProperty => measuredProperty.soil_property_id);
+    // Some older Datasets hold null entries
+    const datasetSoilPropertyIds = rawDataset?.measured_properties
+      ?.filter(Boolean)
+      .map(measuredProperty => measuredProperty.soil_property_id);
     return datasetSoilPropertyIds
       ? allSoilProperties
           ?.filter(soilProperty => datasetSoilPropertyIds.includes(soilProperty.id))

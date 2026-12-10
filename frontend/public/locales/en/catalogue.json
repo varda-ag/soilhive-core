@@ -16,8 +16,10 @@
   "filters": {
     "soil_properties": "Soil properties",
     "data_type": "Data type",
-    "access": "Access type"
+    "access": "Access type",
+    "license": "License"
   },
+  "show_more_filters": "Show more filters",
   "card": {
     "data_type": "Data type:",
     "visibility": "Visibility:",
