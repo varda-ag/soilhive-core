@@ -8,12 +8,20 @@ import { getTableColumns } from '../helper';
 import { getRawTableName, sanitizeField } from '../../src/utils/utils';
 import { DetectableFields } from '../../src/types/DataMapping';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
-import { addDataset, addDataMapping, addDatasetFileMapping, addSoilProperty, addCategory, linkMapping } from '../../src/utils/mock';
+import {
+  addDataset,
+  addDataMapping,
+  addDatasetFileMapping,
+  addSoilProperty,
+  addCategory,
+  addFile,
+  linkMapping,
+} from '../../src/utils/mock';
 import { RequestData } from '../../src/interfaces/RequestData';
 import { Token } from '../../src/interfaces/Token';
 import { EntityManager } from 'typeorm';
 import FileEntity from '../../src/entities/File';
-import { IngestionStatus } from '../../src/types/data';
+import { GISDataType, IngestionStatus } from '../../src/types/data';
 import { writableAssets } from '../assets';
 import { MappingSlugs } from '../../src/data-layer/MappingSlugs';
 import SoilPropertyEntity from '../../src/entities/SoilProperty';
@@ -585,6 +593,47 @@ describe('FileService', () => {
       }
     });
 
+    it("reads a band's description and unit, and finds an earlier band by its description", async () => {
+      const tifPath = path.join(rasterFilesPath, 'bdod_5-15cm_mean.tif');
+      const auxPath = `${tifPath}.aux.xml`;
+      fs.writeFileSync(
+        auxPath,
+        [
+          '<PAMDataset>',
+          '  <PAMRasterBand band="1">',
+          '    <Description>Bulk density 5-15 cm</Description>',
+          '    <UnitType>cg/cm3</UnitType>',
+          '  </PAMRasterBand>',
+          '</PAMDataset>',
+        ].join('\n'),
+      );
+      const bdod = await addSoilProperty(`Bulk density ${Date.now()}`, (await addCategory()).id);
+      const earlier = await addFile('soilgrids_stack.tif');
+      await entityManager.update(FileEntity, earlier.id, {
+        metadata: {
+          is_raster: true,
+          size: [1, 1],
+          band_count: 2,
+          raster_bands: [
+            { band_number: 1, data_type: 'Float32', description: 'Clay 0-5 cm' },
+            { band_number: 2, data_type: 'Float32', description: 'Bulk density 0-5 cm' },
+          ],
+        },
+      });
+      const dataset = await addDataset('earlier_stack', [0, 0, 30, 60], GISDataType.RASTER);
+      await linkMapping(earlier, { '2': { property_id: bdod.slug, conversion_id: null } }, dataset.id);
+
+      try {
+        const metadata = await fileService.extractMetadata(requestData, 'bdod_5-15cm_mean.tif');
+        if (!metadata.is_raster) throw new Error('expected raster metadata');
+
+        expect(metadata.raster_bands[0]).toMatchObject({ description: 'Bulk density 5-15 cm', unit: 'cg/cm3' });
+        expect(metadata.detected_band_mapping).toEqual({ '1': { property_id: bdod.slug, conversion_id: null, procedure_id: null } });
+      } finally {
+        fs.rmSync(auxPath, { force: true });
+      }
+    });
+
     it('should populate band overview pyramid sizes', async () => {
       const metadata = await fileService.extractMetadata(requestData, 'bdod_5-15cm_mean.tif');
       if (!metadata.is_raster) throw new Error('expected raster metadata');
@@ -631,6 +680,24 @@ describe('FileService', () => {
         [-80.4645993, -34.0153972],
         [-81.1625158, -34.0153972],
       ]);
+    });
+
+    it('suggests what the same band of an earlier File of its series was mapped to, by the name it is uploaded under', async () => {
+      const clay = await addSoilProperty(`Clay ${Date.now()}`, (await addCategory()).id);
+      const earlier = await addFile('zqclay_0-5cm_mean.tif');
+      await entityManager.update(FileEntity, earlier.id, {
+        metadata: { is_raster: true, size: [1, 1], band_count: 1, raster_bands: [{ band_number: 1, data_type: 'Float32' }] },
+      });
+      const dataset = await addDataset('earlier_raster', [0, 0, 30, 60], GISDataType.RASTER);
+      await linkMapping(earlier, { '1': { property_id: clay.slug, conversion_id: null, min_depth: 0, max_depth: 5 } }, dataset.id);
+
+      const metadata = await fileService.extractMetadata(requestData, 'bdod_5-15cm_mean.tif', 'zqclay_5-15cm_mean.tif');
+      if (!metadata.is_raster) throw new Error('expected raster metadata');
+      expect(metadata.detected_band_mapping).toEqual({ '1': { property_id: clay.slug, conversion_id: null, procedure_id: null } });
+
+      const unmatched = await fileService.extractMetadata(requestData, 'bdod_5-15cm_mean.tif');
+      if (!unmatched.is_raster) throw new Error('expected raster metadata');
+      expect(unmatched.detected_band_mapping).toEqual({});
     });
   });
 
@@ -1026,6 +1093,33 @@ describe('FileService', () => {
       it('leaves metadata roles as they are', () => {
         expect(fileService.getDetectedMapping(['top'], [{ top: 'min_depth' }], slugs)).toEqual({ top: 'min_depth' });
       });
+    });
+
+    it.each([
+      { gisDatatype: GISDataType.RASTER, detected: false },
+      { gisDatatype: GISDataType.POINT, detected: true },
+    ])('a column named 1 takes the entry of a mapping of a $gisDatatype Dataset: $detected', async ({ gisDatatype, detected }) => {
+      process.env.LOCAL_STORAGE_ROOT_FOLDER = vectorFilesPassPath;
+      // GeoJSON, not CSV: GDAL reads a CSV first line holding a number as data, so a CSV can't have a column named 1
+      const name = `wide_column_1_${gisDatatype}.geojson`;
+      fs.writeFileSync(
+        path.join(vectorFilesPassPath, name),
+        JSON.stringify({
+          type: 'FeatureCollection',
+          features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [12.8, 42.4] }, properties: { '1': 6.8 } }],
+        }),
+      );
+      const property = await addSoilProperty(`pH ${Date.now()}`, (await addCategory()).id);
+      const dataset = await addDataset(`earlier_${gisDatatype}`, [0, 0, 30, 60], gisDatatype);
+      // Whether the mapping is a Band Mapping is told by the Dataset it is linked to, not by the File
+      await linkMapping(await addFile(`earlier_${gisDatatype}`), { '1': { property_id: property.slug, conversion_id: null } }, dataset.id);
+
+      const file = await fileService.createFile(requestData, { name, file_path: name });
+
+      expect((file.metadata as VectorFileMetadata).field_names).toContain('1');
+      expect((file.metadata as VectorFileMetadata).detected_mapping['1']).toEqual(
+        detected ? { property_id: property.slug, conversion_id: null } : undefined,
+      );
     });
 
     it('suggests a renamed property by its current slug on upload', async () => {

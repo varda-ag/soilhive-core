@@ -2,6 +2,7 @@ import { StatusCodes } from 'http-status-codes';
 import { DataCleaningConfig } from '../interfaces/DataMapping';
 import { PropertyMapping, PropertyCleaningConfig } from '../interfaces/PropertyMapping';
 import { RequestData } from '../interfaces/RequestData';
+import { GISDataType } from '../types/data';
 import { DetectableFields, type DataMappingObject, type LongFormatMapping } from '../types/DataMapping';
 import type { RasterMappingObject, ResolvedBandMapping } from '../interfaces/RasterMapping';
 import { ErrorResponse } from '../utils/error';
@@ -283,9 +284,27 @@ export default class DataMappingService {
     });
   };
 
-  getDataMappings = async (requestData: RequestData): Promise<DataMappingEntity[]> => {
-    const repo = requestData.entityManager.getRepository(DataMappingEntity);
-    return await repo.find();
+  /**
+   * The mappings of tabular Files, what a new vector File's columns are matched against. A Band
+   * Mapping is keyed by band number, so a column named `1` would otherwise take a band's entry:
+   * mappings linked only to raster Datasets are left out. A mapping linked to no Dataset is kept,
+   * as before.
+   */
+  getColumnMappings = async (requestData: RequestData): Promise<DataMappingEntity[]> => {
+    return await requestData.entityManager
+      .getRepository(DataMappingEntity)
+      .createQueryBuilder('dm')
+      .where(
+        `NOT EXISTS (
+           SELECT 1 FROM dataset_file_mappings dfm JOIN datasets d ON d.id = dfm.dataset_id
+           WHERE dfm.data_mapping_id = dm.id AND d.gis_datatype = :raster
+         ) OR EXISTS (
+           SELECT 1 FROM dataset_file_mappings dfm JOIN datasets d ON d.id = dfm.dataset_id
+           WHERE dfm.data_mapping_id = dm.id AND d.gis_datatype IS DISTINCT FROM :raster
+         )`,
+        { raster: GISDataType.RASTER },
+      )
+      .getMany();
   };
 
   /**

@@ -24,6 +24,8 @@ export interface RasterBandMetadata {
   no_data_value?: number;
   overviews?: Array<[number, number]>; // [width, height] in pixels
   category_labels?: Record<string, string>; // { pixel value: label }, from the band's attribute table or category names
+  description?: string; // What the file calls the band: its description, else its long_name. Absent when it names none, or only by number
+  unit?: string; // The band's unit, else its units item. Absent when the file gives none
 }
 
 /** Four [x, y] corners: upper-left, upper-right, lower-right, lower-left. */
@@ -49,7 +51,18 @@ export interface RasterFileMetadata extends GeoreferenceMetadata {
   raster_bands: RasterBandMetadata[];
   unit_conversion_applied?: boolean; // Avoids re-applying the unit-conversion factor on top of already-scaled pixels on load retry.
   source_file_path?: string; // The upload as it was before normalization repointed file_path; what a re-normalization starts from.
+  detected_band_mapping?: DetectedBandMapping; // Set at upload. Absent on files that predate it
 }
+
+/** What the same band of an earlier File of the series was mapped to, in another raster Dataset. */
+export interface DetectedBandEntry {
+  property_id: string; // Soil property slug
+  conversion_id: string | null; // Unit conversion slug
+  procedure_id: string | null; // Procedure slug
+}
+
+/** Keyed by 1-based band number, like a Band Mapping. A band no earlier File's mapping names is left out. */
+export type DetectedBandMapping = Record<string, DetectedBandEntry>;
 
 /** Wide: one column per property. Long: one row per measured value (docs/adr/0081). */
 export type VectorFormat = 'wide' | 'long';

@@ -6,7 +6,7 @@ import type { MenuOption } from 'components/UI/types';
 export function useSoilPropertyOptions() {
   const { data: soilProperties, isLoading: isLoadingSoilProperties } = useSoilProperties();
 
-  const { soilPropertyOptions, unitOptionsByConcept } = useMemo(() => {
+  const { soilPropertyOptions, unitOptionsByConcept, selectableProperties } = useMemo(() => {
     const properties = soilProperties ?? [];
     const parentIds = new Set(properties.map(p => p.parent_property_id).filter(Boolean));
     const filteredProperties = properties.filter(p => !parentIds.has(p.id));
@@ -17,8 +17,9 @@ export function useSoilPropertyOptions() {
     for (const p of properties) {
       unitOptionsByConcept[p.id] = Object.entries(p.original_units_of_measurement ?? {}).map(([code, name]) => ({ code, name }));
     }
-    return { soilPropertyOptions, unitOptionsByConcept };
+    return { soilPropertyOptions, unitOptionsByConcept, selectableProperties: filteredProperties };
   }, [soilProperties]);
 
-  return { soilPropertyOptions, unitOptionsByConcept, isLoadingSoilProperties };
+  // selectableProperties: the properties behind soilPropertyOptions, for code that needs more than the name
+  return { soilPropertyOptions, unitOptionsByConcept, selectableProperties, isLoadingSoilProperties };
 }

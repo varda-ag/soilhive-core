@@ -13,11 +13,11 @@ import { GdalCLI, OgrInfoLayer, GdalInfoOutput, GdalInfoBand } from '../utils/Gd
 import { SHAPE_SAMPLE_ROWS, ShapeSuggestion, suggestShape } from '../utils/vectorShape';
 import { LocalStorageConfig, S3StorageConfig, StorageConfig } from '../interfaces/StorageConfig';
 import { RequestData } from '../interfaces/RequestData';
-import { File, FileMetadata, RasterBandMetadata, ExtractedFilePath, VectorFileMetadata } from '../interfaces/File';
+import { File, FileMetadata, RasterBandMetadata, ExtractedFilePath, VectorFileMetadata, DetectedBandMapping } from '../interfaces/File';
 import { LongFormatStats } from '../interfaces/CleaningReport';
 import type { LongStageGeometry } from '../interfaces/Job';
 import { georeferenceToWgs84, rasterGeoreference, vectorGeoreference } from '../utils/georeference';
-import { categoryLabels } from '../utils/raster';
+import { bandDescription, bandUnit, categoryLabels } from '../utils/raster';
 import { ErrorResponse, getErrorMessage } from '../utils/error';
 import { getSubject } from '../utils/auth';
 import { getEntity } from '../utils/slugs';
@@ -39,6 +39,7 @@ import { hasActiveFileJob } from '../data-layer/DatasetJobs';
 import { isLongMapping, longFormatProblem } from '../utils/longFormat';
 import { FoundMeasurementType, SuggestionSources, suggestMeasurementType } from '../utils/measurementTypes';
 import { MappingSlugs, loadMappingSlugs, withCurrentSlugs } from '../data-layer/MappingSlugs';
+import { detectBandMapping } from '../data-layer/BandMappingSuggestions';
 import ConfigService from './ConfigService';
 import FileEntity from '../entities/File';
 import { JsonStorage } from '../entities/JsonStorage';
@@ -240,7 +241,7 @@ export default class FileService {
     const subject = getSubject(requestData);
 
     assert(data.file_path, 'file_path is required to create a file');
-    const metadata = spatial ? await this.extractMetadata(requestData, data.file_path) : undefined;
+    const metadata = spatial ? await this.extractMetadata(requestData, data.file_path, data.name) : undefined;
 
     const file = repo.create({
       ...data,
@@ -562,7 +563,8 @@ export default class FileService {
     return output;
   }
 
-  async extractMetadata(requestData: RequestData, fileKey: string): Promise<FileMetadata> {
+  /** `fileName` is the name the File is uploaded under, which the storage key may not keep. */
+  async extractMetadata(requestData: RequestData, fileKey: string, fileName: string = path.basename(fileKey)): Promise<FileMetadata> {
     // ZIPs are always vector bundles in this codebase, so skip the raster probe entirely
     if (fileKey.toLowerCase().endsWith('.zip')) {
       return this.extractVectorMetadata(requestData, fileKey);
@@ -582,7 +584,7 @@ export default class FileService {
     }
 
     if (gdalInfo && (gdalInfo.bands?.length ?? 0) > 0) {
-      return this.extractRasterMetadata(fileKey, gdalInfo);
+      return this.extractRasterMetadata(requestData, fileKey, fileName, gdalInfo);
     }
 
     return this.extractVectorMetadata(requestData, fileKey);
@@ -644,7 +646,7 @@ export default class FileService {
       }
       horizonFieldName = FileService.detectField(fieldNames, ['horizon', 'layername'], true);
 
-      const mappings: DataMappingObject[] = (await dataMappingService.getDataMappings(requestData)).map(dm => dm.data_mapping);
+      const mappings: DataMappingObject[] = (await dataMappingService.getColumnMappings(requestData)).map(dm => dm.data_mapping);
       // The entries this file's columns could take, for the current slugs of what they name
       const candidates = mappings.flatMap(mapping => fieldNames.map(field => mapping[field]).filter(isMappingEntry));
       const slugs = await loadMappingSlugs(requestData.entityManager, candidates);
@@ -736,7 +738,12 @@ export default class FileService {
     }
   }
 
-  private async extractRasterMetadata(fileKey: string, gdalInfo: GdalInfoOutput): Promise<FileMetadata> {
+  private async extractRasterMetadata(
+    requestData: RequestData,
+    fileKey: string,
+    fileName: string,
+    gdalInfo: GdalInfoOutput,
+  ): Promise<FileMetadata> {
     assert(!fileKey.toLowerCase().endsWith('.zip'), 'Raster ZIP files are not supported');
     try {
       const { mainFilePath } = await FileService.getMainFilePath(fileKey);
@@ -750,6 +757,7 @@ export default class FileService {
         ...(band.noDataValue !== undefined && { no_data_value: band.noDataValue }),
         ...(band.overviews !== undefined && { overviews: band.overviews.map(ov => ov.size) }),
         ...withCategoryLabels(band, gdalInfo),
+        ...withBandText(band),
       }));
 
       const wkt = gdalInfo.coordinateSystem?.wkt;
@@ -757,6 +765,7 @@ export default class FileService {
       const georeference = rasterGeoreference(gdalInfo);
       const georeference_wgs84 = georeference && wkt ? await georeferenceToWgs84(georeference, wkt) : undefined;
       const size: [number, number] = gdalInfo.size ?? [0, 0];
+      const detected_band_mapping = await this.detectBandMapping(requestData, fileName, raster_bands);
 
       const metadata: FileMetadata = {
         is_raster: true,
@@ -768,6 +777,7 @@ export default class FileService {
         ...(wkt && { wkt, crs_source: 'inferred' as const }),
         georeference,
         ...(georeference_wgs84 && { georeference_wgs84 }),
+        detected_band_mapping,
       };
 
       return metadata;
@@ -780,6 +790,20 @@ export default class FileService {
         throw error;
       }
       throw new ErrorResponse(`Failed to extract metadata: ${error}`, StatusCodes.BAD_REQUEST);
+    }
+  }
+
+  /**
+   * What the bands of earlier Files of this File's series were mapped to in other raster Datasets.
+   * Only a suggestion for the mapping step, so failing to find one leaves it empty instead of
+   * failing the upload.
+   */
+  private async detectBandMapping(requestData: RequestData, fileName: string, bands: RasterBandMetadata[]): Promise<DetectedBandMapping> {
+    try {
+      return await detectBandMapping(requestData.entityManager, fileName, bands);
+    } catch (error) {
+      log.warn('Failed to detect the band mapping of a raster file', { fileName, error: getErrorMessage(error) });
+      return {};
     }
   }
 
@@ -1354,4 +1378,10 @@ export default class FileService {
 const withCategoryLabels = (band: GdalInfoBand, info: GdalInfoOutput): { category_labels?: Record<string, string> } => {
   const labels = categoryLabels(band, info);
   return labels ? { category_labels: labels } : {};
+};
+
+const withBandText = (band: GdalInfoBand): Pick<RasterBandMetadata, 'description' | 'unit'> => {
+  const description = bandDescription(band);
+  const unit = bandUnit(band);
+  return { ...(description && { description }), ...(unit && { unit }) };
 };

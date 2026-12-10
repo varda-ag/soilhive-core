@@ -97,6 +97,7 @@ export interface SoilProperty {
   parent_property_id?: string;
   category_id: string;
   original_units_of_measurement: Record<string, string>;
+  classes?: Record<string, { label: string }> | null; // Keyed by integer code; null when the property is not categorical
 }
 
 export interface SoilPropertyCategory {
@@ -525,6 +526,9 @@ export interface FileRasterBandDescriptor {
   max_value?: number;
   no_data_value?: number | 'NaN' | 'Infinity' | '-Infinity'; // gdalinfo writes non-finite values as strings
   overviews?: Array<[number, number]>; // [width, height] in pixels
+  category_labels?: Record<string, string>; // { pixel value: label }, from the band's attribute table or category names
+  description?: string; // What the file calls the band (its description, else its long_name). Absent on older Files
+  unit?: string; // The band's unit as the file gives it. Absent on older Files
 }
 
 /** Four [x, y] corners: upper-left, upper-right, lower-right, lower-left. */
@@ -547,6 +551,15 @@ export interface RasterFileDescriptorMetadata extends FileGeoreferenceDescriptor
   size: [number, number]; // [width, height] in pixels
   band_count: number;
   raster_bands: FileRasterBandDescriptor[];
+  // By band number: what the same band of an earlier File of the series was mapped to in another
+  // raster Dataset, with current slugs. Set at upload; absent on older Files
+  detected_band_mapping?: Record<string, DetectedBandEntry>;
+}
+
+export interface DetectedBandEntry {
+  property_id: string;
+  conversion_id: string | null;
+  procedure_id: string | null;
 }
 
 export interface VectorFileDescriptorMetadata extends FileGeoreferenceDescriptorMetadata {
