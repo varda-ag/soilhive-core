@@ -10,6 +10,7 @@ import DownloadIcon from 'assets/icons/small-download-icon.svg?react';
 import { Button } from 'components/UI';
 import ErrorBoundary from 'components/ErrorBoundary';
 import { MoreDataUserRequestLink } from 'components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink';
+import useAvailability from 'hooks/useAvailability';
 import { useMapInfoCardsHook } from 'hooks/useMapInfoCardsHook';
 import { downloadFile } from '../../../../utilities/download';
 import type { MapSelection } from '../../../../contexts/AvailabilityMapContext';
@@ -24,6 +25,9 @@ interface Props {
 export function AreaInfoContent({ selection, locationName }: Props) {
   const { t } = useTranslation('availability');
   const { cards } = useMapInfoCardsHook(selection);
+  const { isNoData, isCoverageLoading } = useAvailability();
+  // An area with no data at all gets the dataset list's request link instead. Hidden until known.
+  const showRequestLink = !isNoData && !isCoverageLoading;
 
   const onDownloadGeoJSON = useCallback(() => {
     const blob = new Blob([JSON.stringify(selection, null, 2)], { type: 'application/geo+json' });
@@ -91,9 +95,11 @@ export function AreaInfoContent({ selection, locationName }: Props) {
           {t('map_popup.download_geojson')}
         </Button>
       </div>
-      <div className={styles.AreaInfoRequest}>
-        <MoreDataUserRequestLink className={styles.AreaInfoRequestLink} label={t('map_popup.request_more_data')} />
-      </div>
+      {showRequestLink && (
+        <div className={styles.AreaInfoRequest}>
+          <MoreDataUserRequestLink className={styles.AreaInfoRequestLink} label={t('map_popup.request_more_data')} />
+        </div>
+      )}
     </div>
   );
 }
