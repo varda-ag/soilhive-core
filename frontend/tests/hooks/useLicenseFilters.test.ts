@@ -49,20 +49,15 @@ describe('useLicenseFilters', () => {
   });
 
   describe('availableOptions', () => {
-    it('lists the area licenses once each, with their name, full name and link, by label', () => {
+    it('lists the area licenses once each, with their short name and link, by name', () => {
       mockAvailability();
 
       const { result } = renderHook(() => useLicenseFilters());
 
       expect(result.current.availableOptions).toEqual([
-        {
-          id: 'cc-by-4-0',
-          name: 'CC BY 4.0',
-          label: 'CC BY 4.0 Attribution 4.0 International',
-          url: 'https://creativecommons.org/licenses/by/4.0/',
-        },
-        { id: 'cc0-1-0', name: 'CC0 1.0', label: 'CC0 1.0 CC0 1.0 Universal', url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
-        { id: 'own-terms', name: 'Own terms', label: 'Own terms', url: undefined },
+        { id: 'cc-by-4-0', name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+        { id: 'cc0-1-0', name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+        { id: 'own-terms', name: 'Own terms', url: undefined },
       ]);
     });
 
@@ -79,7 +74,7 @@ describe('useLicenseFilters', () => {
 
       const { result } = renderHook(() => useLicenseFilters());
 
-      expect(result.current.availableOptions).toEqual([{ id: 'unknown-license', name: 'unknown-license', label: 'unknown-license' }]);
+      expect(result.current.availableOptions).toEqual([{ id: 'unknown-license', name: 'unknown-license' }]);
     });
 
     it('offers none and says so once coverage has no license', () => {
@@ -111,7 +106,7 @@ describe('useLicenseFilters', () => {
   });
 
   describe('pillSelections', () => {
-    it('shows a pill per license in the Filter, greyed out when the area no longer offers it', () => {
+    it('shows a pill per license in the Filter, by its short name, greyed out when the area no longer offers it', () => {
       mockAvailability({
         datasetFilters: { licenses: ['cc-by-4-0', 'cc-by-nc-4-0'] },
         geometryFilterResults: { datasets: [DATASETS[0]] },
@@ -121,7 +116,7 @@ describe('useLicenseFilters', () => {
 
       expect(result.current.selectedIds).toEqual(['cc-by-4-0', 'cc-by-nc-4-0']);
       expect(result.current.pillSelections).toEqual([
-        { id: 'cc-by-4-0', label: 'CC BY 4.0 Attribution 4.0 International', disabled: false },
+        { id: 'cc-by-4-0', label: 'CC BY 4.0', disabled: false },
         { id: 'cc-by-nc-4-0', label: 'cc-by-nc-4-0', disabled: true },
       ]);
       expect(result.current.hasUnavailableLicenseSelected).toBe(true);

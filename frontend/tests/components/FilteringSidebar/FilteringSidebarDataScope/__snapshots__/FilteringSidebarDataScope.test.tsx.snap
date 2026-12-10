@@ -6,16 +6,16 @@ exports[`FilteringSidebarDataScope renders 3 accordion components 1`] = `
     class="FilteringSidebarDataScope"
   >
     <section
-      data-testid="mock-accordion-Data type"
+      data-testid="mock-accordion-Type"
     >
       <h2>
-        Data type
+        Type
       </h2>
       <div
-        data-testid="mock-accordion-pills-Data type"
+        data-testid="mock-accordion-pills-Type"
       />
       <div
-        data-testid="mock-accordion-content-Data type"
+        data-testid="mock-accordion-content-Type"
       >
         <div
           class="AccordionContent"
@@ -77,16 +77,16 @@ exports[`FilteringSidebarDataScope renders 3 accordion components 1`] = `
       </div>
     </section>
     <section
-      data-testid="mock-accordion-Data access"
+      data-testid="mock-accordion-Access"
     >
       <h2>
-        Data access
+        Access
       </h2>
       <div
-        data-testid="mock-accordion-pills-Data access"
+        data-testid="mock-accordion-pills-Access"
       />
       <div
-        data-testid="mock-accordion-content-Data access"
+        data-testid="mock-accordion-content-Access"
       >
         <div
           class="AccordionContent"

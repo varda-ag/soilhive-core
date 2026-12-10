@@ -16,14 +16,14 @@ export function LicenseFilter() {
   const [searchTerm, setSearchTerm] = useState('');
   const { isLoading, hasNoOptions, availableOptions, selectedIds, pillSelections, handleOnChange, handlePillRemove } = useLicenseFilters();
 
-  const shownOptions = availableOptions.filter(option => option.label.toLowerCase().includes(searchTerm.toLowerCase()));
+  const shownOptions = availableOptions.filter(option => option.name.toLowerCase().includes(searchTerm.toLowerCase()));
 
   const handleCheckboxChange = (id: string, checked: boolean) =>
     handleOnChange(checked ? [...selectedIds, id] : selectedIds.filter(selectedId => selectedId !== id));
 
   return (
     <Accordion
-      title={t('filtering_sidebar_content.data_license', 'Data license')}
+      title={t('filtering_sidebar_content.data_license', 'License')}
       type="secondary"
       pillsSlot={pillSelections.length > 0 && <SelectionPills selections={pillSelections} onRemove={handlePillRemove} />}
     >
@@ -48,7 +48,7 @@ export function LicenseFilter() {
                 <div key={option.id} className={styles.Option}>
                   <Checkbox
                     className={styles.Checkbox}
-                    label={option.label}
+                    label={option.name}
                     size={isMobileLayout ? 'medium' : 'small'}
                     value={selectedIds.includes(option.id)}
                     onChange={(checked: boolean) => handleCheckboxChange(option.id, checked)}

@@ -8,10 +8,8 @@ import { trackMapFilterChange } from 'utilities/analytics';
 
 export type LicenseOption = {
   id: string;
-  // The short name, e.g. "CC BY 4.0"
+  // The short name, e.g. "CC BY 4.0", shown on the box and the pill
   name: string;
-  // The short name and the full name, e.g. "CC BY 4.0 Attribution 4.0 International"
-  label: string;
   url?: string;
 };
 
@@ -31,8 +29,7 @@ export function useLicenseFilters() {
   const optionOf = useCallback(
     (id: string): LicenseOption => {
       const license = licensesById.get(id);
-      const name = license?.name || id;
-      return { id, name, label: [name, license?.full_name].filter(Boolean).join(' '), url: license?.url || undefined };
+      return { id, name: license?.name || id, url: license?.url || undefined };
     },
     [licensesById],
   );
@@ -43,14 +40,14 @@ export function useLicenseFilters() {
     geometryFilterResults?.datasets
       .filter(dataset => matchesDataScope(dataset.data_type, dataset.visibility, datasetFrontendFilters))
       .forEach(dataset => dataset.licenses?.forEach(id => ids.add(id)));
-    return [...ids].map(optionOf).sort((a, b) => a.label.localeCompare(b.label));
+    return [...ids].map(optionOf).sort((a, b) => a.name.localeCompare(b.name));
   }, [geometryFilterResults, datasetFrontendFilters, optionOf]);
 
   const selectedIds = useMemo(() => datasetFilters.licenses ?? [], [datasetFilters.licenses]);
 
   const pillSelections = useMemo((): Selection[] => {
     const availableIds = new Set(availableOptions.map(option => option.id));
-    return selectedIds.map(id => ({ id, label: optionOf(id).label, disabled: !isCoverageLoading && !availableIds.has(id) }));
+    return selectedIds.map(id => ({ id, label: optionOf(id).name, disabled: !isCoverageLoading && !availableIds.has(id) }));
   }, [selectedIds, availableOptions, optionOf, isCoverageLoading]);
 
   const hasUnavailableLicenseSelected = pillSelections.some(pill => pill.disabled);

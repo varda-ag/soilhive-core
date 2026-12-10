@@ -38,13 +38,8 @@ jest.mock('components/UI/Checkbox/Checkbox', () => ({
 const useLicenseFiltersMock = useLicenseFilters as jest.MockedFunction<typeof useLicenseFilters>;
 
 const OPTIONS = [
-  {
-    id: 'cc-by-4-0',
-    name: 'CC BY 4.0',
-    label: 'CC BY 4.0 Attribution 4.0 International',
-    url: 'https://creativecommons.org/licenses/by/4.0/',
-  },
-  { id: 'own-terms', name: 'Own terms', label: 'Own terms', url: undefined },
+  { id: 'cc-by-4-0', name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+  { id: 'own-terms', name: 'Own terms', url: undefined },
 ];
 
 function mockHook(overrides = {}) {
@@ -69,14 +64,14 @@ describe('LicenseFilter', () => {
     __setIsMobileLayout(false);
   });
 
-  it('is titled Data license and lists each license with a box', () => {
+  it('is titled License and lists each license with a box', () => {
     mockHook();
 
     render(<LicenseFilter />);
 
-    expect(screen.getByTestId('accordion-title')).toHaveTextContent('Data license');
+    expect(screen.getByTestId('accordion-title')).toHaveTextContent('License');
     expect(screen.getByPlaceholderText('Search license')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'CC BY 4.0 Attribution 4.0 International' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'CC BY 4.0' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Own terms' })).toBeInTheDocument();
   });
 
@@ -96,7 +91,7 @@ describe('LicenseFilter', () => {
     const { handleOnChange } = mockHook({ selectedIds: ['own-terms'] });
 
     render(<LicenseFilter />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'CC BY 4.0 Attribution 4.0 International' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'CC BY 4.0' }));
 
     expect(handleOnChange).toHaveBeenCalledWith(['own-terms', 'cc-by-4-0']);
   });
@@ -105,7 +100,7 @@ describe('LicenseFilter', () => {
     const { handleOnChange } = mockHook({ selectedIds: ['own-terms', 'cc-by-4-0'] });
 
     render(<LicenseFilter />);
-    const box = screen.getByRole('checkbox', { name: 'CC BY 4.0 Attribution 4.0 International' });
+    const box = screen.getByRole('checkbox', { name: 'CC BY 4.0' });
     expect(box).toBeChecked();
     fireEvent.click(box);
 
@@ -116,16 +111,16 @@ describe('LicenseFilter', () => {
     mockHook();
 
     render(<LicenseFilter />);
-    fireEvent.change(screen.getByPlaceholderText('Search license'), { target: { value: 'attribution' } });
+    fireEvent.change(screen.getByPlaceholderText('Search license'), { target: { value: 'cc by' } });
 
-    expect(screen.getByRole('checkbox', { name: 'CC BY 4.0 Attribution 4.0 International' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'CC BY 4.0' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Own terms' })).not.toBeInTheDocument();
   });
 
   it('shows the pills and removes one', () => {
     const { handlePillRemove } = mockHook({
       selectedIds: ['cc-by-4-0'],
-      pillSelections: [{ id: 'cc-by-4-0', label: 'CC BY 4.0 Attribution 4.0 International' }],
+      pillSelections: [{ id: 'cc-by-4-0', label: 'CC BY 4.0' }],
     });
 
     render(<LicenseFilter />);

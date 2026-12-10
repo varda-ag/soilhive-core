@@ -109,13 +109,13 @@ describe('FilteringSidebarDataScope', () => {
     expect(container).toMatchSnapshot();
   });
 
-  it('shows the Data license filter last', () => {
+  it('shows the License filter last', () => {
     const { container } = render(<FilteringSidebarDataScope />);
 
     expect(container.firstElementChild?.lastElementChild).toBe(screen.getByTestId('mock-license-filter'));
   });
 
-  it('Data type: sets type frontend filter on the type select', () => {
+  it('Type: sets type frontend filter on the type select', () => {
     render(<FilteringSidebarDataScope />);
 
     fireEvent.click(screen.getByTestId('mock-select-point'));
@@ -123,7 +123,7 @@ describe('FilteringSidebarDataScope', () => {
     expect(mockSetFrontendFilters).toHaveBeenCalledWith(['point'], 'type');
   });
 
-  it('Data type: shows pillsSlot if filter is selected and calls typeFilterPillRemove on pill removing', () => {
+  it('Type: shows pillsSlot if filter is selected and calls typeFilterPillRemove on pill removing', () => {
     (useDataScopeFilters as jest.Mock).mockReturnValueOnce({
       ...defaultHookValue,
       datasetFrontendFilters: { type: ['point'], visibility: [] },
@@ -140,7 +140,7 @@ describe('FilteringSidebarDataScope', () => {
     expect(mockTypeFilterPillRemove).toHaveBeenCalledWith('point');
   });
 
-  it('Data type: supports multiple selections', () => {
+  it('Type: supports multiple selections', () => {
     (useDataScopeFilters as jest.Mock).mockReturnValueOnce({
       ...defaultHookValue,
       datasetFrontendFilters: { type: ['point'], visibility: [] },
@@ -154,7 +154,7 @@ describe('FilteringSidebarDataScope', () => {
     expect(mockSetFrontendFilters).toHaveBeenCalledWith(['point', 'raster'], 'type');
   });
 
-  it('Data access: sets frontend filter on the visibility select', () => {
+  it('Access: sets frontend filter on the visibility select', () => {
     render(<FilteringSidebarDataScope />);
 
     fireEvent.click(screen.getByTestId('mock-select-private'));
@@ -162,7 +162,7 @@ describe('FilteringSidebarDataScope', () => {
     expect(mockSetFrontendFilters).toHaveBeenCalledWith(['private'], 'visibility');
   });
 
-  it('Data access: shows pillsSlot if filter is selected and clears filter on pill removing', () => {
+  it('Access: shows pillsSlot if filter is selected and clears filter on pill removing', () => {
     (useDataScopeFilters as jest.Mock).mockReturnValueOnce({
       ...defaultHookValue,
       datasetFrontendFilters: { type: [], visibility: ['private'] },

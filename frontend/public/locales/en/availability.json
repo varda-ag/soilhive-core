@@ -10,9 +10,9 @@
         "soil_parameters": "Soil parameters",
         "land_environment": "Land & environment",
         "soil_properties": "Soil Properties",
-        "data_type": "Data type",
-        "data_access": "Data access",
-        "data_license": "Data license",
+        "data_type": "Type",
+        "data_access": "Access",
+        "data_license": "License",
         "time": "Time"
     },
     "filter": {
