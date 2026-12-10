@@ -84,6 +84,17 @@ export function generateDownloadPath(filterId: string): string {
   return path.join(EXPORT_CONFIG.EXPORTS_BASE_PATH, String(year), month, `${dateTimeString}_${filterId}.zip`);
 }
 
+/**
+ * Copies every per-layer GeoPackage in `tempDir` into one `globalFilename` as its own raster table,
+ * then deletes the per-layer file.
+ *
+ * PAM is off for the copy. Each per-layer file already holds its Band Statistics
+ * (RasterFileWriter.embedBandStatistics), and with `-ot` GDAL marks the source band's metadata as
+ * changed. The source is open read-only, so on close GDAL saves that metadata to a
+ * `{layer}.gpkg.aux.xml` sidecar next to it. Only the `.gpkg` is deleted here, so the sidecar would
+ * be left behind and `zipFiles` would add it to the download. The statistics still reach the merged
+ * file, which stores them in its own gpkg metadata.
+ */
 export async function mergeGPKG(tempDir: string, globalFilename: string = 'export.gpkg'): Promise<void> {
   const vectorPath = path.join(tempDir, globalFilename);
 
@@ -93,7 +104,21 @@ export async function mergeGPKG(tempDir: string, globalFilename: string = 'expor
     const rasterPath = path.join(tempDir, rasterFile);
     const tableName = path.basename(rasterFile, '.gpkg');
     const appendMode = fs.existsSync(vectorPath);
-    const args = ['-of', 'GPKG', '-b', '1', '-co', `RASTER_TABLE=${tableName}`, '-co', 'TILE_FORMAT=TIFF', '-ot', 'Float32'];
+    const args = [
+      '--config',
+      'GDAL_PAM_ENABLED',
+      'NO',
+      '-of',
+      'GPKG',
+      '-b',
+      '1',
+      '-co',
+      `RASTER_TABLE=${tableName}`,
+      '-co',
+      'TILE_FORMAT=TIFF',
+      '-ot',
+      'Float32',
+    ];
     if (appendMode) args.push('-co', 'APPEND_SUBDATASET=YES');
     await GdalCLI.translate(rasterPath, vectorPath, args);
     fs.unlinkSync(rasterPath);
