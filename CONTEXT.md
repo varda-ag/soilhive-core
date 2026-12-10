@@ -205,7 +205,7 @@ The catalog record for one Band of one raster File within a Dataset, carrying th
 _Avoid_: Layer (the soil data depth/date slice), Band (the pixel plane a Raster Layer points at), raster dataset (a Dataset, not a Raster Layer)
 
 **Filter Layer**:
-What `/data-filters/{id}/layers` lists and the map draws: one Raster Layer, or one vector Dataset's Soil Property inside the Filter. Not a **Layer**. A vector Filter Layer is stored nowhere: its id is `<dataset slug>:<soil property slug>`, and its depth, dates and procedures are facets of the matching data, not part of its identity (ADR 0091).
+What `/data-filters/{id}/layers` lists and the map draws: one Raster Layer, or one vector Dataset's Soil Property and procedure inside the Filter. Not a **Layer**. A vector Filter Layer is stored nowhere: its id is `<dataset slug>:<soil property slug>:<procedure slug>`, or `<dataset slug>:<soil property slug>` for the Observations that have no procedure, and its depth and dates are facets of the matching data, not part of its identity (ADR 0091).
 _Avoid_: Layer (the soil data depth/date slice), map layer, dataset layer
 
 **Long File**:

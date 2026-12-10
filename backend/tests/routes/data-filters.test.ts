@@ -7,7 +7,7 @@ import { FilteredDatasetSummary, FilteredData, FilteredDataset, VectorFilterLaye
 import { mergeMax, mergeMin } from '../../src/utils/utils';
 import { getDataSource } from '../../src/utils/data-source';
 import * as RasterUtilsModule from '../../src/utils/raster';
-import { addRasterData, addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
+import { addObservations, addProcedure, addRasterData, addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
 import { addRasterFilterData, addRasterFilterMappings, getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
 import { StatusCodes } from 'http-status-codes';
 import { GISDataType, IngestionStatus } from '../../src/types/data';
@@ -826,8 +826,9 @@ describe('Testing /data-filters routes', () => {
       const coverage = await request(app).get(`/data-filters/${id}/coverage`);
 
       const rasterCount = coverage.body.datasets.find((ds: FilteredDatasetSummary) => ds.id === layer.dataset.slug).raster_layer_count;
+      const procedures = { [point.slug]: await procedureOf(70), [polygonal.slug]: await procedureOf(71) };
       const vectorRecord = (dataset: { slug: string; name: string }, dataType: GISDataType, soilProperty: string, minDepth: number) => ({
-        id: `${dataset.slug}:${soilProperty}`,
+        id: `${dataset.slug}:${soilProperty}:${procedures[dataset.slug]}`,
         dataset_id: dataset.slug,
         dataset_name: dataset.name,
         data_type: dataType,
@@ -838,7 +839,7 @@ describe('Testing /data-filters routes', () => {
         max_sampling_date: expect.any(String),
         depth_ranges: expect.any(Array),
         years: expect.any(Array),
-        procedures: [expect.any(String)],
+        procedures: [procedures[dataset.slug]],
       });
       expect(res.body.slice(0, 4)).toEqual([
         vectorRecord(point, GISDataType.POINT, 'a_70', 0),
@@ -896,10 +897,11 @@ describe('Testing /data-filters routes', () => {
       const id = await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] });
 
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
+      const procedure = await procedureOf(75);
 
       expect(res.body).toEqual([
-        expect.objectContaining({ id: `${dataset.slug}:prop_a`, soil_properties: ['prop_a'], min_depth: 0, max_depth: 10 }),
-        expect.objectContaining({ id: `${dataset.slug}:prop_b`, soil_properties: ['prop_b'], min_depth: 10, max_depth: 20 }),
+        expect.objectContaining({ id: `${dataset.slug}:prop_a:${procedure}`, soil_properties: ['prop_a'], min_depth: 0, max_depth: 10 }),
+        expect.objectContaining({ id: `${dataset.slug}:prop_b:${procedure}`, soil_properties: ['prop_b'], min_depth: 10, max_depth: 20 }),
       ]);
     });
 
@@ -917,6 +919,29 @@ describe('Testing /data-filters routes', () => {
       expect(res.body).toEqual([
         expect.objectContaining({ soil_properties: ['prop_a'], procedures: [procedure] }),
         expect.objectContaining({ soil_properties: ['prop_b'], procedures: [procedure] }),
+      ]);
+    });
+
+    it('lists one record per procedure of a Soil Property, and one with no procedure for the Observations that have none', async () => {
+      const dataset = await addVectorDataset(78, GISDataType.POINT, { depthLayers: 1, soilPropertyNames: ['prop_a'] });
+      const [{ id: datasetLayerId }] = await (
+        await getDataSource()
+      ).query(`SELECT id FROM ${process.env.POSTGRES_SCHEMA}.dataset_layers WHERE dataset_id = $1 LIMIT 1`, [dataset.id]);
+      const second = await addProcedure('zz_second_procedure');
+      await addObservations([1001], second.id, datasetLayerId);
+      await addObservations([1002], null as unknown as string, datasetLayerId);
+      const first = await procedureOf(78);
+
+      const res = await request(app)
+        .get(`/data-filters/${await postFilter({ data_types: [GISDataType.POINT] })}/layers`)
+        .expect(StatusCodes.OK);
+
+      // By procedure, the one with none first
+      expect(res.body.map(({ id, soil_properties, procedures }: VectorFilterLayer) => ({ id, soil_properties, procedures }))).toEqual([
+        { id: `${dataset.slug}:prop_a`, soil_properties: ['prop_a'], procedures: [] },
+        ...[first, second.slug]
+          .sort((a, b) => a.localeCompare(b))
+          .map(procedure => ({ id: `${dataset.slug}:prop_a:${procedure}`, soil_properties: ['prop_a'], procedures: [procedure] })),
       ]);
     });
 

@@ -2412,8 +2412,9 @@ paths:
       x-eov-operation-id: getDataFilterLayers
       summary: Lists the layers matching the filter
       description: >-
-        The Filter Layers: one `vector` record per point or polygonal dataset and soil property matching
-        the filter, sorted by dataset name then soil property, then one `raster` record per Raster Layer
+        The Filter Layers: one `vector` record per point or polygonal dataset, soil property and procedure of
+        the observations matching the filter, sorted by dataset name, soil property then procedure (none
+        first), then one `raster` record per Raster Layer
         matching the filter: the data the coverage counts.
         PUBLISHED datasets, and LOADED ones too for a data-admin, super-admin or internal-request caller,
         as the coverage does.
@@ -4165,11 +4166,12 @@ components:
             type: integer
         procedures:
           type: array
-          description: >-
-            Slugs, sorted, of the procedures the Dataset measures the soil property with. Taken from the Dataset's measured
-            properties, so over all its data: not narrowed by the filter's area, depth or dates
+          maxItems: 1
           items:
             type: string
+          description: >-
+            The slug of the procedure of the record's observations, or an empty list for the observations that have
+            none, as a list like a raster record's
 
     RasterFilterLayer:
       type: object

@@ -101,9 +101,9 @@ export interface RasterFilterLayer {
   resolution_m: number;
 }
 
-/** One Soil Property of a vector Dataset a Filter matches, with its facets as they match the Filter. */
+/** One Soil Property and procedure of a vector Dataset a Filter matches, with its facets as they match the Filter. */
 export interface VectorFilterLayer {
-  id: string; // vectorLayerId of the Dataset and Soil Property
+  id: string; // vectorLayerId of the Dataset, Soil Property and procedure
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
   data_type: GISDataType.POINT | GISDataType.POLYGONAL;

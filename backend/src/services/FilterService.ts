@@ -406,11 +406,16 @@ export default class FilterService {
     ]);
     const vectorLayers: VectorFilterLayer[] = vectorRows
       .map(({ soil_property, ...row }) => ({
-        id: vectorLayerId(row.dataset_id, soil_property),
+        id: vectorLayerId(row.dataset_id, soil_property, row.procedures[0]),
         ...row,
         soil_properties: [soil_property] as [string],
       }))
-      .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name) || a.soil_properties[0].localeCompare(b.soil_properties[0]));
+      .sort(
+        (a, b) =>
+          a.dataset_name.localeCompare(b.dataset_name) ||
+          a.soil_properties[0].localeCompare(b.soil_properties[0]) ||
+          (a.procedures[0] ?? '').localeCompare(b.procedures[0] ?? ''),
+      );
     return [...vectorLayers, ...rasterLayers];
   };
 
