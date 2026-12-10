@@ -64,6 +64,10 @@ jest.mock('components/FilteringSidebar/FilteringSidebarDataScope/TimeFilter/Time
   ),
 }));
 
+jest.mock('components/FilteringSidebar/LicenseFilter/LicenseFilter', () => ({
+  LicenseFilter: () => <div data-testid="mock-license-filter" />,
+}));
+
 describe('FilteringSidebarDataScope', () => {
   const mockSetFrontendFilters = jest.fn();
   const mockTypeFilterPillRemove = jest.fn();
@@ -103,6 +107,12 @@ describe('FilteringSidebarDataScope', () => {
     const { container } = render(<FilteringSidebarDataScope />);
 
     expect(container).toMatchSnapshot();
+  });
+
+  it('shows the Data license filter last', () => {
+    const { container } = render(<FilteringSidebarDataScope />);
+
+    expect(container.firstElementChild?.lastElementChild).toBe(screen.getByTestId('mock-license-filter'));
   });
 
   it('Data type: sets type frontend filter on the type select', () => {

@@ -7,14 +7,15 @@ describe('countAppliedFilterCriteria', () => {
     expect(countAppliedFilterCriteria({})).toBe(0);
   });
 
-  it('counts each soil property, data type and raster value', () => {
+  it('counts each soil property, data type, license and raster value', () => {
     expect(
       countAppliedFilterCriteria({
         soil_properties: ['ph', 'organic_carbon'],
         data_types: [GISDataType.RASTER],
+        licenses: ['cc-by-4-0', 'cc0-1-0'],
         raster_filters: { land_cover: [1, 2], soil_groups: [7] },
       }),
-    ).toBe(6);
+    ).toBe(8);
   });
 
   it('counts the sampling dates, the depth range and the data access once each', () => {

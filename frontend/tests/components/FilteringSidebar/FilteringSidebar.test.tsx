@@ -4,6 +4,7 @@ import { __setIsDesktopLayout } from 'hooks/useDevice';
 import useDataScopeFilters from 'hooks/useDataScopeFilters';
 import useSoilPropertiesFilters from 'hooks/useSoilPropertiesFilters';
 import { useRasterFilters } from 'hooks/useRasterFilters';
+import { useLicenseFilters } from 'hooks/useLicenseFilters';
 
 jest.mock('hooks/useDevice');
 
@@ -20,6 +21,10 @@ jest.mock('hooks/useSoilPropertiesFilters', () => ({
 jest.mock('hooks/useRasterFilters', () => ({
   __esModule: true,
   useRasterFilters: jest.fn(),
+}));
+
+jest.mock('hooks/useLicenseFilters', () => ({
+  useLicenseFilters: jest.fn(),
 }));
 
 jest.mock('components/FilteringSidebar/FilteringSidebarHeader/FilteringSidebarHeader', () => ({
@@ -49,6 +54,9 @@ describe('FilteringSidebar', () => {
     });
     (useRasterFilters as jest.Mock).mockReturnValue({
       hasUnavailableRasterSelected: false,
+    });
+    (useLicenseFilters as jest.Mock).mockReturnValue({
+      hasUnavailableLicenseSelected: false,
     });
   });
 
@@ -113,6 +121,16 @@ describe('FilteringSidebar', () => {
   it('shows "unavailable filters" message if theree is an unavailable filter selected in the soil parameters filters', () => {
     (useSoilPropertiesFilters as jest.Mock).mockReturnValue({
       hasUnavailablePropertySelected: true,
+    });
+
+    render(<FilteringSidebar isOpened={false} onClose={() => {}} />);
+
+    expect(screen.getByTestId('sh-unavailable-filter-message')).toBeInTheDocument();
+  });
+
+  it('shows "unavailable filters" message if a license picked is no longer offered', () => {
+    (useLicenseFilters as jest.Mock).mockReturnValue({
+      hasUnavailableLicenseSelected: true,
     });
 
     render(<FilteringSidebar isOpened={false} onClose={() => {}} />);

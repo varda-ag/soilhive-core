@@ -1,4 +1,5 @@
 import { TimeFilter } from './TimeFilter/TimeFilter';
+import { LicenseFilter } from '../LicenseFilter/LicenseFilter';
 import { Accordion, MultiselectButtons, SelectionPills } from 'components/UI';
 import Skeleton from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
@@ -70,6 +71,7 @@ export function FilteringSidebarDataScope() {
           />
         </div>
       </Accordion>
+      <LicenseFilter />
     </div>
   );
 }

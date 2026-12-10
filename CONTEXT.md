@@ -40,6 +40,10 @@ _Avoid_: Measurement record, join
 For matching a **Filter** and summarising what matched (never for the dates and depths on rows or in **Soil Statistics**), a **DatasetLayer** whose **Layer** records no sampling date, depth bound or licence takes its **Dataset**'s reference period, matching depth bound or licences in its place (each depth bound separately). It matches by overlap, as a **Raster Layer** does: a fallback period matches any date range it overlaps, and fallback licences match when any one of them is selected. It applies per DatasetLayer, so in a Dataset where only some Layers are dated, the undated ones take the period the dated ones were summarised into.
 _Avoid_: Layer default, inherited date (a Layer is shared across Datasets and inherits nothing — the fallback belongs to the DatasetLayer)
 
+**License**:
+The terms under which soil data may be used, with a name and a link to its full text. A **Layer** records at most one and a **Dataset** lists any number; a **Filter**'s licenses keep the DatasetLayers under any one of them (see **Dataset fallback**).
+_Avoid_: Licence (the code and the UI spell it "license"), terms of use, rights, "data license" (its UI label on the map)
+
 **Observation**:
 A single numeric measurement value. Each Observation belongs to exactly one DatasetLayer (and thus one soil property + one Layer).
 _Avoid_: Measurement, value, data point

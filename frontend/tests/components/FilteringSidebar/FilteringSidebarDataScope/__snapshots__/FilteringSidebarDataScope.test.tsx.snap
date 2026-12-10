@@ -110,6 +110,9 @@ exports[`FilteringSidebarDataScope renders 3 accordion components 1`] = `
         </div>
       </div>
     </section>
+    <div
+      data-testid="mock-license-filter"
+    />
   </div>
 </div>
 `;
