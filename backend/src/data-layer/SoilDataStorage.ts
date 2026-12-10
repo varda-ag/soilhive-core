@@ -144,7 +144,7 @@ export default class SoilDataStorage {
         ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
         STRING_AGG(DISTINCT base_agg.years, ',') AS years,
-        -- The row's own procedures, so the Dataset's whole list is not sent once per property; C order as JS sorts
+        -- The row's own procedures, so the Dataset's whole list is not sent once per property; C order, whatever the locale
         ARRAY(
           SELECT DISTINCT (pair->>'procedure_id') COLLATE "C"
           FROM jsonb_array_elements(ds.variables_measured) AS pair

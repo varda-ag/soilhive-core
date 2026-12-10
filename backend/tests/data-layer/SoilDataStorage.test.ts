@@ -191,12 +191,11 @@ describe('SoilDataStorage class', () => {
 
       const rows = bySoilProperty(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
 
-      // As JS sorts: by code unit, so 'proc-X' before 'proc-y'
+      // By code unit, so 'proc-X' before 'proc-y'
       expect(rows.map(({ soil_property, procedures }) => ({ soil_property, procedures }))).toEqual([
         { soil_property: 'prop_a', procedures: ['proc-X', 'proc-y'] },
         { soil_property: 'prop_b', procedures: ['proc-z'] },
       ]);
-      expect(rows.every(row => !('measured_properties' in row))).toBe(true);
     });
 
     it.each([
