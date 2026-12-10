@@ -17,13 +17,21 @@ import FileEntity from '../../src/entities/File';
 import DatasetEntity from '../../src/entities/Dataset';
 import DatasetFileMappingEntity from '../../src/entities/DatasetFileMapping';
 import SoilPropertyEntity from '../../src/entities/SoilProperty';
-import { RasterFileMetadata } from '../../src/interfaces/File';
+import { RasterBandMetadata, RasterFileMetadata } from '../../src/interfaces/File';
 
-const rasterMetadata = (bandCount: number): RasterFileMetadata => ({
+/** `count` bands, named by `descriptions` in order where given. */
+const bands = (count: number, descriptions: (string | undefined)[] = []): RasterBandMetadata[] =>
+  Array.from({ length: count }, (_, i) => ({
+    band_number: i + 1,
+    data_type: 'Float32',
+    ...(descriptions[i] && { description: descriptions[i] }),
+  }));
+
+const rasterMetadata = (bandCount: number, descriptions?: (string | undefined)[]): RasterFileMetadata => ({
   is_raster: true,
   size: [10, 10],
   band_count: bandCount,
-  raster_bands: Array.from({ length: bandCount }, (_, i) => ({ band_number: i + 1, data_type: 'Float32' })),
+  raster_bands: bands(bandCount, descriptions),
 });
 
 describe('detectBandMapping', () => {
@@ -43,10 +51,11 @@ describe('detectBandMapping', () => {
       bandCount = 1,
       gisDatatype = GISDataType.RASTER,
       updatedAt,
-    }: { bandCount?: number; gisDatatype?: GISDataType; updatedAt?: string } = {},
+      descriptions,
+    }: { bandCount?: number; gisDatatype?: GISDataType; updatedAt?: string; descriptions?: (string | undefined)[] } = {},
   ): Promise<DatasetFileMappingEntity> => {
     const file = await addFile(name);
-    await em.update(FileEntity, file.id, { metadata: rasterMetadata(bandCount) });
+    await em.update(FileEntity, file.id, { metadata: rasterMetadata(bandCount, descriptions) });
     const dataset = await addDataset(`ds-${name}-${Date.now()}`, [0, 0, 30, 60], gisDatatype);
     const dataMapping = await addDataMapping(mapping);
     const dfm = await addDatasetFileMapping(dataset.id, dataMapping.id);
@@ -73,7 +82,7 @@ describe('detectBandMapping', () => {
       },
     });
 
-    expect(await detectBandMapping(em, 'clay_5-15cm_mean.tif', 1)).toEqual({
+    expect(await detectBandMapping(em, 'clay_5-15cm_mean.tif', bands(1))).toEqual({
       '1': { property_id: clay.slug, conversion_id: conversion.slug, procedure_id: procedure.slug },
     });
   });
@@ -82,11 +91,11 @@ describe('detectBandMapping', () => {
     const soc = await property('SOC');
     await mapped('SOC_Tile_03.TIF', { '1': { property_id: soc.slug, conversion_id: null, min_depth: 0, max_depth: 30 } });
 
-    expect(await detectBandMapping(em, 'soc_tile_17.tiff', 1)).toEqual({
+    expect(await detectBandMapping(em, 'soc_tile_17.tiff', bands(1))).toEqual({
       '1': { property_id: soc.slug, conversion_id: null, procedure_id: null },
     });
-    expect(await detectBandMapping(em, 'soc_tile_17_extra.tif', 1)).toEqual({});
-    expect(await detectBandMapping(em, 'clay_tile_17.tif', 1)).toEqual({});
+    expect(await detectBandMapping(em, 'soc_tile_17_extra.tif', bands(1))).toEqual({});
+    expect(await detectBandMapping(em, 'clay_tile_17.tif', bands(1))).toEqual({});
   });
 
   it('takes each band from the newest mapping that names it', async () => {
@@ -103,7 +112,7 @@ describe('detectBandMapping', () => {
     );
     await mapped('ph_2015.tif', { '1': { property_id: ph.slug, conversion_id: null } }, { bandCount: 2, updatedAt: '2024-01-01' });
 
-    expect(await detectBandMapping(em, 'ph_2020.tif', 2)).toEqual({
+    expect(await detectBandMapping(em, 'ph_2020.tif', bands(2))).toEqual({
       '1': { property_id: ph.slug, conversion_id: null, procedure_id: null },
       '2': { property_id: sd.slug, conversion_id: null, procedure_id: null },
     });
@@ -113,14 +122,14 @@ describe('detectBandMapping', () => {
     const clay = await property('Clay');
     await mapped('clay_0-5cm.tif', { '1': { property_id: clay.slug, conversion_id: null } }, { bandCount: 2 });
 
-    expect(await detectBandMapping(em, 'clay_5-15cm.tif', 1)).toEqual({});
+    expect(await detectBandMapping(em, 'clay_5-15cm.tif', bands(1))).toEqual({});
   });
 
   it('only reads raster Datasets', async () => {
     const clay = await property('Clay');
     await mapped('clay_0-5cm.tif', { '1': { property_id: clay.slug, conversion_id: null } }, { gisDatatype: GISDataType.POINT });
 
-    expect(await detectBandMapping(em, 'clay_5-15cm.tif', 1)).toEqual({});
+    expect(await detectBandMapping(em, 'clay_5-15cm.tif', bands(1))).toEqual({});
   });
 
   it('leaves out a deleted File or Dataset', async () => {
@@ -130,7 +139,7 @@ describe('detectBandMapping', () => {
     const deletedDataset = await mapped('clay_5-15cm.tif', { '1': { property_id: clay.slug, conversion_id: null, min_depth: 5 } });
     await em.softDelete(DatasetEntity, deletedDataset.dataset_id!);
 
-    expect(await detectBandMapping(em, 'clay_15-30cm.tif', 1)).toEqual({});
+    expect(await detectBandMapping(em, 'clay_15-30cm.tif', bands(1))).toEqual({});
   });
 
   it("only reads a File's Current Dataset File Mapping", async () => {
@@ -148,7 +157,7 @@ describe('detectBandMapping', () => {
     current.file_id = superseded.file_id!;
     await current.save();
 
-    expect(await detectBandMapping(em, 'clay_5-15cm.tif', 1)).toEqual({
+    expect(await detectBandMapping(em, 'clay_5-15cm.tif', bands(1))).toEqual({
       '1': { property_id: clay.slug, conversion_id: null, procedure_id: null },
     });
   });
@@ -163,8 +172,57 @@ describe('detectBandMapping', () => {
     const current = await em.findOneByOrFail(SoilPropertyEntity, { id: renamed.id });
     expect(current.slug).not.toBe(renamed.slug);
 
-    expect(await detectBandMapping(em, 'silt_15-30cm.tif', 1)).toEqual({
+    expect(await detectBandMapping(em, 'silt_15-30cm.tif', bands(1))).toEqual({
       '1': { property_id: current.slug, conversion_id: null, procedure_id: null },
+    });
+  });
+
+  describe('bands with a description', () => {
+    it('match an earlier band with a description of the same series, whatever its File and position', async () => {
+      const clay = await property('Clay');
+      const ph = await property('pH');
+      await mapped(
+        'soilgrids_stack.tif',
+        { '1': { property_id: ph.slug, conversion_id: null }, '2': { property_id: clay.slug, conversion_id: null } },
+        { bandCount: 3, descriptions: ['pH water 0-5 cm', 'Clay 0-5 cm', undefined] },
+      );
+
+      expect(await detectBandMapping(em, 'my_upload.nc', bands(2, ['clay 15-30 cm ', 'pH water 15-30 cm']))).toEqual({
+        '1': { property_id: clay.slug, conversion_id: null, procedure_id: null },
+        '2': { property_id: ph.slug, conversion_id: null, procedure_id: null },
+      });
+    });
+
+    it('come before the same band of the series, and fall back to it when no description matches', async () => {
+      const clay = await property('Clay');
+      const sand = await property('Sand');
+      await mapped(
+        'stack_2010.tif',
+        { '1': { property_id: sand.slug, conversion_id: null }, '2': { property_id: sand.slug, conversion_id: null } },
+        {
+          bandCount: 2,
+        },
+      );
+      await mapped('other.tif', { '1': { property_id: clay.slug, conversion_id: null } }, { descriptions: ['Clay content'] });
+
+      expect(await detectBandMapping(em, 'stack_2020.tif', bands(2, ['Clay content', 'Silt content']))).toEqual({
+        '1': { property_id: clay.slug, conversion_id: null, procedure_id: null },
+        '2': { property_id: sand.slug, conversion_id: null, procedure_id: null },
+      });
+    });
+
+    it('skip an earlier band its mapping leaves out', async () => {
+      const clay = await property('Clay');
+      await mapped(
+        'stack.tif',
+        { '1': { property_id: clay.slug, conversion_id: null } },
+        {
+          bandCount: 2,
+          descriptions: ['Clay 0-5 cm', 'Clay 0-5 cm uncertainty'],
+        },
+      );
+
+      expect(await detectBandMapping(em, 'new.tif', bands(1, ['Clay 0-5 cm uncertainty']))).toEqual({});
     });
   });
 });

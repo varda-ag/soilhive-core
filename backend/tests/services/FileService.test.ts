@@ -593,6 +593,47 @@ describe('FileService', () => {
       }
     });
 
+    it("reads a band's description and unit, and finds an earlier band by its description", async () => {
+      const tifPath = path.join(rasterFilesPath, 'bdod_5-15cm_mean.tif');
+      const auxPath = `${tifPath}.aux.xml`;
+      fs.writeFileSync(
+        auxPath,
+        [
+          '<PAMDataset>',
+          '  <PAMRasterBand band="1">',
+          '    <Description>Bulk density 5-15 cm</Description>',
+          '    <UnitType>cg/cm3</UnitType>',
+          '  </PAMRasterBand>',
+          '</PAMDataset>',
+        ].join('\n'),
+      );
+      const bdod = await addSoilProperty(`Bulk density ${Date.now()}`, (await addCategory()).id);
+      const earlier = await addFile('soilgrids_stack.tif');
+      await entityManager.update(FileEntity, earlier.id, {
+        metadata: {
+          is_raster: true,
+          size: [1, 1],
+          band_count: 2,
+          raster_bands: [
+            { band_number: 1, data_type: 'Float32', description: 'Clay 0-5 cm' },
+            { band_number: 2, data_type: 'Float32', description: 'Bulk density 0-5 cm' },
+          ],
+        },
+      });
+      const dataset = await addDataset('earlier_stack', [0, 0, 30, 60], GISDataType.RASTER);
+      await linkMapping(earlier, { '2': { property_id: bdod.slug, conversion_id: null } }, dataset.id);
+
+      try {
+        const metadata = await fileService.extractMetadata(requestData, 'bdod_5-15cm_mean.tif');
+        if (!metadata.is_raster) throw new Error('expected raster metadata');
+
+        expect(metadata.raster_bands[0]).toMatchObject({ description: 'Bulk density 5-15 cm', unit: 'cg/cm3' });
+        expect(metadata.detected_band_mapping).toEqual({ '1': { property_id: bdod.slug, conversion_id: null, procedure_id: null } });
+      } finally {
+        fs.rmSync(auxPath, { force: true });
+      }
+    });
+
     it('should populate band overview pyramid sizes', async () => {
       const metadata = await fileService.extractMetadata(requestData, 'bdod_5-15cm_mean.tif');
       if (!metadata.is_raster) throw new Error('expected raster metadata');

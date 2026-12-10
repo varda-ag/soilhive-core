@@ -550,7 +550,7 @@ describe('useRasterMappingStep', () => {
   describe('row naming from raster bands', () => {
     // bandCount undefined models a file with no raster metadata, e.g. a non-spatial additional
     // resource (a document) attached to the dataset.
-    function setupWithFiles(files: { name: string; bandCount?: number }[]) {
+    function setupWithFiles(files: { name: string; bandCount?: number; descriptions?: string[] }[]) {
       const filesData = files.map((f, i) => ({
         id: `file-${i}`,
         name: f.name,
@@ -559,7 +559,10 @@ describe('useRasterMappingStep', () => {
             ? undefined
             : {
                 is_raster: true,
-                raster_bands: Array.from({ length: f.bandCount }, (_, i) => ({ band_number: i + 1 })),
+                raster_bands: Array.from({ length: f.bandCount }, (_, i) => ({
+                  band_number: i + 1,
+                  ...(f.descriptions?.[i] && { description: f.descriptions[i] }),
+                })),
               },
       }));
       const datasetFileMappings: never[] = [];
@@ -585,6 +588,19 @@ describe('useRasterMappingStep', () => {
         'file_bulk_raster.tif (band 2)',
       ]);
       expect(result.current.columnMappings.map(m => m.bandKey)).toEqual([1, 2]);
+    });
+
+    it('adds the name the file gives a band of a multi-band file, but not of a single-band one', () => {
+      setupWithFiles([
+        { name: 'single.tif', bandCount: 1, descriptions: ['Clay 0-5 cm'] },
+        { name: 'stack.nc', bandCount: 2, descriptions: ['Clay 0-5 cm'] },
+      ]);
+      const { result } = renderHook(() => useRasterMappingStep('1'));
+      expect(result.current.columnMappings.map(m => m.columnName)).toEqual([
+        'single.tif',
+        'stack.nc (band 1: Clay 0-5 cm)',
+        'stack.nc (band 2)',
+      ]);
     });
 
     it('produces one row set per file when multiple files are uploaded, each with its own fileId', () => {

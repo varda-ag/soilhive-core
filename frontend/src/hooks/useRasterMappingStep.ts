@@ -63,7 +63,12 @@ function buildColumns(files: FileDescriptor[]): { columnName: string; fileId: st
     if (bands.length <= 1) {
       return [{ columnName: f.name, fileId: f.id, bandKey: bands[0]?.band_number ?? 1 }];
     }
-    return bands.map(b => ({ columnName: `${f.name} (band ${b.band_number})`, fileId: f.id, bandKey: b.band_number }));
+    // A band the file names shows its name, as the file name says nothing about each band
+    return bands.map(b => ({
+      columnName: b.description ? `${f.name} (band ${b.band_number}: ${b.description})` : `${f.name} (band ${b.band_number})`,
+      fileId: f.id,
+      bandKey: b.band_number,
+    }));
   });
 }
 

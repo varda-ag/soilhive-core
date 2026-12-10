@@ -198,6 +198,22 @@ export function propertyFromName(stem: string, properties: SoilProperty[], hasCa
   return outermost.length === 1 ? outermost[0].id : null;
 }
 
+/** A band description in the form the name rules read: lower case, with dashes as hyphens (`0–5 cm`). */
+const descriptionText = (description: string): string => description.toLowerCase().replace(/[\u2012-\u2015]/g, '-');
+
+/** A unit in the form compared: lower case, no spaces (`g / kg` is `g/kg`). */
+const unitText = (unit: string): string => unit.toLowerCase().replace(/\s+/g, '');
+
+/**
+ * The unit option of a property whose name is the band's unit, or null unless exactly one is.
+ * Options are the property's original units, keyed by unit conversion.
+ */
+export function unitFromBand(unit: string, property: SoilProperty | undefined): string | null {
+  const wanted = unitText(unit);
+  const matches = Object.entries(property?.original_units_of_measurement ?? {}).filter(([, name]) => unitText(name) === wanted);
+  return matches.length === 1 ? matches[0][0] : null;
+}
+
 export function nameFacts(file: RasterFile): NameFacts {
   const stem = nameStem(file.name);
   return {
@@ -247,14 +263,17 @@ const savedEntry = (saved: DataMappingObject | undefined, bandKey: number): Prop
  * The suggested values for each row that has nothing saved, keyed by column name. Rows with a saved
  * entry, and rows of loaded Files, get none.
  *
- * Per field, the first source with a value wins:
+ * Per field, the first source with a value wins. "Own text" is the File's name and the band's
+ * description: the description first for a multi-band File, whose name says nothing about each
+ * band, the name first for a single-band one.
  * - property, unit, laboratory method: the same band of another File of the series in this
- *   Dataset; then the same band of a File of the series in another Dataset (the File's
- *   `detected_band_mapping`, step 2); for the property, then the File's name. The unit and laboratory
- *   method always come from the source the property came from;
- * - description: the same band of another File of the series in this Dataset;
- * - depth: the File's name; then the other File, only when neither name holds a depth;
- * - reference period: the File's name; then the other File.
+ *   Dataset; then the band's `detected_band_mapping` (another Dataset); for the property, then its
+ *   own text (a multi-band File's name is not used). The unit and laboratory method come from the
+ *   source the property came from; failing that, the unit is the property's unit option named as
+ *   the band's unit, when exactly one is;
+ * - layer description: the same band of another File of the series in this Dataset;
+ * - depth: its own text; then the other File, only when neither name holds a depth;
+ * - reference period: its own text; then the other File.
  *
  * A property is suggested only with a valid depth, so a row the user hasn't touched never blocks
  * Continue.
@@ -286,8 +305,15 @@ export function suggestBandMappings({
 
     const suggestion: BandSuggestion = {};
 
+    const band = file.metadata.raster_bands.find(b => b.band_number === row.bandKey);
+    const multiBand = facts.bandCount > 1;
+    const described = band?.description ? descriptionText(band.description) : null;
+    // The band's own text, in the order it is read: the description first for a multi-band File
+    const ownFirst = <T>(fromName: T | null, fromDescription: T | null): T | null =>
+      multiBand ? (fromDescription ?? fromName) : (fromName ?? fromDescription);
+
     const depth =
-      facts.depth ??
+      ownFirst(facts.depth, described ? depthFromName(described) : null) ??
       (shareDepth && fromSeries?.min_depth != null && fromSeries.max_depth != null
         ? { min: String(fromSeries.min_depth), max: String(fromSeries.max_depth) }
         : null);
@@ -296,24 +322,32 @@ export function suggestBandMappings({
       suggestion.maxDepth = depth.max;
     }
 
-    // Name rules for the property only help a single-band File: a multi-band File's name says
-    // nothing about each band.
-    const band = file.metadata.raster_bands.find(b => b.band_number === row.bandKey);
-    const fromName = facts.bandCount === 1 ? propertyFromName(nameStem(file.name), properties, !!band?.category_labels) : null;
+    // The name rules for the property read a multi-band File's band descriptions, never its name
+    const hasLabels = !!band?.category_labels;
+    const fromName = multiBand ? null : propertyFromName(nameStem(file.name), properties, hasLabels);
+    const fromText = ownFirst(fromName, described ? propertyFromName(described, properties, hasLabels) : null);
     // What the same band of the series was mapped to in another Dataset, found by the backend at upload
     const fromOtherDataset = file.metadata.detected_band_mapping?.[String(row.bandKey)];
     const detected = fromOtherDataset && properties.some(p => p.id === fromOtherDataset.property_id) ? fromOtherDataset : null;
     // The unit and procedure only come along with the property of the same source
     const propertySource = fromSeries?.property_id ? fromSeries : detected;
-    const conceptId = propertySource?.property_id ?? fromName;
+    const conceptId = propertySource?.property_id ?? fromText;
     if (conceptId && depth) {
       suggestion.conceptId = conceptId;
-      if (propertySource?.conversion_id) suggestion.unitId = propertySource.conversion_id;
+      const unitId =
+        propertySource?.conversion_id ||
+        (band?.unit
+          ? unitFromBand(
+              band.unit,
+              properties.find(p => p.id === conceptId),
+            )
+          : null);
+      if (unitId) suggestion.unitId = unitId;
       if (propertySource?.procedure_id) suggestion.procedureId = propertySource.procedure_id;
     }
 
     const referencePeriod =
-      facts.referencePeriod ??
+      ownFirst(facts.referencePeriod, described ? referencePeriodFromName(described) : null) ??
       (fromSeries?.reference_period_start || fromSeries?.reference_period_stop
         ? { start: fromSeries.reference_period_start ?? '', stop: fromSeries.reference_period_stop ?? '' }
         : null);

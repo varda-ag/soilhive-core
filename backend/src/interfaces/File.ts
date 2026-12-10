@@ -24,6 +24,8 @@ export interface RasterBandMetadata {
   no_data_value?: number;
   overviews?: Array<[number, number]>; // [width, height] in pixels
   category_labels?: Record<string, string>; // { pixel value: label }, from the band's attribute table or category names
+  description?: string; // What the file calls the band: its description, else its long_name. Absent when it names none, or only by number
+  unit?: string; // The band's unit, else its units item. Absent when the file gives none
 }
 
 /** Four [x, y] corners: upper-left, upper-right, lower-right, lower-left. */

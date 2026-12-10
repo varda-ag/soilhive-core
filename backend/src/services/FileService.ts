@@ -17,7 +17,7 @@ import { File, FileMetadata, RasterBandMetadata, ExtractedFilePath, VectorFileMe
 import { LongFormatStats } from '../interfaces/CleaningReport';
 import type { LongStageGeometry } from '../interfaces/Job';
 import { georeferenceToWgs84, rasterGeoreference, vectorGeoreference } from '../utils/georeference';
-import { categoryLabels } from '../utils/raster';
+import { bandDescription, bandUnit, categoryLabels } from '../utils/raster';
 import { ErrorResponse, getErrorMessage } from '../utils/error';
 import { getSubject } from '../utils/auth';
 import { getEntity } from '../utils/slugs';
@@ -757,6 +757,7 @@ export default class FileService {
         ...(band.noDataValue !== undefined && { no_data_value: band.noDataValue }),
         ...(band.overviews !== undefined && { overviews: band.overviews.map(ov => ov.size) }),
         ...withCategoryLabels(band, gdalInfo),
+        ...withBandText(band),
       }));
 
       const wkt = gdalInfo.coordinateSystem?.wkt;
@@ -764,7 +765,7 @@ export default class FileService {
       const georeference = rasterGeoreference(gdalInfo);
       const georeference_wgs84 = georeference && wkt ? await georeferenceToWgs84(georeference, wkt) : undefined;
       const size: [number, number] = gdalInfo.size ?? [0, 0];
-      const detected_band_mapping = await this.detectBandMapping(requestData, fileName, raster_bands.length);
+      const detected_band_mapping = await this.detectBandMapping(requestData, fileName, raster_bands);
 
       const metadata: FileMetadata = {
         is_raster: true,
@@ -797,9 +798,9 @@ export default class FileService {
    * Only a suggestion for the mapping step, so failing to find one leaves it empty instead of
    * failing the upload.
    */
-  private async detectBandMapping(requestData: RequestData, fileName: string, bandCount: number): Promise<DetectedBandMapping> {
+  private async detectBandMapping(requestData: RequestData, fileName: string, bands: RasterBandMetadata[]): Promise<DetectedBandMapping> {
     try {
-      return await detectBandMapping(requestData.entityManager, fileName, bandCount);
+      return await detectBandMapping(requestData.entityManager, fileName, bands);
     } catch (error) {
       log.warn('Failed to detect the band mapping of a raster file', { fileName, error: getErrorMessage(error) });
       return {};
@@ -1377,4 +1378,10 @@ export default class FileService {
 const withCategoryLabels = (band: GdalInfoBand, info: GdalInfoOutput): { category_labels?: Record<string, string> } => {
   const labels = categoryLabels(band, info);
   return labels ? { category_labels: labels } : {};
+};
+
+const withBandText = (band: GdalInfoBand): Pick<RasterBandMetadata, 'description' | 'unit'> => {
+  const description = bandDescription(band);
+  const unit = bandUnit(band);
+  return { ...(description && { description }), ...(unit && { unit }) };
 };

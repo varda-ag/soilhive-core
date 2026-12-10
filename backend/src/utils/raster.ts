@@ -273,6 +273,27 @@ function ratPairs(rat: NonNullable<GdalInfoBand['rat']>): Array<[unknown, number
 }
 
 /** The overview factors of every Raster Filter: its overview tables are named o_<factor>_<table>. */
+const textOf = (value: string | undefined): string | undefined => {
+  const text = value?.trim();
+  return text ? text : undefined;
+};
+
+// `Band 1`, `layer_2`, `b3`, `4`: a name that only numbers the band says nothing about it
+const NUMBERS_THE_BAND = /^(?:band|layer|b)?[\s_-]*\d*$/i;
+
+/**
+ * What the file calls a band: its description, else the `long_name` item of its default metadata
+ * domain. Nothing when the only name numbers the band.
+ */
+export function bandDescription(band: GdalInfoBand): string | undefined {
+  return [band.description, band.metadata?.['']?.['long_name']].map(textOf).find(text => text && !NUMBERS_THE_BAND.test(text));
+}
+
+/** The band's unit, else the `units` item of its default metadata domain. */
+export function bandUnit(band: GdalInfoBand): string | undefined {
+  return textOf(band.unit) ?? textOf(band.metadata?.['']?.['units']);
+}
+
 export const RASTER_FILTER_OVERVIEW_FACTORS = [2, 4, 8, 16, 32] as const;
 
 // Assumed for a Raster Filter whose resolution is unknown: Land Cover 2019's, which the overview choice was tuned on

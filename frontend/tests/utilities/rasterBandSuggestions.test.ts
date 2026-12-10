@@ -5,6 +5,7 @@ import {
   referencePeriodFromName,
   seriesKey,
   suggestBandMappings,
+  unitFromBand,
 } from 'utilities/rasterBandSuggestions';
 import type { DataMappingObject, FileDescriptor, SoilProperty } from 'types/backend';
 
@@ -17,8 +18,10 @@ const property = (id: string, name: string, acronym: string, extra: Partial<Soil
   ...extra,
 });
 
-const CLAY = property('clay', 'Clay', 'CLAY');
-const SOC = property('soil-organic-carbon', 'Soil organic carbon', 'SOC');
+const CLAY = property('clay', 'Clay', 'CLAY', { original_units_of_measurement: { 'clay-pct': '%', 'clay-g-kg': 'g/kg' } });
+const SOC = property('soil-organic-carbon', 'Soil organic carbon', 'SOC', {
+  original_units_of_measurement: { 'soc-a': 'g/kg', 'soc-b': 'G/KG' },
+});
 const PH = property('ph-h2o', 'pH in water', 'PHH2O');
 const NITROGEN = property('total-nitrogen', 'Nitrogen', 'N');
 const TEXTURE = property('texture-class', 'Texture class', 'TEXT', { classes: { '1': { label: 'Sand' } } });
@@ -302,5 +305,68 @@ describe('suggestBandMappings', () => {
       const f = detected(file('f1', 'stack.tif'), { '1': { property_id: 'clay', conversion_id: null, procedure_id: null } });
       expect(suggest([f])).toEqual({});
     });
+  });
+
+  describe('from band descriptions', () => {
+    /** The File with each band's description and unit, in band order. */
+    const described = (f: FileDescriptor, bands: { description?: string; unit?: string }[]) => {
+      if (f.metadata?.is_raster) f.metadata.raster_bands = f.metadata.raster_bands.map((b, i) => ({ ...b, ...bands[i] }));
+      return f;
+    };
+
+    it('fills a property and depth per band of a multi-band File, and leaves an uncertainty band without a property', () => {
+      const f = described(file('f1', 'soilgrids.nc', 3), [
+        { description: 'Clay 0–5 cm' },
+        { description: 'Soil organic carbon 5-15 cm' },
+        { description: 'Clay 0-5 cm uncertainty' },
+      ]);
+      expect(suggest([f])).toEqual({
+        'soilgrids.nc#1': { conceptId: 'clay', minDepth: '0', maxDepth: '5' },
+        'soilgrids.nc#2': { conceptId: 'soil-organic-carbon', minDepth: '5', maxDepth: '15' },
+        'soilgrids.nc#3': { minDepth: '0', maxDepth: '5' },
+      });
+    });
+
+    it("reads a multi-band File's description before its name, and a single-band File's name before its description", () => {
+      const multi = described(file('f1', 'stack_0-30cm_2015.tif', 2), [{ description: 'Clay 0-5 cm 2020' }, {}]);
+      expect(suggest([multi])).toEqual({
+        'stack_0-30cm_2015.tif#1': {
+          conceptId: 'clay',
+          minDepth: '0',
+          maxDepth: '5',
+          referencePeriodStart: '2020',
+          referencePeriodStop: '2020',
+        },
+        'stack_0-30cm_2015.tif#2': { minDepth: '0', maxDepth: '30', referencePeriodStart: '2015', referencePeriodStop: '2015' },
+      });
+
+      const single = described(file('f2', 'clay_0-30.tif'), [{ description: 'Soil organic carbon 5-15 cm' }]);
+      expect(suggest([single])['clay_0-30.tif#1']).toEqual({ conceptId: 'clay', minDepth: '0', maxDepth: '30' });
+
+      const unnamed = described(file('f3', 'layer.tif'), [{ description: 'Clay 0-5 cm' }]);
+      expect(suggest([unnamed])['layer.tif#1']).toEqual({ conceptId: 'clay', minDepth: '0', maxDepth: '5' });
+    });
+
+    it("picks the property's unit named as the band's unit, unless a mapping gave one", () => {
+      const f = described(file('f1', 'clay_0-5cm.tif'), [{ unit: 'G / kg' }]);
+      expect(suggest([f])['clay_0-5cm.tif#1']).toMatchObject({ conceptId: 'clay', unitId: 'clay-g-kg' });
+
+      const saved = { f2: { '1': { property_id: 'clay', conversion_id: 'clay-pct' } } };
+      const g = described(file('f3', 'clay_5-15cm.tif'), [{ unit: 'g/kg' }]);
+      expect(suggest([file('f2', 'clay_0-5cm.tif'), g], saved)['clay_5-15cm.tif#1']).toMatchObject({ unitId: 'clay-pct' });
+    });
+  });
+});
+
+describe('unitFromBand', () => {
+  it('picks the one option of the same name, whatever its case and spaces', () => {
+    expect(unitFromBand(' % ', CLAY)).toBe('clay-pct');
+    expect(unitFromBand('g/kg', CLAY)).toBe('clay-g-kg');
+  });
+
+  it('picks nothing when no option or two options match, or the property is unknown', () => {
+    expect(unitFromBand('mg/kg', CLAY)).toBeNull();
+    expect(unitFromBand('g/kg', SOC)).toBeNull();
+    expect(unitFromBand('g/kg', undefined)).toBeNull();
   });
 });

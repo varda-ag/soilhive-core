@@ -3704,6 +3704,15 @@ components:
             Pixel value → label, read from the band's raster attribute table, else its category names, else a
             CLASSES metadata item holding that JSON (the file's own counts for a single-band file only). Absent
             when the band carries none.
+        description:
+          type: string
+          description: >-
+            What the file calls the band: its description, else its long_name metadata item. Absent
+            when the file names none, or names the band only by its number (Band 1, layer_2). Absent on older
+            files.
+        unit:
+          type: string
+          description: The band's unit, else its units metadata item. Absent when the file gives none, and on older files.
       required:
         - band_number
         - data_type

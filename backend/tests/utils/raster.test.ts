@@ -4,6 +4,8 @@ import path from 'path';
 import { fromArrayBuffer, writeArrayBuffer } from 'geotiff';
 import {
   analyzeRasterMeta,
+  bandDescription,
+  bandUnit,
   categoryLabels,
   formatGdalNodata,
   isMetricProjectedCrs,
@@ -392,5 +394,33 @@ describe('rasterFilterId', () => {
     expect(rasterFilterId('a'.repeat(70))).toBe('a'.repeat(58));
     expect(rasterFilterId('a'.repeat(70), 12)).toBe(`${'a'.repeat(55)}_12`);
     expect(rasterFilterId(`${'a'.repeat(57)} b`)).toBe('a'.repeat(57));
+  });
+});
+
+describe('bandDescription', () => {
+  it.each([
+    [{ description: ' Clay 0-5 cm ' }, 'Clay 0-5 cm'],
+    [{ metadata: { '': { long_name: 'Soil organic carbon' } } }, 'Soil organic carbon'],
+    [{ description: 'Clay', metadata: { '': { long_name: 'Soil organic carbon' } } }, 'Clay'],
+    [{ description: 'Band 1', metadata: { '': { long_name: 'Soil organic carbon' } } }, 'Soil organic carbon'],
+    [{ description: 'layer_2' }, undefined],
+    [{ description: 'b3' }, undefined],
+    [{ description: '4' }, undefined],
+    [{ description: '  ' }, undefined],
+    [{}, undefined],
+  ])('reads %j as %p', (band, expected) => {
+    expect(bandDescription(band)).toBe(expected);
+  });
+});
+
+describe('bandUnit', () => {
+  it.each([
+    [{ unit: 'g/kg' }, 'g/kg'],
+    [{ metadata: { '': { units: 'cg/kg' } } }, 'cg/kg'],
+    [{ unit: 'g/kg', metadata: { '': { units: 'cg/kg' } } }, 'g/kg'],
+    [{ unit: ' ' }, undefined],
+    [{}, undefined],
+  ])('reads %j as %p', (band, expected) => {
+    expect(bandUnit(band)).toBe(expected);
   });
 });

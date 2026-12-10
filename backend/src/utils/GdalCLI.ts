@@ -49,7 +49,9 @@ export interface GdalInfoBand {
   max?: number;
   overviews?: Array<{ size: [number, number] }>;
   noDataValue?: number;
-  metadata?: Record<string, Record<string, string> | undefined>;
+  description?: string; // Set only when the file names the band
+  unit?: string; // The band's unit type, set only when the file gives one
+  metadata?: Record<string, Record<string, string> | undefined>; // By domain; the default domain is ''
   // Class names, the value being the position. GeoTIFF keeps them only in a .aux.xml sidecar.
   categories?: string[];
   rat?: GdalRasterAttributeTable;
