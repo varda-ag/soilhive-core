@@ -25,7 +25,9 @@ export function LicenseFilter() {
     <Accordion
       title={t('filtering_sidebar_content.data_license', 'License')}
       type="secondary"
-      pillsSlot={pillSelections.length > 0 && <SelectionPills selections={pillSelections} onRemove={handlePillRemove} />}
+      pillsSlot={
+        pillSelections.length > 0 && <SelectionPills className={styles.Pills} selections={pillSelections} onRemove={handlePillRemove} />
+      }
     >
       <div className={styles.Content}>
         {isLoading ? (
@@ -45,15 +47,16 @@ export function LicenseFilter() {
             />
             <div className={styles.CheckboxList}>
               {shownOptions.map(option => (
-                <div key={option.id} className={styles.Option}>
+                <div key={option.id} className={styles.Option} title={option.name}>
                   <Checkbox
                     className={styles.Checkbox}
+                    labelClassName={styles.Label}
                     label={option.name}
                     size={isMobileLayout ? 'medium' : 'small'}
                     value={selectedIds.includes(option.id)}
                     onChange={(checked: boolean) => handleCheckboxChange(option.id, checked)}
                   />
-                  {option.url && (
+                  {option.url ? (
                     <a
                       href={option.url}
                       target="_blank"
@@ -64,6 +67,8 @@ export function LicenseFilter() {
                     >
                       <NewTabIcon />
                     </a>
+                  ) : (
+                    <span className={styles.NoLink} aria-hidden="true" />
                   )}
                 </div>
               ))}

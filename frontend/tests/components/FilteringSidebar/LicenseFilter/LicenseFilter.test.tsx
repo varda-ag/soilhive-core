@@ -85,6 +85,17 @@ describe('LicenseFilter', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByTestId('sh-license-link-own-terms')).not.toBeInTheDocument();
+    // The icon's space stays, so the names end at the same place
+    expect(screen.getByTitle('Own terms').children).toHaveLength(2);
+  });
+
+  it('names each license whole in its row title, as a long name is cut with an ellipsis', () => {
+    mockHook();
+
+    render(<LicenseFilter />);
+
+    expect(screen.getByTitle('CC BY 4.0')).toContainElement(screen.getByRole('checkbox', { name: 'CC BY 4.0' }));
+    expect(screen.getByTitle('Own terms')).toContainElement(screen.getByRole('checkbox', { name: 'Own terms' }));
   });
 
   it('adds a ticked license to those picked', () => {

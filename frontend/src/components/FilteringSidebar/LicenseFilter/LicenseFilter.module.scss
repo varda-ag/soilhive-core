@@ -51,9 +51,40 @@
   min-width: 0;
 }
 
+// A long name stays on one line and ends in an ellipsis; the row's title shows it whole
+.Label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// The same on its pill, whose label is the span beside the remove button
+.Pills > * {
+  max-width: 100%;
+
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 1.25;
+  }
+
+  > button {
+    flex-shrink: 0;
+  }
+}
+
+// Without a url the icon's space stays, so every name ends at the same place
+.Link,
+.NoLink {
+  flex-shrink: 0;
+  width: 1rem;
+}
+
 .Link {
   display: flex;
-  flex-shrink: 0;
   color: var(--color-neutral-dark-200);
 
   &:hover,
