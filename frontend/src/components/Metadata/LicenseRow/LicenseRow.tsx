@@ -78,7 +78,11 @@ export function LicenseRow({
       },
       {
         onSuccess: newLicense => {
-          queryClient.invalidateQueries({ queryKey: ['licenses'] });
+          // Not refetched: with more than one backend node the refetch can hit one whose cache still has the old list
+          queryClient.setQueryData<License[]>(['licenses'], licenses => [
+            ...(licenses ?? []).filter(l => l.id !== newLicense.id),
+            newLicense,
+          ]);
           onChange(property, newLicense.id);
           setSelectedValue(newLicense.id);
           setIsSaving(false);
