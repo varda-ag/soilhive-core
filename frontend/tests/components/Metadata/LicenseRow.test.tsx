@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { LicenseRow } from 'components/Metadata/LicenseRow/LicenseRow';
 import useNotifications from 'hooks/useNotifications';
 import { useCreateLicenseMutation } from 'hooks/useDatasetMutation';
+import { QueryClient } from '@tanstack/react-query';
 
 jest.mock('hooks/useNotifications', () => ({
   __esModule: true,
@@ -14,7 +15,7 @@ jest.mock('hooks/useDatasetMutation', () => ({
 
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
-  useQueryClient: jest.fn().mockReturnValue({ invalidateQueries: jest.fn() }),
+  useQueryClient: () => mockQueryClient,
 }));
 
 jest.mock('components/UI', () => ({
@@ -51,6 +52,7 @@ jest.mock('components/UI', () => ({
   ),
 }));
 
+const mockQueryClient = new QueryClient();
 const mockShowNotification = jest.fn();
 const mockMutate = jest.fn();
 const mockOnChange = jest.fn();
@@ -72,6 +74,7 @@ const defaultProps = {
 describe('LicenseRow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockQueryClient.clear();
     (useNotifications as jest.Mock).mockReturnValue({ showNotification: mockShowNotification });
     (useCreateLicenseMutation as jest.Mock).mockReturnValue({ mutate: mockMutate });
   });
@@ -242,6 +245,27 @@ describe('LicenseRow', () => {
 
       expect(mockOnChange).toHaveBeenCalledWith('licenses', 'new-lic');
       expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
+    });
+
+    it('on success adds the new license to the cached list, without a refetch, and shows it selected', () => {
+      const newLicense = { id: 'new-lic', name: 'CC-BY-4.0', created_at: new Date(), updated_at: null };
+      mockQueryClient.setQueryData(['licenses'], licenses);
+      (useCreateLicenseMutation as jest.Mock).mockReturnValue({
+        mutate: jest.fn((_data: any, { onSuccess }: any) => onSuccess(newLicense)),
+      });
+
+      const { rerender } = render(<LicenseRow {...defaultProps} isEditable={true} />);
+      selectCustomLicense();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'CC-BY-4.0' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      const cached = mockQueryClient.getQueryData<typeof licenses>(['licenses']);
+      expect(cached).toEqual([...licenses, newLicense]);
+      expect(mockQueryClient.getQueryState(['licenses'])?.isInvalidated).toBe(false);
+
+      // The page passes the updated list back in
+      rerender(<LicenseRow {...defaultProps} isEditable={true} allLicenses={cached!} />);
+      expect(screen.getByTestId('sh-ui-dropdown')).toHaveValue('new-lic');
     });
 
     it('on error shows "Failed to create license" notification', () => {
