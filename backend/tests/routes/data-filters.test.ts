@@ -3,7 +3,8 @@ import { IncomingHttpHeaders } from 'http';
 import { EntityManager } from 'typeorm';
 import request from 'supertest';
 import { app } from '../../src/app';
-import { FilteredDatasetSummary, FilteredData, FilteredDataset } from '../../src/interfaces/DatasetFilter';
+import { FilteredDatasetSummary, FilteredData, FilteredDataset, VectorFilterLayer } from '../../src/interfaces/DatasetFilter';
+import { mergeMax, mergeMin } from '../../src/utils/utils';
 import { getDataSource } from '../../src/utils/data-source';
 import * as RasterUtilsModule from '../../src/utils/raster';
 import { addRasterData, addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
@@ -766,19 +767,10 @@ describe('Testing /data-filters routes', () => {
       ).dataset;
     const postFilter = async (parameters: object = {}, geometries: object[] = [rasterPolygon]) =>
       (await request(app).post('/data-filters').send({ parameters, geometries })).body.id as string;
-    type VectorRecord = {
-      dataset_id: string;
-      soil_properties: string[];
-      min_depth: number | null;
-      max_depth: number | null;
-      min_sampling_date: string | null;
-      max_sampling_date: string | null;
-    };
-    // A date as latestEnding compares it: a partial date ends after every full date it holds
-    const endKey = (date: string) => date.padEnd(10, '-99-99');
-    const earliest = (dates: (string | null)[]) => dates.filter(d => d !== null).sort()[0] ?? null;
-    const latest = (dates: (string | null)[]) =>
-      dates.filter(d => d !== null).sort((a, b) => endKey(b!).localeCompare(endKey(a!)))[0] ?? null;
+    type VectorRecord = Pick<
+      VectorFilterLayer,
+      'dataset_id' | 'soil_properties' | 'min_depth' | 'max_depth' | 'min_sampling_date' | 'max_sampling_date'
+    >;
     const bounds = (values: (number | null)[], pick: (...n: number[]) => number) => {
       const numbers = values.filter(v => v !== null) as number[];
       return numbers.length > 0 ? pick(...numbers) : null;
@@ -796,8 +788,8 @@ describe('Testing /data-filters routes', () => {
           own.map(record => record.max_depth),
           Math.max,
         ),
-        min_sampling_date: earliest(own.map(record => record.min_sampling_date)),
-        max_sampling_date: latest(own.map(record => record.max_sampling_date)),
+        min_sampling_date: own.map(record => record.min_sampling_date).reduce(mergeMin, null),
+        max_sampling_date: own.map(record => record.max_sampling_date).reduce(mergeMax, null),
       };
     };
     const coverageFacetsOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {

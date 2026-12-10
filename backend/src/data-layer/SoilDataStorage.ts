@@ -58,10 +58,7 @@ export default class SoilDataStorage {
       filter,
       statuses,
       effective => `SUM(pl.feature_layer_count) AS dataset_layer_count,
-          MIN(${effective.start}) AS min_sampling_date,
-          ${latestEnding(effective.stop)} AS max_sampling_date,
-          MIN(${effective.minDepth}) AS min_depth,
-          MAX(${effective.maxDepth}) AS max_depth,
+          ${layerBoundsSql(effective)},
           STRING_AGG(DISTINCT layer.horizon, ',') AS horizons,
           STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties`,
     );
@@ -83,10 +80,7 @@ export default class SoilDataStorage {
           ','
         ) AS licenses,
         SUM(base_agg.dataset_layer_count) AS dataset_layer_count,
-        MIN(base_agg.min_sampling_date) AS min_sampling_date,
-        ${latestEnding('base_agg.max_sampling_date')} AS max_sampling_date,
-        MIN(base_agg.min_depth) AS min_depth,
-        MAX(base_agg.max_depth) AS max_depth,
+        ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.horizons, ',') AS horizons,
         STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties
       ${from}
@@ -134,10 +128,7 @@ export default class SoilDataStorage {
       entityManager,
       filter,
       statuses,
-      effective => `MIN(${effective.start}) AS min_sampling_date,
-          ${latestEnding(effective.stop)} AS max_sampling_date,
-          MIN(${effective.minDepth}) AS min_depth,
-          MAX(${effective.maxDepth}) AS max_depth,
+      effective => `${layerBoundsSql(effective)},
           STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
           STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
       { bySoilProperty: true },
@@ -150,15 +141,12 @@ export default class SoilDataStorage {
         ds.name AS dataset_name,
         ds.gis_datatype,
         base_agg.soil_property,
-        MIN(base_agg.min_sampling_date) AS min_sampling_date,
-        ${latestEnding('base_agg.max_sampling_date')} AS max_sampling_date,
-        MIN(base_agg.min_depth) AS min_depth,
-        MAX(base_agg.max_depth) AS max_depth,
+        ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
         STRING_AGG(DISTINCT base_agg.years, ',') AS years,
         ds.variables_measured AS measured_properties
       ${from}
-      GROUP BY ds.slug, ds.name, ds.gis_datatype, base_agg.soil_property, ds.variables_measured
+      GROUP BY ds.id, base_agg.soil_property
     `;
 
     const results = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
@@ -1091,6 +1079,18 @@ const effectiveLayer = (layer: string, ds: string) => ({
   maxDepth: `COALESCE(${layer}.max_depth, (${ds}.soil_depth->>'max')::int)`,
 });
 
+/** Effective depth and period bounds over the matched Layers, as base_agg aggregates; `effective` from effectiveLayer. */
+const layerBoundsSql = (effective: ReturnType<typeof effectiveLayer>): string => `MIN(${effective.start}) AS min_sampling_date,
+          ${latestEnding(effective.stop)} AS max_sampling_date,
+          MIN(${effective.minDepth}) AS min_depth,
+          MAX(${effective.maxDepth}) AS max_depth`;
+
+/** The layerBoundsSql columns of the base_agg rows rolled up. */
+const ROLLED_UP_BOUNDS_SQL = `MIN(base_agg.min_sampling_date) AS min_sampling_date,
+        ${latestEnding('base_agg.max_sampling_date')} AS max_sampling_date,
+        MIN(base_agg.min_depth) AS min_depth,
+        MAX(base_agg.max_depth) AS max_depth`;
+
 /** The same for a Raster Layer, aliased `rl`, of Dataset `ds`. */
 const EFFECTIVE_RASTER_LAYER = {
   start: 'COALESCE(rl.reference_period_start, ds.reference_period_start)',
@@ -1946,6 +1946,14 @@ const matchingDatasetLayersSql = async (
             WHERE deleted_at IS NULL ${soilPropertiesWhere}
           )`;
   const layerWhereClause = layerWhere.length > 0 ? `WHERE ${layerWhere.join('\n          AND ')}` : '';
+  // Unnested after the per_layer collapse, so the fan-out is per (Layer, property), not per raw row
+  const property = bySoilProperty
+    ? {
+        select: '\n          prop.slug AS soil_property,',
+        join: '\n        CROSS JOIN LATERAL UNNEST(pl.prop_slugs) AS prop(slug)',
+        groupBy: ', prop.slug',
+      }
+    : { select: '', join: '', groupBy: '' };
 
   const ctes = `
       WITH
@@ -1978,16 +1986,13 @@ const matchingDatasetLayersSql = async (
       , base_agg AS (
         SELECT
           pl.dataset_id,
-          layer.license,${bySoilProperty ? '\n          prop.slug AS soil_property,' : ''}
+          layer.license,${property.select}
           ${aggregates(effective)}
         FROM per_layer pl
         INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
-        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${
-          // Unnest after the per_layer collapse, so the fan-out is per (Layer, property), not per raw row
-          bySoilProperty ? '\n        CROSS JOIN LATERAL UNNEST(pl.prop_slugs) AS prop(slug)' : ''
-        }
+        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${property.join}
         ${layerWhereClause}
-        GROUP BY pl.dataset_id, layer.license${bySoilProperty ? ', prop.slug' : ''}
+        GROUP BY pl.dataset_id, layer.license${property.groupBy}
       )`;
   const from = `FROM base_agg
       INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id
