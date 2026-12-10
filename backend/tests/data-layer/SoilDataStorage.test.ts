@@ -124,46 +124,6 @@ describe('SoilDataStorage class', () => {
     expect(unconstrained.map(r => r.id).sort()).toEqual([privateDataset.slug, publicDataset.slug].sort());
   });
 
-  it('filterVectorBuckets gives each vector Dataset the depth ranges and years of its matching Layers', async () => {
-    // Layers 0-10 and 10-20, sampled in 2021 (id 1) and 2022 (id 2)
-    const { dataset: first } = await addSyntheticData({ ...syntheticDataOptions, id: 1, depthLayers: 2, soilPropertyNames: ['prop_a'] });
-    const { dataset: second } = await addSyntheticData({ ...syntheticDataOptions, id: 2, soilPropertyNames: ['prop_b'] });
-    const sds = new SoilDataStorage();
-    const entityManager = await getEntityManager();
-    const filter = await makeFilter(entityManager, bboxPolygon, { max_depth: 5 });
-
-    const buckets = await sds.filterVectorBuckets(entityManager, filter);
-
-    expect(buckets.sort((a, b) => a.id.localeCompare(b.id))).toEqual(
-      [
-        {
-          id: first.slug,
-          depth_ranges: [
-            { min_depth: 0, max_depth: 5 },
-            { min_depth: 5, max_depth: 15 },
-          ],
-          years: [2021],
-          measured_properties: [],
-        },
-        {
-          id: second.slug,
-          depth_ranges: [
-            { min_depth: 0, max_depth: 5 },
-            { min_depth: 5, max_depth: 15 },
-          ],
-          years: [2022],
-          measured_properties: [],
-        },
-      ].sort((a, b) => a.id.localeCompare(b.id)),
-    );
-    const [summary] = await sds.filterVector(entityManager, filter);
-    expect(summary).not.toHaveProperty('depth_ranges');
-    expect(summary).not.toHaveProperty('years');
-    expect(
-      await sds.filterVectorBuckets(entityManager, await makeFilter(entityManager, bboxPolygon, { data_types: [GISDataType.RASTER] })),
-    ).toEqual([]);
-  });
-
   describe('filterVectorLayers', () => {
     // Layer 0-10 carries prop_a, Layer 10-20 carries prop_b, both sampled on 2021-01-01; the Dataset spans 0-20 and 2021
     const addTwoPropertyDataset = () =>

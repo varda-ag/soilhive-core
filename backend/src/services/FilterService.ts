@@ -29,6 +29,7 @@ import { CACHE_TTL_SPATIAL_MS, cachedCompute } from '../utils/query-cache';
 import { DaiPointRow, getDaiPointDataPrecomputed, isPrecomputableDaiParameters } from '../data-layer/DaiStats';
 import { GISDataType } from '../types/data';
 import { getEntityManager } from '../utils/data-source';
+import { vectorLayerId } from '../utils/filterLayers';
 import { listedDatasetStatuses, subjectOf } from '../utils/auth';
 
 const sds = new SoilDataStorage();
@@ -401,38 +402,24 @@ export default class FilterService {
     return [...vectorDatasets, ...rasterDatasets];
   };
 
-  /** The layers matching the filter: one record per vector Dataset, then one per matching Raster Layer. */
+  /** The Filter Layers of the filter: one per vector Dataset and Soil Property, then one per matching Raster Layer. */
   getLayers = async (requestData: RequestData, filterId: string): Promise<FilterLayer[]> => {
     const filter = await this.getFilterById(requestData, filterId);
     // As in getCoverage: LOADED Datasets too for an admin
     const statuses = listedDatasetStatuses(requestData.token);
     const pooledEntityManager = await getEntityManager();
-    const [vectorDatasets, vectorBuckets, rasterLayers] = await Promise.all([
-      sds.filterVector(pooledEntityManager, filter, requestData.signal, statuses),
-      sds.filterVectorBuckets(pooledEntityManager, filter, requestData.signal, statuses),
+    const [vectorRows, rasterLayers] = await Promise.all([
+      sds.filterVectorLayers(pooledEntityManager, filter, requestData.signal, statuses),
       sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
     ]);
-    const bucketsById = new Map(vectorBuckets.map(buckets => [buckets.id, buckets]));
-    // filterVector gives one summary per Dataset, so its facets match /coverage
-    const vectorLayers: VectorFilterLayer[] = vectorDatasets
-      .map(ds => {
-        const buckets = bucketsById.get(ds.id);
-        const soilProperties = ds.soil_properties ?? [];
-        return {
-          dataset_id: ds.id,
-          dataset_name: ds.name,
-          data_type: ds.data_type as VectorFilterLayer['data_type'],
-          soil_properties: soilProperties,
-          min_depth: ds.min_depth ?? null,
-          max_depth: ds.max_depth ?? null,
-          min_sampling_date: ds.min_sampling_date ?? null,
-          max_sampling_date: ds.max_sampling_date ?? null,
-          depth_ranges: buckets?.depth_ranges ?? [],
-          years: buckets?.years ?? [],
-          procedures: proceduresOf(buckets?.measured_properties ?? [], soilProperties),
-        };
-      })
-      .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));
+    const vectorLayers: VectorFilterLayer[] = vectorRows
+      .map(({ soil_property, measured_properties, ...row }) => ({
+        id: vectorLayerId(row.dataset_id, soil_property),
+        ...row,
+        soil_properties: [soil_property] as [string],
+        procedures: proceduresOf(measured_properties, [soil_property]),
+      }))
+      .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name) || a.soil_properties[0].localeCompare(b.soil_properties[0]));
     return [...vectorLayers, ...rasterLayers];
   };
 

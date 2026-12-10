@@ -9,7 +9,6 @@ import { selectOverviewTable } from '../utils/raster';
 import { Capability } from '../types/enums';
 import {
   FilteredDatasetSummary,
-  VectorDatasetBuckets,
   VectorFilterLayerRow,
   FilteredDataset,
   FilterCriteria,
@@ -115,53 +114,6 @@ export default class SoilDataStorage {
       // horizons: row.horizons ? [new Set(...row.horizons.split(','))] : [],
       soil_properties: row.soil_properties ? [...new Set(row.soil_properties.split(','))] : [],
       dataset_layer_count: parseInt(row.dataset_layer_count),
-    }));
-  };
-
-  /**
-   * Per vector Dataset, the Standard Depth Ranges and the years its matching Layers overlap (effective
-   * depth and period): the DatasetLayers filterVector summarises. `statuses` as in filterVector.
-   */
-  filterVectorBuckets = async (
-    entityManager: EntityManager,
-    filter: DataFilter,
-    signal?: AbortSignal,
-    statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
-  ): Promise<VectorDatasetBuckets[]> => {
-    if (!mayMatchDatasetLayers(filter)) {
-      return [];
-    }
-    const { ctes, from, params } = await matchingDatasetLayersSql(
-      entityManager,
-      filter,
-      statuses,
-      effective => `STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
-          STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
-    );
-
-    const sql = `
-      ${ctes}
-      SELECT
-        ds.slug AS dataset_slug,
-        STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
-        STRING_AGG(DISTINCT base_agg.years, ',') AS years,
-        ds.variables_measured AS measured_properties
-      ${from}
-      GROUP BY ds.slug, ds.variables_measured
-    `;
-
-    const results = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
-      await transactionalEntityManager.query(SET_LOCAL_WORK_MEM_SQL);
-      return timed('filterVectorBuckets.query', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
-    });
-
-    // A Layer in no range or year gives an empty item
-    const numbers = (list: string | null): number[] => (list ?? '').split(',').filter(Boolean).map(Number);
-    return results.map(row => ({
-      id: row.dataset_slug,
-      depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
-      years: distinctSorted(numbers(row.years)),
-      measured_properties: row.measured_properties ?? [],
     }));
   };
 
@@ -1885,7 +1837,7 @@ const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
 
 /**
  * The DatasetLayers a Filter matches among vector Datasets in `statuses`: AOI, raster filters, depth,
- * period, property, licence and visibility. Shared by filterVector and filterVectorBuckets, so both
+ * period, property, licence and visibility. Shared by filterVector and filterVectorLayers, so both
  * read the same Layers. `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
  * the `aggregates` built from the effective Layer bounds, over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
  * rows of the matching Datasets, joined to `ds` and `license`. With `bySoilProperty`, base_agg has one

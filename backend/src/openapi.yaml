@@ -2412,8 +2412,9 @@ paths:
       x-eov-operation-id: getDataFilterLayers
       summary: Lists the layers matching the filter
       description: >-
-        One `vector` record per point or polygonal dataset matching the filter, sorted by dataset name,
-        then one `raster` record per Raster Layer matching the filter: the layers the coverage counts.
+        The Filter Layers: one `vector` record per point or polygonal dataset and soil property matching
+        the filter, sorted by dataset name then soil property, then one `raster` record per Raster Layer
+        matching the filter: the data the coverage counts.
         PUBLISHED datasets, and LOADED ones too for a data-admin, super-admin or internal-request caller,
         as the coverage does.
       tags:
@@ -2423,7 +2424,7 @@ paths:
         - {}
       responses:
         '200':
-          description: The vector datasets, then the Raster Layers, matching the filter
+          description: The vector Filter Layers, then the Raster Layers, matching the filter
           content:
             application/json:
               schema:
@@ -4082,6 +4083,7 @@ components:
     VectorFilterLayer:
       type: object
       required:
+        - id
         - dataset_id
         - dataset_name
         - data_type
@@ -4094,6 +4096,10 @@ components:
         - years
         - procedures
       properties:
+        id:
+          type: string
+          description: >-
+            Opaque Filter Layer identifier: store it and send it back as it is, never build or split it
         dataset_id:
           type: string
           description: Dataset identifier (slug)
@@ -4104,25 +4110,35 @@ components:
           enum: [point, polygonal]
         soil_properties:
           type: array
+          minItems: 1
+          maxItems: 1
           items:
             type: string
-          description: Slugs of the soil properties the Dataset has that match the filter
+          description: The slug of the record's soil property, as a one-item list like a raster record's
         min_depth:
           type: number
           nullable: true
-          description: Smallest minimum depth (cm) of the matching layers; a layer with none takes its dataset's
+          description: >-
+            Smallest minimum depth (cm) of the matching layers carrying the soil property; a layer with none takes its
+            dataset's
         max_depth:
           type: number
           nullable: true
-          description: Largest maximum depth (cm) of the matching layers; a layer with none takes its dataset's
+          description: >-
+            Largest maximum depth (cm) of the matching layers carrying the soil property; a layer with none takes its
+            dataset's
         min_sampling_date:
           type: string
           nullable: true
-          description: Earliest sampling date of the matching layers; a layer with none takes its dataset's reference period
+          description: >-
+            Earliest sampling date of the matching layers carrying the soil property; a layer with none takes its
+            dataset's reference period
         max_sampling_date:
           type: string
           nullable: true
-          description: Latest sampling date of the matching layers; a layer with none takes its dataset's reference period
+          description: >-
+            Latest sampling date of the matching layers carrying the soil property; a layer with none takes its
+            dataset's reference period
         depth_ranges:
           type: array
           description: >-
@@ -4150,7 +4166,7 @@ components:
         procedures:
           type: array
           description: >-
-            Slugs, sorted, of the procedures the Dataset measures soil_properties with. Taken from the Dataset's measured
+            Slugs, sorted, of the procedures the Dataset measures the soil property with. Taken from the Dataset's measured
             properties, so over all its data: not narrowed by the filter's area, depth or dates
           items:
             type: string

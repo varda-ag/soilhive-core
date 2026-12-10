@@ -204,6 +204,10 @@ _Avoid_: Raster load (the Dataset-scoped orchestration above it), conversion or 
 The catalog record for one Band of one raster File within a Dataset, carrying that Band's soil property, depth range, reference period, resolution, nodata marker, **Spatial extent** and footprints. The raster counterpart of a DatasetLayer, and identified by the pair (File, Band) — a File and Band together have at most one Raster Layer. Unlike a Layer, a Raster Layer holds no Observations: its measurements stay in the File's pixels, which is why the File must survive the Raster Load.
 _Avoid_: Layer (the soil data depth/date slice), Band (the pixel plane a Raster Layer points at), raster dataset (a Dataset, not a Raster Layer)
 
+**Filter Layer**:
+What `/data-filters/{id}/layers` lists and the map draws: one Raster Layer, or one vector Dataset's Soil Property inside the Filter. Not a **Layer**. A vector Filter Layer is stored nowhere: its id is `<dataset slug>:<soil property slug>`, and its depth, dates and procedures are facets of the matching data, not part of its identity (ADR 0091).
+_Avoid_: Layer (the soil data depth/date slice), map layer, dataset layer
+
 **Long File**:
 A vector **File** with one row per measured value, where a wide File has one column per **Soil Property**. Which columns hold the property code, the value, the unit and the procedure fields is set in its column mapping; a Long File that names no property gets one **Soil Property** for the whole File. It is staged as it is and pivoted into the same staging table a wide File gets, so cleaning, the Preview table and the **Bulk Load** treat both alike (ADR 0081). For a categorical Soil Property its value column holds the class code, as the loader stores it; a column of class labels next to it is not loaded.
 _Avoid_: Tall file, narrow file, export format (an Export Bundle is one kind of Long File, not the definition)

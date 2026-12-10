@@ -766,28 +766,56 @@ describe('Testing /data-filters routes', () => {
       ).dataset;
     const postFilter = async (parameters: object = {}, geometries: object[] = [rasterPolygon]) =>
       (await request(app).post('/data-filters').send({ parameters, geometries })).body.id as string;
-    // The vector record /layers should give for a Dataset: its /coverage entry's facets
-    const vectorRecordOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {
+    type VectorRecord = {
+      dataset_id: string;
+      soil_properties: string[];
+      min_depth: number | null;
+      max_depth: number | null;
+      min_sampling_date: string | null;
+      max_sampling_date: string | null;
+    };
+    // A date as latestEnding compares it: a partial date ends after every full date it holds
+    const endKey = (date: string) => date.padEnd(10, '-99-99');
+    const earliest = (dates: (string | null)[]) => dates.filter(d => d !== null).sort()[0] ?? null;
+    const latest = (dates: (string | null)[]) =>
+      dates.filter(d => d !== null).sort((a, b) => endKey(b!).localeCompare(endKey(a!)))[0] ?? null;
+    const bounds = (values: (number | null)[], pick: (...n: number[]) => number) => {
+      const numbers = values.filter(v => v !== null) as number[];
+      return numbers.length > 0 ? pick(...numbers) : null;
+    };
+    // The vector records of a Dataset rolled up as its /coverage entry: the union of their properties, the outer bounds
+    const rollupOf = (records: VectorRecord[], slug: string) => {
+      const own = records.filter(record => record.dataset_id === slug);
+      return {
+        soil_properties: own.flatMap(record => record.soil_properties).sort(),
+        min_depth: bounds(
+          own.map(record => record.min_depth),
+          Math.min,
+        ),
+        max_depth: bounds(
+          own.map(record => record.max_depth),
+          Math.max,
+        ),
+        min_sampling_date: earliest(own.map(record => record.min_sampling_date)),
+        max_sampling_date: latest(own.map(record => record.max_sampling_date)),
+      };
+    };
+    const coverageFacetsOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {
       const ds = coverageDatasets.find(d => d.id === slug)!;
       return {
-        dataset_id: ds.id,
-        dataset_name: ds.name,
-        data_type: ds.data_type,
-        soil_properties: expect.arrayContaining(ds.soil_properties!),
+        soil_properties: [...ds.soil_properties!].sort(),
         min_depth: ds.min_depth,
         max_depth: ds.max_depth,
         min_sampling_date: ds.min_sampling_date,
         max_sampling_date: ds.max_sampling_date,
-        // Not on /coverage: see the depth_ranges, years and procedures tests
-        depth_ranges: expect.any(Array),
-        years: expect.any(Array),
-        procedures: expect.any(Array),
       };
     };
 
-    it('lists one vector record per vector Dataset, then the raster layers coverage counts', async () => {
-      const point = await addVectorDataset(70, GISDataType.POINT);
-      const polygonal = await addVectorDataset(71, GISDataType.POLYGONAL);
+    it('lists one vector record per vector Dataset and Soil Property, then the raster layers coverage counts', async () => {
+      // Each: a 0-10 Layer carrying a_<id> and a 10-20 Layer carrying b_<id>
+      const twoProperties = (id: number) => ({ depthLayers: 2, soilPropertyNames: [`a_${id}`, `b_${id}`] });
+      const point = await addVectorDataset(70, GISDataType.POINT, twoProperties(70));
+      const polygonal = await addVectorDataset(71, GISDataType.POLYGONAL, twoProperties(71));
       const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
       const id = await postFilter();
 
@@ -795,12 +823,30 @@ describe('Testing /data-filters routes', () => {
       const coverage = await request(app).get(`/data-filters/${id}/coverage`);
 
       const rasterCount = coverage.body.datasets.find((ds: FilteredDatasetSummary) => ds.id === layer.dataset.slug).raster_layer_count;
-      expect(res.body.slice(0, 2)).toEqual([
-        vectorRecordOf(coverage.body.datasets, point.slug),
-        vectorRecordOf(coverage.body.datasets, polygonal.slug),
+      const vectorRecord = (dataset: { slug: string; name: string }, dataType: GISDataType, soilProperty: string, minDepth: number) => ({
+        id: `${dataset.slug}:${soilProperty}`,
+        dataset_id: dataset.slug,
+        dataset_name: dataset.name,
+        data_type: dataType,
+        soil_properties: [soilProperty],
+        min_depth: minDepth,
+        max_depth: minDepth + 10,
+        min_sampling_date: expect.any(String),
+        max_sampling_date: expect.any(String),
+        depth_ranges: expect.any(Array),
+        years: expect.any(Array),
+        procedures: [],
+      });
+      expect(res.body.slice(0, 4)).toEqual([
+        vectorRecord(point, GISDataType.POINT, 'a_70', 0),
+        vectorRecord(point, GISDataType.POINT, 'b_70', 10),
+        vectorRecord(polygonal, GISDataType.POLYGONAL, 'a_71', 0),
+        vectorRecord(polygonal, GISDataType.POLYGONAL, 'b_71', 10),
       ]);
-      expect(res.body[0]).toMatchObject({ dataset_id: point.slug, data_type: GISDataType.POINT });
-      const rasterRecords = res.body.slice(2);
+      for (const slug of [point.slug, polygonal.slug]) {
+        expect(rollupOf(res.body.slice(0, 4), slug)).toEqual(coverageFacetsOf(coverage.body.datasets, slug));
+      }
+      const rasterRecords = res.body.slice(4);
       expect(rasterRecords).toHaveLength(rasterCount);
       expect(rasterRecords).toContainEqual(
         expect.objectContaining({
@@ -841,16 +887,17 @@ describe('Testing /data-filters routes', () => {
       expect(res.body).toEqual([expect.objectContaining({ dataset_id: point.slug, data_type: GISDataType.POINT })]);
     });
 
-    it('narrows the depth range and properties of a vector record to the max_depth criterion', async () => {
+    it('lists only the Soil Properties of the Layers the max_depth criterion keeps, each with its own depth', async () => {
       // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
       const dataset = await addVectorDataset(75, GISDataType.POINT, { depthLayers: 3, soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'] });
       const id = await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] });
 
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
 
-      expect(res.body).toHaveLength(1);
-      expect(res.body[0]).toMatchObject({ dataset_id: dataset.slug, min_depth: 0, max_depth: 20 });
-      expect([...res.body[0].soil_properties].sort()).toEqual(['prop_a', 'prop_b']);
+      expect(res.body).toEqual([
+        expect.objectContaining({ id: `${dataset.slug}:prop_a`, soil_properties: ['prop_a'], min_depth: 0, max_depth: 10 }),
+        expect.objectContaining({ id: `${dataset.slug}:prop_b`, soil_properties: ['prop_b'], min_depth: 10, max_depth: 20 }),
+      ]);
     });
 
     it('lists the procedures the Dataset measures its matching soil properties with, from its measured properties', async () => {
@@ -872,9 +919,13 @@ describe('Testing /data-filters routes', () => {
         .get(`/data-filters/${await postFilter({ data_types: [GISDataType.POINT] })}/layers`)
         .expect(StatusCodes.OK);
 
-      // prop_c is out of the depth criterion, so its proc-z is too; the pair with no procedure gives none
-      expect(narrowed.body).toEqual([expect.objectContaining({ dataset_id: dataset.slug, procedures: ['proc-x', 'proc-y'] })]);
-      expect(all.body).toEqual([expect.objectContaining({ dataset_id: dataset.slug, procedures: ['proc-x', 'proc-y', 'proc-z'] })]);
+      // Each record has the procedures of its own property; the pair with no procedure gives none
+      const propA = expect.objectContaining({ id: `${dataset.slug}:prop_a`, procedures: ['proc-x'] });
+      const propB = expect.objectContaining({ id: `${dataset.slug}:prop_b`, procedures: ['proc-x', 'proc-y'] });
+      const propC = expect.objectContaining({ id: `${dataset.slug}:prop_c`, procedures: ['proc-z'] });
+      // prop_c is out of the depth criterion, so its record is too
+      expect(narrowed.body).toEqual([propA, propB]);
+      expect(all.body).toEqual([propA, propB, propC]);
     });
 
     it('gives an undated Layer the Dataset reference period, as coverage does', async () => {
@@ -886,7 +937,7 @@ describe('Testing /data-filters routes', () => {
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
       const coverage = await request(app).get(`/data-filters/${id}/coverage`);
 
-      expect(res.body).toEqual([vectorRecordOf(coverage.body.datasets, dataset.slug)]);
+      expect(rollupOf(res.body, dataset.slug)).toEqual(coverageFacetsOf(coverage.body.datasets, dataset.slug));
       expect(res.body[0].min_sampling_date).toMatch(/^2010-01-01/);
     });
 
