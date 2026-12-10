@@ -1,0 +1,170 @@
+import { describe, it, expect, beforeAll } from '@jest/globals';
+import { EntityManager } from 'typeorm';
+import { detectBandMapping } from '../../src/data-layer/BandMappingSuggestions';
+import { getEntityManager } from '../../src/utils/data-source';
+import {
+  addCategory,
+  addDataMapping,
+  addDataset,
+  addDatasetFileMapping,
+  addFile,
+  addProcedure,
+  addSoilProperty,
+  addUnitConversion,
+} from '../../src/utils/mock';
+import { GISDataType } from '../../src/types/data';
+import FileEntity from '../../src/entities/File';
+import DatasetEntity from '../../src/entities/Dataset';
+import DatasetFileMappingEntity from '../../src/entities/DatasetFileMapping';
+import SoilPropertyEntity from '../../src/entities/SoilProperty';
+import { RasterFileMetadata } from '../../src/interfaces/File';
+
+const rasterMetadata = (bandCount: number): RasterFileMetadata => ({
+  is_raster: true,
+  size: [10, 10],
+  band_count: bandCount,
+  raster_bands: Array.from({ length: bandCount }, (_, i) => ({ band_number: i + 1, data_type: 'Float32' })),
+});
+
+describe('detectBandMapping', () => {
+  let em: EntityManager;
+
+  beforeAll(async () => {
+    em = await getEntityManager();
+  });
+
+  const property = async (name: string) => addSoilProperty(`${name} ${Date.now()}`, (await addCategory(`cat_${name.toLowerCase()}`)).id);
+
+  /** A raster File already mapped in a Dataset; returns its Dataset File Mapping. */
+  const mapped = async (
+    name: string,
+    mapping: object,
+    {
+      bandCount = 1,
+      gisDatatype = GISDataType.RASTER,
+      updatedAt,
+    }: { bandCount?: number; gisDatatype?: GISDataType; updatedAt?: string } = {},
+  ): Promise<DatasetFileMappingEntity> => {
+    const file = await addFile(name);
+    await em.update(FileEntity, file.id, { metadata: rasterMetadata(bandCount) });
+    const dataset = await addDataset(`ds-${name}-${Date.now()}`, [0, 0, 30, 60], gisDatatype);
+    const dataMapping = await addDataMapping(mapping);
+    const dfm = await addDatasetFileMapping(dataset.id, dataMapping.id);
+    dfm.file_id = file.id;
+    await dfm.save();
+    if (updatedAt) await em.query(`UPDATE dataset_file_mappings SET updated_at = $1 WHERE id = $2`, [updatedAt, dfm.id]);
+    return dfm;
+  };
+
+  it('suggests the property, conversion and procedure of the same band of an earlier File of the series, and nothing else', async () => {
+    const clay = await property('Clay');
+    const conversion = await addUnitConversion(clay.id, 'g/kg');
+    const procedure = await addProcedure();
+    await mapped('clay_0-5cm_mean.tif', {
+      '1': {
+        property_id: clay.slug,
+        conversion_id: conversion.slug,
+        procedure_id: procedure.slug,
+        min_depth: 0,
+        max_depth: 5,
+        reference_period_start: '2010',
+        layer_description: 'Clay',
+        additional_resources: [{ file_id: 'manual' }],
+      },
+    });
+
+    expect(await detectBandMapping(em, 'clay_5-15cm_mean.tif', 1)).toEqual({
+      '1': { property_id: clay.slug, conversion_id: conversion.slug, procedure_id: procedure.slug },
+    });
+  });
+
+  it('matches names that differ only in numbers, whatever their case and extension', async () => {
+    const soc = await property('SOC');
+    await mapped('SOC_Tile_03.TIF', { '1': { property_id: soc.slug, conversion_id: null, min_depth: 0, max_depth: 30 } });
+
+    expect(await detectBandMapping(em, 'soc_tile_17.tiff', 1)).toEqual({
+      '1': { property_id: soc.slug, conversion_id: null, procedure_id: null },
+    });
+    expect(await detectBandMapping(em, 'soc_tile_17_extra.tif', 1)).toEqual({});
+    expect(await detectBandMapping(em, 'clay_tile_17.tif', 1)).toEqual({});
+  });
+
+  it('takes each band from the newest mapping that names it', async () => {
+    const ph = await property('pH');
+    const sd = await property('SD');
+    const clay = await property('Clay');
+    await mapped(
+      'ph_2010.tif',
+      { '1': { property_id: clay.slug, conversion_id: null }, '2': { property_id: sd.slug, conversion_id: null } },
+      {
+        bandCount: 2,
+        updatedAt: '2020-01-01',
+      },
+    );
+    await mapped('ph_2015.tif', { '1': { property_id: ph.slug, conversion_id: null } }, { bandCount: 2, updatedAt: '2024-01-01' });
+
+    expect(await detectBandMapping(em, 'ph_2020.tif', 2)).toEqual({
+      '1': { property_id: ph.slug, conversion_id: null, procedure_id: null },
+      '2': { property_id: sd.slug, conversion_id: null, procedure_id: null },
+    });
+  });
+
+  it('only reads a File with the same number of bands', async () => {
+    const clay = await property('Clay');
+    await mapped('clay_0-5cm.tif', { '1': { property_id: clay.slug, conversion_id: null } }, { bandCount: 2 });
+
+    expect(await detectBandMapping(em, 'clay_5-15cm.tif', 1)).toEqual({});
+  });
+
+  it('only reads raster Datasets', async () => {
+    const clay = await property('Clay');
+    await mapped('clay_0-5cm.tif', { '1': { property_id: clay.slug, conversion_id: null } }, { gisDatatype: GISDataType.POINT });
+
+    expect(await detectBandMapping(em, 'clay_5-15cm.tif', 1)).toEqual({});
+  });
+
+  it('leaves out a deleted File or Dataset', async () => {
+    const clay = await property('Clay');
+    const deletedFile = await mapped('clay_0-5cm.tif', { '1': { property_id: clay.slug, conversion_id: null } });
+    await em.softDelete(FileEntity, deletedFile.file_id!);
+    const deletedDataset = await mapped('clay_5-15cm.tif', { '1': { property_id: clay.slug, conversion_id: null, min_depth: 5 } });
+    await em.softDelete(DatasetEntity, deletedDataset.dataset_id!);
+
+    expect(await detectBandMapping(em, 'clay_15-30cm.tif', 1)).toEqual({});
+  });
+
+  it("only reads a File's Current Dataset File Mapping", async () => {
+    const clay = await property('Clay');
+    const sand = await property('Sand');
+    const superseded = await mapped(
+      'clay_0-5cm.tif',
+      { '1': { property_id: sand.slug, conversion_id: null } },
+      { updatedAt: '2020-01-01' },
+    );
+    const current = await addDatasetFileMapping(
+      superseded.dataset_id!,
+      (await addDataMapping({ '1': { property_id: clay.slug, conversion_id: null } })).id,
+    );
+    current.file_id = superseded.file_id!;
+    await current.save();
+
+    expect(await detectBandMapping(em, 'clay_5-15cm.tif', 1)).toEqual({
+      '1': { property_id: clay.slug, conversion_id: null, procedure_id: null },
+    });
+  });
+
+  it('gives a renamed property its current slug, and passes over a deleted one for an older mapping', async () => {
+    const renamed = await property('Silt');
+    const deleted = await property('Loam');
+    await mapped('silt_0-5cm.tif', { '1': { property_id: renamed.slug, conversion_id: null } }, { updatedAt: '2020-01-01' });
+    await mapped('silt_5-15cm.tif', { '1': { property_id: deleted.slug, conversion_id: null } }, { updatedAt: '2024-01-01' });
+    await em.update(SoilPropertyEntity, renamed.id, { property_name: `Silt renamed ${Date.now()}` });
+    await em.softDelete(SoilPropertyEntity, deleted.id);
+    const current = await em.findOneByOrFail(SoilPropertyEntity, { id: renamed.id });
+    expect(current.slug).not.toBe(renamed.slug);
+
+    expect(await detectBandMapping(em, 'silt_15-30cm.tif', 1)).toEqual({
+      '1': { property_id: current.slug, conversion_id: null, procedure_id: null },
+    });
+  });
+});

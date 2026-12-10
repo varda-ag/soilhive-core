@@ -1,5 +1,5 @@
 /**
- * Suggested values for the raster mapping step (backend/docs/raster-band-suggestions-plan.md, step 1).
+ * Suggested values for the raster mapping step.
  *
  * A Band Mapping is keyed by band number, so the vector way of suggesting a mapping — the same
  * column name was mapped before — has nothing to match on. What a raster File does have is its
@@ -248,8 +248,11 @@ const savedEntry = (saved: DataMappingObject | undefined, bandKey: number): Prop
  * entry, and rows of loaded Files, get none.
  *
  * Per field, the first source with a value wins:
- * - property, unit, laboratory method, description, additional resources: the same band of
- *   another File of the series in this Dataset; for the property, then the File's name;
+ * - property, unit, laboratory method: the same band of another File of the series in this
+ *   Dataset; then the same band of a File of the series in another Dataset (the File's
+ *   `detected_band_mapping`, step 2); for the property, then the File's name. The unit and laboratory
+ *   method always come from the source the property came from;
+ * - description: the same band of another File of the series in this Dataset;
  * - depth: the File's name; then the other File, only when neither name holds a depth;
  * - reference period: the File's name; then the other File.
  *
@@ -297,13 +300,16 @@ export function suggestBandMappings({
     // nothing about each band.
     const band = file.metadata.raster_bands.find(b => b.band_number === row.bandKey);
     const fromName = facts.bandCount === 1 ? propertyFromName(nameStem(file.name), properties, !!band?.category_labels) : null;
-    const conceptId = fromSeries?.property_id ?? fromName;
+    // What the same band of the series was mapped to in another Dataset, found by the backend at upload
+    const fromOtherDataset = file.metadata.detected_band_mapping?.[String(row.bandKey)];
+    const detected = fromOtherDataset && properties.some(p => p.id === fromOtherDataset.property_id) ? fromOtherDataset : null;
+    // The unit and procedure only come along with the property of the same source
+    const propertySource = fromSeries?.property_id ? fromSeries : detected;
+    const conceptId = propertySource?.property_id ?? fromName;
     if (conceptId && depth) {
       suggestion.conceptId = conceptId;
-      if (fromSeries?.property_id) {
-        if (fromSeries.conversion_id) suggestion.unitId = fromSeries.conversion_id;
-        if (fromSeries.procedure_id) suggestion.procedureId = fromSeries.procedure_id;
-      }
+      if (propertySource?.conversion_id) suggestion.unitId = propertySource.conversion_id;
+      if (propertySource?.procedure_id) suggestion.procedureId = propertySource.procedure_id;
     }
 
     const referencePeriod =

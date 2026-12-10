@@ -255,4 +255,52 @@ describe('suggestBandMappings', () => {
     const files = [file('f1', 'clay_0-30.tif'), file('f2', 'clay_30-60.tif')];
     expect(suggest(files, { f1: { '1': { property_id: 'clay' } } }, ['f2'])).toEqual({});
   });
+
+  describe('from another Dataset (detected_band_mapping)', () => {
+    const detected = (
+      f: FileDescriptor,
+      mapping: Record<string, { property_id: string; conversion_id: string | null; procedure_id: string | null }>,
+    ) => {
+      if (f.metadata?.is_raster) f.metadata.detected_band_mapping = mapping;
+      return f;
+    };
+
+    it('fills the property, unit and laboratory method of each band of a multi-band File', () => {
+      const f = detected(file('f1', 'stack_0-30cm.tif', 2), {
+        '1': { property_id: 'clay', conversion_id: 'pct', procedure_id: 'proc-1' },
+        '2': { property_id: 'soil-organic-carbon', conversion_id: null, procedure_id: null },
+      });
+      expect(suggest([f])).toEqual({
+        'stack_0-30cm.tif#1': { conceptId: 'clay', unitId: 'pct', procedureId: 'proc-1', minDepth: '0', maxDepth: '30' },
+        'stack_0-30cm.tif#2': { conceptId: 'soil-organic-carbon', minDepth: '0', maxDepth: '30' },
+      });
+    });
+
+    it('comes after this Dataset, and the unit and method come with the property', () => {
+      const saved = { f1: { '1': { property_id: 'soil-organic-carbon' } } };
+      const f2 = detected(file('f2', 'clay_5-15cm.tif'), { '1': { property_id: 'clay', conversion_id: 'pct', procedure_id: 'proc-1' } });
+      expect(suggest([file('f1', 'clay_0-5cm.tif'), f2], saved)['clay_5-15cm.tif#1']).toEqual({
+        conceptId: 'soil-organic-carbon',
+        minDepth: '5',
+        maxDepth: '15',
+      });
+    });
+
+    it('comes before the name', () => {
+      const f = detected(file('f1', 'clay_0-5cm.tif'), { '1': { property_id: 'ph-h2o', conversion_id: null, procedure_id: null } });
+      expect(suggest([f])['clay_0-5cm.tif#1']).toMatchObject({ conceptId: 'ph-h2o' });
+    });
+
+    it('is passed over for a property the step does not offer', () => {
+      const f = detected(file('f1', 'clay_0-5cm.tif'), {
+        '1': { property_id: 'parent-property', conversion_id: 'pct', procedure_id: null },
+      });
+      expect(suggest([f])['clay_0-5cm.tif#1']).toEqual({ conceptId: 'clay', minDepth: '0', maxDepth: '5' });
+    });
+
+    it('gives no property without a valid depth', () => {
+      const f = detected(file('f1', 'stack.tif'), { '1': { property_id: 'clay', conversion_id: null, procedure_id: null } });
+      expect(suggest([f])).toEqual({});
+    });
+  });
 });

@@ -522,6 +522,15 @@ export interface RasterFileDescriptorMetadata extends FileGeoreferenceDescriptor
   size: [number, number]; // [width, height] in pixels
   band_count: number;
   raster_bands: FileRasterBandDescriptor[];
+  // By band number: what the same band of an earlier File of the series was mapped to in another
+  // raster Dataset, with current slugs. Set at upload; absent on older Files
+  detected_band_mapping?: Record<string, DetectedBandEntry>;
+}
+
+export interface DetectedBandEntry {
+  property_id: string;
+  conversion_id: string | null;
+  procedure_id: string | null;
 }
 
 export interface VectorFileDescriptorMetadata extends FileGeoreferenceDescriptorMetadata {

@@ -455,8 +455,7 @@ export function useRasterMappingStep(datasetId?: string) {
     [files],
   );
 
-  // Values for the rows with nothing saved, from the File names and the Dataset's other Band
-  // Mappings (backend/docs/raster-band-suggestions-plan.md, step 1).
+  // Values for the rows with nothing saved, from the File names and the Dataset's other Band Mappings
   const suggestions = useMemo(
     () =>
       suggestBandMappings({

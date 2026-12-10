@@ -3738,6 +3738,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RasterBandMetadata'
+        detected_band_mapping:
+          type: object
+          description: >
+            Set at upload: for each band, keyed by band number, what the same band of an earlier file of
+            the same series was mapped to in another raster dataset, with current slugs. A series is the
+            files whose names differ only in their numbers, with the same number of bands. The newest
+            mapping wins. A band no earlier mapping names is left out. Absent on older files.
+          additionalProperties:
+            type: object
+            properties:
+              property_id:
+                type: string
+                description: Soil property slug
+              conversion_id:
+                type: string
+                nullable: true
+                description: Unit conversion slug
+              procedure_id:
+                type: string
+                nullable: true
+                description: Procedure slug
+            required:
+              - property_id
+              - conversion_id
+              - procedure_id
       required:
         - is_raster
         - size
