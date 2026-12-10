@@ -134,17 +134,19 @@ describe('SoilDataStorage class', () => {
     it('gives one row per Soil Property of a vector Dataset, with its own bounds, depth ranges and years', async () => {
       const { dataset } = await addTwoPropertyDataset();
       const entityManager = await getEntityManager();
-      const measured = [{ soil_property_id: 'prop_a', procedure_id: 'proc-x' }];
-      await entityManager.getRepository(DatasetEntity).update(dataset.id, { measured_properties: measured });
+      await entityManager
+        .getRepository(DatasetEntity)
+        .update(dataset.id, { measured_properties: [{ soil_property_id: 'prop_a', procedure_id: 'proc-x' }] });
       const sds = new SoilDataStorage();
 
       const rows = await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon));
 
-      const common = { dataset_id: dataset.slug, dataset_name: dataset.name, data_type: GISDataType.POINT, measured_properties: measured };
+      const common = { dataset_id: dataset.slug, dataset_name: dataset.name, data_type: GISDataType.POINT };
       expect(bySoilProperty(rows)).toEqual([
         {
           ...common,
           soil_property: 'prop_a',
+          procedures: ['proc-x'],
           min_depth: 0,
           max_depth: 10,
           min_sampling_date: '2021-01-01',
@@ -158,6 +160,7 @@ describe('SoilDataStorage class', () => {
         {
           ...common,
           soil_property: 'prop_b',
+          procedures: [],
           min_depth: 10,
           max_depth: 20,
           min_sampling_date: '2021-01-01',
@@ -169,6 +172,31 @@ describe('SoilDataStorage class', () => {
           years: [2021],
         },
       ]);
+    });
+
+    it('gives each row only the procedures the Dataset measures its own Soil Property with, sorted', async () => {
+      const { dataset } = await addTwoPropertyDataset();
+      const entityManager = await getEntityManager();
+      await entityManager.getRepository(DatasetEntity).update(dataset.id, {
+        measured_properties: [
+          { soil_property_id: 'prop_a', procedure_id: 'proc-y' },
+          { soil_property_id: 'prop_b', procedure_id: 'proc-z' },
+          { soil_property_id: 'prop_a', procedure_id: 'proc-X' },
+          { soil_property_id: 'prop_a', procedure_id: 'proc-y' },
+          { soil_property_id: 'prop_b', procedure_id: null as unknown as string },
+          { soil_property_id: 'prop_c', procedure_id: 'proc-w' },
+        ],
+      });
+      const sds = new SoilDataStorage();
+
+      const rows = bySoilProperty(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
+
+      // As JS sorts: by code unit, so 'proc-X' before 'proc-y'
+      expect(rows.map(({ soil_property, procedures }) => ({ soil_property, procedures }))).toEqual([
+        { soil_property: 'prop_a', procedures: ['proc-X', 'proc-y'] },
+        { soil_property: 'prop_b', procedures: ['proc-z'] },
+      ]);
+      expect(rows.every(row => !('measured_properties' in row))).toBe(true);
     });
 
     it.each([

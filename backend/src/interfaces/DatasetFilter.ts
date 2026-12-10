@@ -1,7 +1,6 @@
 import { Polygon, MultiPolygon } from 'geojson';
 import { GISDataType, IngestionStatus } from '../types/data';
 import { SoilPropertyClasses } from './SoilProperty';
-import type { MeasuredProperty } from './Dataset';
 
 export interface FilterCriteria {
   data_types?: GISDataType[]; // Enum
@@ -65,8 +64,8 @@ export interface VectorFilterLayerRow {
   max_sampling_date: string | null;
   depth_ranges: DepthRange[];
   years: number[];
-  // The Dataset's (soil property, procedure) slug pairs, over all its data
-  measured_properties: MeasuredProperty[];
+  // Slugs, sorted, of the procedures the Dataset's measured properties pair with the Soil Property
+  procedures: string[];
 }
 
 export interface FilteredData {

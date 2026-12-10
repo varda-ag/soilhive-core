@@ -16,7 +16,6 @@ import {
   VectorFilterLayer,
   DataFilter,
 } from '../interfaces/DatasetFilter';
-import { MeasuredProperty } from '../interfaces/Dataset';
 import { RequestData } from '../interfaces/RequestData';
 import { ErrorResponse } from '../utils/error';
 import { mergeMin, mergeMax } from '../utils/utils';
@@ -90,13 +89,6 @@ export const derivedFilterNamespace = (source: DerivedFilterSource): string =>
 /** The key the stored `filter` jsonb names its source with, in place of geometries. */
 const derivedFilterSourceKey = (source: DerivedFilterSource): Record<string, string> =>
   'fileId' in source ? { source_file_id: source.fileId } : { source_raster_filter_id: source.rasterFilterId };
-
-/** The distinct procedure slugs, sorted, that `measured` pairs with one of `soilProperties`; a pair with no procedure gives none. */
-const proceduresOf = (measured: MeasuredProperty[], soilProperties: string[]): string[] => {
-  const wanted = new Set(soilProperties);
-  const procedures = measured.filter(pair => wanted.has(pair.soil_property_id) && pair.procedure_id).map(pair => pair.procedure_id);
-  return [...new Set(procedures)].sort();
-};
 
 export default class FilterService {
   insertUserGeometry = async (requestData: RequestData, geometry: Polygon | MultiPolygon): Promise<{ id: string; area: number }> => {
@@ -413,11 +405,10 @@ export default class FilterService {
       sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
     ]);
     const vectorLayers: VectorFilterLayer[] = vectorRows
-      .map(({ soil_property, measured_properties, ...row }) => ({
+      .map(({ soil_property, ...row }) => ({
         id: vectorLayerId(row.dataset_id, soil_property),
         ...row,
         soil_properties: [soil_property] as [string],
-        procedures: proceduresOf(measured_properties, [soil_property]),
       }))
       .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name) || a.soil_properties[0].localeCompare(b.soil_properties[0]));
     return [...vectorLayers, ...rasterLayers];

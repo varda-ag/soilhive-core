@@ -144,7 +144,13 @@ export default class SoilDataStorage {
         ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
         STRING_AGG(DISTINCT base_agg.years, ',') AS years,
-        ds.variables_measured AS measured_properties
+        -- The row's own procedures, so the Dataset's whole list is not sent once per property; C order as JS sorts
+        ARRAY(
+          SELECT DISTINCT (pair->>'procedure_id') COLLATE "C"
+          FROM jsonb_array_elements(ds.variables_measured) AS pair
+          WHERE pair->>'soil_property_id' = base_agg.soil_property AND pair->>'procedure_id' IS NOT NULL
+          ORDER BY 1
+        ) AS procedures
       ${from}
       GROUP BY ds.id, base_agg.soil_property
     `;
@@ -167,7 +173,7 @@ export default class SoilDataStorage {
       max_sampling_date: row.max_sampling_date,
       depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
       years: distinctSorted(numbers(row.years)),
-      measured_properties: row.measured_properties ?? [],
+      procedures: row.procedures,
     }));
   };
 
