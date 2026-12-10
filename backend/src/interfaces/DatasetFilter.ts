@@ -61,6 +61,23 @@ export interface VectorDatasetBuckets {
   measured_properties: MeasuredProperty[];
 }
 
+/** One Soil Property of a vector Dataset, over the Layers a Filter matches: a vector Filter Layer before it gets its id. */
+export interface VectorFilterLayerRow {
+  dataset_id: string; // the Dataset's slug
+  dataset_name: string;
+  data_type: GISDataType.POINT | GISDataType.POLYGONAL;
+  soil_property: string; // slug
+  // Effective values: the Dataset's when a Layer records none
+  min_depth: number | null;
+  max_depth: number | null;
+  min_sampling_date: string | null;
+  max_sampling_date: string | null;
+  depth_ranges: DepthRange[];
+  years: number[];
+  // The Dataset's (soil property, procedure) slug pairs, over all its data
+  measured_properties: MeasuredProperty[];
+}
+
 export interface FilteredData {
   datasets: FilteredDatasetSummary[];
   raster_filters: Record<string, number[]>;

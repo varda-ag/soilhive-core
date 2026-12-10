@@ -10,6 +10,7 @@ import { Capability } from '../types/enums';
 import {
   FilteredDatasetSummary,
   VectorDatasetBuckets,
+  VectorFilterLayerRow,
   FilteredDataset,
   FilterCriteria,
   FilteredRasterLayer,
@@ -158,6 +159,72 @@ export default class SoilDataStorage {
     const numbers = (list: string | null): number[] => (list ?? '').split(',').filter(Boolean).map(Number);
     return results.map(row => ({
       id: row.dataset_slug,
+      depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
+      years: distinctSorted(numbers(row.years)),
+      measured_properties: row.measured_properties ?? [],
+    }));
+  };
+
+  /**
+   * One row per (vector Dataset, Soil Property) with data matching the filter: its effective depth and
+   * period bounds, and the Standard Depth Ranges and years its matching Layers overlap. `statuses` as in filterVector.
+   */
+  filterVectorLayers = async (
+    entityManager: EntityManager,
+    filter: DataFilter,
+    signal?: AbortSignal,
+    statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
+  ): Promise<VectorFilterLayerRow[]> => {
+    if (!mayMatchDatasetLayers(filter)) {
+      return [];
+    }
+    const { ctes, from, params } = await matchingDatasetLayersSql(
+      entityManager,
+      filter,
+      statuses,
+      effective => `MIN(${effective.start}) AS min_sampling_date,
+          ${latestEnding(effective.stop)} AS max_sampling_date,
+          MIN(${effective.minDepth}) AS min_depth,
+          MAX(${effective.maxDepth}) AS max_depth,
+          STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
+          STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
+      { bySoilProperty: true },
+    );
+
+    const sql = `
+      ${ctes}
+      SELECT
+        ds.slug AS dataset_slug,
+        ds.name AS dataset_name,
+        ds.gis_datatype,
+        base_agg.soil_property,
+        MIN(base_agg.min_sampling_date) AS min_sampling_date,
+        ${latestEnding('base_agg.max_sampling_date')} AS max_sampling_date,
+        MIN(base_agg.min_depth) AS min_depth,
+        MAX(base_agg.max_depth) AS max_depth,
+        STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
+        STRING_AGG(DISTINCT base_agg.years, ',') AS years,
+        ds.variables_measured AS measured_properties
+      ${from}
+      GROUP BY ds.slug, ds.name, ds.gis_datatype, base_agg.soil_property, ds.variables_measured
+    `;
+
+    const results = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
+      await transactionalEntityManager.query(SET_LOCAL_WORK_MEM_SQL);
+      return timed('filterVectorLayers.query', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
+    });
+
+    // A Layer in no range or year gives an empty item
+    const numbers = (list: string | null): number[] => (list ?? '').split(',').filter(Boolean).map(Number);
+    return results.map(row => ({
+      dataset_id: row.dataset_slug,
+      dataset_name: row.dataset_name,
+      data_type: row.gis_datatype,
+      soil_property: row.soil_property,
+      min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
+      max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
+      min_sampling_date: row.min_sampling_date,
+      max_sampling_date: row.max_sampling_date,
       depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
       years: distinctSorted(numbers(row.years)),
       measured_properties: row.measured_properties ?? [],

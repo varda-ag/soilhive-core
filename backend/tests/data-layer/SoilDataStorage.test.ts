@@ -4,7 +4,14 @@ import * as turf from '@turf/turf';
 import { MultiPolygon, Polygon } from 'geojson';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
 import { getPolygonFromBbox } from '../../src/utils/geometry';
-import { addAssetToRasterLayer, addFile, addRasterData, addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
+import {
+  addAssetToRasterLayer,
+  addDatasetLayer,
+  addFile,
+  addRasterData,
+  addSyntheticData,
+  syntheticDataOptions,
+} from '../../src/utils/mock';
 import SoilDataStorage, {
   buildDatasetFilterClauses,
   getEnabledRasterFilterTables,
@@ -155,6 +162,128 @@ describe('SoilDataStorage class', () => {
     expect(
       await sds.filterVectorBuckets(entityManager, await makeFilter(entityManager, bboxPolygon, { data_types: [GISDataType.RASTER] })),
     ).toEqual([]);
+  });
+
+  describe('filterVectorLayers', () => {
+    // Layer 0-10 carries prop_a, Layer 10-20 carries prop_b, both sampled on 2021-01-01; the Dataset spans 0-20 and 2021
+    const addTwoPropertyDataset = () =>
+      addSyntheticData({ ...syntheticDataOptions, id: 1, depthLayers: 2, soilPropertyNames: ['prop_a', 'prop_b'] });
+    const bySoilProperty = <T extends { soil_property: string }>(rows: T[]): T[] =>
+      [...rows].sort((a, b) => a.soil_property.localeCompare(b.soil_property));
+
+    it('gives one row per Soil Property of a vector Dataset, with its own bounds, depth ranges and years', async () => {
+      const { dataset } = await addTwoPropertyDataset();
+      const entityManager = await getEntityManager();
+      const measured = [{ soil_property_id: 'prop_a', procedure_id: 'proc-x' }];
+      await entityManager.getRepository(DatasetEntity).update(dataset.id, { measured_properties: measured });
+      const sds = new SoilDataStorage();
+
+      const rows = await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon));
+
+      const common = { dataset_id: dataset.slug, dataset_name: dataset.name, data_type: GISDataType.POINT, measured_properties: measured };
+      expect(bySoilProperty(rows)).toEqual([
+        {
+          ...common,
+          soil_property: 'prop_a',
+          min_depth: 0,
+          max_depth: 10,
+          min_sampling_date: '2021-01-01',
+          max_sampling_date: '2021-01-01',
+          depth_ranges: [
+            { min_depth: 0, max_depth: 5 },
+            { min_depth: 5, max_depth: 15 },
+          ],
+          years: [2021],
+        },
+        {
+          ...common,
+          soil_property: 'prop_b',
+          min_depth: 10,
+          max_depth: 20,
+          min_sampling_date: '2021-01-01',
+          max_sampling_date: '2021-01-01',
+          depth_ranges: [
+            { min_depth: 5, max_depth: 15 },
+            { min_depth: 15, max_depth: 30 },
+          ],
+          years: [2021],
+        },
+      ]);
+    });
+
+    it.each([
+      [{ max_depth: 5 }, ['prop_a']],
+      [{ soil_properties: ['prop_b'] }, ['prop_b']],
+      [{ licenses: ['test_license_1'] }, ['prop_a', 'prop_b']],
+      [{ licenses: ['no_such_license'] }, []],
+      [{ data_types: [GISDataType.RASTER] }, []],
+    ])('keeps only the Soil Properties of the Layers that match %j', async (criteria, expected) => {
+      await addTwoPropertyDataset();
+      const entityManager = await getEntityManager();
+      const sds = new SoilDataStorage();
+
+      const rows = await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon, criteria as FilterCriteria));
+
+      expect(bySoilProperty(rows).map(row => row.soil_property)).toEqual(expected);
+    });
+
+    it('lists a LOADED Dataset only when its status is given', async () => {
+      const { dataset } = await addTwoPropertyDataset();
+      const entityManager = await getEntityManager();
+      await entityManager.getRepository(DatasetEntity).update(dataset.id, { status: IngestionStatus.LOADED });
+      const sds = new SoilDataStorage();
+      const filter = await makeFilter(entityManager, bboxPolygon);
+
+      expect(await sds.filterVectorLayers(entityManager, filter)).toEqual([]);
+      const rows = await sds.filterVectorLayers(entityManager, filter, undefined, [IngestionStatus.PUBLISHED, IngestionStatus.LOADED]);
+      expect(rows).toHaveLength(2);
+    });
+
+    it('gives an undated Layer the period of its Dataset', async () => {
+      const { dataset, soilProperties } = await addTwoPropertyDataset();
+      const entityManager = await getEntityManager();
+      await entityManager.query(
+        `UPDATE layers SET sampling_date = NULL
+         WHERE id IN (SELECT layer_id FROM dataset_layers WHERE dataset_id = $1 AND soil_property_id = $2)`,
+        [dataset.id, soilProperties[1]!.id],
+      );
+      const sds = new SoilDataStorage();
+
+      const [, propB] = bySoilProperty(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
+
+      expect(propB).toMatchObject({
+        soil_property: 'prop_b',
+        min_sampling_date: '2021-01-01',
+        max_sampling_date: '2021-12-31',
+        years: [2021],
+      });
+    });
+
+    it('counts a Layer carrying two Soil Properties for both', async () => {
+      const { dataset, features, soilProperties } = await addTwoPropertyDataset();
+      const entityManager = await getEntityManager();
+      // The 0-10 Layer also carries prop_b
+      const [{ layer_id }] = await entityManager.query(
+        `SELECT layer_id FROM dataset_layers WHERE dataset_id = $1 AND soil_property_id = $2 LIMIT 1`,
+        [dataset.id, soilProperties[0]!.id],
+      );
+      await addDatasetLayer(dataset.id, layer_id, features[0]!.id, soilProperties[1]!.id);
+      const sds = new SoilDataStorage();
+
+      const [propA, propB] = bySoilProperty(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
+
+      expect(propA).toMatchObject({ soil_property: 'prop_a', min_depth: 0, max_depth: 10 });
+      expect(propB).toMatchObject({
+        soil_property: 'prop_b',
+        min_depth: 0,
+        max_depth: 20,
+        depth_ranges: [
+          { min_depth: 0, max_depth: 5 },
+          { min_depth: 5, max_depth: 15 },
+          { min_depth: 15, max_depth: 30 },
+        ],
+      });
+    });
   });
 
   it('filterVectorDatasets should honor the visibility criterion', async () => {
