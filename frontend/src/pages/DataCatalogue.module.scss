@@ -92,9 +92,41 @@
   min-width: 0;
 }
 
-// A row of their own under the fields
-.Pills {
+// A line of its own under the search, as wide as the Data type field
+.License {
+  min-width: 0;
+
+  // One 1fr column of the 5.3fr line above, after its 3 gaps
+  @media screen and (min-width: $bp-desktop) {
+    grid-column: 1 / -1;
+    width: calc((100% - 3 * 16px) / 5.3);
+  }
+}
+
+// Under the fields: the pills, and "Show more filters" at the right end, on a line of its own when
+// the pills leave no room
+.PillsRow {
   grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.Pills {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.MoreFilters {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
 }
 
 .Message {

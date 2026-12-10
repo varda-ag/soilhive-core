@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { Dataset } from 'types/backend';
+import type { Dataset, License } from 'types/backend';
 import { catalogueFilterOptions, catalogueStats, publishedDatasets, toCatalogueDatasets } from 'utilities/dataCatalogue';
 import { useApiQuery } from './useApiQuery';
 import { useSoilProperties } from './useSoilProperties';
@@ -18,11 +18,20 @@ export function useCatalogueDatasets() {
     showErrorNotification: false,
   });
   const { data: soilProperties } = useSoilProperties();
+  // Names for the License filter's options
+  const { data: licenses } = useApiQuery<License[]>({
+    endpoint: '/licenses',
+    method: 'GET',
+    queryKey: ['licenses'],
+    enabled: true,
+    authenticate: false,
+    showErrorNotification: false,
+  });
 
   const published = useMemo(() => publishedDatasets(data), [data]);
   const datasets = useMemo(() => toCatalogueDatasets(published, soilProperties), [published, soilProperties]);
   const stats = useMemo(() => catalogueStats(published), [published]);
-  const filterOptions = useMemo(() => catalogueFilterOptions(datasets), [datasets]);
+  const filterOptions = useMemo(() => catalogueFilterOptions(datasets, licenses), [datasets, licenses]);
 
   return { datasets, stats, filterOptions, isLoading, isError };
 }

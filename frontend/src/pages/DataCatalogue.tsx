@@ -21,6 +21,7 @@ import {
   type CataloguePick,
 } from 'utilities/dataCatalogue';
 import ArrowDownIcon from 'assets/icons/dropdown-arrow-down-icon.svg?react';
+import FiltersIcon from 'assets/icons/filter2-icon.svg?react';
 
 import styles from './DataCatalogue.module.scss';
 
@@ -38,7 +39,11 @@ const TRACKED_FILTER_NAMES: Record<CatalogueFilterName, string> = {
   soilProperties: 'soil_property',
   dataTypes: 'data_type',
   access: 'data_access',
+  licenses: 'data_license',
 };
+
+// Sent by name, as on the map; the others by code
+const FILTERS_TRACKED_BY_NAME: CatalogueFilterName[] = ['soilProperties', 'licenses'];
 
 const namesOf = (codes: string[], options: CatalogueFilterOption[]) =>
   codes.map(code => options.find(option => option.code === code)?.name ?? code);
@@ -72,6 +77,8 @@ export default function DataCatalogue() {
   // In the order picked, as the pills show them
   const [picks, setPicks] = useState<CataloguePick[]>([]);
   const [visibleCount, setVisibleCount] = useState(CATALOGUE_PAGE_SIZE);
+  // "Show more filters" shows License for the rest of the visit
+  const [isLicenseShown, setIsLicenseShown] = useState(false);
   const { value: settledQuery } = useDebounce(query, SEARCH_TRACKING_DELAY_MS);
   const hasTyped = useRef(false);
 
@@ -101,8 +108,7 @@ export default function DataCatalogue() {
 
   const onFilterChange = (filter: CatalogueFilterName, selected: string | string[]) => {
     const next = Array.isArray(selected) ? selected : [selected];
-    // Soil properties are sent by name, as on the map; data types and access by code
-    const names = (codes: string[]) => (filter === 'soilProperties' ? namesOf(codes, filterOptions.soilProperties) : codes);
+    const names = (codes: string[]) => (FILTERS_TRACKED_BY_NAME.includes(filter) ? namesOf(codes, filterOptions[filter]) : codes);
     trackFilterChange(ANALYTICS_EVENTS.CATALOGUE_FILTER_CHANGE, TRACKED_FILTER_NAMES[filter], names(filters[filter]), names(next));
     setPicks(current => updatePicks(current, filter, next));
     setVisibleCount(CATALOGUE_PAGE_SIZE);
@@ -118,6 +124,8 @@ export default function DataCatalogue() {
   };
 
   const hasFailed = isError && !datasets.length;
+  // None while loading or failed, or with no license to offer
+  const showsMoreFiltersButton = !isLicenseShown && !!filterOptions.licenses.length;
 
   return (
     <div ref={pageRef} className={styles.Page}>
@@ -174,7 +182,34 @@ export default function DataCatalogue() {
             showSelectedCheckIcon
             onChange={selected => onFilterChange('access', selected)}
           />
-          <SelectionPills className={styles.Pills} variant="outlined" selections={pills} onRemove={onPillRemove} />
+          {isLicenseShown && (
+            <Dropdown
+              className={styles.License}
+              name="licenses"
+              options={filterOptions.licenses}
+              value={filters.licenses}
+              placeholder={t('filters.license')}
+              menuMinWidth={FILTER_MENU_MIN_WIDTH}
+              isMultiselect
+              showSelectedCheckIcon
+              onChange={selected => onFilterChange('licenses', selected)}
+            />
+          )}
+          {(!!pills.length || showsMoreFiltersButton) && (
+            <div className={styles.PillsRow}>
+              <SelectionPills className={styles.Pills} variant="outlined" selections={pills} onRemove={onPillRemove} />
+              {showsMoreFiltersButton && (
+                <Button
+                  className={styles.MoreFilters}
+                  type="tertiary"
+                  dataTestId="sh-catalogue-more-filters"
+                  onClick={() => setIsLicenseShown(true)}
+                >
+                  <FiltersIcon aria-hidden /> {t('show_more_filters')}
+                </Button>
+              )}
+            </div>
+          )}
         </section>
 
         {hasFailed && <p className={styles.Message}>{t('load_error')}</p>}

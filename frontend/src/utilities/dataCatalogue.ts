@@ -1,5 +1,5 @@
 import { DATA_ACCESS_ITEMS, DATA_TYPE_ITEMS } from 'configuration/filters';
-import { IngestionStatus, type BoundingBox, type Dataset, type SoilProperty } from 'types/backend';
+import { IngestionStatus, type BoundingBox, type Dataset, type License, type SoilProperty } from 'types/backend';
 import { htmlToText } from 'utilities/htmlToText';
 
 export const CATALOGUE_PAGE_SIZE = 5;
@@ -17,6 +17,8 @@ export interface CatalogueDataset {
   dataType: string | null;
   dataTypeLabel: string | null;
   soilProperties: CatalogueSoilProperty[];
+  // License slugs: the Dataset's own list, which a load fills from its Layers
+  licenses: string[];
   bbox: BoundingBox | null;
   isPrivate: boolean;
   // Everything the card shows, lowercased and without accents
@@ -28,9 +30,10 @@ export interface CatalogueFilters {
   soilProperties: string[];
   dataTypes: string[];
   access: string[];
+  licenses: string[];
 }
 
-export const NO_CATALOGUE_FILTERS: CatalogueFilters = { soilProperties: [], dataTypes: [], access: [] };
+export const NO_CATALOGUE_FILTERS: CatalogueFilters = { soilProperties: [], dataTypes: [], access: [], licenses: [] };
 
 export type CatalogueFilterName = keyof CatalogueFilters;
 
@@ -49,6 +52,7 @@ export interface CatalogueFilterOptions {
   soilProperties: CatalogueFilterOption[];
   dataTypes: CatalogueFilterOption[];
   access: CatalogueFilterOption[];
+  licenses: CatalogueFilterOption[];
 }
 
 export interface CatalogueStats {
@@ -77,7 +81,8 @@ export function publishedDatasets(datasets: Dataset[] | undefined): Dataset[] {
 export function toCatalogueDatasets(datasets: Dataset[], allSoilProperties: SoilProperty[] = []): CatalogueDataset[] {
   return datasets
     .map(dataset => {
-      const propertyIds = new Set(dataset.measured_properties?.map(property => property.soil_property_id));
+      // Some older Datasets hold null entries, here and in licenses
+      const propertyIds = new Set(dataset.measured_properties?.filter(Boolean).map(property => property.soil_property_id));
       const soilProperties = allSoilProperties
         .filter(property => propertyIds.has(property.id))
         .map(property => ({ id: property.id, name: property.property_name }));
@@ -98,6 +103,7 @@ export function toCatalogueDatasets(datasets: Dataset[], allSoilProperties: Soil
         dataType: dataset.gis_datatype ?? null,
         dataTypeLabel,
         soilProperties,
+        licenses: dataset.licenses?.filter(Boolean) ?? [],
         bbox: dataset.bbox ?? null,
         isPrivate: dataset.visibility === 'private',
         searchText,
@@ -121,7 +127,8 @@ export function filterCatalogue(datasets: CatalogueDataset[], filters: Catalogue
     dataset =>
       (!filters.soilProperties.length || dataset.soilProperties.some(property => filters.soilProperties.includes(property.id))) &&
       (!filters.dataTypes.length || (!!dataset.dataType && filters.dataTypes.includes(dataset.dataType))) &&
-      (!filters.access.length || filters.access.includes(accessOf(dataset))),
+      (!filters.access.length || filters.access.includes(accessOf(dataset))) &&
+      (!filters.licenses.length || dataset.licenses.some(license => filters.licenses.includes(license))),
   );
 }
 
@@ -133,21 +140,25 @@ export function updatePicks(picks: CataloguePick[], filter: CatalogueFilterName,
 }
 
 export function filtersOf(picks: CataloguePick[]): CatalogueFilters {
-  const filters: CatalogueFilters = { soilProperties: [], dataTypes: [], access: [] };
+  const filters: CatalogueFilters = { soilProperties: [], dataTypes: [], access: [], licenses: [] };
   picks.forEach(pick => filters[pick.filter].push(pick.code));
   return filters;
 }
 
-/** Each filter's options: only the values some listed Dataset has */
-export function catalogueFilterOptions(datasets: CatalogueDataset[]): CatalogueFilterOptions {
+/** Each filter's options: only the values some listed Dataset has. A license goes by its short name, or its slug if unknown. */
+export function catalogueFilterOptions(datasets: CatalogueDataset[], allLicenses: License[] = []): CatalogueFilterOptions {
   const soilPropertyNames = new Map(datasets.flatMap(dataset => dataset.soilProperties.map(property => [property.id, property.name])));
   const dataTypes = new Set(datasets.map(dataset => dataset.dataType));
   const access = new Set(datasets.map(accessOf));
+  // A License's id is its slug on the wire
+  const licenseNames = new Map(allLicenses.map(license => [license.id, license.name]));
+  const licenses = new Set(datasets.flatMap(dataset => dataset.licenses));
 
   return {
     soilProperties: [...soilPropertyNames].map(([code, name]) => ({ code, name })).sort((a, b) => collator.compare(a.name, b.name)),
     dataTypes: DATA_TYPE_ITEMS.filter(item => dataTypes.has(item.id)).map(item => ({ code: item.id, name: item.label })),
     access: DATA_ACCESS_ITEMS.filter(item => access.has(item.id)).map(item => ({ code: item.id, name: item.label })),
+    licenses: [...licenses].map(code => ({ code, name: licenseNames.get(code) || code })).sort((a, b) => collator.compare(a.name, b.name)),
   };
 }
 

@@ -168,6 +168,22 @@ describe('useMetadata', () => {
     expect(result.current.soilProperties).toEqual(['pH']);
   });
 
+  it('skips the null entries some older Datasets hold in measured_properties', () => {
+    mockUseDataset.mockReturnValue({
+      data: {
+        ...baseDataset,
+        measured_properties: [null, { soil_property_id: 'sp-1', procedure_id: 'proc-1' }] as unknown as Dataset['measured_properties'],
+      },
+      isLoading: false,
+      isError: false,
+    });
+    mockUseSoilProperties.mockReturnValue({ data: [soilPropPh], isLoading: false, isError: false });
+
+    const { result } = renderHook(() => useMetadata('abc'));
+
+    expect(result.current.soilProperties).toEqual(['pH']);
+  });
+
   it('returns undefined soilProperties when dataset has no measured_properties', () => {
     mockUseDataset.mockReturnValue({ data: baseDataset, isLoading: false, isError: false });
     mockUseSoilProperties.mockReturnValue({ data: [soilPropPh], isLoading: false, isError: false });
