@@ -1821,13 +1821,15 @@ const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
  * period, property, licence and visibility. Shared by filterVector and filterVectorBuckets, so both
  * read the same Layers. `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
  * the `aggregates` built from the effective Layer bounds, over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
- * rows of the matching Datasets, joined to `ds` and `license`.
+ * rows of the matching Datasets, joined to `ds` and `license`. With `bySoilProperty`, base_agg has one
+ * row per (Dataset, licence, Soil Property) instead, with the property's slug in `soil_property`.
  */
 const matchingDatasetLayersSql = async (
   entityManager: EntityManager,
   filter: DataFilter,
   statuses: IngestionStatus[],
   aggregates: (effective: ReturnType<typeof effectiveLayer>) => string,
+  { bySoilProperty = false }: { bySoilProperty?: boolean } = {},
 ): Promise<{ ctes: string; from: string; params: any[] }> => {
   const { geometryIds, parameters: filters } = filter;
   const schema = process.env.POSTGRES_SCHEMA;
@@ -1957,13 +1959,16 @@ const matchingDatasetLayersSql = async (
       , base_agg AS (
         SELECT
           pl.dataset_id,
-          layer.license,
+          layer.license,${bySoilProperty ? '\n          prop.slug AS soil_property,' : ''}
           ${aggregates(effective)}
         FROM per_layer pl
         INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
-        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id
+        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${
+          // Unnest after the per_layer collapse, so the fan-out is per (Layer, property), not per raw row
+          bySoilProperty ? '\n        CROSS JOIN LATERAL UNNEST(pl.prop_slugs) AS prop(slug)' : ''
+        }
         ${layerWhereClause}
-        GROUP BY pl.dataset_id, layer.license
+        GROUP BY pl.dataset_id, layer.license${bySoilProperty ? ', prop.slug' : ''}
       )`;
   const from = `FROM base_agg
       INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id
