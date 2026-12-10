@@ -112,7 +112,7 @@ export default class SoilDataStorage {
   };
 
   /**
-   * One row per (vector Dataset, Soil Property) with data matching the filter: its effective depth and
+   * One row per (vector Dataset, Soil Property, procedure) of the Observations matching the filter: its effective depth and
    * period bounds, and the Standard Depth Ranges and years its matching Layers overlap. `statuses` as in filterVector.
    */
   filterVectorLayers = async (
@@ -131,7 +131,7 @@ export default class SoilDataStorage {
       effective => `${layerBoundsSql(effective)},
           STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
           STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
-      { bySoilProperty: true },
+      { byFilterLayer: true },
     );
 
     const sql = `
@@ -144,15 +144,9 @@ export default class SoilDataStorage {
         ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
         STRING_AGG(DISTINCT base_agg.years, ',') AS years,
-        -- The row's own procedures, so the Dataset's whole list is not sent once per property; C order, whatever the locale
-        ARRAY(
-          SELECT DISTINCT (pair->>'procedure_id') COLLATE "C"
-          FROM jsonb_array_elements(ds.variables_measured) AS pair
-          WHERE pair->>'soil_property_id' = base_agg.soil_property AND pair->>'procedure_id' IS NOT NULL
-          ORDER BY 1
-        ) AS procedures
+        base_agg.procedure
       ${from}
-      GROUP BY ds.id, base_agg.soil_property
+      GROUP BY ds.id, base_agg.soil_property, base_agg.procedure
     `;
 
     const results = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
@@ -173,7 +167,7 @@ export default class SoilDataStorage {
       max_sampling_date: row.max_sampling_date,
       depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
       years: distinctSorted(numbers(row.years)),
-      procedures: row.procedures,
+      procedures: row.procedure !== null ? [row.procedure] : [],
     }));
   };
 
@@ -1846,15 +1840,16 @@ const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
  * period, property, licence and visibility. Shared by filterVector and filterVectorLayers, so both
  * read the same Layers. `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
  * the `aggregates` built from the effective Layer bounds, over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
- * rows of the matching Datasets, joined to `ds` and `license`. With `bySoilProperty`, base_agg has one
- * row per (Dataset, licence, Soil Property) instead, with the property's slug in `soil_property`.
+ * rows of the matching Datasets, joined to `ds` and `license`. With `byFilterLayer`, base_agg has one
+ * row per (Dataset, licence, Soil Property, procedure) of the matching Observations instead, with the
+ * slugs in `soil_property` and `procedure` (null for Observations with no procedure).
  */
 const matchingDatasetLayersSql = async (
   entityManager: EntityManager,
   filter: DataFilter,
   statuses: IngestionStatus[],
   aggregates: (effective: ReturnType<typeof effectiveLayer>) => string,
-  { bySoilProperty = false }: { bySoilProperty?: boolean } = {},
+  { byFilterLayer = false }: { byFilterLayer?: boolean } = {},
 ): Promise<{ ctes: string; from: string; params: any[] }> => {
   const { geometryIds, parameters: filters } = filter;
   const schema = process.env.POSTGRES_SCHEMA;
@@ -1952,12 +1947,26 @@ const matchingDatasetLayersSql = async (
             WHERE deleted_at IS NULL ${soilPropertiesWhere}
           )`;
   const layerWhereClause = layerWhere.length > 0 ? `WHERE ${layerWhere.join('\n          AND ')}` : '';
-  // Unnested after the per_layer collapse, so the fan-out is per (Layer, property), not per raw row
-  const property = bySoilProperty
+  // Per Filter Layer, per_layer has one row per (Dataset, Layer, Soil Property, procedure) of the matching
+  // Observations instead of one per (Dataset, Layer); ADR 0091
+  const perLayer = byFilterLayer
     ? {
-        select: '\n          prop.slug AS soil_property,',
-        join: '\n        CROSS JOIN LATERAL UNNEST(pl.prop_slugs) AS prop(slug)',
-        groupBy: ', prop.slug',
+        select: `soil_property.slug AS soil_property,
+          obs.procedure_id`,
+        join: `\n        INNER JOIN ${schema}.observations obs ON obs.dataset_layer_id = dl.id`,
+        groupBy: ', soil_property.slug, obs.procedure_id',
+      }
+    : {
+        select: `COUNT(DISTINCT dl.feature_id) AS feature_layer_count,
+          ARRAY_AGG(DISTINCT soil_property.slug) AS prop_slugs`,
+        join: '',
+        groupBy: '',
+      };
+  const filterLayer = byFilterLayer
+    ? {
+        select: '\n          pl.soil_property,\n          proc.slug AS procedure,',
+        join: `\n        LEFT JOIN ${schema}.procedures proc ON proc.id = pl.procedure_id`,
+        groupBy: ', pl.soil_property, proc.slug',
       }
     : { select: '', join: '', groupBy: '' };
 
@@ -1979,12 +1988,11 @@ const matchingDatasetLayersSql = async (
         SELECT
           dl.dataset_id,
           dl.layer_id,
-          COUNT(DISTINCT dl.feature_id) AS feature_layer_count,
-          ARRAY_AGG(DISTINCT soil_property.slug) AS prop_slugs
+          ${perLayer.select}
         FROM ${schema}.dataset_layers dl
-        INNER JOIN active_soil_properties soil_property on dl.soil_property_id=soil_property.id
+        INNER JOIN active_soil_properties soil_property on dl.soil_property_id=soil_property.id${perLayer.join}
         WHERE dl.feature_id = ANY(ARRAY(SELECT id FROM ${featureSource})::uuid[])
-        GROUP BY dl.dataset_id, dl.layer_id
+        GROUP BY dl.dataset_id, dl.layer_id${perLayer.groupBy}
       )
       -- License rollup and layer-level filters on the collapsed set: layers is now
       -- probed once per distinct (dataset, layer) instead of once per raw row.
@@ -1992,13 +2000,13 @@ const matchingDatasetLayersSql = async (
       , base_agg AS (
         SELECT
           pl.dataset_id,
-          layer.license,${property.select}
+          layer.license,${filterLayer.select}
           ${aggregates(effective)}
         FROM per_layer pl
         INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
-        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${property.join}
+        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${filterLayer.join}
         ${layerWhereClause}
-        GROUP BY pl.dataset_id, layer.license${property.groupBy}
+        GROUP BY pl.dataset_id, layer.license${filterLayer.groupBy}
       )`;
   const from = `FROM base_agg
       INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id

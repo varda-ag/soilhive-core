@@ -8,6 +8,9 @@ import {
   addAssetToRasterLayer,
   addDatasetLayer,
   addFile,
+  addLayer,
+  addObservations,
+  addProcedure,
   addRasterData,
   addSyntheticData,
   syntheticDataOptions,
@@ -29,6 +32,7 @@ import { invalidGeometryPayload } from './invalidGeometryPayload.ts';
 import { getVectorMaskCtes, renderCtes } from '../../src/data-layer/FilteringMasks';
 import { FilterCriteria } from '../../src/interfaces/DatasetFilter';
 import path from 'path';
+import { EntityManager } from 'typeorm';
 import * as computeRasterFootprints from '../../src/scripts/computeRasterFootprints';
 import { writableAsset } from '../assets';
 
@@ -128,25 +132,32 @@ describe('SoilDataStorage class', () => {
     // Layer 0-10 carries prop_a, Layer 10-20 carries prop_b, both sampled on 2021-01-01; the Dataset spans 0-20 and 2021
     const addTwoPropertyDataset = () =>
       addSyntheticData({ ...syntheticDataOptions, id: 1, depthLayers: 2, soilPropertyNames: ['prop_a', 'prop_b'] });
-    const bySoilProperty = <T extends { soil_property: string }>(rows: T[]): T[] =>
-      [...rows].sort((a, b) => a.soil_property.localeCompare(b.soil_property));
+    const byFilterLayer = <T extends { soil_property: string; procedures: string[] }>(rows: T[]): T[] =>
+      [...rows].sort(
+        (a, b) => a.soil_property.localeCompare(b.soil_property) || (a.procedures[0] ?? '').localeCompare(b.procedures[0] ?? ''),
+      );
 
-    it('gives one row per Soil Property of a vector Dataset, with its own bounds, depth ranges and years', async () => {
+    const procedureSlug = async (entityManager: EntityManager, name: string): Promise<string> =>
+      (
+        await entityManager.query(
+          `SELECT p.slug FROM procedures p JOIN vocabulary v ON v.id = p.sample_pretreatment_id WHERE v.name = $1`,
+          [name],
+        )
+      )[0].slug;
+
+    it('gives one row per Soil Property of a vector Dataset, with its own bounds, depth ranges, years and procedure', async () => {
       const { dataset } = await addTwoPropertyDataset();
       const entityManager = await getEntityManager();
-      await entityManager
-        .getRepository(DatasetEntity)
-        .update(dataset.id, { measured_properties: [{ soil_property_id: 'prop_a', procedure_id: 'proc-x' }] });
+      const procedure = await procedureSlug(entityManager, 'test_procedure_1');
       const sds = new SoilDataStorage();
 
       const rows = await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon));
 
-      const common = { dataset_id: dataset.slug, dataset_name: dataset.name, data_type: GISDataType.POINT };
-      expect(bySoilProperty(rows)).toEqual([
+      const common = { dataset_id: dataset.slug, dataset_name: dataset.name, data_type: GISDataType.POINT, procedures: [procedure] };
+      expect(byFilterLayer(rows)).toEqual([
         {
           ...common,
           soil_property: 'prop_a',
-          procedures: ['proc-x'],
           min_depth: 0,
           max_depth: 10,
           min_sampling_date: '2021-01-01',
@@ -160,7 +171,6 @@ describe('SoilDataStorage class', () => {
         {
           ...common,
           soil_property: 'prop_b',
-          procedures: [],
           min_depth: 10,
           max_depth: 20,
           min_sampling_date: '2021-01-01',
@@ -174,28 +184,43 @@ describe('SoilDataStorage class', () => {
       ]);
     });
 
-    it('gives each row only the procedures the Dataset measures its own Soil Property with, sorted', async () => {
-      const { dataset } = await addTwoPropertyDataset();
+    it('gives one row per procedure of the matching Observations, and one with no procedure for those that have none', async () => {
+      const { dataset, features, soilProperties } = await addTwoPropertyDataset();
       const entityManager = await getEntityManager();
-      await entityManager.getRepository(DatasetEntity).update(dataset.id, {
-        measured_properties: [
-          { soil_property_id: 'prop_a', procedure_id: 'proc-y' },
-          { soil_property_id: 'prop_b', procedure_id: 'proc-z' },
-          { soil_property_id: 'prop_a', procedure_id: 'proc-X' },
-          { soil_property_id: 'prop_a', procedure_id: 'proc-y' },
-          { soil_property_id: 'prop_b', procedure_id: null as unknown as string },
-          { soil_property_id: 'prop_c', procedure_id: 'proc-w' },
-        ],
-      });
+      // A 30-40 Layer from 2023: prop_a measured with a second procedure, prop_b with none
+      const layer = await addLayer(undefined, '2023-05-01', 30, 40, 'A9');
+      const second = await addProcedure('second_procedure');
+      await addObservations([1], second.id, (await addDatasetLayer(dataset.id, layer.id, features[0]!.id, soilProperties[0]!.id)).id);
+      await addObservations(
+        [2],
+        null as unknown as string,
+        (await addDatasetLayer(dataset.id, layer.id, features[0]!.id, soilProperties[1]!.id)).id,
+      );
+      // Measured properties do not make a row: only Observations do
+      await entityManager
+        .getRepository(DatasetEntity)
+        .update(dataset.id, { measured_properties: [{ soil_property_id: 'prop_a', procedure_id: 'proc-without-observations' }] });
+      const first = await procedureSlug(entityManager, 'test_procedure_1');
       const sds = new SoilDataStorage();
 
-      const rows = bySoilProperty(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
+      const rows = byFilterLayer(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
 
-      // By code unit, so 'proc-X' before 'proc-y'
-      expect(rows.map(({ soil_property, procedures }) => ({ soil_property, procedures }))).toEqual([
-        { soil_property: 'prop_a', procedures: ['proc-X', 'proc-y'] },
-        { soil_property: 'prop_b', procedures: ['proc-z'] },
-      ]);
+      expect(
+        rows.map(({ soil_property, procedures, min_depth, max_depth, years }) => ({
+          soil_property,
+          procedures,
+          min_depth,
+          max_depth,
+          years,
+        })),
+      ).toEqual(
+        byFilterLayer([
+          { soil_property: 'prop_a', procedures: [first], min_depth: 0, max_depth: 10, years: [2021] },
+          { soil_property: 'prop_a', procedures: [second.slug], min_depth: 30, max_depth: 40, years: [2023] },
+          { soil_property: 'prop_b', procedures: [], min_depth: 30, max_depth: 40, years: [2023] },
+          { soil_property: 'prop_b', procedures: [first], min_depth: 10, max_depth: 20, years: [2021] },
+        ]),
+      );
     });
 
     it.each([
@@ -211,7 +236,7 @@ describe('SoilDataStorage class', () => {
 
       const rows = await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon, criteria as FilterCriteria));
 
-      expect(bySoilProperty(rows).map(row => row.soil_property)).toEqual(expected);
+      expect(byFilterLayer(rows).map(row => row.soil_property)).toEqual(expected);
     });
 
     it('lists a LOADED Dataset only when its status is given', async () => {
@@ -236,7 +261,7 @@ describe('SoilDataStorage class', () => {
       );
       const sds = new SoilDataStorage();
 
-      const [, propB] = bySoilProperty(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
+      const [, propB] = byFilterLayer(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
 
       expect(propB).toMatchObject({
         soil_property: 'prop_b',
@@ -254,10 +279,11 @@ describe('SoilDataStorage class', () => {
         `SELECT layer_id FROM dataset_layers WHERE dataset_id = $1 AND soil_property_id = $2 LIMIT 1`,
         [dataset.id, soilProperties[0]!.id],
       );
-      await addDatasetLayer(dataset.id, layer_id, features[0]!.id, soilProperties[1]!.id);
+      const [{ procedure_id }] = await entityManager.query(`SELECT procedure_id FROM observations LIMIT 1`);
+      await addObservations([1], procedure_id, (await addDatasetLayer(dataset.id, layer_id, features[0]!.id, soilProperties[1]!.id)).id);
       const sds = new SoilDataStorage();
 
-      const [propA, propB] = bySoilProperty(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
+      const [propA, propB] = byFilterLayer(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
 
       expect(propA).toMatchObject({ soil_property: 'prop_a', min_depth: 0, max_depth: 10 });
       expect(propB).toMatchObject({

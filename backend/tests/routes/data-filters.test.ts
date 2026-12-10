@@ -792,6 +792,17 @@ describe('Testing /data-filters routes', () => {
         max_sampling_date: own.map(record => record.max_sampling_date).reduce(mergeMax, null),
       };
     };
+    // The slug of the procedure addSyntheticData measures Dataset <id> with
+    const procedureOf = async (id: number): Promise<string> =>
+      (
+        await (
+          await getDataSource()
+        ).query(
+          `SELECT p.slug FROM ${process.env.POSTGRES_SCHEMA}.procedures p
+           JOIN ${process.env.POSTGRES_SCHEMA}.vocabulary v ON v.id = p.sample_pretreatment_id WHERE v.name = $1`,
+          [`test_procedure_${id}`],
+        )
+      )[0].slug;
     const coverageFacetsOf = (coverageDatasets: FilteredDatasetSummary[], slug: string) => {
       const ds = coverageDatasets.find(d => d.id === slug)!;
       return {
@@ -827,7 +838,7 @@ describe('Testing /data-filters routes', () => {
         max_sampling_date: expect.any(String),
         depth_ranges: expect.any(Array),
         years: expect.any(Array),
-        procedures: [],
+        procedures: [expect.any(String)],
       });
       expect(res.body.slice(0, 4)).toEqual([
         vectorRecord(point, GISDataType.POINT, 'a_70', 0),
@@ -892,32 +903,21 @@ describe('Testing /data-filters routes', () => {
       ]);
     });
 
-    it('lists the procedures the Dataset measures its matching soil properties with, from its measured properties', async () => {
-      // Layers 0-10 (prop_a), 10-20 (prop_b), 20-30 (prop_c)
-      const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 3, soilPropertyNames: ['prop_a', 'prop_b', 'prop_c'] });
-      dataset.measured_properties = [
-        { soil_property_id: 'prop_b', procedure_id: 'proc-y' },
-        { soil_property_id: 'prop_a', procedure_id: 'proc-x' },
-        { soil_property_id: 'prop_b', procedure_id: 'proc-x' },
-        { soil_property_id: 'prop_a', procedure_id: null as unknown as string },
-        { soil_property_id: 'prop_c', procedure_id: 'proc-z' },
-      ];
+    it('gives each record the procedure of its matching Observations, not those of the measured properties', async () => {
+      // Layers 0-10 (prop_a), 10-20 (prop_b)
+      const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 2, soilPropertyNames: ['prop_a', 'prop_b'] });
+      dataset.measured_properties = [{ soil_property_id: 'prop_a', procedure_id: 'proc-without-observations' }];
       await dataset.save();
+      const procedure = await procedureOf(77);
 
-      const narrowed = await request(app)
-        .get(`/data-filters/${await postFilter({ max_depth: 15, data_types: [GISDataType.POINT] })}/layers`)
-        .expect(StatusCodes.OK);
-      const all = await request(app)
+      const res = await request(app)
         .get(`/data-filters/${await postFilter({ data_types: [GISDataType.POINT] })}/layers`)
         .expect(StatusCodes.OK);
 
-      // Each record has the procedures of its own property; the pair with no procedure gives none
-      const propA = expect.objectContaining({ id: `${dataset.slug}:prop_a`, procedures: ['proc-x'] });
-      const propB = expect.objectContaining({ id: `${dataset.slug}:prop_b`, procedures: ['proc-x', 'proc-y'] });
-      const propC = expect.objectContaining({ id: `${dataset.slug}:prop_c`, procedures: ['proc-z'] });
-      // prop_c is out of the depth criterion, so its record is too
-      expect(narrowed.body).toEqual([propA, propB]);
-      expect(all.body).toEqual([propA, propB, propC]);
+      expect(res.body).toEqual([
+        expect.objectContaining({ soil_properties: ['prop_a'], procedures: [procedure] }),
+        expect.objectContaining({ soil_properties: ['prop_b'], procedures: [procedure] }),
+      ]);
     });
 
     it('gives an undated Layer the Dataset reference period, as coverage does', async () => {

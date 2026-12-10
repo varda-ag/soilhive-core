@@ -64,8 +64,8 @@ export interface VectorFilterLayerRow {
   max_sampling_date: string | null;
   depth_ranges: DepthRange[];
   years: number[];
-  // Slugs, sorted, of the procedures the Dataset's measured properties pair with the Soil Property
-  procedures: string[];
+  // The slug of the matching Observations' procedure, or none for those that have none
+  procedures: [] | [string];
 }
 
 export interface FilteredData {
@@ -117,9 +117,8 @@ export interface VectorFilterLayer {
   depth_ranges: DepthRange[];
   // The years a matching Layer's period overlaps (effective period)
   years: number[];
-  // Slugs of the procedures the Dataset measures the Soil Property with: from its measured
-  // properties, so over all its data, not narrowed by AOI, depth or date
-  procedures: string[];
+  // The slug of the matching Observations' procedure, or none for those that have none
+  procedures: [] | [string];
 }
 
 /** A Filter Layer: one vector Dataset's Soil Property, or one Raster Layer. `data_type` tells them apart. */
