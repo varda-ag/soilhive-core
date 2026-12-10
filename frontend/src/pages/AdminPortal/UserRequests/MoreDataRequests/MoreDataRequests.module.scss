@@ -1,0 +1,31 @@
+.ToggleCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-neutral-dark-100);
+  border-radius: 0.5rem;
+  background-color: var(--color-neutral-white);
+}
+
+.ToggleText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.ToggleTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: 1.5rem;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-black);
+}
+
+.ToggleDescription {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.125rem;
+  color: var(--color-neutral-black);
+}

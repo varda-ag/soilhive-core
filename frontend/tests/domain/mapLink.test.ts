@@ -2,6 +2,7 @@ import type { Polygon } from 'geojson';
 import { bboxPolygon } from '@turf/turf';
 import {
   buildMapLinkSearch,
+  buildRequestMapLinkSearch,
   isSameFilterContent,
   parseMapLink,
   restoreMapLink,
@@ -139,6 +140,23 @@ describe('buildMapLinkSearch', () => {
       allDatasets: false,
       search: 'soil grids',
       coverageMap: true,
+    });
+  });
+});
+
+describe('buildRequestMapLinkSearch', () => {
+  it("names a request's Filters and draws its area under the requester's name, which reads back", () => {
+    const search = buildRequestMapLinkSearch({ filterId: 'full-1', coverageFilterId: 'coverage-1', locationName: 'Nakuru, Kenya & more' });
+
+    expect(search).toBe(
+      'filterId=full-1&coverageFilterId=coverage-1&selectionType=drawn-polygon&locationName=Nakuru,%20Kenya%20%26%20more',
+    );
+    expect(parseMapLink(`?${search}`)).toMatchObject({
+      filterId: 'full-1',
+      coverageFilterId: 'coverage-1',
+      selectionType: 'drawn-polygon',
+      locationName: 'Nakuru, Kenya & more',
+      bbox: undefined,
     });
   });
 });

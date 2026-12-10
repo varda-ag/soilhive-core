@@ -22,9 +22,10 @@ export const FILTERS_ROUTES = {
   EDIT: 'edit',
 };
 
-// The tabs of User requests. Additional data (SP-6063) will be the next one.
+// The tabs of User requests
 export const USER_REQUESTS_ROUTES = {
   PRIVATE_DATASETS: 'private-datasets',
+  ADDITIONAL_DATA: 'additional-data',
 };
 
 export const ADMIN_PATHS = {
@@ -42,6 +43,7 @@ export const ADMIN_PATHS = {
   EXPORT_SETTINGS: `${ADMIN_ROOT}/${ADMIN_ROUTES.EXPORT_SETTINGS}`,
   USER_REQUESTS: `${ADMIN_ROOT}/${ADMIN_ROUTES.USER_REQUESTS}`,
   USER_REQUESTS_PRIVATE_DATASETS: `${ADMIN_ROOT}/${ADMIN_ROUTES.USER_REQUESTS}/${USER_REQUESTS_ROUTES.PRIVATE_DATASETS}`,
+  USER_REQUESTS_ADDITIONAL_DATA: `${ADMIN_ROOT}/${ADMIN_ROUTES.USER_REQUESTS}/${USER_REQUESTS_ROUTES.ADDITIONAL_DATA}`,
 };
 
 // The settings page of a Dataset, where its access list is
@@ -60,4 +62,5 @@ export const PAGE_TITLE_KEYS = {
   [ADMIN_PATHS.EXPORT_SETTINGS]: 'export_settings.title',
   [ADMIN_PATHS.USER_REQUESTS]: 'user_requests.title',
   [ADMIN_PATHS.USER_REQUESTS_PRIVATE_DATASETS]: 'user_requests.title',
+  [ADMIN_PATHS.USER_REQUESTS_ADDITIONAL_DATA]: 'user_requests.title',
 };

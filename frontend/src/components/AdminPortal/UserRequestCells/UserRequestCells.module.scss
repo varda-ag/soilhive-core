@@ -1,0 +1,49 @@
+.Requester {
+  display: flex;
+  flex-direction: column;
+}
+
+.RequesterName {
+  font-weight: var(--font-weight-bold);
+}
+
+.RequesterEmail {
+  font-size: var(--font-size-xs);
+}
+
+.Date {
+  display: flex;
+  flex-direction: column;
+}
+
+.Status {
+  width: 6.375rem;
+  justify-content: center;
+
+  &.pending {
+    background-color: var(--color-brand-yellow-bg);
+    border-color: var(--color-accent-warning-1000);
+    color: var(--color-accent-warning-1500);
+  }
+  &.approved,
+  &.finished {
+    background-color: var(--color-brand-green-100);
+    border-color: var(--color-brand-green-600);
+    color: var(--color-brand-green-1000);
+  }
+  &.denied {
+    background-color: var(--color-accent-danger-050);
+    border-color: var(--color-accent-danger-600);
+    color: var(--color-accent-danger-1000);
+  }
+  &.withdrawn {
+    background-color: var(--color-neutral-light);
+    border-color: var(--color-neutral-dark-200);
+    color: var(--color-neutral-dark-600);
+  }
+}
+
+.ReviewButton {
+  min-width: 5.5rem;
+  justify-content: center;
+}

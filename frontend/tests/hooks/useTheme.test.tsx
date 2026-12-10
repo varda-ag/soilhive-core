@@ -298,6 +298,29 @@ describe('ThemeProvider / useTheme', () => {
     expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'saveExportLimitsSuccess', type: 'success' }));
   });
 
+  it('saveMoreDataRequestsEnabled turns requests for more data on or off, keeping the other kinds, and shows notification', async () => {
+    (useConfig as jest.Mock).mockReturnValue({
+      config: { ...mockThemeConfig, userRequests: { wrongData: true } },
+      saveConfig: saveThemeConfigMock,
+      isLoading: false,
+      isError: false,
+    });
+    const { result } = renderHook(() => useTheme(), { wrapper });
+
+    await act(async () => {
+      await result.current.saveMoreDataRequestsEnabled(true);
+    });
+
+    expect(saveThemeConfigMock).toHaveBeenCalledWith({ ...mockThemeConfig, userRequests: { wrongData: true, moreData: true } });
+    expect(showNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'saveMoreDataRequestsEnabledSuccess',
+        type: 'success',
+        message: 'Users can now request additional soil data',
+      }),
+    );
+  });
+
   it('savePrivacyPolicy calls saveConfig with html payload and sets latestUpdate', async () => {
     const { result } = renderHook(() => useTheme(), { wrapper });
 

@@ -404,12 +404,13 @@ describe('User Requests of the other kinds', () => {
     await turnOn(ALL_ON);
   });
 
-  // A request for more data needs its place, which `location_name: undefined` leaves out
+  // A request for more data needs its place and what it asks for, which `undefined` leaves out
+  const MORE_DATA = { location_name: 'Gelderland', requested_data: 'Clay content' };
   const send = (body: { kind: string; [field: string]: unknown }, token = janeToken) =>
     request(app)
       .post('/user-requests')
       .set(auth(token))
-      .send({ message: 'Please look at this', ...(body.kind === 'more_data' ? { location_name: 'Gelderland' } : {}), ...body });
+      .send({ message: 'Please look at this', ...(body.kind === 'more_data' ? MORE_DATA : {}), ...body });
   const close = (id: string, body: object = {}) => request(app).post(`/user-requests/${id}/close`).set(auth(adminToken)).send(body);
   const mine = async () => (await request(app).get('/user-requests/mine').set(auth(janeToken)).expect(StatusCodes.OK)).body;
 
@@ -489,43 +490,94 @@ describe('User Requests of the other kinds', () => {
         ],
       ],
     };
-    const postFilter = async (token: string): Promise<string> =>
+    const postFilter = async (token: string, parameters: object = {}): Promise<string> =>
       (
         await request(app)
           .post('/data-filters')
           .set(auth(token))
-          .send({ geometries: [SQUARE], parameters: {} })
+          .send({ geometries: [SQUARE], parameters })
           .expect(StatusCodes.CREATED)
       ).body.id;
 
-    it("names its place and may carry anyone's Filter, both shown to the requester and to admins", async () => {
-      const joesFilter = await postFilter(getUserToken('joe-sub', 'joe@example.com'));
+    it("names its place and may carry anyone's Filters, all shown to the requester and to admins", async () => {
+      const joe = getUserToken('joe-sub', 'joe@example.com');
+      const [joesFilter, joesCoverageFilter] = [await postFilter(joe), await postFilter(joe, { soil_properties: ['ph'] })];
+      const stored = { location_name: 'My polygon', filter_id: joesFilter, coverage_filter_id: joesCoverageFilter };
 
-      const res = await send({ kind: 'more_data', location_name: '  My polygon  ', filter_id: joesFilter });
+      const res = await send({ kind: 'more_data', ...stored, location_name: '  My polygon  ' });
       expect(res.statusCode).toBe(StatusCodes.CREATED);
-      expect(res.body).toMatchObject({ location_name: 'My polygon', filter_id: joesFilter });
-      expect((await mine())[0]).toMatchObject({ location_name: 'My polygon', filter_id: joesFilter });
+      expect(res.body).toMatchObject(stored);
+      expect((await mine())[0]).toMatchObject(stored);
       const [forAdmins] = (await request(app).get('/user-requests?kind=more_data').set(auth(adminToken)).expect(StatusCodes.OK)).body;
-      expect(forAdmins).toMatchObject({ location_name: 'My polygon', filter_id: joesFilter });
+      expect(forAdmins).toMatchObject(stored);
 
-      expect((await send({ kind: 'more_data' })).body).toMatchObject({ location_name: 'Gelderland', filter_id: null });
+      expect((await send({ kind: 'more_data' })).body).toMatchObject({
+        location_name: 'Gelderland',
+        filter_id: null,
+        coverage_filter_id: null,
+      });
+    });
+
+    it('keeps what it asks for apart from its message, which is optional', async () => {
+      const res = await send({ kind: 'more_data', requested_data: '  Clay content  ', message: ' Why: for my farm ' });
+      expect(res.statusCode).toBe(StatusCodes.CREATED);
+      expect(res.body).toMatchObject({ requested_data: 'Clay content', message: 'Why: for my farm' });
+
+      const withoutWhyIds: string[] = [];
+      for (const message of [undefined, '', '  ']) {
+        const withoutWhy = await send({ kind: 'more_data', message });
+        expect(withoutWhy.statusCode).toBe(StatusCodes.CREATED);
+        expect(withoutWhy.body).toMatchObject({ requested_data: 'Clay content', message: null });
+        withoutWhyIds.push(withoutWhy.body.id);
+      }
+      // By id: requests sent in one test can share a created_at, so the list's order says nothing
+      const forAdmins: { id: string }[] = (
+        await request(app).get('/user-requests?kind=more_data').set(auth(adminToken)).expect(StatusCodes.OK)
+      ).body;
+      expect(forAdmins.find(one => one.id === res.body.id)).toMatchObject({ requested_data: 'Clay content', message: 'Why: for my farm' });
+      expect(forAdmins.find(one => one.id === withoutWhyIds[0])).toMatchObject({ requested_data: 'Clay content', message: null });
+      expect((await send({ kind: 'suggestion' })).body.requested_data).toBeNull();
+    });
+
+    it('takes a coverage Filter only beside its Filter', async () => {
+      const [filterId, coverageFilterId] = [await postFilter(janeToken), await postFilter(janeToken, { soil_properties: ['ph'] })];
+
+      const alone = await send({ kind: 'more_data', coverage_filter_id: coverageFilterId });
+      expect(alone.statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect(alone.body.detail).toContain('only with filter_id');
+      expect((await send({ kind: 'more_data', filter_id: filterId })).body.coverage_filter_id).toBeNull();
     });
 
     it.each([
       ['no place', { location_name: undefined }, StatusCodes.BAD_REQUEST],
       ['a blank place', { location_name: ' ' }, StatusCodes.BAD_REQUEST],
       ['a place over 200 characters', { location_name: 'x'.repeat(201) }, StatusCodes.BAD_REQUEST],
+      ['no requested data', { requested_data: undefined }, StatusCodes.BAD_REQUEST],
+      ['blank requested data', { requested_data: ' ' }, StatusCodes.BAD_REQUEST],
+      ['requested data over 1000 characters', { requested_data: 'x'.repeat(1001) }, StatusCodes.BAD_REQUEST],
       ['a Filter id that is no uuid', { filter_id: 'my-filter' }, StatusCodes.BAD_REQUEST],
       ['an unknown Filter', { filter_id: '0190a000-0000-7000-8000-000000000000' }, StatusCodes.NOT_FOUND],
     ])('is refused with %s', async (_label, body, status) => {
       expect((await send({ kind: 'more_data', ...body })).statusCode).toBe(status);
     });
 
-    it('is the only kind that names a place or carries a Filter', async () => {
+    it('is refused with an unknown coverage Filter', async () => {
+      const filterId = await postFilter(janeToken);
+      const res = await send({ kind: 'more_data', filter_id: filterId, coverage_filter_id: '0190a000-0000-7000-8000-000000000000' });
+      expect(res.statusCode).toBe(StatusCodes.NOT_FOUND);
+    });
+
+    it('is the only kind that names requested data, a place or a Filter', async () => {
       const filterId = await postFilter(janeToken);
       const access = { datasets: [secret.slug], capabilities: ['preview'], requester_name: 'Jane', country: 'NL', organisation: 'WUR' };
+      const extras = [
+        { requested_data: 'Clay content' },
+        { location_name: 'Gelderland' },
+        { filter_id: filterId },
+        { filter_id: filterId, coverage_filter_id: filterId },
+      ];
 
-      for (const extra of [{ location_name: 'Gelderland' }, { filter_id: filterId }]) {
+      for (const extra of extras) {
         for (const body of [{ kind: 'suggestion' }, { kind: 'wrong_data', datasets: [open.slug] }, { kind: 'access', ...access }]) {
           const refused = await send({ ...body, ...extra });
           expect(refused.statusCode).toBe(StatusCodes.BAD_REQUEST);
@@ -534,13 +586,16 @@ describe('User Requests of the other kinds', () => {
       }
     });
 
-    it('keeps its Filter from being deleted while it lasts', async () => {
-      const filterId = await postFilter(janeToken);
-      await send({ kind: 'more_data', filter_id: filterId }).expect(StatusCodes.CREATED);
+    it('keeps its Filters from being deleted while it lasts', async () => {
+      const [filterId, coverageFilterId] = [await postFilter(janeToken), await postFilter(janeToken, { soil_properties: ['ph'] })];
+      await send({ kind: 'more_data', filter_id: filterId, coverage_filter_id: coverageFilterId }).expect(StatusCodes.CREATED);
 
       const manager = await getEntityManager();
       await expect(manager.query(`DELETE FROM data_filters WHERE id = $1`, [filterId])).rejects.toThrow(
         /FK_user_requests_filter_id_data_filters_id/,
+      );
+      await expect(manager.query(`DELETE FROM data_filters WHERE id = $1`, [coverageFilterId])).rejects.toThrow(
+        /FK_user_requests_coverage_filter_id_data_filters_id/,
       );
     });
   });

@@ -56,7 +56,12 @@ describe('MoreDataUserRequest', () => {
     jest.clearAllMocks();
     (useAuthContext as jest.Mock).mockReturnValue({ isAuthenticated: true });
     (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: 'Nakuru, Kenya' });
-    (useAvailability as jest.Mock).mockReturnValue({ filterId: 'filter-1', isLoadingFilterId: false });
+    (useAvailability as jest.Mock).mockReturnValue({
+      filterId: 'filter-1',
+      isLoadingFilterId: false,
+      coverageFilterId: 'coverage-filter-1',
+      isLoadingPartialFilter: false,
+    });
     (usePickedFilterNames as jest.Mock).mockReturnValue(['pH', 'Leptosols']);
     (useMoreDataUserRequestCreate as jest.Mock).mockReturnValue({ mutateAsync: createRequest, isPending: false, isError: false });
   });
@@ -117,14 +122,17 @@ describe('MoreDataUserRequest', () => {
     expect(screen.getByTestId('request-form').getAttribute('data-location')).toHaveLength(MORE_DATA_LOCATION_MAX_LENGTH);
   });
 
-  it('waits for the map filter being saved', () => {
-    (useAvailability as jest.Mock).mockReturnValue({ filterId: undefined, isLoadingFilterId: true });
+  it.each([
+    ['full', { filterId: undefined, isLoadingFilterId: true, coverageFilterId: undefined, isLoadingPartialFilter: false }],
+    ['coverage', { filterId: 'filter-1', isLoadingFilterId: false, coverageFilterId: undefined, isLoadingPartialFilter: true }],
+  ])('waits for the map saving its %s filter', (_label, availability) => {
+    (useAvailability as jest.Mock).mockReturnValue(availability);
     render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('request-form')).toHaveAttribute('data-waiting', 'true');
   });
 
-  it('sends what was typed with the map filter, then says it was sent', async () => {
+  it('sends what was typed with the map filters, then says it was sent', async () => {
     createRequest.mockResolvedValue({ id: 'request-1' });
     render(<MoreDataUserRequest onClose={onClose} />);
 
@@ -133,6 +141,7 @@ describe('MoreDataUserRequest', () => {
     expect(createRequest).toHaveBeenCalledWith({
       locationName: 'Nakuru, Kenya',
       filterId: 'filter-1',
+      coverageFilterId: 'coverage-filter-1',
       requestedData: 'pH, Leptosols',
       reason: 'A soil carbon study',
     });
@@ -142,7 +151,12 @@ describe('MoreDataUserRequest', () => {
   });
 
   it('sends without a filter when the map could not save one', async () => {
-    (useAvailability as jest.Mock).mockReturnValue({ filterId: undefined, isLoadingFilterId: false });
+    (useAvailability as jest.Mock).mockReturnValue({
+      filterId: undefined,
+      isLoadingFilterId: false,
+      coverageFilterId: undefined,
+      isLoadingPartialFilter: false,
+    });
     createRequest.mockResolvedValue({ id: 'request-1' });
     render(<MoreDataUserRequest onClose={onClose} />);
 

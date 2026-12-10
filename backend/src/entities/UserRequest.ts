@@ -21,6 +21,7 @@ export default class UserRequestEntity extends BaseTable {
   @Column({ type: 'jsonb', nullable: true })
   capabilities: Capability[] | null;
 
+  /** Optional on a request for more data, where it says why. */
   @Column({ type: 'text', nullable: true })
   message: string | null;
 
@@ -35,6 +36,18 @@ export default class UserRequestEntity extends BaseTable {
   @ManyToOne(() => DataFilterEntity, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'filter_id' })
   filter: DataFilterEntity | null;
+
+  /** The same Filter without Data type and Data access, which a Map link also names (docs/adr/0089). */
+  @Column({ type: 'uuid', nullable: true })
+  coverage_filter_id: string | null;
+
+  @ManyToOne(() => DataFilterEntity, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'coverage_filter_id' })
+  coverage_filter: DataFilterEntity | null;
+
+  /** What a request for more data asks for; null on the other kinds and on ones sent before SP-6097. */
+  @Column({ type: 'text', nullable: true })
+  requested_data: string | null;
 
   // What the requester said about themselves, unchecked. Null when not given.
   @Column({ type: 'text', nullable: true })

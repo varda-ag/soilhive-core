@@ -664,19 +664,31 @@
     "user_requests": {
         "title": "User requests",
         "tabs": {
-            "private_datasets": "Private datasets"
+            "private_datasets": "Private datasets",
+            "additional_data": "Additional data"
+        },
+        "search_placeholder": "Search by name or email",
+        "filter_by_status": "All statuses",
+        "columns": {
+            "requester": "Requester",
+            "requested_at": "Request date",
+            "status": "Status"
+        },
+        "review": "Review",
+        "symbols_left": "symbols left",
+        "admin_notes": {
+            "label": "Internal comments for the admin/s",
+            "placeholder": "e.g. “source of data found at link...”",
+            "saving": "Saving…",
+            "saved": "Saved. Only admins can read them.",
+            "failed": "Not saved. Click in the box and out of it to try again."
         },
         "private_datasets": {
             "title": "Users requested access to private datasets",
             "description": "Manage request access petitions for private datasets",
-            "search_placeholder": "Search by name or email",
-            "filter_by_status": "All statuses",
             "filter_by_dataset": "All private datasets",
             "columns": {
-                "requester": "Requester",
-                "dataset": "Dataset",
-                "requested_at": "Request date",
-                "status": "Status"
+                "dataset": "Dataset"
             },
             "status": {
                 "pending": "Pending",
@@ -684,7 +696,6 @@
                 "denied": "Declined",
                 "withdrawn": "Withdrawn"
             },
-            "review": "Review",
             "empty_message": "No access requests yet",
             "empty_search_message": "No access requests match your search or filters",
             "load_failed": "The access requests couldn't be loaded. Reload the page to try again.",
@@ -707,15 +718,9 @@
                     "dataset": "Dataset",
                     "intended_use": "Intended use"
                 },
-                "admin_notes_label": "Internal comments for the admin/s",
-                "admin_notes_placeholder": "e.g. “source of data found at link...”",
-                "admin_notes_saving": "Saving…",
-                "admin_notes_saved": "Saved. Only admins can read them.",
-                "admin_notes_failed": "Not saved. Click in the box and out of it to try again.",
                 "message_label": "Optional message to the user",
                 "message_placeholder": "Add context, conditions...",
                 "message_tooltip": "This comment will be read by the user in the profile page",
-                "symbols_left": "symbols left",
                 "sent_message_label": "Message to the user",
                 "withdrawn": "The user withdrew this request.",
                 "not_approvable": "This dataset is no longer private and published, so this request can only be declined.",
@@ -727,6 +732,44 @@
                 "declined_message": "{{name}}'s request for {{dataset}} was declined",
                 "decision_failed_title": "Decision not saved",
                 "decision_failed_message": "The decision couldn't be saved. Try again."
+            }
+        },
+        "additional_data": {
+            "toggle": {
+                "title": "Allow user requests for additional soil data",
+                "description": "Users can request data when there is no coverage or insufficient data by filling in a form.",
+                "saved_title": "Successful update",
+                "saved_on_message": "Users can now request additional soil data",
+                "saved_off_message": "Users can no longer request additional soil data. You can still close the pending requests."
+            },
+            "title": "Requests from users for additional soil data",
+            "description": "Here is what each user asked for. Close a request once you've dealt with it: closed requests stay in the table.",
+            "columns": {
+                "location": "Location",
+                "requested_data": "Requested data"
+            },
+            "location_link": "Open on the map in a new tab",
+            "status": {
+                "pending": "Pending",
+                "finished": "Closed",
+                "withdrawn": "Withdrawn"
+            },
+            "empty_message": "No requests for additional data yet",
+            "empty_search_message": "No requests for additional data match your search or filters",
+            "load_failed": "The requests for additional data couldn't be loaded. Reload the page to try again.",
+            "review_panel": {
+                "requested_data": "Requested data",
+                "reason": "Reason for the request",
+                "message_label": "Optional message to the user",
+                "message_placeholder": "Add context, where the data can be found...",
+                "message_tooltip": "This comment will be read by the user in the profile page",
+                "sent_message_label": "Message to the user",
+                "withdrawn": "The user withdrew this request.",
+                "close": "Close request",
+                "closed_title": "Request closed",
+                "closed_message": "{{name}}'s request for {{location}} was closed",
+                "close_failed_title": "Request not closed",
+                "close_failed_message": "The request couldn't be closed. Try again."
             }
         }
     }

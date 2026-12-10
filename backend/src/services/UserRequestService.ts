@@ -109,14 +109,15 @@ export default class UserRequestService {
       await this.assertKindTaken(requestData, kind);
     }
     const capabilities = this.capabilitiesOf(body);
-    const place = await this.placeOf(requestData, body);
+    const moreData = await this.moreDataOf(requestData, body);
     // user-requests.yaml checks lengths and the country code
     const required = kind === 'access';
     if (required && !body.country) {
       throw invalid('country is required');
     }
     const details = {
-      message: textOf(body.message, 'message', true),
+      // A request for more data says what it wants in requested_data, and why only if it wants to
+      message: textOf(body.message, 'message', kind !== 'more_data'),
       requester_name: textOf(body.requester_name, 'requester_name', required),
       country: body.country ?? null,
       organisation: textOf(body.organisation, 'organisation', required),
@@ -135,7 +136,7 @@ export default class UserRequestService {
       .createQueryBuilder()
       .insert()
       .into(UserRequestEntity)
-      .values({ kind, requested_by: subject, capabilities, ...place, ...details })
+      .values({ kind, requested_by: subject, capabilities, ...moreData, ...details })
       .returning('*')
       .execute();
     const request = raw[0] as UserRequestEntity;
@@ -383,29 +384,46 @@ export default class UserRequestService {
     return capabilities;
   };
 
-  /** Where a request for more data is about: the place it names and, if given, the Filter its map showed. */
-  private placeOf = async (
+  /**
+   * What only a request for more data carries: what it asks for, the place it names and, if given,
+   * the Filters its map showed.
+   */
+  private moreDataOf = async (
     requestData: RequestData,
     body: UserRequestCreateBody,
-  ): Promise<{ location_name: string | null; filter_id: string | null }> => {
+  ): Promise<{
+    requested_data: string | null;
+    location_name: string | null;
+    filter_id: string | null;
+    coverage_filter_id: string | null;
+  }> => {
     if (body.kind !== 'more_data') {
-      if (body.location_name !== undefined || body.filter_id !== undefined) {
-        throw invalid('Only a request for more data names a place or a Filter');
+      if ([body.requested_data, body.location_name, body.filter_id, body.coverage_filter_id].some(field => field !== undefined)) {
+        throw invalid('Only a request for more data names requested data, a place or a Filter');
       }
-      return { location_name: null, filter_id: null };
+      return { requested_data: null, location_name: null, filter_id: null, coverage_filter_id: null };
     }
+    const requested_data = textOf(body.requested_data, 'requested_data', true);
     const location_name = textOf(body.location_name, 'location_name', true);
     const filter_id = body.filter_id ?? null;
-    if (filter_id) {
-      // Whoever owns it: anyone with a Filter's id can read it (docs/adr/0085)
-      const found: unknown[] = await requestData.entityManager.query(`SELECT 1 FROM data_filters WHERE id = $1 AND deleted_at IS NULL`, [
-        filter_id,
-      ]);
-      if (found.length === 0) {
-        throw new ErrorResponse(`Filter ${filter_id} not found`, StatusCodes.NOT_FOUND);
+    const coverage_filter_id = body.coverage_filter_id ?? null;
+    if (coverage_filter_id && !filter_id) {
+      throw invalid('coverage_filter_id comes only with filter_id');
+    }
+    for (const id of [filter_id, coverage_filter_id]) {
+      if (id) {
+        await this.assertFilterExists(requestData, id);
       }
     }
-    return { location_name, filter_id };
+    return { requested_data, location_name, filter_id, coverage_filter_id };
+  };
+
+  /** Whoever owns it: anyone with a Filter's id can read it (docs/adr/0085). */
+  private assertFilterExists = async (requestData: RequestData, id: string): Promise<void> => {
+    const found: unknown[] = await requestData.entityManager.query(`SELECT 1 FROM data_filters WHERE id = $1 AND deleted_at IS NULL`, [id]);
+    if (found.length === 0) {
+      throw new ErrorResponse(`Filter ${id} not found`, StatusCodes.NOT_FOUND);
+    }
   };
 
   /** The Datasets the request names, each once, checked against what its kind allows. */
@@ -536,6 +554,8 @@ export default class UserRequestService {
       message: request.message,
       location_name: request.location_name,
       filter_id: request.filter_id,
+      coverage_filter_id: request.coverage_filter_id,
+      requested_data: request.requested_data,
       requester_name: request.requester_name,
       country: request.country,
       organisation: request.organisation,

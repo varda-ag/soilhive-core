@@ -1,0 +1,58 @@
+.MoreDataRequestsTable {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+
+  .TableColumn {
+    &:nth-child(1) {
+      width: 24%;
+    }
+    &:nth-child(2) {
+      width: 15%;
+    }
+    &:nth-child(3) {
+      width: 13%;
+      min-width: 8.5rem;
+    }
+    &:nth-child(4) {
+      width: 26%;
+    }
+    &:nth-child(5) {
+      width: 12%;
+      min-width: 7.5rem;
+    }
+    &:nth-child(6) {
+      text-align: right;
+    }
+
+    :global(.p-sortable-column-icon) {
+      margin-left: 0;
+    }
+  }
+
+  // What an open row shows below it. As specific as the shared table's own cell rule, which comes
+  // first, so this one wins.
+  :global(.p-datatable.sh-primereact-table .p-datatable-tbody > tr.p-datatable-row-expansion) > td {
+    background-color: var(--color-bg-admin);
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+}
+
+.LocationLink {
+  color: inherit;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    color: var(--color-cta-default-solid);
+  }
+}
+
+.RequestedData {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
