@@ -2,7 +2,7 @@ import React, { createContext, useState, useEffect, type ReactNode } from 'react
 import { useTranslation } from 'react-i18next';
 import useConfig from '../hooks/useConfig';
 import { REST_END_POINTS } from '../configuration/api';
-import type { DaiConfig, ExportLimits, ThemeColors, ThemeConfig } from '../types/config';
+import type { DaiConfig, ExportLimits, ThemeColors, ThemeConfig, UserRequestSwitches } from '../types/config';
 import useNotifications from 'hooks/useNotifications';
 import { useApiQuery } from '../hooks/useApiQuery';
 import { defaultColors } from '../configuration/colors';
@@ -22,6 +22,7 @@ type ThemeContextType = {
   savePrivacyPolicy: (privacyPolicyHtml: string) => Promise<void>;
   saveNotificationBanner: (notificationBannerHtml: string) => Promise<void>;
   saveExportLimits: (exportLimits: ExportLimits) => Promise<void>;
+  saveMoreDataRequestsEnabled: (isEnabled: boolean) => Promise<void>;
 };
 
 export const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -162,6 +163,24 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     });
   };
 
+  // The other kinds' switches stay as they are
+  const saveMoreDataRequestsEnabled = async (isEnabled: boolean) => {
+    const userRequests: UserRequestSwitches = { ...themeConfig?.userRequests, moreData: isEnabled };
+    await saveConfig({
+      ...themeConfig,
+      userRequests,
+    });
+
+    showNotification({
+      id: 'saveMoreDataRequestsEnabledSuccess',
+      title: t('user_requests.additional_data.toggle.saved_title'),
+      message: t(
+        isEnabled ? 'user_requests.additional_data.toggle.saved_on_message' : 'user_requests.additional_data.toggle.saved_off_message',
+      ),
+      type: 'success',
+    });
+  };
+
   const [logo, setLogo] = useState<string | null>(null);
 
   // notFoundAsNull resolves a missing logo (404) to null, so isLogoError only flags real failures.
@@ -210,6 +229,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
         savePrivacyPolicy,
         saveNotificationBanner,
         saveExportLimits,
+        saveMoreDataRequestsEnabled,
         setLogo,
         isLogoLoading,
         isLogoError,

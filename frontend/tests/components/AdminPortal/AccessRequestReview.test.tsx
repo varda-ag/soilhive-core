@@ -1,10 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import {
-  ADMIN_NOTES_SAVE_DELAY_MS,
-  AccessRequestReview,
-} from 'components/AdminPortal/AccessRequestsTable/AccessRequestReview/AccessRequestReview';
+import { AccessRequestReview } from 'components/AdminPortal/AccessRequestsTable/AccessRequestReview/AccessRequestReview';
+import { ADMIN_NOTES_SAVE_DELAY_MS } from 'components/AdminPortal/UserRequestAdminNotes/UserRequestAdminNotes';
 import type { AccessRequestRow } from 'hooks/useAdminAccessRequests';
 import { useAccessRequestDecision } from 'hooks/useAccessRequestDecision';
 import useNotifications from 'hooks/useNotifications';
@@ -82,7 +80,7 @@ const notesBox = () => screen.getByRole('textbox', { name: /Internal comments fo
 const typeMessage = (text: string) => fireEvent.change(messageBox(), { target: { value: text } });
 const typeNotes = (text: string) => fireEvent.change(notesBox(), { target: { value: text } });
 // The line under the box that says how the last save went
-const notesStatus = () => screen.getByTestId('sh-access-request-notes-status');
+const notesStatus = () => screen.getByTestId('sh-user-request-notes-status');
 const SAVING = 'Saving…';
 const SAVED = 'Saved. Only admins can read them.';
 const NOT_SAVED = 'Not saved. Click in the box and out of it to try again.';
@@ -119,7 +117,7 @@ describe('AccessRequestReview', () => {
     expect(screen.getByText('Italy')).toBeInTheDocument();
     expect(screen.getByText('Comparing soil acidity projections with field measurements.')).toBeInTheDocument();
     expect(useAccessRequestDecision).toHaveBeenCalledWith('request-1');
-    expect(useUserRequestAdminNotes).toHaveBeenCalledWith('request-1');
+    expect(useUserRequestAdminNotes).toHaveBeenCalledWith('request-1', ['access-requests', 'admin']);
   });
 
   it("links the organisation to its website, in a new tab, and doesn't link a non-web address", () => {

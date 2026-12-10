@@ -63,8 +63,8 @@ paths:
       description: >-
         Only for a person whose Subject is their email, so they can come back for the answer and an
         approval is keyed by their email: anyone else gets a 403 with `email_required`
-        (docs/adr/0081). Every kind needs a `message`. Carries what the requester says about
-        themselves, which nothing checks.
+        (docs/adr/0081). Every kind but `more_data` needs a `message`. Carries what the requester
+        says about themselves, which nothing checks.
 
         `access` names private, published Datasets that allow access requests
         (`allow_access_requests`) and asks for `capabilities`; it needs `requester_name`, `country`
@@ -76,8 +76,9 @@ paths:
         `wrong_data` names at least one Dataset, `more_data` may name some, and `suggestion`
         names none. Each must be one the caller can read, with `preview`, or for `wrong_data`
         with `preview` or `download`: a private one they can't is a 403.
-        `more_data` names its place in `location_name` and may carry the map's `filter_id`, which
-        must name a Filter that exists, whoever owns it, else a 404. No other kind takes either.
+        `more_data` says what it asks for in `requested_data`, names its place in `location_name`
+        and may carry the map's `filter_id`, and with it its `coverage_filter_id`; each must name a
+        Filter that exists, whoever owns it, else a 404. No other kind takes any of these.
         Each of these kinds is taken only while it is turned on under `userRequests` in the theme
         config (`moreData`, `wrongData`, `suggestion`), else a 400. A caller with 10 pending
         requests of the kind gets a 429 (docs/adr/0087).
@@ -393,12 +394,11 @@ components:
       additionalProperties: false
       required:
         - kind
-        - message
       description: >-
-        Text fields are trimmed. `message` must not be blank, nor on an access request
-        `requester_name` and `organisation`, which it needs with `country`. On the other kinds they
-        are optional, and blank is the same as absent. `more_data` needs a `location_name` that is
-        not blank.
+        Text fields are trimmed. `message` must not be blank but on `more_data`, nor on an access
+        request `requester_name` and `organisation`, which it needs with `country`. On the other
+        kinds they are optional, and blank is the same as absent. `more_data` needs a
+        `requested_data` and a `location_name` that are not blank.
       properties:
         kind:
           $ref: '#/components/schemas/UserRequestKind'
@@ -417,9 +417,10 @@ components:
           description: On `access` only, which needs it
         message:
           type: string
-          minLength: 1
           maxLength: 1000
-          description: The request itself, shown to admins
+          description: >-
+            The request itself, shown to admins. On `more_data`, which says what it asks for in
+            `requested_data`, it is optional and says why.
         requester_name:
           type: string
           maxLength: 200
@@ -445,6 +446,17 @@ components:
           description: >-
             On `more_data` only: the Filter the requester's map showed, its area and criteria. It
             can't be deleted while the request lasts.
+        coverage_filter_id:
+          type: string
+          format: uuid
+          description: >-
+            On `more_data` only, and only with `filter_id`: the same Filter without Data type and
+            Data access, which a Map link names beside it (docs/adr/0089). It can't be deleted
+            while the request lasts.
+        requested_data:
+          type: string
+          maxLength: 1000
+          description: On `more_data` only, which needs it, the data it asks for
 
     AccessRequestDecision:
       type: object
@@ -477,6 +489,8 @@ components:
         - message
         - location_name
         - filter_id
+        - coverage_filter_id
+        - requested_data
         - requester_name
         - country
         - organisation
@@ -511,7 +525,9 @@ components:
         message:
           type: string
           nullable: true
-          description: Null on access requests made before it was required
+          description: >-
+            Null on access requests made before it was required, and on `more_data` sent without
+            one
         location_name:
           type: string
           nullable: true
@@ -521,6 +537,17 @@ components:
           format: uuid
           nullable: true
           description: Null on every kind but `more_data`, and on one sent without it
+        coverage_filter_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null on every kind but `more_data`, and on one sent without it
+        requested_data:
+          type: string
+          nullable: true
+          description: >-
+            Null on every kind but `more_data`, and on one sent before it was asked for, whose
+            `message` holds it
         requester_name:
           type: string
           nullable: true

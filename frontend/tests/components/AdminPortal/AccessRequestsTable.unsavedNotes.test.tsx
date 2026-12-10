@@ -39,7 +39,7 @@ const table = (rows: AccessRequestRow[]) => (
 
 const reviewButton = () => screen.getByTestId('sh-access-request-review-toggle');
 const notesBox = () => screen.getByRole('textbox', { name: /Internal comments for the admin\/s/ });
-const notesStatus = () => screen.getByTestId('sh-access-request-notes-status');
+const notesStatus = () => screen.getByTestId('sh-user-request-notes-status');
 const typeNotes = (text: string) => fireEvent.change(notesBox(), { target: { value: text } });
 const leaveNotes = async () => {
   await act(async () => {
