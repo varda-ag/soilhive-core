@@ -16,6 +16,24 @@ export const DATA_CATALOGUE_ROUTE = '/data-catalogue';
 export const TERMS_OF_USE_ROUTE = '/terms-of-use';
 export const PRIVACY_POLICY_ROUTE = '/privacy-policy';
 
+// The signed-in user's own pages (SP-5989). Only their data requests so far: a side menu comes
+// with a second page.
+export const PROFILE_ROUTE = '/profile';
+
+export const PROFILE_ROUTES = {
+  DATA_REQUESTS: 'data-requests',
+};
+
+// The tabs of the data requests page. Additional data will be the next one.
+export const DATA_REQUESTS_ROUTES = {
+  PRIVATE_DATASETS: 'private-datasets',
+};
+
+export const PROFILE_PATHS = {
+  DATA_REQUESTS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}`,
+  DATA_REQUESTS_PRIVATE_DATASETS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}/${DATA_REQUESTS_ROUTES.PRIVATE_DATASETS}`,
+};
+
 /** In-app path to a dataset's metadata page, for router links; a plain href needs withBasePath. */
 export function metadataPath(datasetId: string): string {
   return `/datasets/${encodeURIComponent(datasetId)}`;

@@ -15,6 +15,8 @@ jest.mock('@tanstack/react-query', () => ({
 const request = jest.fn();
 (useRequest as jest.Mock).mockReturnValue({ request });
 
+const LIST = ['user-requests', 'admin', 'more_data'];
+
 describe('useUserRequestAdminNotes', () => {
   beforeEach(() => {
     request.mockResolvedValue({ id: 'request-1', admin_notes: 'Ask the owner.' });
@@ -25,7 +27,7 @@ describe('useUserRequestAdminNotes', () => {
   });
 
   it("replaces the whole request's notes, trimmed, with no toast of its own", async () => {
-    const { result } = renderHook(() => useUserRequestAdminNotes('request/1'));
+    const { result } = renderHook(() => useUserRequestAdminNotes('request/1', LIST));
 
     await result.current.saveNotes('  Ask the owner.  ');
 
@@ -40,24 +42,24 @@ describe('useUserRequestAdminNotes', () => {
   });
 
   it('sends blank notes to clear them', async () => {
-    const { result } = renderHook(() => useUserRequestAdminNotes('request-1'));
+    const { result } = renderHook(() => useUserRequestAdminNotes('request-1', LIST));
 
     await result.current.saveNotes('   ');
 
     expect(request).toHaveBeenCalledWith(expect.objectContaining({ body: { admin_notes: '' } }));
   });
 
-  it("reads the admins' list again, so the request's other rows show the same notes", async () => {
-    const { result } = renderHook(() => useUserRequestAdminNotes('request-1'));
+  it("reads the admins' list it is in again, so the request's other rows show the same notes", async () => {
+    const { result } = renderHook(() => useUserRequestAdminNotes('request-1', LIST));
 
     await result.current.saveNotes('Ask the owner.');
 
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['access-requests', 'admin'] });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: LIST });
   });
 
   it('lets the caller say why they were not saved, and reads nothing again', async () => {
     request.mockRejectedValue({ status: 404, message: 'Not found' });
-    const { result } = renderHook(() => useUserRequestAdminNotes('request-1'));
+    const { result } = renderHook(() => useUserRequestAdminNotes('request-1', LIST));
 
     await expect(result.current.saveNotes('Ask the owner.')).rejects.toEqual({ status: 404, message: 'Not found' });
     expect(invalidateQueries).not.toHaveBeenCalled();

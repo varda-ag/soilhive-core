@@ -20,7 +20,8 @@ export interface UserRequestCreateBody {
   datasets?: string[];
   /** Access Requests only. */
   capabilities?: Capability[];
-  message: string;
+  // Optional on a request for more data only
+  message?: string;
   // Required on an Access Request only
   requester_name?: string;
   /** ISO 3166-1 alpha-2; user-requests.yaml lists the codes. */
@@ -28,9 +29,12 @@ export interface UserRequestCreateBody {
   organisation?: string;
   /** A bare domain gets `https://`. */
   organisation_website?: string;
-  // Requests for more data only, which need the place
+  // Requests for more data only, which need the place and what they ask for
   location_name?: string;
   filter_id?: string;
+  /** Only with `filter_id`. */
+  coverage_filter_id?: string;
+  requested_data?: string;
 }
 
 export interface AccessRequestDecision {
@@ -57,11 +61,14 @@ export interface UserRequestView {
   kind: UserRequestKind;
   requested_by: string;
   capabilities: Capability[] | null;
-  /** Null on Access Requests made before it was required. */
+  /** Null on Access Requests made before it was required, and on requests for more data sent without one. */
   message: string | null;
   // Null on every kind but `more_data`
   location_name: string | null;
   filter_id: string | null;
+  coverage_filter_id: string | null;
+  /** Also null on requests for more data sent before SP-6097, which hold it in `message`. */
+  requested_data: string | null;
   requester_name: string | null;
   country: string | null;
   organisation: string | null;

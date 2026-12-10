@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import MobileMenu from 'components/MobileMenu/MobileMenu';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
 import type { NavMenuEntry } from 'types/components';
@@ -53,6 +53,9 @@ const dropdownEntry: NavMenuEntry = {
   type: 'internal',
   children: [{ name: 'nav_menu.terms', route: '/terms-of-use', type: 'internal' }],
 };
+
+// The menu's own entries, apart from the signed-in user's Profile link above them
+const nav = () => within(screen.getByRole('navigation'));
 
 describe('Mobile menu', () => {
   const logoutMock = jest.fn();
@@ -131,10 +134,10 @@ describe('Mobile menu', () => {
     expect(screen.getByText('menu.home')).toBeInTheDocument();
     expect(screen.getByText('menu.admin')).toBeInTheDocument();
 
-    const links = screen.getAllByRole('link');
+    const links = nav().getAllByRole('link');
     expect(links).toHaveLength(2);
-    expect(screen.getAllByTestId('mock-router-navlink')).toHaveLength(1);
-    expect(screen.getByTestId('mock-router-navlink')).toHaveAttribute('href', '/home');
+    expect(nav().getAllByTestId('mock-router-navlink')).toHaveLength(1);
+    expect(nav().getByTestId('mock-router-navlink')).toHaveAttribute('href', '/home');
 
     expect(links[1]).toHaveAttribute('href', '/admin');
     expect(links[1]).toHaveAttribute('target', '_blank');
@@ -149,7 +152,7 @@ describe('Mobile menu', () => {
 
   it('renders mixed flat and dropdown entries', () => {
     render(<MobileMenu menuEntries={[flatEntries[0], dropdownEntry]} setIsMenuOpen={jest.fn()} />);
-    expect(screen.getByTestId('mock-router-navlink')).toBeInTheDocument();
+    expect(nav().getByTestId('mock-router-navlink')).toBeInTheDocument();
     expect(screen.getByTestId('mobile-dropdown-item')).toBeInTheDocument();
   });
 
@@ -157,7 +160,7 @@ describe('Mobile menu', () => {
     const setIsMenuOpen = jest.fn();
     render(<MobileMenu menuEntries={flatEntries} setIsMenuOpen={setIsMenuOpen} />);
 
-    fireEvent.click(screen.getAllByRole('link')[0]);
+    fireEvent.click(nav().getAllByRole('link')[0]);
     expect(setIsMenuOpen).toHaveBeenCalledWith(false);
   });
 
@@ -165,7 +168,7 @@ describe('Mobile menu', () => {
     const setIsMenuOpen = jest.fn();
     render(<MobileMenu menuEntries={flatEntries} setIsMenuOpen={setIsMenuOpen} />);
 
-    fireEvent.click(screen.getAllByRole('link')[1]);
+    fireEvent.click(nav().getAllByRole('link')[1]);
     expect(setIsMenuOpen).toHaveBeenCalledWith(false);
   });
 
@@ -175,6 +178,26 @@ describe('Mobile menu', () => {
 
     fireEvent.click(screen.getByTestId('mobile-dropdown-item'));
     expect(setIsMenuOpen).toHaveBeenCalledWith(false);
+  });
+
+  it('links a signed-in user to their profile page, closing the menu', () => {
+    const setIsMenuOpen = jest.fn();
+    render(<MobileMenu menuEntries={flatEntries} setIsMenuOpen={setIsMenuOpen} />);
+
+    const profileLink = screen.getByRole('link', { name: /Profile/ });
+    expect(profileLink).toHaveAttribute('href', '/profile');
+    expect(profileLink).not.toHaveAttribute('target');
+
+    fireEvent.click(profileLink);
+    expect(setIsMenuOpen).toHaveBeenCalledWith(false);
+  });
+
+  it('has no profile link for a signed-out visitor', () => {
+    (useAuthContext as jest.Mock).mockReturnValue({ isAuthenticated: false, user: null, logout: logoutMock, isLoading: false });
+
+    render(<MobileMenu menuEntries={flatEntries} setIsMenuOpen={jest.fn()} />);
+
+    expect(screen.queryByRole('link', { name: /Profile/ })).not.toBeInTheDocument();
   });
 
   it('calls logout when logout button is clicked', () => {

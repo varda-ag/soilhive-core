@@ -4,6 +4,9 @@ import { UserRequests } from '../../../src/pages/AdminPortal/UserRequests/UserRe
 import { useAdminAccessRequests, type AccessRequestRow } from 'hooks/useAdminAccessRequests';
 
 jest.mock('hooks/useAdminAccessRequests', () => ({ useAdminAccessRequests: jest.fn() }));
+jest.mock('../../../src/pages/AdminPortal/UserRequests/MoreDataRequests/MoreDataRequests', () => ({
+  MoreDataRequests: () => <div data-testid="more-data-requests" />,
+}));
 
 // Each option a button, which selects only that one
 jest.mock('primereact/multiselect', () => ({
@@ -85,6 +88,19 @@ describe('UserRequests', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/user-requests/private-datasets');
     expect(screen.getByRole('button', { name: 'Private datasets' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Users requested access to private datasets' })).toBeInTheDocument();
+  });
+
+  it('opens the additional data tab from its tab, and from its address', () => {
+    const { unmount } = renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Additional data' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/user-requests/additional-data');
+    expect(screen.getByTestId('more-data-requests')).toBeInTheDocument();
+    unmount();
+
+    renderPage('/admin/user-requests/additional-data');
+    expect(screen.getByTestId('more-data-requests')).toBeInTheDocument();
+    expect(screen.queryByTestId('access-requests-table')).not.toBeInTheDocument();
   });
 
   it('goes back to the first tab from an unknown one', () => {

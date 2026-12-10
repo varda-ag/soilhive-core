@@ -402,13 +402,15 @@ export interface AccessRequestCreateBody {
   organisation_website?: string;
 }
 
-// `POST /user-requests` for a request for more data (backend ADR 0087). `location_name` and
-// `filter_id` come with SP-6095; what data is wanted and why are in `message`.
+// `POST /user-requests` for a request for more data (backend ADR 0087). `message` says why, if
+// the user does; `coverage_filter_id` comes only with `filter_id`.
 export interface MoreDataUserRequestCreateBody {
   kind: 'more_data';
   location_name: string;
+  requested_data: string;
   filter_id?: string;
-  message: string;
+  coverage_filter_id?: string;
+  message?: string;
 }
 
 // Only what the plugins read of an Access Request view.
@@ -424,18 +426,20 @@ export type AccessRequestItemStatus = 'pending' | 'approved' | 'denied' | 'withd
 // GET /user-requests/mine: the caller's own requests of every kind, with each Dataset's item. The
 // item status is null on the kinds that decide nothing per Dataset.
 export interface UserRequestOwn extends AccessRequestCreated {
+  // What the requester wrote, e.g. the intended use. Null only on requests made before the form asked for it.
+  message: string | null;
   items: {
     dataset: { slug: string; name: string };
     status: AccessRequestItemStatus | null;
+    // The admin's message to the requester, on an approval as on a denial
+    reason: string | null;
+    decided_at: string | null;
   }[];
 }
 
 export interface AccessRequestOwn extends UserRequestOwn {
   kind: 'access';
-  items: {
-    dataset: { slug: string; name: string };
-    status: AccessRequestItemStatus;
-  }[];
+  items: (UserRequestOwn['items'][number] & { status: AccessRequestItemStatus })[];
 }
 
 // GET /user-requests?kind=access: the admins' view (backend/src/types/UserRequests.ts). Each Dataset in it
@@ -462,6 +466,29 @@ export interface AccessRequestAdminView extends AccessRequestCreated {
     decided_at: string | null;
     decided_by: string | null;
   }[];
+}
+
+// GET /user-requests?kind=more_data: the admins' view. Closing it is the only answer.
+export interface MoreDataUserRequestAdminView extends AccessRequestCreated {
+  kind: 'more_data';
+  requested_by: string;
+  requester_name: string | null;
+  location_name: string;
+  // Null on requests sent before SP-6097, whose `message` holds both texts
+  requested_data: string | null;
+  message: string | null;
+  // The Filters the requester's map showed: null when it had none, and the coverage one on requests sent before SP-6097
+  filter_id: string | null;
+  coverage_filter_id: string | null;
+  // The admin's message to the requester when closing
+  reason: string | null;
+  closed_at: string | null;
+  admin_notes: string | null;
+}
+
+// POST /user-requests/{id}/close
+export interface UserRequestCloseBody {
+  reason?: string;
 }
 
 // POST /user-requests/{id}/decisions: one decision per Dataset. An approval without capabilities

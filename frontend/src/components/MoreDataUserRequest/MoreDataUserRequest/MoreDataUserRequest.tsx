@@ -48,7 +48,7 @@ export function MoreDataUserRequest({ onClose }: Props) {
 function SignedInMoreDataUserRequest({ onClose }: Props) {
   const { t } = useTranslation('availability');
   const { locationName, selectionType, selection } = useAvailabilityMap();
-  const { filterId, isLoadingFilterId } = useAvailability();
+  const { filterId, isLoadingFilterId, coverageFilterId, isLoadingPartialFilter } = useAvailability();
   const pickedFilterNames = usePickedFilterNames();
   const { mutateAsync: createRequest, isPending: isSubmitting } = useMoreDataUserRequestCreate();
   const [isSent, setIsSent] = useState(false);
@@ -66,7 +66,7 @@ function SignedInMoreDataUserRequest({ onClose }: Props) {
     async ({ location, requestedData, reason }: RequestDataFormValues) => {
       setSendError(undefined);
       try {
-        await createRequest({ locationName: location, filterId, requestedData, reason });
+        await createRequest({ locationName: location, filterId, coverageFilterId, requestedData, reason });
         setIsSent(true);
       } catch (error) {
         const detail = detailOf(error);
@@ -75,7 +75,7 @@ function SignedInMoreDataUserRequest({ onClose }: Props) {
         );
       }
     },
-    [createRequest, filterId, t],
+    [createRequest, filterId, coverageFilterId, t],
   );
 
   if (isSent) {
@@ -85,7 +85,7 @@ function SignedInMoreDataUserRequest({ onClose }: Props) {
     <RequestDataDialog
       initialValues={initialValues}
       // A filter that failed to save leaves no id: the request is sent without one
-      isWaiting={isLoadingFilterId}
+      isWaiting={isLoadingFilterId || isLoadingPartialFilter}
       isSubmitting={isSubmitting}
       sendError={sendError}
       onClose={onClose}

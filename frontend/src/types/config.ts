@@ -18,7 +18,7 @@ export type ExportLimits = {
 };
 
 // Which kinds of User Request the backend takes besides access requests (backend ADR 0087). Each is
-// off unless set to true; there is no Admin Portal toggle for them yet (SP-6096).
+// off unless set to true. Only moreData has an Admin Portal toggle so far (SP-6096).
 export type UserRequestSwitches = {
   moreData?: boolean;
   wrongData?: boolean;

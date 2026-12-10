@@ -4,27 +4,15 @@ import type { UserRequestError } from 'utilities/userRequestError';
 import { useApiMutation } from './useApiMutation';
 
 // What the backend takes (backend/src/user-requests.yaml); the reason's limit is the form's own
-export const MORE_DATA_MESSAGE_MAX_LENGTH = 1000;
+export const MORE_DATA_REQUESTED_DATA_MAX_LENGTH = 1000;
 export const MORE_DATA_REASON_MAX_LENGTH = 180;
 export const MORE_DATA_LOCATION_MAX_LENGTH = 200;
 
-// The message names what is wanted and, when given, why, so admins can tell them apart
-const REQUESTED_DATA_LABEL = 'Requested data: ';
-const REASON_LABEL = 'Why: ';
-const SEPARATOR = '\n\n';
-export const MORE_DATA_REQUESTED_DATA_MAX_LENGTH =
-  MORE_DATA_MESSAGE_MAX_LENGTH - REQUESTED_DATA_LABEL.length - SEPARATOR.length - REASON_LABEL.length - MORE_DATA_REASON_MAX_LENGTH;
-
-export const moreDataMessageOf = (requestedData: string, reason: string): string => {
-  const wanted = `${REQUESTED_DATA_LABEL}${requestedData.trim()}`;
-  const why = reason.trim();
-  return why === '' ? wanted : `${wanted}${SEPARATOR}${REASON_LABEL}${why}`;
-};
-
 export interface MoreDataUserRequestInput {
   locationName: string;
-  // The map's data filter: its area and the filters picked on it. Left out when the map has none.
+  // The map's Filters, so admins can open the request as a Map link. Left out when the map has none.
   filterId?: string;
+  coverageFilterId?: string;
   requestedData: string;
   reason: string;
 }
@@ -43,13 +31,23 @@ export function useMoreDataUserRequestCreate() {
   });
 
   const mutateAsync = useCallback(
-    async ({ locationName, filterId, requestedData, reason }: MoreDataUserRequestInput): Promise<AccessRequestCreated> => {
+    async ({
+      locationName,
+      filterId,
+      coverageFilterId,
+      requestedData,
+      reason,
+    }: MoreDataUserRequestInput): Promise<AccessRequestCreated> => {
+      const why = reason.trim();
       try {
         return await createUserRequest({
           kind: 'more_data',
           location_name: locationName.trim(),
+          requested_data: requestedData.trim(),
           ...(filterId !== undefined && { filter_id: filterId }),
-          message: moreDataMessageOf(requestedData, reason),
+          // The backend takes it only beside the full one
+          ...(filterId !== undefined && coverageFilterId !== undefined && { coverage_filter_id: coverageFilterId }),
+          ...(why !== '' && { message: why }),
         });
       } catch (error) {
         const { status, raw } = (error ?? {}) as { status?: number; raw?: unknown };
