@@ -16,7 +16,6 @@ import {
   VectorFilterLayer,
   DataFilter,
 } from '../interfaces/DatasetFilter';
-import { MeasuredProperty } from '../interfaces/Dataset';
 import { RequestData } from '../interfaces/RequestData';
 import { ErrorResponse } from '../utils/error';
 import { mergeMin, mergeMax } from '../utils/utils';
@@ -29,6 +28,7 @@ import { CACHE_TTL_SPATIAL_MS, cachedCompute } from '../utils/query-cache';
 import { DaiPointRow, getDaiPointDataPrecomputed, isPrecomputableDaiParameters } from '../data-layer/DaiStats';
 import { GISDataType } from '../types/data';
 import { getEntityManager } from '../utils/data-source';
+import { vectorLayerId } from '../utils/filterLayers';
 import { listedDatasetStatuses, subjectOf } from '../utils/auth';
 
 const sds = new SoilDataStorage();
@@ -89,13 +89,6 @@ export const derivedFilterNamespace = (source: DerivedFilterSource): string =>
 /** The key the stored `filter` jsonb names its source with, in place of geometries. */
 const derivedFilterSourceKey = (source: DerivedFilterSource): Record<string, string> =>
   'fileId' in source ? { source_file_id: source.fileId } : { source_raster_filter_id: source.rasterFilterId };
-
-/** The distinct procedure slugs, sorted, that `measured` pairs with one of `soilProperties`; a pair with no procedure gives none. */
-const proceduresOf = (measured: MeasuredProperty[], soilProperties: string[]): string[] => {
-  const wanted = new Set(soilProperties);
-  const procedures = measured.filter(pair => wanted.has(pair.soil_property_id) && pair.procedure_id).map(pair => pair.procedure_id);
-  return [...new Set(procedures)].sort();
-};
 
 export default class FilterService {
   insertUserGeometry = async (requestData: RequestData, geometry: Polygon | MultiPolygon): Promise<{ id: string; area: number }> => {
@@ -401,38 +394,24 @@ export default class FilterService {
     return [...vectorDatasets, ...rasterDatasets];
   };
 
-  /** The layers matching the filter: one record per vector Dataset, then one per matching Raster Layer. */
+  /** The Filter Layers of the filter: one per vector Dataset, Soil Property and procedure, then one per matching Raster Layer. */
   getLayers = async (requestData: RequestData, filterId: string): Promise<FilterLayer[]> => {
     const filter = await this.getFilterById(requestData, filterId);
     // As in getCoverage: LOADED Datasets too for an admin
     const statuses = listedDatasetStatuses(requestData.token);
     const pooledEntityManager = await getEntityManager();
-    const [vectorDatasets, vectorBuckets, rasterLayers] = await Promise.all([
-      sds.filterVector(pooledEntityManager, filter, requestData.signal, statuses),
-      sds.filterVectorBuckets(pooledEntityManager, filter, requestData.signal, statuses),
+    const [vectorRows, rasterLayers] = await Promise.all([
+      sds.filterVectorLayers(pooledEntityManager, filter, requestData.signal, statuses),
       sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
     ]);
-    const bucketsById = new Map(vectorBuckets.map(buckets => [buckets.id, buckets]));
-    // filterVector gives one summary per Dataset, so its facets match /coverage
-    const vectorLayers: VectorFilterLayer[] = vectorDatasets
-      .map(ds => {
-        const buckets = bucketsById.get(ds.id);
-        const soilProperties = ds.soil_properties ?? [];
-        return {
-          dataset_id: ds.id,
-          dataset_name: ds.name,
-          data_type: ds.data_type as VectorFilterLayer['data_type'],
-          soil_properties: soilProperties,
-          min_depth: ds.min_depth ?? null,
-          max_depth: ds.max_depth ?? null,
-          min_sampling_date: ds.min_sampling_date ?? null,
-          max_sampling_date: ds.max_sampling_date ?? null,
-          depth_ranges: buckets?.depth_ranges ?? [],
-          years: buckets?.years ?? [],
-          procedures: proceduresOf(buckets?.measured_properties ?? [], soilProperties),
-        };
-      })
-      .sort((a, b) => a.dataset_name.localeCompare(b.dataset_name));
+    const vectorLayers: VectorFilterLayer[] = vectorRows
+      .map(row => ({ id: vectorLayerId(row.dataset_id, row.soil_property, row.procedure), ...row }))
+      .sort(
+        (a, b) =>
+          a.dataset_name.localeCompare(b.dataset_name) ||
+          a.soil_property.localeCompare(b.soil_property) ||
+          (a.procedure ?? '').localeCompare(b.procedure ?? ''),
+      );
     return [...vectorLayers, ...rasterLayers];
   };
 
@@ -489,23 +468,29 @@ export default class FilterService {
       rows = await timed('dai.live', () => sds.getDaiPointData(requestData.entityManager, { geometryIds, parameters, area }, bbox));
     }
 
-    const cells: Record<string, number> = {};
-    for (const row of rows) {
-      const cellId = latLngToCell(row.lat, row.lon, resolution);
-      const score = row.num_soil_properties + row.num_props_below_30 + row.num_dated_layers + row.num_distinct_years;
-      cells[cellId] = (cells[cellId] ?? 0) + score;
-    }
-
-    const values = Object.values(cells);
-    if (values.length === 0) return { resolution, min: 0, max: 0, cells: {} };
-    return {
-      resolution,
-      min: Math.min(...values),
-      max: Math.max(...values),
-      cells,
-    };
+    return binDaiCells(rows, resolution);
   };
 }
+
+/** Sums each point's DAI score into its H3 cell. */
+export const binDaiCells = (rows: DaiPointRow[], resolution: number): DataAvailabilityIndex => {
+  const cells: Record<string, number> = {};
+  for (const row of rows) {
+    const cellId = latLngToCell(row.lat, row.lon, resolution);
+    const score = row.num_soil_properties + row.num_props_below_30 + row.num_dated_layers + row.num_distinct_years;
+    cells[cellId] = (cells[cellId] ?? 0) + score;
+  }
+
+  // A loop, not Math.min(...values): spreading a World viewport's cells overflows the stack.
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of Object.values(cells)) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  if (min === Infinity) return { resolution, min: 0, max: 0, cells: {} };
+  return { resolution, min, max, cells };
+};
 
 export const mergeDatasetSummaries = (batches: FilteredDatasetSummary[][]): FilteredDatasetSummary[] => {
   const acc = new Map<string, FilteredDatasetSummary>();
