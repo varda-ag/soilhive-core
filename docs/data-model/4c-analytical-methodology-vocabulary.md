@@ -1,8 +1,8 @@
-## Analytical Methodology Vocabulary
+# Analytical Methodology Vocabulary
 
-When mapping a soil property during [Field Mapping](1a-vector-data-ingestion.md#field-mapping--match-your-data), you can optionally record how the reported value was produced by expanding the methodology panel. To keep this information consistent and comparable across datasets, most of these fields are populated by selecting a term from a controlled vocabulary rather than typing free text. This is the vocabulary referenced in the [Data Model](4a-soil-data-model.md#physical-data-model) as the table that stores classified analytical methodology concepts used to populate the procedures table.
+When mapping a soil property during [Field Mapping](../loading-data/1a-loading-vector-data.md#field-mapping--match-your-data), you can optionally record how the reported value was produced by expanding the methodology panel. To keep this information consistent and comparable across datasets, most of these fields are populated by selecting a term from a controlled vocabulary rather than typing free text. This is the vocabulary referenced in the [Data Model](4a-soil-data-model.md#physical-data-model) as the table that stores classified analytical methodology concepts used to populate the procedures table.
 
-### Columns
+## Columns
 
 | Column | Description |
 |---|---|
@@ -11,9 +11,9 @@ When mapping a soil property during [Field Mapping](1a-vector-data-ingestion.md#
 | `category` | Which analytical methodology field this term belongs to. See below for the list of categories. |
 | `name` | The display value shown to users when selecting this term while mapping a property. |
 
-### Categories
+## Categories
 
-Each entry belongs to one of the following categories, corresponding to the methodology fields described in [Field Mapping](1a-vector-data-ingestion.md#field-mapping--match-your-data):
+Each entry belongs to one of the following categories, corresponding to the methodology fields described in [Field Mapping](../loading-data/1a-loading-vector-data.md#field-mapping--match-your-data):
 
 - **`sample_pretreatment`** — physical or chemical preparation applied before analysis
 - **`laboratory_method`** — the named protocol or analytical method used
@@ -29,4 +29,4 @@ Note: **Technique** (Lab procedure, Spectral, or Calculated) is not part of this
 - **Spectral** — the value was derived from NIR or MIR spectroscopy using calibration models.
 - **Calculated** — the value was computed from other variables using formulas, statistical models, or process-based models.
 
-See [Analytical Methodology Table](../../backend/docs/data-model/4e-analytical-methodology-table.csv) for the full vocabulary table.
+See [Analytical Methodology Table](../../backend/docs/data-model/analytical-methodology-table.csv) for the full vocabulary table.

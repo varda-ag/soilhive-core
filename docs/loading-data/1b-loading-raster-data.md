@@ -1,11 +1,11 @@
 # Loading Raster Data
 
-Raster data is a gridded surface: one value per pixel, covering a continuous area rather than a set of sampling locations. This page covers everything specific to loading it. The steps common to every dataset (creating it, describing it, uploading the files, and publishing it) are on the [Data Management Portal](1-data-management-portal.md) page.
+Raster data is a gridded surface: one value per pixel, covering a continuous area rather than a set of sampling locations. This page covers everything specific to loading it. The steps common to every dataset (creating it, describing it, uploading the files, and publishing it) are on the [Data Management Portal](1-datasets-publication.md) page.
 
 For raster data the portal walks you through three steps:
 
-1. **General Info** – fill in essential metadata ([common](1-data-management-portal.md#general-info--describe-the-dataset))
-2. **File/s Upload** – upload your GeoTIFF(s) ([common](1-data-management-portal.md#soil-data--upload-your-files), with the format requirements below)
+1. **General Info** – fill in essential metadata ([common](1-datasets-publication.md#general-info--describe-the-dataset))
+2. **File/s Upload** – upload your GeoTIFF(s) ([common](1-datasets-publication.md#soil-data--upload-your-files), with the format requirements below)
 3. **Field Mapping** – declare what each band measures
 
 There is no Preview step. Rasters are not cleaned, row-level review does not apply to pixels, and the load itself is long enough to run in the background: pressing **Continue** on the mapping step starts it and returns you to the dataset list, where the status tells you when it's done.
@@ -66,13 +66,13 @@ A vector mapping is a set of *references*: "the column named `ph_h2o` supplies p
 
 ### The mapping table
 
-One row per band, across every file in the dataset. A single-band file is listed under its own name; a multiband file contributes one row per band, labelled `filename.tif (band 2)` and so on.
+One row per band, across every file in the dataset. A single-band file is listed under its own name; a multiband file contributes one row per band, labelled `filename.tif (band 2)` (or `filename.tif (band 2: {description})` if the band has a description) and so on.
 
 | Column | What it is |
 |---|---|
 | **Detected layers** | The file, and the band within it. Read-only. |
-| **Map to** | The soil property this band measures, chosen from the [Soil Property Vocabulary](4b-soil-property-vocabulary.md). Leaving it empty means the band is not loaded. |
-| **Original Unit** | The unit the pixel values are in. SoilHive determines the standard unit from the property and records the conversion (see [Unit Conversion Reference](5a-unit-conversion-reference.md)). |
+| **Map to** | The soil property this band measures, chosen from the [Soil Property Vocabulary](../data-model/4b-soil-property-vocabulary.md). Leaving it empty means the band is not loaded. |
+| **Original Unit** | The unit the pixel values are in. SoilHive determines the standard unit from the property and records the conversion (see [Unit Conversion Reference](../data-model/5-unit-conversion-reference.md)). |
 | **Min-max depth (cm)** | The depth interval the band describes, as whole centimetres below the surface. Both values are **required** for every mapped band. |
 
 Depths must be whole numbers from 0 to 5000, and the minimum must be below the maximum. `0`–`30` is a valid topsoil interval; `10.5` is not, because a depth is stored as whole centimetres and a fraction could not be kept as written.
@@ -83,10 +83,16 @@ At least one band must be mapped before you can continue.
 
 Expand a row to record the rest of what SoilHive can store about that band:
 
-- **Laboratory method**: the named protocol behind the values, from the [Analytical Methodology Vocabulary](4d-analytical-methodology-vocabulary.md). This is the only methodology field offered for rasters; the fuller panel available for vector data describes a wet-lab measurement of a sample, which a modelled or interpolated surface does not have.
+- **Laboratory method**: the named protocol behind the values, from the [Analytical Methodology Vocabulary](../data-model/4c-analytical-methodology-vocabulary.md). This is the only methodology field offered for rasters; the fuller panel available for vector data describes a wet-lab measurement of a sample, which a modelled or interpolated surface does not have.
 - **Reference period start** and **stop**: the period the values refer to, as `YYYY`, `YYYY-MM` or `YYYY-MM-DD` (e.g. `1977`, `1977-06`, `1977-06-15`). Both are checked against the calendar. Required before publishing.
 - **Layer description**: free prose about this band specifically: where it came from, how it was produced, what its characteristics are.
 - **Additional resources**: files to attach to this band's layer, such as a technical manual or a prediction layer. Upload them here (TXT, PDF, DOC, DOCX, TIF, TIFF); each becomes an asset of the layer.
+
+### Mapping suggestions
+
+Rows start filled in where SoilHive can tell what a band holds. The property, unit and laboratory method come from the same band of other files in this dataset whose names differ only in their numbers (clay_0-5cm_mean.tif, clay_100-200cm_mean.tif), then from layers with matching names in other raster datasets, then from the band's description or, for a single-band file, its file name. Depth and reference period are read from the band's description or file name (0-5cm, 0_30, 2010), or else from the rest of the series. A band mapping you have saved is never replaced, and a property is only suggested along with a valid depth.
+
+A change you make to a row is carried to the rows that follow it, where they are empty or were filled the same way: property, unit, method and layer description to the same band of the rest of the series, depth too for tiles, and the reference period to every row.
 
 ### Starting the load
 
@@ -118,7 +124,7 @@ Normalisation happens once per file, before any of its bands are ingested, becau
 
 **6. Dataset metadata is rolled up** from the layers that were loaded (see below), and the dataset is marked **Loaded**.
 
-A load doesn't change the dataset's status while it runs: the dataset list shows it as **Loading**. A **Published** dataset is never loaded into, so nobody sees one half-loaded: files are added to it through a version (see [Adding data to a published dataset](1-data-management-portal.md#adding-data-to-a-published-dataset)). The one load that runs on a published dataset only removes the layers of files you removed, and leaves it published.
+A load doesn't change the dataset's status while it runs: the dataset list shows it as **Loading**. A **Published** dataset is never loaded into, so nobody sees one half-loaded: files are added to it through a version (see [Adding data to a published dataset](1-datasets-publication.md#adding-data-to-a-published-dataset)). The one load that runs on a published dataset only removes the layers of files you removed, and leaves it published.
 
 ### Loading again: new files, and correcting a loaded file
 
@@ -173,4 +179,4 @@ An empty mapping is not a failure. A file whose bands you have all unmapped is s
 
 ---
 
-Once the load finishes the dataset is marked **Loaded** and is ready to publish. See [Publication](1-data-management-portal.md#publication). Spatial resolution is a mandatory metadata field for raster datasets, and the load has already filled it in.
+Once the load finishes the dataset is marked **Loaded** and is ready to publish. See [Publication](1-datasets-publication.md#publication).

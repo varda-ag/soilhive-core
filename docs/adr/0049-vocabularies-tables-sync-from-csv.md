@@ -3,16 +3,16 @@
 `licenses`, `unit_conversions`, `soil_properties`, `soil_property_categories` and `procedures` were
 seeded once from hand/tool-generated SQL insert files (`backend/src/migrations/data/*.sql`), run
 only by `1775600000000-CreateSchema.ts` on a fresh schema. The CSVs in `backend/docs/data-model/`
-are the actual authored source of truth — a domain expert edits `6-license_options.csv` or
-`5b-conversion-rules-table.csv`, and until now that change had no path into a running database
+are the actual authored source of truth — a domain expert edits `license_options.csv` or
+`conversion-rules-table.csv`, and until now that change had no path into a running database
 short of hand-writing SQL. `syncVocabularies()` (`backend/src/scripts/syncVocabularies.ts`) closes
 that gap, upserting each table by its own natural key so `id`/`slug` of an existing row never
 changes — every one of these is referenced by FK from datasets/observations/each other, and slugs
 feed `slug_history`:
 
 - `licenses` by `name`.
-- `soil_property_categories` by `category_name` (`4f-soil-property-category-table.csv`).
-- `soil_properties` by `property_name` (`4c-soil-property-vocabulary-table.csv`), with
+- `soil_property_categories` by `category_name` (`soil-property-category-table.csv`).
+- `soil_properties` by `property_name` (`soil-property-vocabulary-table.csv`), with
   `category_id` resolved from `soil_property_categories.category_name = CSV.Classification`. Each
   CSV row carries a level-1 `Property` and, when present, a level-2 `subproperty` that narrows it —
   "Acid Saturation" (level 1) repeats on every row naming one of its subpropertes, so the parent is
@@ -20,15 +20,15 @@ feed `slug_history`:
   `standard_unit`, since those columns describe *this row's* subproperty, not the shared parent. A
   row naming only one of `subproperty`/`subproperty_code` is invalid and is skipped with a warning
   rather than guessed at.
-- `vocabulary` by `(category, name)` (`4e-analytical-methodology-table.csv`) — not the `procedures`
+- `vocabulary` by `(category, name)` (`analytical-methodology-table.csv`) — not the `procedures`
   table itself (see below). Each of the CSV's seven columns (`sample_pretreatment`,
   `laboratory_method`, ...) is its own `VocabularyType` category, matching the enum's values
   exactly; each non-empty cell under it is one term of that category, deduplicated across the whole
   file before upserting, since the same term legitimately repeats across many rows.
 - `unit_conversions` by `(property_id, original_unit_of_measurement)`, with `property_id` resolved
   from `soil_properties.property_acronym = CSV.subproperty_code`, the same join the original seed
-  SQL used (`5b-conversion-rules-table.csv`).
-- `soil_properties.classes` (`4g-soil-property-classes-table.csv`): the class codes of categorical
+  SQL used (`conversion-rules-table.csv`).
+- `soil_properties.classes` (`soil-property-classes-table.csv`): the class codes of categorical
   properties, one CSV row per class (`property_code`, `code`, `label`, optional `;`-separated
   `aliases`), written as one jsonb object per property — `{"8": {"label": "Silty Loam", "aliases":
   ["Silt Loam"]}}` — matched to its property by `property_acronym`, the same way unit conversions
@@ -65,7 +65,7 @@ hash, matching its no-writes contract.
 
 The classes file is the one exception to "store the hash once the file has synced": its hash is not
 stored while any of its rows names a property that doesn't exist yet. The classes CSV itself won't
-change when that property is later added to `4c-soil-property-vocabulary-table.csv`, so a stored
+change when that property is later added to `soil-property-vocabulary-table.csv`, so a stored
 hash would skip the file on every boot after, and the property would never get its classes. Leaving
 it unstored costs one re-check of a small file per boot until the property exists.
 
@@ -198,7 +198,7 @@ amended in place rather than adding a fourth migration this same change already 
   parsed as a raster scale factor, so a non-formula there breaks both. And classes describe the
   property's standard codes, which observations are stored in, not a conversion from a source unit:
   observations don't record which conversion produced them, so a lookup would have to depend on two
-  free-text unit strings matching exactly, which `5b-conversion-rules-table.csv` already didn't for
+  free-text unit strings matching exactly, which `conversion-rules-table.csv` already didn't for
   USDA texture.
 - **A separate `soil_property_classes` table** — not chosen for now. It would let the database
   enforce unique codes and make querying by class a plain join, but every current reader takes a

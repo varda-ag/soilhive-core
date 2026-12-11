@@ -27,7 +27,7 @@ Loading is split across two files:
 
 This used to run at module-evaluation time via top-level await against a hardcoded remote list. It now runs inside `RemotesProvider`'s effect because the remote list itself is no longer hardcoded — it comes from the theme config (see below).
 
-`Routes.tsx` reads `useRemotes().plugins`, filters them with `isSinglePageModule` (exported from `moduleFederation.ts`), and maps the survivors to `<Route>` elements inside `MainLayout` — passing each `Page` a `context` prop (see [PluginContext](#plugincontext)).
+`Routes.tsx` reads `useRemotes().plugins`, filters them with `isSinglePageModule` (exported from `moduleFederation.ts`), and maps the survivors to `<Route>` elements inside `MainLayout` — passing each `Page` a `context` prop (see [PluginContext](./plugin-development.md#using-host-data-and-hooks-plugincontext)).
 
 ---
 
@@ -102,7 +102,7 @@ Export `requiresAuth = true` if the plugin only works for a signed-in user. It d
 
 A `requiresAuth` plugin can also export `LoginPage`, a component the host shows at its route in place of its own login prompt. It gets `login` and `signup` props (`PluginLoginPageProps` in `frontend-plugin-types`) that start the host's sign-in and sign-up, and nothing else: no `context`, since the visitor is anonymous. It is rendered outside `Page`, so it must register any translations it uses itself. Without it, the host shows its own prompt.
 
-`pluginId` is authored by the plugin, not derived from its config `url`, so it stays stable if the plugin is re-hosted at a different URL. It's also the id you pass to `context.usePluginConfig` (see [PluginContext](#plugincontext)) to namespace your plugin's own persisted settings. If two enabled plugins resolve to the same `pluginId`, the host keeps whichever loaded first, drops the rest, and shows an error notification — it does not crash the app.
+`pluginId` is authored by the plugin, not derived from its config `url`, so it stays stable if the plugin is re-hosted at a different URL. It's also the id you pass to `context.usePluginConfig` (see [PluginContext](./plugin-development.md#using-host-data-and-hooks-plugincontext)) to namespace your plugin's own persisted settings. If two enabled plugins resolve to the same `pluginId`, the host keeps whichever loaded first, drops the rest, and shows an error notification — it does not crash the app.
 
 `Page` receives a `context: PluginContext` prop (from `frontend-plugin-types`) giving access to host data and hooks — theme, soil data queries, map selection, the logged-in user, and its own persisted config. See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example, and `docs/frontend/plugin-development.md` for the complete contract.
 

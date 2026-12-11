@@ -12,14 +12,14 @@ import { JsonStorage } from '../../src/entities/JsonStorage';
 import { log } from '../../src/utils/logger';
 
 const DEFAULT_CSVS: Record<string, string> = {
-  '6-license_options.csv': 'License,License full name,Description,Documentation\n',
-  '4f-soil-property-category-table.csv': 'category_name,category_acronym,description\nChemical,chem,Chemical properties\n',
-  '4c-soil-property-vocabulary-table.csv': 'Property,property_Code,subproperty,subproperty_code,standard_unit,Classification,Description\n',
-  '4e-analytical-methodology-table.csv':
+  'license_options.csv': 'License,License full name,Description,Documentation\n',
+  'soil-property-category-table.csv': 'category_name,category_acronym,description\nChemical,chem,Chemical properties\n',
+  'soil-property-vocabulary-table.csv': 'Property,property_Code,subproperty,subproperty_code,standard_unit,Classification,Description\n',
+  'analytical-methodology-table.csv':
     'sample_pretreatment,laboratory_method,extractant_concentration,extraction_ratio,extraction_base,measurement_procedure,limit_of_detection\n',
-  '5b-conversion-rules-table.csv':
+  'conversion-rules-table.csv':
     'property_name,subproperty_code,original_unit,original_unit_QUDT_URI,standard_unit_QUDT_URI,conversion_type,formula,notes\n',
-  '4g-soil-property-classes-table.csv': 'property_code,code,label,aliases\n',
+  'soil-property-classes-table.csv': 'property_code,code,label,aliases\n',
 };
 
 const tempDirs: string[] = [];
@@ -80,8 +80,7 @@ describe('syncVocabularies - data safety', () => {
 
   it('keeps id and slug stable when a non-identity field changes on a real re-sync', async () => {
     useVocabDataDir({
-      '6-license_options.csv':
-        'License,License full name,Description,Documentation\nStable License,Full Name,desc,https://example.com/v1\n',
+      'license_options.csv': 'License,License full name,Description,Documentation\nStable License,Full Name,desc,https://example.com/v1\n',
     });
     await syncVocabularies();
 
@@ -90,7 +89,7 @@ describe('syncVocabularies - data safety', () => {
     const first = await repo.findOneByOrFail({ name: 'Stable License' });
 
     useVocabDataDir({
-      '6-license_options.csv':
+      'license_options.csv':
         'License,License full name,Description,Documentation\nStable License,Full Name V2,desc,https://example.com/v2\n',
     });
     await syncVocabularies();
@@ -104,7 +103,7 @@ describe('syncVocabularies - data safety', () => {
 
   it('does not corrupt data when calls overlap — the advisory lock skips the second rather than racing it at the DB', async () => {
     useVocabDataDir({
-      '6-license_options.csv':
+      'license_options.csv':
         'License,License full name,Description,Documentation\n' +
         'Race License A,,desc,https://example.com/a\n' +
         'Race License B,,desc,https://example.com/b\n' +
@@ -121,7 +120,7 @@ describe('syncVocabularies - data safety', () => {
 
   it('does no work at all when another connection already holds the sync lock', async () => {
     useVocabDataDir({
-      '6-license_options.csv': 'License,License full name,Description,Documentation\nShould Not Sync,,desc,https://example.com\n',
+      'license_options.csv': 'License,License full name,Description,Documentation\nShould Not Sync,,desc,https://example.com\n',
     });
 
     const dataSource = await getDataSource();
@@ -146,13 +145,13 @@ describe('syncVocabularies - data safety', () => {
 
   it('releases the lock even when the run throws, so a later call can still sync', async () => {
     useVocabDataDir({
-      '6-license_options.csv': 'License,License full name,Description,Documentation\nSurvives Throw,,desc,https://example.com\n',
-      '4c-soil-property-vocabulary-table.csv': 'Property,property_Code\n"unterminated',
+      'license_options.csv': 'License,License full name,Description,Documentation\nSurvives Throw,,desc,https://example.com\n',
+      'soil-property-vocabulary-table.csv': 'Property,property_Code\n"unterminated',
     });
     await expect(syncVocabularies()).rejects.toThrow();
 
     useVocabDataDir({
-      '6-license_options.csv': 'License,License full name,Description,Documentation\nAfter Throw,,desc,https://example.com\n',
+      'license_options.csv': 'License,License full name,Description,Documentation\nAfter Throw,,desc,https://example.com\n',
     });
     await syncVocabularies();
 
@@ -163,8 +162,8 @@ describe('syncVocabularies - data safety', () => {
 
   it('persists the hash of each table that succeeded even when a later table fails', async () => {
     useVocabDataDir({
-      '6-license_options.csv': 'License,License full name,Description,Documentation\nSurvives Partial Failure,,desc,https://example.com\n',
-      '4c-soil-property-vocabulary-table.csv': 'Property,property_Code\n"unterminated',
+      'license_options.csv': 'License,License full name,Description,Documentation\nSurvives Partial Failure,,desc,https://example.com\n',
+      'soil-property-vocabulary-table.csv': 'Property,property_Code\n"unterminated',
     });
 
     await expect(syncVocabularies()).rejects.toThrow();
@@ -202,7 +201,7 @@ describe('syncVocabularies - soil property classes', () => {
     const property = await addSoilProperty('texture', category.id, 'code 1-12');
 
     useVocabDataDir({
-      '4g-soil-property-classes-table.csv': `${CLASSES_HEADER}texture,1,Clay,\ntexture,08,Silty Loam,Silt Loam; SiL\n`,
+      'soil-property-classes-table.csv': `${CLASSES_HEADER}texture,1,Clay,\ntexture,08,Silty Loam,Silt Loam; SiL\n`,
     });
     await syncVocabularies();
 
@@ -224,7 +223,7 @@ describe('syncVocabularies - soil property classes', () => {
     const dataSource = await getDataSource();
     await dataSource.getRepository(SoilPropertyEntity).update(property.id, { classes: { '7': { label: 'Loam' } } });
 
-    useVocabDataDir({ '4g-soil-property-classes-table.csv': `${CLASSES_HEADER}${rows}` });
+    useVocabDataDir({ 'soil-property-classes-table.csv': `${CLASSES_HEADER}${rows}` });
     await syncVocabularies();
 
     expect(await getClasses(property.id)).toEqual({ '7': { label: 'Loam' } });
@@ -237,10 +236,10 @@ describe('syncVocabularies - soil property classes', () => {
     const warn = jest.spyOn(log, 'warn');
 
     useVocabDataDir({
-      '5b-conversion-rules-table.csv':
+      'conversion-rules-table.csv':
         'property_name,subproperty_code,original_unit,original_unit_QUDT_URI,standard_unit_QUDT_URI,conversion_type,formula,notes\n' +
         'Mapped,mapped,code,,,CATEGORY_MAPPING,,\n',
-      '4g-soil-property-classes-table.csv': `${CLASSES_HEADER}classed,1,Clay,\n`,
+      'soil-property-classes-table.csv': `${CLASSES_HEADER}classed,1,Clay,\n`,
     });
     try {
       await syncVocabularies();
@@ -255,13 +254,13 @@ describe('syncVocabularies - soil property classes', () => {
 
   it('does not store the hash while a row names a missing property, so it applies once the property exists', async () => {
     const classesCsv = `${CLASSES_HEADER}later_texture,1,Clay,\n`;
-    useVocabDataDir({ '4g-soil-property-classes-table.csv': classesCsv });
+    useVocabDataDir({ 'soil-property-classes-table.csv': classesCsv });
     await syncVocabularies();
     expect((await getStoredHashes())['soil_property_classes']).toBeUndefined();
 
     const category = await addCategory('Existing Category');
     const property = await addSoilProperty('later_texture', category.id);
-    useVocabDataDir({ '4g-soil-property-classes-table.csv': classesCsv });
+    useVocabDataDir({ 'soil-property-classes-table.csv': classesCsv });
     await syncVocabularies();
 
     expect(await getClasses(property.id)).toEqual({ '1': { label: 'Clay' } });

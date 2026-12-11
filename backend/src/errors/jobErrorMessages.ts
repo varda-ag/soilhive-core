@@ -16,9 +16,9 @@ export interface JobErrorMessage {
 // The per-data-type ingestion guides. Actions embed these as bare URLs, which the error modal
 // linkifies. The guide states the conditions a load enforces; these messages state the remedies -
 // so a remedy lives here and nowhere else, and the guide links back rather than restating it.
-const DOCS_BASE_URL = 'https://github.com/varda-ag/soilhive-core/blob/main/docs/data-model';
-const VECTOR_DOCS_URL = `${DOCS_BASE_URL}/1a-vector-data-ingestion.md`;
-const RASTER_DOCS_URL = `${DOCS_BASE_URL}/1b-raster-data-ingestion.md`;
+const DOCS_BASE_URL = 'https://github.com/varda-ag/soilhive-core/blob/main/docs/loading-data';
+const VECTOR_DOCS_URL = `${DOCS_BASE_URL}/1a-loading-vector-data.md`;
+const RASTER_DOCS_URL = `${DOCS_BASE_URL}/1b-loading-raster-data.md`;
 const RASTER_FILTER_DOCS_URL = 'https://github.com/varda-ag/soilhive-core/blob/main/docs/map-based-filters.md';
 
 const CORRELATION_TOO_LARGE_MESSAGE =

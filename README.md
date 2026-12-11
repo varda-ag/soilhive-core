@@ -25,16 +25,16 @@ Soil data is abundant but siloed: collected by different institutions, at differ
 
 ## Platform and data documentation
 
-- [Data Management Portal](docs/data-model/1-data-management-portal.md): How to upload, map, clean, and publish a dataset
-  - [Loading vector data](docs/data-model/1a-vector-data-ingestion.md): Format requirements, field mapping, cleaning rules and preview for point and polygonal data
-  - [Loading raster data](docs/data-model/1b-raster-data-ingestion.md): Band mapping, and what the load does to a GeoTIFF
+- [Data Management Portal](docs/loading-data/1-datasets-publication.md): How to upload, map, clean, and publish a dataset
+  - [Loading vector data](docs/loading-data/1a-loading-vector-data.md): Format requirements, field mapping, cleaning rules and preview for point and polygonal data
+  - [Loading raster data](docs/loading-data/1b-loading-raster-data.md): Band mapping, and what the load does to a GeoTIFF
 - [Data Model](docs/data-model/4a-soil-data-model.md): Standards alignment and physical database schema
-- [Metadata Schema](docs/data-model/3-metadata-schema.md): Dataset-level metadata fields and standards compliance
+- [Metadata Schema](docs/data-model/1-metadata-schema.md): Dataset-level metadata fields and standards compliance
 - [Soil Property Vocabulary](docs/data-model/4b-soil-property-vocabulary.md): Design principles and structure of the controlled vocabulary
-- [Analytical Methodology Vocabulary](docs/data-model/4d-analytical-methodology-vocabulary.md): Controlled terms describing how a reported value was produced
-- [Unit Conversion Reference](docs/data-model/5a-unit-conversion-reference.md): How original units are converted to SoilHive's standard units
-- [Supported Licenses](backend/docs/data-model/6-license_options.csv): Licenses recognized for published datasets
-- [Data Output](docs/data-model/2-data-output.md): Structure and contents of downloaded data packages
+- [Analytical Methodology Vocabulary](docs/data-model/4c-analytical-methodology-vocabulary.md): Controlled terms describing how a reported value was produced
+- [Unit Conversion Reference](docs/data-model/5-unit-conversion-reference.md): How original units are converted to SoilHive's standard units
+- [Supported Licenses](backend/docs/data-model/license_options.csv): Licenses recognized for published datasets
+- [Downloading data](docs/user-guides/downloading-data.md): Structure and contents of downloaded data packages
 - [Coverage Map](docs/user-guides/coverage-map.md): How the Data Availability Index is calculated from loaded data
 
 For more details please visit each linked section above.
