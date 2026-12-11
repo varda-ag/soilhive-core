@@ -4088,14 +4088,14 @@ components:
         - dataset_id
         - dataset_name
         - data_type
-        - soil_properties
+        - soil_property
+        - procedure
         - min_depth
         - max_depth
         - min_sampling_date
         - max_sampling_date
         - depth_ranges
         - years
-        - procedures
       properties:
         id:
           type: string
@@ -4110,13 +4110,13 @@ components:
         data_type:
           type: string
           enum: [point, polygonal]
-        soil_properties:
-          type: array
-          minItems: 1
-          maxItems: 1
-          items:
-            type: string
-          description: The slug of the record's soil property, as a one-item list like a raster record's
+        soil_property:
+          type: string
+          description: The slug of the record's soil property
+        procedure:
+          type: string
+          nullable: true
+          description: The slug of the procedure of the record's observations, or null for the observations that have none
         min_depth:
           type: number
           nullable: true
@@ -4165,14 +4165,6 @@ components:
             its dataset's reference period
           items:
             type: integer
-        procedures:
-          type: array
-          maxItems: 1
-          items:
-            type: string
-          description: >-
-            The slug of the procedure of the record's observations, or an empty list for the observations that have
-            none, as a list like a raster record's
 
     RasterFilterLayer:
       type: object
@@ -4181,8 +4173,8 @@ components:
         - dataset_id
         - dataset_name
         - data_type
-        - soil_properties
-        - procedures
+        - soil_property
+        - procedure
         - min_depth
         - max_depth
         - min_sampling_date
@@ -4202,19 +4194,13 @@ components:
         data_type:
           type: string
           enum: [raster]
-        soil_properties:
-          type: array
-          minItems: 1
-          maxItems: 1
-          items:
-            type: string
-          description: The slug of the layer's soil property, as a one-item list like a vector record's
-        procedures:
-          type: array
-          maxItems: 1
-          items:
-            type: string
-          description: The slug of the layer's procedure, or an empty list when it has none
+        soil_property:
+          type: string
+          description: The slug of the layer's soil property
+        procedure:
+          type: string
+          nullable: true
+          description: The slug of the layer's procedure, or null when it has none
         min_depth:
           type: integer
           nullable: true

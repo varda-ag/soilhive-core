@@ -90,8 +90,8 @@ export interface RasterFilterLayer {
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
   data_type: GISDataType.RASTER;
-  soil_properties: [string]; // the slug of the layer's one soil property, as a list like a vector record's
-  procedures: string[]; // the slug of the layer's procedure, or none
+  soil_property: string; // slug
+  procedure: string | null; // slug, or null when the layer has none
   // Effective values: the Dataset's when the layer records none
   min_depth: number | null;
   max_depth: number | null;
@@ -107,7 +107,7 @@ export interface VectorFilterLayer {
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
   data_type: GISDataType.POINT | GISDataType.POLYGONAL;
-  soil_properties: [string]; // the Soil Property's slug, as a list like a raster record's
+  soil_property: string; // slug
   // Effective values: the Dataset's when a Layer records none
   min_depth: number | null;
   max_depth: number | null;
@@ -117,8 +117,8 @@ export interface VectorFilterLayer {
   depth_ranges: DepthRange[];
   // The years a matching Layer's period overlaps (effective period)
   years: number[];
-  // The slug of the matching Observations' procedure, or none for those that have none
-  procedures: [] | [string];
+  // The slug of the matching Observations' procedure, or null for those that have none
+  procedure: string | null;
 }
 
 /** A Filter Layer: one vector Dataset's Soil Property and procedure, or one Raster Layer. `data_type` tells them apart. */

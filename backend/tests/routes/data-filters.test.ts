@@ -770,7 +770,7 @@ describe('Testing /data-filters routes', () => {
       (await request(app).post('/data-filters').send({ parameters, geometries })).body.id as string;
     type VectorRecord = Pick<
       VectorFilterLayer,
-      'dataset_id' | 'soil_properties' | 'min_depth' | 'max_depth' | 'min_sampling_date' | 'max_sampling_date'
+      'dataset_id' | 'soil_property' | 'min_depth' | 'max_depth' | 'min_sampling_date' | 'max_sampling_date'
     >;
     const bounds = (values: (number | null)[], pick: (...n: number[]) => number) => {
       const numbers = values.filter(v => v !== null) as number[];
@@ -780,7 +780,7 @@ describe('Testing /data-filters routes', () => {
     const rollupOf = (records: VectorRecord[], slug: string) => {
       const own = records.filter(record => record.dataset_id === slug);
       return {
-        soil_properties: own.flatMap(record => record.soil_properties).sort(),
+        soil_properties: [...new Set(own.map(record => record.soil_property))].sort(),
         min_depth: bounds(
           own.map(record => record.min_depth),
           Math.min,
@@ -822,14 +822,14 @@ describe('Testing /data-filters routes', () => {
         dataset_id: dataset.slug,
         dataset_name: dataset.name,
         data_type: dataType,
-        soil_properties: [soilProperty],
+        soil_property: soilProperty,
         min_depth: minDepth,
         max_depth: minDepth + 10,
         min_sampling_date: expect.any(String),
         max_sampling_date: expect.any(String),
         depth_ranges: expect.any(Array),
         years: expect.any(Array),
-        procedures: [procedures[dataset.slug]],
+        procedure: procedures[dataset.slug],
       });
       expect(res.body.slice(0, 4)).toEqual([
         vectorRecord(point, GISDataType.POINT, 'a_70', 0),
@@ -848,9 +848,12 @@ describe('Testing /data-filters routes', () => {
           id: layer.id,
           dataset_id: layer.dataset.slug,
           dataset_name: layer.dataset.name,
-          soil_properties: [layer.soil_property.slug],
+          soil_property: layer.soil_property.slug,
+          procedure: null,
         }),
       );
+      // One Soil Property and at most one procedure: plain values, not one-item lists
+      expect(res.body.every((record: object) => !('soil_properties' in record) && !('procedures' in record))).toBe(true);
       expect(rasterRecords.every((record: object) => !('file_path' in record) && !('path' in record))).toBe(true);
       expect(rasterRecords[0]).toHaveProperty('min_sampling_date');
       expect(rasterRecords[0]).toHaveProperty('max_sampling_date');
@@ -892,8 +895,8 @@ describe('Testing /data-filters routes', () => {
       const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
 
       expect(res.body).toEqual([
-        expect.objectContaining({ id: `${dataset.slug}:prop_a:${procedure}`, soil_properties: ['prop_a'], min_depth: 0, max_depth: 10 }),
-        expect.objectContaining({ id: `${dataset.slug}:prop_b:${procedure}`, soil_properties: ['prop_b'], min_depth: 10, max_depth: 20 }),
+        expect.objectContaining({ id: `${dataset.slug}:prop_a:${procedure}`, soil_property: 'prop_a', min_depth: 0, max_depth: 10 }),
+        expect.objectContaining({ id: `${dataset.slug}:prop_b:${procedure}`, soil_property: 'prop_b', min_depth: 10, max_depth: 20 }),
       ]);
     });
 
@@ -911,8 +914,8 @@ describe('Testing /data-filters routes', () => {
         .expect(StatusCodes.OK);
 
       expect(res.body).toEqual([
-        expect.objectContaining({ soil_properties: ['prop_a'], procedures: [procedure] }),
-        expect.objectContaining({ soil_properties: ['prop_b'], procedures: [procedure] }),
+        expect.objectContaining({ soil_property: 'prop_a', procedure }),
+        expect.objectContaining({ soil_property: 'prop_b', procedure }),
       ]);
     });
 
@@ -930,11 +933,11 @@ describe('Testing /data-filters routes', () => {
         .expect(StatusCodes.OK);
 
       // By procedure, the one with none first
-      expect(res.body.map(({ id, soil_properties, procedures }: VectorFilterLayer) => ({ id, soil_properties, procedures }))).toEqual([
-        { id: `${dataset.slug}:prop_a`, soil_properties: ['prop_a'], procedures: [] },
+      expect(res.body.map(({ id, soil_property, procedure }: VectorFilterLayer) => ({ id, soil_property, procedure }))).toEqual([
+        { id: `${dataset.slug}:prop_a`, soil_property: 'prop_a', procedure: null },
         ...[first, second.slug]
           .sort((a, b) => a.localeCompare(b))
-          .map(procedure => ({ id: `${dataset.slug}:prop_a:${procedure}`, soil_properties: ['prop_a'], procedures: [procedure] })),
+          .map(procedure => ({ id: `${dataset.slug}:prop_a:${procedure}`, soil_property: 'prop_a', procedure })),
       ]);
     });
 

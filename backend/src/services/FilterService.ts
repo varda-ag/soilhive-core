@@ -405,17 +405,12 @@ export default class FilterService {
       sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
     ]);
     const vectorLayers: VectorFilterLayer[] = vectorRows
-      .map(({ soil_property, procedure, ...row }) => ({
-        id: vectorLayerId(row.dataset_id, soil_property, procedure),
-        ...row,
-        soil_properties: [soil_property] as [string],
-        procedures: procedure !== null ? ([procedure] as [string]) : ([] as []),
-      }))
+      .map(row => ({ id: vectorLayerId(row.dataset_id, row.soil_property, row.procedure), ...row }))
       .sort(
         (a, b) =>
           a.dataset_name.localeCompare(b.dataset_name) ||
-          a.soil_properties[0].localeCompare(b.soil_properties[0]) ||
-          (a.procedures[0] ?? '').localeCompare(b.procedures[0] ?? ''),
+          a.soil_property.localeCompare(b.soil_property) ||
+          (a.procedure ?? '').localeCompare(b.procedure ?? ''),
       );
     return [...vectorLayers, ...rasterLayers];
   };
