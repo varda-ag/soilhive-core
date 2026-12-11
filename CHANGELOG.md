@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.11.0 (2026-12-11)
+
+## What's Changed
+* feat: sp-6079 one vector filter layer per dataset, soil property and procedure by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1040
+* fix: sp-5994 show why staging failed in the mapping step by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1045
+* fix(be): sp-6121 readme pdf header and footer on every page by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1048
+* fix: sp-6122 keep every dataset in an export's job data while it runs by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1047
+
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.10.0...v1.11.0
+
 ## 1.10.0 (2026-12-11)
 
 ## What's Changed
