@@ -1962,7 +1962,7 @@ const matchingDatasetLayersSql = async (
         join: '',
         groupBy: '',
       };
-  const filterLayer = byFilterLayer
+  const baseAgg = byFilterLayer
     ? {
         select: '\n          pl.soil_property,\n          proc.slug AS procedure,',
         join: `\n        LEFT JOIN ${schema}.procedures proc ON proc.id = pl.procedure_id`,
@@ -2001,13 +2001,13 @@ const matchingDatasetLayersSql = async (
       , base_agg AS (
         SELECT
           pl.dataset_id,
-          layer.license,${filterLayer.select}
+          layer.license,${baseAgg.select}
           ${aggregates(effective)}
         FROM per_layer pl
         INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
-        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${filterLayer.join}
+        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${baseAgg.join}
         ${layerWhereClause}
-        GROUP BY pl.dataset_id, layer.license${filterLayer.groupBy}
+        GROUP BY pl.dataset_id, layer.license${baseAgg.groupBy}
       )`;
   const from = `FROM base_agg
       INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id
