@@ -1,17 +1,29 @@
 import { StatusCodes } from 'http-status-codes';
 import { validate as isUuid } from 'uuid';
 import SoilDataStorage from '../data-layer/SoilDataStorage';
-import { findVectorTileLayer, TileLayer } from '../data-layer/FilterLayerTiles';
-import { TileAddress, tileExists } from '../data-layer/MapTiles';
+import {
+  findRasterTileSource,
+  findVectorTileLayer,
+  RasterTileLayer,
+  renderRasterTile,
+  renderVectorTile,
+  TileLayer,
+  VectorTileLayer,
+} from '../data-layer/FilterLayerTiles';
+import { gzipTile, TileAddress, tileExists } from '../data-layer/MapTiles';
+import { sampleRasterTile } from '../data-layer/RasterTiles';
 import { DataFilter } from '../interfaces/DatasetFilter';
 import { RequestData } from '../interfaces/RequestData';
 import { Capability } from '../types/enums';
 import { IngestionStatus } from '../types/data';
 import { listedDatasetStatuses } from '../utils/auth';
+import { runCancelableQuery } from '../utils/cancelable-query';
 import { getEntityManager } from '../utils/data-source';
 import { ErrorResponse } from '../utils/error';
 import { vectorLayerId } from '../utils/filterLayers';
 import { CACHE_TTL_SPATIAL_MS, cachedCompute } from '../utils/query-cache';
+import { tileLimit } from '../utils/tile-limit';
+import { getFilterTilesDetailZoom } from '../utils/utils';
 import EntitlementService from './EntitlementService';
 import FilterService from './FilterService';
 
@@ -19,18 +31,71 @@ const sds = new SoilDataStorage();
 const filterService = new FilterService();
 const entitlementService = new EntitlementService();
 
+// A tile nobody waits for this long is not worth its connection: a map asks dozens at once
+const STATEMENT_TIMEOUT_SQL = "SET LOCAL statement_timeout = '30s'";
+
 /** Map tiles of the Filter Layers of a filter (docs/adr/0090). */
 export default class FilterLayerTileService {
-  /** One tile of a Filter Layer as gzipped MVT, or null when nothing of the layer is in it. */
+  /**
+   * One tile of a Filter Layer as gzipped MVT, or null when nothing of the layer is in it, or when
+   * the client went away. Runs under the node's tile limit, and its queries are cancelled when the
+   * client goes away.
+   */
   getTile = async (requestData: RequestData, filterId: string, layerId: string, tile: TileAddress): Promise<Buffer | null> => {
     if (!tileExists(tile)) {
       throw new ErrorResponse(`No tile ${tile.x}/${tile.y} at zoom ${tile.z}`, StatusCodes.BAD_REQUEST);
     }
-    const filter = await filterService.getFilterById(requestData, filterId);
-    const layer = await this.resolveLayer(requestData, filterId, filter, layerId);
-    // Checked on every tile, uncached: a grant or a revocation takes effect at once
-    await entitlementService.enforceDatasetEntitlements(requestData, [layer.datasetSlug], Capability.PREVIEW, { requireAll: true });
-    return null;
+    const { signal } = requestData;
+    return tileLimit(async () => {
+      // Panned away from while queued: nobody is waiting for it.
+      if (signal?.aborted) {
+        return null;
+      }
+      const filter = await filterService.getFilterById(requestData, filterId);
+      const layer = await this.resolveLayer(requestData, filterId, filter, layerId);
+      // Checked on every tile, uncached: a grant or a revocation takes effect at once
+      await entitlementService.enforceDatasetEntitlements(requestData, [layer.datasetSlug], Capability.PREVIEW, { requireAll: true });
+      try {
+        const mvt =
+          layer.kind === 'vector'
+            ? await this.renderVector(filter, layer, tile, signal)
+            : await this.renderRaster(filter, layer, tile, signal);
+        return mvt ? await gzipTile(mvt) : null;
+      } catch (error) {
+        // Cancelled because the client went away; there is no one to report the error to.
+        if (signal?.aborted) {
+          return null;
+        }
+        throw error;
+      }
+    });
+  };
+
+  private renderVector = async (
+    filter: DataFilter,
+    layer: VectorTileLayer,
+    tile: TileAddress,
+    signal?: AbortSignal,
+  ): Promise<Buffer | null> =>
+    runCancelableQuery(await getEntityManager(), signal, async transactionalEntityManager => {
+      await transactionalEntityManager.query(STATEMENT_TIMEOUT_SQL);
+      return renderVectorTile(transactionalEntityManager, filter, layer, tile, getFilterTilesDetailZoom());
+    });
+
+  private renderRaster = async (
+    filter: DataFilter,
+    layer: RasterTileLayer,
+    tile: TileAddress,
+    signal?: AbortSignal,
+  ): Promise<Buffer | null> => {
+    const values = await sampleRasterTile(layer.source, tile, signal);
+    if (!values) {
+      return null;
+    }
+    return runCancelableQuery(await getEntityManager(), signal, async transactionalEntityManager => {
+      await transactionalEntityManager.query(STATEMENT_TIMEOUT_SQL);
+      return renderRasterTile(transactionalEntityManager, filter, tile, values);
+    });
   };
 
   /**
@@ -62,7 +127,11 @@ export default class FilterLayerTileService {
       if (!listed) {
         throw notFound;
       }
-      return { kind: 'raster', id: listed.id, datasetSlug: listed.dataset_id };
+      const source = await findRasterTileSource(requestData.entityManager, listed.id);
+      if (!source) {
+        throw notFound;
+      }
+      return { kind: 'raster', id: listed.id, datasetSlug: listed.dataset_id, source };
     }
     const layer = await findVectorTileLayer(requestData.entityManager, layerId);
     if (!layer) {

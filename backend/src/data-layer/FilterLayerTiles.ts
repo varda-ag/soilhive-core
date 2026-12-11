@@ -4,7 +4,7 @@ import { EntityType } from '../types/data';
 import { parseVectorLayerId, vectorLayerId } from '../utils/filterLayers';
 import { getEnabledRasterFilterTables } from './EnabledRasterFilters';
 import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
-import { RASTER_TILE_CELLS } from './RasterTiles';
+import { RASTER_TILE_CELLS, RasterTileSource } from './RasterTiles';
 import { tileColumnSql, tileRowSql } from './SoilIndex';
 import { buildObservationCriteria, buildRasterSql, effectiveLayer } from './SoilDataStorage';
 import { viewportAoiParams, viewportAoiSql } from './ViewportAoi';
@@ -32,6 +32,7 @@ export interface RasterTileLayer {
   kind: 'raster';
   id: string;
   datasetSlug: string;
+  source: RasterTileSource;
 }
 
 export type TileLayer = VectorTileLayer | RasterTileLayer;
@@ -41,6 +42,38 @@ const namedBySlug = (alias: string, entityType: EntityType, param: string): stri
   `${alias}.deleted_at IS NULL
    AND (${alias}.slug = ${param}
      OR ${alias}.id IN (SELECT entity_id FROM ${process.env.POSTGRES_SCHEMA}.slug_history WHERE entity_type = '${entityType}' AND slug = ${param}))`;
+
+/** The File a Raster Layer is read from, or null for an unknown or deleted one. */
+export async function findRasterTileSource(entityManager: EntityManager, rasterLayerId: string): Promise<RasterTileSource | null> {
+  const schema = process.env.POSTGRES_SCHEMA;
+  const [row]: {
+    file_path: string;
+    wkt: string | null;
+    band: number;
+    nodata_value: number | null;
+    west: number;
+    south: number;
+    east: number;
+    north: number;
+  }[] = await entityManager.query(
+    `SELECT f.file_path, f.metadata->>'wkt' AS wkt, rl.band, rl.nodata_value,
+            ST_XMin(rl.bbox) AS west, ST_YMin(rl.bbox) AS south, ST_XMax(rl.bbox) AS east, ST_YMax(rl.bbox) AS north
+     FROM ${schema}.raster_layers rl
+     INNER JOIN ${schema}.files f ON f.id = rl.file_id AND f.deleted_at IS NULL
+     WHERE rl.id = $1 AND rl.deleted_at IS NULL`,
+    [rasterLayerId],
+  );
+  if (!row) {
+    return null;
+  }
+  return {
+    filePath: row.file_path,
+    wkt: row.wkt,
+    band: row.band,
+    nodataValue: row.nodata_value,
+    bbox: [Number(row.west), Number(row.south), Number(row.east), Number(row.north)],
+  };
+}
 
 /**
  * The vector Filter Layer a layer id names, its slugs resolved through slug history, or null when

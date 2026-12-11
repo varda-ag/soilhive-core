@@ -12,6 +12,7 @@ import { addRasterFilterData, addRasterFilterMappings, getDataAdminToken, getSup
 import { StatusCodes } from 'http-status-codes';
 import { GISDataType, IngestionStatus } from '../../src/types/data';
 import * as computeRasterFootprints from '../../src/scripts/computeRasterFootprints';
+import { decodeLayer as decodeMvt } from '../mvt';
 
 // addRasterData ingests through the real pipeline — at the production MIN_TILES=256 floor that's 60s+ per call even for
 // these tiny fixtures.
@@ -1348,6 +1349,72 @@ describe('Testing /data-filters routes', () => {
         await getTile(filterId, layer.id).expect(StatusCodes.NO_CONTENT);
         await getTile(elsewhere, layer.id).expect(StatusCodes.NOT_FOUND);
         await getTile(filterId, '00000000-0000-4000-8000-000000000000').expect(StatusCodes.NOT_FOUND);
+      });
+    });
+
+    describe('what it draws', () => {
+      /** The tile holding a point at a zoom. */
+      const tileOf = ([lon, lat]: number[], z: number): [number, number, number] => {
+        const tiles = 2 ** z;
+        const latitude = (lat! * Math.PI) / 180;
+        return [z, Math.floor(((lon! + 180) / 360) * tiles), Math.floor(((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2) * tiles)];
+      };
+      // supertest has already unzipped the body
+      const decodeLayer = (mvt: Buffer) => decodeMvt(mvt, 'values');
+      // supertest leaves an MVT body unparsed
+      const getMvt = (path: string) =>
+        request(app)
+          .get(path)
+          .set('Accept-Encoding', 'gzip')
+          .buffer(true)
+          .parse((res, callback) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () => callback(null, Buffer.concat(chunks)));
+          });
+
+      it('draws a vector layer as gzipped MVT: Features from the detail zoom up, cells below it', async () => {
+        const { dataset, procedure, features } = await addSyntheticData({
+          ...syntheticDataOptions,
+          id: 160,
+          featureCount: 2,
+          spatial_extent: [-81.5, -34.5, -81, -34],
+        });
+        const filterId = await postFilter();
+        const layerId = `${dataset.slug}:${syntheticDataOptions.soilPropertyNames[0]}:${procedure!.slug}`;
+        const [first] = await (
+          await getDataSource()
+        ).query(`SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat FROM ${process.env.POSTGRES_SCHEMA}.features WHERE id = $1`, [
+          features[0]!.id,
+        ]);
+
+        const detail = await getMvt(tilePath(filterId, layerId, ...tileOf([first.lon, first.lat], 18))).expect(StatusCodes.OK);
+        const world = await getMvt(tilePath(filterId, layerId, 0, 0, 0)).expect(StatusCodes.OK);
+
+        expect(detail.headers['content-type']).toContain('application/vnd.mapbox-vector-tile');
+        expect(detail.headers['content-encoding']).toBe('gzip');
+        expect(detail.headers['cache-control']).toBe('private, max-age=300');
+        const [feature] = decodeLayer(detail.body);
+        expect(feature!.properties).toMatchObject({ feature_id: first.id, count: 1, value: expect.any(Number) });
+        const cells = decodeLayer(world.body);
+        expect(cells).toHaveLength(1);
+        expect(cells[0]!.properties).toMatchObject({ count: 2, value: expect.any(Number) });
+      });
+
+      it('draws a Raster Layer as gzipped MVT squares with a value, and nothing outside the AOI', async () => {
+        const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+        const filterId = await postFilter();
+        // In the default fixture's one patch of data
+        const onData = tileOf([-80.79, -33.77], 12);
+
+        const res = await getMvt(tilePath(filterId, layer.id, ...onData)).expect(StatusCodes.OK);
+
+        const squares = decodeLayer(res.body);
+        expect(squares.length).toBeGreaterThan(0);
+        expect(squares.every(square => square.type === 'Polygon' && typeof square.properties['value'] === 'number')).toBe(true);
+        await request(app)
+          .get(tilePath(filterId, layer.id, ...tileOf([-79.5, -33.77], 12)))
+          .expect(StatusCodes.NO_CONTENT);
       });
     });
   });
