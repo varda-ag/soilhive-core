@@ -489,23 +489,29 @@ export default class FilterService {
       rows = await timed('dai.live', () => sds.getDaiPointData(requestData.entityManager, { geometryIds, parameters, area }, bbox));
     }
 
-    const cells: Record<string, number> = {};
-    for (const row of rows) {
-      const cellId = latLngToCell(row.lat, row.lon, resolution);
-      const score = row.num_soil_properties + row.num_props_below_30 + row.num_dated_layers + row.num_distinct_years;
-      cells[cellId] = (cells[cellId] ?? 0) + score;
-    }
-
-    const values = Object.values(cells);
-    if (values.length === 0) return { resolution, min: 0, max: 0, cells: {} };
-    return {
-      resolution,
-      min: Math.min(...values),
-      max: Math.max(...values),
-      cells,
-    };
+    return binDaiCells(rows, resolution);
   };
 }
+
+/** Sums each point's DAI score into its H3 cell. */
+export const binDaiCells = (rows: DaiPointRow[], resolution: number): DataAvailabilityIndex => {
+  const cells: Record<string, number> = {};
+  for (const row of rows) {
+    const cellId = latLngToCell(row.lat, row.lon, resolution);
+    const score = row.num_soil_properties + row.num_props_below_30 + row.num_dated_layers + row.num_distinct_years;
+    cells[cellId] = (cells[cellId] ?? 0) + score;
+  }
+
+  // A loop, not Math.min(...values): spreading a World viewport's cells overflows the stack.
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of Object.values(cells)) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  if (min === Infinity) return { resolution, min: 0, max: 0, cells: {} };
+  return { resolution, min, max, cells };
+};
 
 export const mergeDatasetSummaries = (batches: FilteredDatasetSummary[][]): FilteredDatasetSummary[] => {
   const acc = new Map<string, FilteredDatasetSummary>();
