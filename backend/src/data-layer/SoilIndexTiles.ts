@@ -1,15 +1,8 @@
 import { EntityManager } from 'typeorm';
 import { validate } from 'uuid';
 import { LRUCache } from 'lru-cache';
-import {
-  MERCATOR_MAX_LATITUDE,
-  scoredGeometriesSql,
-  soilIndexTilesPartition,
-  tileColumnSql,
-  tileRowSql,
-  tileVerticesSql,
-} from './SoilIndex';
-import { gzipTile, TileAddress } from './MapTiles';
+import { scoredGeometriesSql, soilIndexTilesPartition, tileColumnSql, tileRowSql, tileVerticesSql } from './SoilIndex';
+import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, gzipTile, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
 
 /**
  * Bumped whenever how tiles are produced changes. Tiles are immutable to clients, so a new
@@ -21,12 +14,6 @@ export const TILING_VERSION = 1;
 
 /** The one MVT layer, at every zoom. */
 export const TILE_LAYER = 'scores';
-
-const EXTENT = 4096;
-const BUFFER = 64;
-
-/** Below the detail zoom a tile is 2^6 = 64 cells a side. */
-const CELL_ZOOM_OFFSET = 6;
 
 /**
  * Cell ids start above every row id (`soil_index.id` is an integer) and stay below 2^53, the
@@ -84,44 +71,6 @@ const readSoilIndexTiling = async (entityManager: EntityManager, run: string): P
     detailZoom: row.detail_zoom,
   };
 };
-
-/**
- * A tile's extent as [west, south, east, north] in EPSG:4326, widened by `margin` tiles. Computed
- * here rather than by transforming ST_TileEnvelope: a widened edge tile reaches past ±180°, which
- * PROJ wraps to the far side of the globe. Clamped to the globe, and the top and bottom rows reach
- * the poles, matching tile coordinates, which place scores beyond Web Mercator's latitudes there.
- */
-export function tileLonLatBounds({ z, x, y }: TileAddress, margin = 0): [number, number, number, number] {
-  const tiles = 2 ** z;
-  const longitude = (column: number) => Math.min(Math.max((column / tiles) * 360 - 180, -180), 180);
-  const latitude = (row: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / tiles))) * 180) / Math.PI;
-  return [
-    longitude(x - margin),
-    y === tiles - 1 ? -90 : latitude(y + 1 + margin),
-    longitude(x + 1 + margin),
-    y === 0 ? 90 : latitude(y - margin),
-  ];
-}
-
-/**
- * Whether a tile, widened by its render buffer, can hold anything of a Run with these bounds. A
- * tile outside them is answered without a query.
- */
-export function tileTouchesBounds(tile: TileAddress, [west, south, east, north]: [number, number, number, number]): boolean {
-  const [tileWest, tileSouth, tileEast, tileNorth] = tileLonLatBounds(tile, BUFFER / EXTENT);
-  return tileWest <= east && tileEast >= west && tileSouth <= north && tileNorth >= south;
-}
-
-/**
- * A geometry brought inside Web Mercator's latitudes, so it can be projected: a point onto the
- * nearest edge, a polygon clipped at it. Without this, a score beyond them is clipped out of every
- * tile, and one at a pole fails the transform, and with it every tile it falls in.
- */
-const withinMercatorSql = (geometry: string): string =>
-  `CASE WHEN ST_GeometryType(${geometry}) = 'ST_Point'
-     THEN ST_SetSRID(ST_MakePoint(ST_X(${geometry}), LEAST(GREATEST(ST_Y(${geometry}), -${MERCATOR_MAX_LATITUDE}), ${MERCATOR_MAX_LATITUDE})), 4326)
-     ELSE ST_ClipByBox2D(${geometry}, ST_MakeEnvelope(-180, -${MERCATOR_MAX_LATITUDE}, 180, ${MERCATOR_MAX_LATITUDE}, 4326))
-   END`;
 
 /**
  * Scored Geometries clipped to the tile, each carrying its row id as the MVT feature id. $4..$7 are

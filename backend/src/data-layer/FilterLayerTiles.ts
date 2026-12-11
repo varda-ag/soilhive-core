@@ -1,6 +1,18 @@
 import { EntityManager } from 'typeorm';
+import { DataFilter } from '../interfaces/DatasetFilter';
 import { EntityType } from '../types/data';
 import { parseVectorLayerId, vectorLayerId } from '../utils/filterLayers';
+import { getEnabledRasterFilterTables } from './EnabledRasterFilters';
+import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
+import { tileColumnSql, tileRowSql } from './SoilIndex';
+import { buildObservationCriteria, buildRasterSql, effectiveLayer } from './SoilDataStorage';
+import { viewportAoiParams, viewportAoiSql } from './ViewportAoi';
+
+/** The one MVT layer of every Filter Layer tile. */
+export const FILTER_TILE_LAYER = 'values';
+
+// MVT feature ids are integers, and MapLibre holds them exactly below 2^53
+const FEATURE_ID_MASK = 2 ** 53 - 1;
 
 /** A vector Filter Layer as its tiles read it: one Dataset, Soil Property and procedure (ADR 0091). */
 export interface VectorTileLayer {
@@ -68,4 +80,123 @@ export async function findVectorTileLayer(entityManager: EntityManager, layerId:
     soilPropertyId: row.soil_property_id,
     procedureId: row.procedure_id,
   };
+}
+
+/** A comma-joined list of licence slugs, deduplicated and sorted, or null when empty: MVT has no lists. */
+const sortedLicensesSql = (commaJoined: string): string =>
+  `NULLIF(array_to_string(ARRAY(SELECT DISTINCT l FROM unnest(string_to_array(${commaJoined}, ',')) l WHERE l <> '' ORDER BY l), ','), '')`;
+
+/**
+ * One tile of a vector Filter Layer as uncompressed MVT, or null when nothing of it is in the tile.
+ * Reads the Observations of the layer's Dataset, Soil Property and procedure that the filter's
+ * criteria keep, on the Features in the filter's geometries. From `detailZoom` up, each feature is
+ * one Feature and year; below it, one point per cell and year, as Soil Index tiles (docs/adr/0043).
+ */
+export async function renderVectorTile(
+  entityManager: EntityManager,
+  filter: DataFilter,
+  layer: VectorTileLayer,
+  tile: TileAddress,
+  detailZoom: number,
+): Promise<Buffer | null> {
+  const raw = tile.z >= detailZoom;
+  const schema = process.env.POSTGRES_SCHEMA;
+  // Raw geometries are drawn into the render buffer; a cell holds only what its point places in the tile.
+  const params: unknown[] = viewportAoiParams(tileLonLatBounds(tile, raw ? BUFFER / EXTENT : 0), filter.geometryIds);
+  const p = (value: unknown) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const [z, x, y] = [p(tile.z), p(tile.x), p(tile.y)];
+  const envelope = `ST_TileEnvelope(${z}::int, ${x}::int, ${y}::int)`;
+
+  const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, await getEnabledRasterFilterTables(entityManager));
+  const inAoi = usesMatchingFeatures
+    ? 'f.id IN (SELECT id FROM matching_features)'
+    : 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326) AND EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))';
+  const { whereClauses } = buildObservationCriteria(
+    filter.parameters,
+    p,
+    { dataset: 'ds', layer: 'layer', soilProperty: 'soil_property', license: 'license' },
+    { includeVisibility: true },
+  );
+  const effective = effectiveLayer('layer', 'ds');
+
+  // per_feature: one row per Feature and year, summing the Observations it averages
+  const ctes = `WITH
+    aoi AS MATERIALIZED (${viewportAoiSql(filter.geometryIds.length > 0)})${rasterCtes ? `,\n    ${rasterCtes}` : ''},
+    per_feature AS (
+      SELECT f.id AS feature_id,
+             LEFT(layer.sampling_date, 4)::int AS year,
+             ANY_VALUE(f.geom) AS geom,
+             SUM(obs.value) AS total,
+             COUNT(*) AS count,
+             MIN(obs.value) AS min,
+             MAX(obs.value) AS max,
+             MIN(${effective.minDepth}) AS min_depth,
+             MAX(${effective.maxDepth}) AS max_depth,
+             -- A Layer without a licence has its Dataset's (CONTEXT.md)
+             string_agg(CASE WHEN layer.license IS NULL THEN array_to_string(ds.licenses, ',') ELSE license.slug END, ',') AS licenses
+      FROM ${schema}.features f
+      INNER JOIN ${schema}.dataset_layers dl ON dl.feature_id = f.id
+      INNER JOIN ${schema}.datasets ds ON ds.id = dl.dataset_id
+      INNER JOIN ${schema}.layers layer ON layer.id = dl.layer_id
+      INNER JOIN ${schema}.observations obs ON obs.dataset_layer_id = dl.id
+      INNER JOIN ${schema}.soil_properties soil_property ON soil_property.id = dl.soil_property_id
+      LEFT JOIN ${schema}.licenses license ON license.id = layer.license AND license.deleted_at IS NULL
+      WHERE ${inAoi}
+        AND dl.dataset_id = ${p(layer.datasetId)}
+        AND dl.soil_property_id = ${p(layer.soilPropertyId)}
+        AND ${layer.procedureId === null ? 'obs.procedure_id IS NULL' : `obs.procedure_id = ${p(layer.procedureId)}`}
+        ${whereClauses.map(clause => `AND ${clause}`).join('\n        ')}
+      GROUP BY f.id, year
+    )`;
+
+  const rawSql = `${ctes}
+    SELECT ST_AsMVT(features, '${FILTER_TILE_LAYER}', ${EXTENT}, 'geom', 'id') AS mvt
+    FROM (
+      SELECT hashtextextended(concat_ws(':', feature_id, year), 0) & ${FEATURE_ID_MASK}::bigint AS id,
+             feature_id::text AS feature_id,
+             (total / count)::real AS value,
+             min::real AS "min",
+             max::real AS "max",
+             count::int AS "count",
+             year,
+             min_depth,
+             max_depth,
+             ${sortedLicensesSql('licenses')} AS licenses,
+             ST_AsMVTGeom(ST_Transform(${withinMercatorSql('geom')}, 3857), ${envelope}, ${EXTENT}, ${BUFFER}, true) AS geom
+      FROM per_feature
+    ) features
+    WHERE features.geom IS NOT NULL`;
+
+  // As cellTileSql in SoilIndexTiles: a Feature is in the one cell its representative point falls in,
+  // and the cell's point is at the centroid of its Features' points.
+  const cellZoom = `${z}::int + ${CELL_ZOOM_OFFSET}`;
+  const cellSql = `${ctes}
+    SELECT ST_AsMVT(cells, '${FILTER_TILE_LAYER}', ${EXTENT}, 'geom', 'id') AS mvt
+    FROM (
+      SELECT hashtextextended(concat_ws(':', ${z}::int, cx, cy, year), 0) & ${FEATURE_ID_MASK}::bigint AS id,
+             (SUM(total) / SUM(count))::real AS value,
+             MIN(min)::real AS "min",
+             MAX(max)::real AS "max",
+             SUM(count)::int AS "count",
+             year,
+             MIN(min_depth) AS min_depth,
+             MAX(max_depth) AS max_depth,
+             ${sortedLicensesSql("string_agg(licenses, ',')")} AS licenses,
+             ST_AsMVTGeom(ST_SetSRID(ST_MakePoint(AVG(ST_X(projected)), AVG(ST_Y(projected))), 3857), ${envelope}, ${EXTENT}, 0, false) AS geom
+      FROM (
+        SELECT pointed.*,
+               ST_Transform(${withinMercatorSql('pointed.point')}, 3857) AS projected,
+               ${tileColumnSql('pointed.point', cellZoom)} AS cx,
+               ${tileRowSql('pointed.point', cellZoom)} AS cy
+        FROM (SELECT per_feature.*, ST_PointOnSurface(per_feature.geom) AS point FROM per_feature) pointed
+      ) placed
+      WHERE cx >> ${CELL_ZOOM_OFFSET} = ${x}::int AND cy >> ${CELL_ZOOM_OFFSET} = ${y}::int
+      GROUP BY cx, cy, year
+    ) cells`;
+
+  const [row]: { mvt: Buffer | null }[] = await entityManager.query(raw ? rawSql : cellSql, params);
+  return row?.mvt && row.mvt.length > 0 ? row.mvt : null;
 }

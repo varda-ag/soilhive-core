@@ -10,10 +10,9 @@ import {
   renderTile,
   SoilIndexScore,
   TILE_LAYER,
-  tileTouchesBounds,
   TILING_VERSION,
 } from '../data-layer/SoilIndexTiles';
-import { gzipTile, TileAddress, tileExists } from '../data-layer/MapTiles';
+import { gzipTile, TileAddress, tileExists, tileTouchesBounds } from '../data-layer/MapTiles';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { getEntityManager } from '../utils/data-source';
 import { ErrorResponse } from '../utils/error';

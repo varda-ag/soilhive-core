@@ -1076,7 +1076,7 @@ export const latestEnding = (column: string): string => `regexp_replace(MAX(rpad
  */
 
 /** Effective period bounds and depth bounds of a vector Layer `layer` within Dataset `ds`. */
-const effectiveLayer = (layer: string, ds: string) => ({
+export const effectiveLayer = (layer: string, ds: string) => ({
   start: `COALESCE(${layer}.sampling_date, ${ds}.reference_period_start)`,
   stop: `COALESCE(${layer}.sampling_date, ${ds}.reference_period_stop)`,
   minDepth: `COALESCE(${layer}.min_depth, (${ds}.soil_depth->>'min')::int)`,

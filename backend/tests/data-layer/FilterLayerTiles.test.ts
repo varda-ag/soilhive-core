@@ -1,0 +1,228 @@
+import { describe, it, expect, beforeEach } from '@jest/globals';
+import request from 'supertest';
+import { app } from '../../src/app';
+import { findVectorTileLayer, renderVectorTile, VectorTileLayer } from '../../src/data-layer/FilterLayerTiles';
+import { TileAddress } from '../../src/data-layer/MapTiles';
+import { DataFilter } from '../../src/interfaces/DatasetFilter';
+import FilterService from '../../src/services/FilterService';
+import { GISDataType } from '../../src/types/data';
+import { getEntityManager } from '../../src/utils/data-source';
+import {
+  addCategory,
+  addDataset,
+  addDatasetLayer,
+  addFeatures,
+  addLayer,
+  addLicense,
+  addObservations,
+  addProcedure,
+  addSoilProperty,
+} from '../../src/utils/mock';
+import { decodeLayer } from '../mvt';
+
+const DETAIL_ZOOM = 10;
+// Around every Feature these tests add
+const AOI = {
+  type: 'Polygon',
+  coordinates: [
+    [
+      [10, 45],
+      [11, 45],
+      [11, 46],
+      [10, 46],
+      [10, 45],
+    ],
+  ],
+};
+
+/** The tile holding a point at a zoom. */
+const tileOf = ([lon, lat]: [number, number], z: number): TileAddress => {
+  const tiles = 2 ** z;
+  const latitude = (lat * Math.PI) / 180;
+  return {
+    z,
+    x: Math.floor(((lon + 180) / 360) * tiles),
+    y: Math.floor(((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2) * tiles),
+  };
+};
+
+const postFilter = async (parameters: object = {}, geometries: object[] = [AOI]): Promise<DataFilter> => {
+  const { body } = await request(app).post('/data-filters').send({ parameters, geometries });
+  return new FilterService().getFilterById({ entityManager: await getEntityManager(), entitlements: {} } as never, body.id);
+};
+
+describe('renderVectorTile', () => {
+  let datasetId: string;
+  let soilPropertyId: string;
+  let procedureId: string;
+  let licenseIds: [string, string];
+  let layer: VectorTileLayer;
+
+  beforeEach(async () => {
+    layers.clear();
+    const [first, second] = [await addLicense('tile license a'), await addLicense('tile license b')];
+    licenseIds = [first.id, second.id];
+    const dataset = await addDataset('tile dataset', [10, 45, 11, 46], GISDataType.POINT, [first.slug]);
+    dataset.soil_depth = { min: 0, max: 100 };
+    await dataset.save();
+    datasetId = dataset.id;
+    const soilProperty = await addSoilProperty('tile ph', (await addCategory('tile category')).id);
+    soilPropertyId = soilProperty.id;
+    const procedure = await addProcedure('tile procedure');
+    procedureId = procedure.id;
+    layer = (await findVectorTileLayer(await getEntityManager(), `${dataset.slug}:${soilProperty.slug}:${procedure.slug}`))!;
+  });
+
+  // Layers are unique by licence, date and depths, so Features share them
+  const layers = new Map<string, Promise<{ id: string }>>();
+  const layerOf = (license: string | undefined, date: string, [minDepth, maxDepth]: [number, number]) => {
+    const key = [license, date, minDepth, maxDepth].join('|');
+    if (!layers.has(key)) layers.set(key, addLayer(license, date, minDepth, maxDepth));
+    return layers.get(key)!;
+  };
+
+  /** A Feature at `point`, with one Layer per entry holding its Observations of the tile Soil Property. */
+  const addFeature = async (
+    point: [number, number],
+    layers: { values: number[]; procedure?: string | null; depth?: [number, number]; date?: string; license?: string | null }[],
+  ): Promise<string> => {
+    const [feature] = await addFeatures(GISDataType.POINT, [point]);
+    for (const { values, procedure, depth = [0, 10], date = '2020-05-01', license = licenseIds[0] } of layers) {
+      const soilLayer = await layerOf(license ?? undefined, date, depth);
+      const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, feature.id, soilPropertyId);
+      await addObservations(values, procedure === undefined ? procedureId : (procedure as string), datasetLayer.id);
+    }
+    return feature.id;
+  };
+
+  const render = async (filter: DataFilter, tile: TileAddress, tileLayer: VectorTileLayer = layer) => {
+    const mvt = await renderVectorTile(await getEntityManager(), filter, tileLayer, tile, DETAIL_ZOOM);
+    return mvt ? decodeLayer(mvt, 'values') : null;
+  };
+
+  it('draws each Feature with the mean of its Observations, its year and its id', async () => {
+    const first = await addFeature([10.5, 45.5], [{ values: [5] }]);
+    const second = await addFeature([10.501, 45.501], [{ values: [7] }]);
+
+    const features = await render(await postFilter(), tileOf([10.5, 45.5], 12));
+
+    expect(features).toHaveLength(2);
+    const byFeature = new Map(features!.map(feature => [feature.properties['feature_id'], feature]));
+    expect(byFeature.get(first)!.properties).toMatchObject({ value: 5, count: 1, min: 5, max: 5, year: 2020 });
+    expect(byFeature.get(second)!.properties).toMatchObject({ value: 7, count: 1, year: 2020 });
+    expect(byFeature.get(first)!.type).toBe('Point');
+    expect(byFeature.get(first)!.id).not.toBe(byFeature.get(second)!.id);
+    expect(byFeature.get(first)!.id).toBeLessThan(2 ** 53);
+  });
+
+  it("averages a Feature's depths, and gives their range and licences", async () => {
+    await addFeature(
+      [10.5, 45.5],
+      [
+        { values: [6.8], depth: [0, 5], license: licenseIds[0] },
+        { values: [6.3], depth: [5, 15], license: licenseIds[1] },
+      ],
+    );
+
+    const [feature] = (await render(await postFilter(), tileOf([10.5, 45.5], 12)))!;
+
+    expect(feature!.properties['value']).toBeCloseTo(6.55, 5);
+    expect(feature!.properties).toMatchObject({ count: 2, min_depth: 0, max_depth: 15, licenses: 'tile-license-a,tile-license-b' });
+  });
+
+  it("takes the Dataset's depth and licences for a Layer without them, and has no year when undated", async () => {
+    const [feature] = await addFeatures(GISDataType.POINT, [[10.5, 45.5]]);
+    const undated = await addLayer(undefined, undefined, undefined, undefined);
+    await addObservations([4], procedureId, (await addDatasetLayer(datasetId, undated.id, feature.id, soilPropertyId)).id);
+
+    const [drawn] = (await render(await postFilter(), tileOf([10.5, 45.5], 12)))!;
+
+    expect(drawn!.properties).toMatchObject({ value: 4, min_depth: 0, max_depth: 100, licenses: 'tile-license-a' });
+    expect(drawn!.properties).not.toHaveProperty('year');
+  });
+
+  it('draws one feature per year of a Feature', async () => {
+    await addFeature(
+      [10.5, 45.5],
+      [
+        { values: [1], date: '2019-03-01' },
+        { values: [3], date: '2021-03-01' },
+      ],
+    );
+
+    const features = (await render(await postFilter(), tileOf([10.5, 45.5], 12)))!;
+
+    expect(features.map(feature => [feature.properties['year'], feature.properties['value']]).sort()).toEqual([
+      [2019, 1],
+      [2021, 3],
+    ]);
+    expect(features[0]!.id).not.toBe(features[1]!.id);
+  });
+
+  it("averages only the layer's procedure, and a two-part id only the Observations with none", async () => {
+    const other = await addProcedure('other tile procedure');
+    await addFeature(
+      [10.5, 45.5],
+      [
+        { values: [2], depth: [0, 10] },
+        { values: [10], depth: [10, 20], procedure: other.id },
+        { values: [20, 30], depth: [20, 30], procedure: null },
+      ],
+    );
+    const filter = await postFilter();
+    const tile = tileOf([10.5, 45.5], 12);
+
+    const [withProcedure] = (await render(filter, tile))!;
+    const [withNone] = (await render(filter, tile, { ...layer, procedureId: null }))!;
+
+    expect(withProcedure!.properties).toMatchObject({ value: 2, count: 1 });
+    expect(withNone!.properties).toMatchObject({ value: 25, count: 2, min_depth: 20, max_depth: 30 });
+  });
+
+  it("averages only the Observations the filter's criteria keep", async () => {
+    await addFeature(
+      [10.5, 45.5],
+      [
+        { values: [2], depth: [0, 10] },
+        { values: [8], depth: [40, 50] },
+      ],
+    );
+
+    const [feature] = (await render(await postFilter({ max_depth: 30 }), tileOf([10.5, 45.5], 12)))!;
+
+    expect(feature!.properties).toMatchObject({ value: 2, count: 1, max_depth: 10 });
+  });
+
+  it("leaves out Features outside the filter's geometries, and is null when none is left", async () => {
+    await addFeature([10.5, 45.5], [{ values: [5] }]);
+    const elsewhere = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [10.6, 45.6],
+          [10.7, 45.6],
+          [10.7, 45.7],
+          [10.6, 45.7],
+          [10.6, 45.6],
+        ],
+      ],
+    };
+
+    expect(await render(await postFilter({}, [elsewhere]), tileOf([10.5, 45.5], 12))).toBeNull();
+  });
+
+  it('summarises the Features of one cell and year below the detail zoom, with a stable id', async () => {
+    await addFeature([10.5, 45.5], [{ values: [5] }]);
+    await addFeature([10.501, 45.501], [{ values: [7] }]);
+    const filter = await postFilter();
+    const tile = tileOf([10.5, 45.5], 4);
+
+    const cells = (await render(filter, tile))!;
+    const again = (await render(filter, tile))!;
+
+    expect(cells).toHaveLength(1);
+    expect(cells[0]!.properties).toMatchObject({ value: 6, count: 2, min: 5, max: 7, year: 2020, min_depth: 0, max_depth: 10 });
+    expect(cells[0]!.properties).not.toHaveProperty('feature_id');
+    expect(cells[0]!.id).toBe(again[0]!.id);
+  });
+});
