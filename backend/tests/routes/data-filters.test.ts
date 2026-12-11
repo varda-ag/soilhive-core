@@ -1264,5 +1264,91 @@ describe('Testing /data-filters routes', () => {
 
       expect(res.headers['cache-control']).toBe('private, max-age=300');
     });
+
+    describe('which layer it draws, and for whom', () => {
+      const FAR_NORTH: [number, number, number] = [2, 0, 0];
+      const getTile = (filterId: string, layerId: string, headers: Record<string, string> = {}) =>
+        request(app)
+          .get(tilePath(filterId, layerId, ...FAR_NORTH))
+          .set(headers);
+      const setDataset = async (slug: string, assignments: string) =>
+        (await getDataSource()).query(`UPDATE ${process.env.POSTGRES_SCHEMA}.datasets SET ${assignments} WHERE slug = $1`, [slug]);
+      const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+      it('draws a public layer for a caller without a token', async () => {
+        const layerId = await addPointLayer(150);
+
+        await getTile(await postFilter(), layerId).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it('is 403 for a private Dataset without preview, and draws it with preview', async () => {
+        const layerId = await addPointLayer(151);
+        await setDataset('test_dataset_151', `visibility = 'private'`);
+        const filterId = await postFilter();
+        const reader = bearer(getUserToken('tile-reader', 'tile-reader@example.com'));
+
+        await getTile(filterId, layerId).expect(StatusCodes.FORBIDDEN);
+        await getTile(filterId, layerId, reader).expect(StatusCodes.FORBIDDEN);
+        await request(app)
+          .put('/datasets/test_dataset_151/entitlements')
+          .set(bearer(await getSuperAdminToken()))
+          .send({ 'tile-reader@example.com': ['preview'] })
+          .expect(StatusCodes.OK);
+        await getTile(filterId, layerId, reader).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it('is 404 for a LOADED Dataset, but draws it for an admin', async () => {
+        const layerId = await addPointLayer(152);
+        await setDataset('test_dataset_152', `status = '${IngestionStatus.LOADED}'`);
+        const filterId = await postFilter();
+
+        await getTile(filterId, layerId).expect(StatusCodes.NOT_FOUND);
+        await getTile(filterId, layerId, bearer(await getDataAdminToken())).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it.each(['test_dataset_153:ph:test_procedure_153:extra', 'test_dataset_153::test_procedure_153', ':ph', 'test_dataset_153'])(
+        'is 404 for the malformed layer id %s',
+        async layerId => {
+          await addPointLayer(153);
+
+          await getTile(await postFilter(), layerId).expect(StatusCodes.NOT_FOUND);
+        },
+      );
+
+      it('draws a layer named by old slugs of its renamed Dataset, Soil Property and procedure', async () => {
+        const currentLayerId = await addPointLayer(154);
+        const dataSource = await getDataSource();
+        const schema = process.env.POSTGRES_SCHEMA;
+        await dataSource.query(`UPDATE ${schema}.datasets SET name = name || ' renamed' WHERE slug = 'test_dataset_154'`);
+        await dataSource.query(`UPDATE ${schema}.soil_properties SET property_name = property_name || ' renamed' WHERE slug = 'ph'`);
+        // A procedure's slug follows its vocabulary, so its rename is recorded directly
+        const procedureSlug = currentLayerId.split(':')[2];
+        await dataSource.query(
+          `INSERT INTO ${schema}.slug_history (entity_id, entity_type, slug)
+           SELECT id, 'procedures', 'old_procedure_154' FROM ${schema}.procedures WHERE slug = $1`,
+          [procedureSlug],
+        );
+        const filterId = await postFilter();
+        const [current] = (await request(app).get(`/data-filters/${filterId}/layers`)).body;
+        expect(current.id).toBe(`test_dataset_154-renamed:ph-renamed:${procedureSlug}`);
+
+        await getTile(filterId, 'test_dataset_154:ph:old_procedure_154').expect(StatusCodes.NO_CONTENT);
+        await getTile(filterId, current.id).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it('draws a Raster Layer the filter lists, and is 404 for one it does not', async () => {
+        const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+        const filterId = await postFilter();
+        const elsewhere = (
+          await request(app)
+            .post('/data-filters')
+            .send({ parameters: {}, geometries: [filteringPolygon] })
+        ).body.id;
+
+        await getTile(filterId, layer.id).expect(StatusCodes.NO_CONTENT);
+        await getTile(elsewhere, layer.id).expect(StatusCodes.NOT_FOUND);
+        await getTile(filterId, '00000000-0000-4000-8000-000000000000').expect(StatusCodes.NOT_FOUND);
+      });
+    });
   });
 });
