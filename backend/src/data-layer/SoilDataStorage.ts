@@ -1978,13 +1978,17 @@ const matchingDatasetLayersSql = async (
       )
       ${aoiFeaturesCte}
       ${activeSoilPropertiesCte}
-      -- Collapse the raw feature × layer × soil_property fan-out to one narrow row per
-      -- (dataset, layer) before any join. SUM(COUNT(DISTINCT feature_id)) over these
-      -- groups equals the distinct (dataset, feature, layer) tuple count that
-      -- COUNT(DISTINCT datasets_feature_layer_hash) used to compute over raw rows —
-      -- (feature, layer) pairs are disjoint across layer groups — while sorting only
-      -- uuids instead of 64-char hash text. With byFilterLayer: one row per (dataset, layer,
-      -- property, procedure) of the Observations instead, so the joins below run per row.
+      -- per_layer: shrink the AOI's dataset_layers rows before joining layers and datasets
+      -- (the planner underestimates the AOI row count, see the comment at the top of
+      -- matchingDatasetLayersSql, and would probe layers once per raw row).
+      -- Default: one row per (dataset, layer), with the number of distinct features
+      -- (feature_layer_count) and the soil property slugs (prop_slugs). Summing
+      -- feature_layer_count over a Dataset's rows gives its number of distinct
+      -- (feature, layer) pairs, because each pair falls in exactly one layer group.
+      -- byFilterLayer: one row per (dataset, layer, soil property, procedure) of the
+      -- Observations, with procedure_id NULL for Observations that have none. A DatasetLayer
+      -- with no Observation gives no row. There are more rows than in the default, so the
+      -- joins in base_agg run more often.
       , per_layer AS (
         SELECT
           dl.dataset_id,
