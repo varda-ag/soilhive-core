@@ -206,6 +206,8 @@ export function useMappingsStep(datasetId?: string) {
     createJob,
     setIsImportingState,
     setActiveJobIds,
+    jobErrors,
+    setJobErrors,
     datasetName,
     datasetGisDataType,
     files,
@@ -434,21 +436,40 @@ export function useMappingsStep(datasetId?: string) {
 
   const isContinueEnabled = useMemo(() => soilPropertyMappedCount > 0 && isSaveEnabled, [soilPropertyMappedCount, isSaveEnabled]);
 
-  const handleConceptChange = useCallback((columnName: string, value: string) => {
-    const conceptId = value || null;
-    const isStructural = conceptId !== null && METADATA_FIELD_CODES.has(conceptId);
+  // An error that names a column shows on its row; any other above the table
+  const { jobErrorsByColumn, bannerJobErrors } = useMemo(() => {
+    const byColumn: Record<string, string[]> = {};
+    const banner: { type: 'error'; message: string }[] = [];
+    for (const { message, column } of jobErrors) {
+      if (column && columnMappings.some(m => m.columnName === column)) {
+        byColumn[column] = [...(byColumn[column] ?? []), message];
+      } else {
+        banner.push({ type: 'error', message });
+      }
+    }
+    return { jobErrorsByColumn: byColumn, bannerJobErrors: banner };
+  }, [jobErrors, columnMappings]);
 
-    setColumnMappings(prev =>
-      prev.map(m => {
-        if (m.columnName !== columnName) return m;
-        // Clear the unit whenever the concept is removed
-        const unitId = conceptId === null ? null : m.unitId;
-        // Clear detail fields when switching to a structural field — they don't apply
-        const details = isStructural ? { ...EMPTY_DETAILS } : m.details;
-        return { ...m, conceptId, unitId, details };
-      }),
-    );
-  }, []);
+  const handleConceptChange = useCallback(
+    (columnName: string, value: string) => {
+      const conceptId = value || null;
+      const isStructural = conceptId !== null && METADATA_FIELD_CODES.has(conceptId);
+      // The row's error was about the mapping it had
+      setJobErrors(prev => prev.filter(e => e.column !== columnName));
+
+      setColumnMappings(prev =>
+        prev.map(m => {
+          if (m.columnName !== columnName) return m;
+          // Clear the unit whenever the concept is removed
+          const unitId = conceptId === null ? null : m.unitId;
+          // Clear detail fields when switching to a structural field — they don't apply
+          const details = isStructural ? { ...EMPTY_DETAILS } : m.details;
+          return { ...m, conceptId, unitId, details };
+        }),
+      );
+    },
+    [setJobErrors],
+  );
 
   const handleUnitChange = useCallback((columnName: string, value: string) => {
     setColumnMappings(prev => prev.map(m => (m.columnName === columnName ? { ...m, unitId: value || null } : m)));
@@ -505,6 +526,7 @@ export function useMappingsStep(datasetId?: string) {
       return;
     }
 
+    setJobErrors([]);
     setIsImportingState(true);
     try {
       await save();
@@ -531,6 +553,7 @@ export function useMappingsStep(datasetId?: string) {
     setShowLoadingPanel,
     setIsImportingState,
     setActiveJobIds,
+    setJobErrors,
   ]);
 
   return {
@@ -541,6 +564,8 @@ export function useMappingsStep(datasetId?: string) {
     showLoadingPanel,
     geometryMessage,
     depthConflictMessage,
+    jobErrorsByColumn,
+    bannerJobErrors,
     isSaveEnabled,
     isContinueEnabled,
     columnMappings,

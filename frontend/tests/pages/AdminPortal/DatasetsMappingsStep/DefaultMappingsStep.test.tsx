@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { useNavigate } from 'react-router';
 import { DefaultMappingsStep } from '../../../../src/pages/AdminPortal/DatasetsMappingsStep/DefaultMappingsStep';
 import { useMappingsStep, type RowDetails, type DetailOptionMap } from 'hooks/useMappingsStep';
@@ -69,6 +69,8 @@ function stubHookReturn(
     showLoadingPanel,
     geometryMessage,
     depthConflictMessage,
+    jobErrorsByColumn: {},
+    bannerJobErrors: [],
     isSaveEnabled,
     isContinueEnabled,
     columnMappings: columnNames.map(columnName => ({
@@ -229,6 +231,23 @@ describe('DefaultMappingsStep', () => {
       (useMappingsStep as jest.Mock).mockReturnValue(stubHookReturn(['Carbon_organic', 'Sand', 'PH']));
       render(<DefaultMappingsStep id="1" />);
       expect(screen.getAllByTestId('sh-mapping-row')).toHaveLength(3);
+    });
+  });
+
+  describe('job errors', () => {
+    it("shows a column's error on its row and the others in the banner", () => {
+      (useMappingsStep as jest.Mock).mockReturnValue({
+        ...stubHookReturn(['depth', 'ph']),
+        jobErrorsByColumn: { depth: ['Invalid range. See the [guidelines](https://example.com/guide).'] },
+        bannerJobErrors: [{ type: 'error', message: 'File removed.' }],
+      });
+      render(<DefaultMappingsStep id="1" />);
+
+      const [depthRow, phRow] = screen.getAllByTestId('sh-mapping-row');
+      expect(within(depthRow).getByTestId('sh-mapping-row-errors')).toHaveTextContent('Invalid range. See the guidelines.');
+      expect(within(depthRow).getByRole('link', { name: 'guidelines' })).toHaveAttribute('href', 'https://example.com/guide');
+      expect(within(phRow).queryByTestId('sh-mapping-row-errors')).not.toBeInTheDocument();
+      expect(screen.getByText('File removed.')).toBeInTheDocument();
     });
   });
 });

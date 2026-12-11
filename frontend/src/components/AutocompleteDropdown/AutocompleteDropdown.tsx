@@ -102,7 +102,11 @@ export function AutocompleteDropdown({
           placeholder={placeholder}
           disabled={isDisabled}
           dropdown={true}
-          className={classnames(styles.Root, { [styles.Small]: size === 'small', [styles.Tiny]: size === 'tiny' })}
+          className={classnames(styles.Root, {
+            [styles.Small]: size === 'small',
+            [styles.Tiny]: size === 'tiny',
+            [styles.Invalid]: isError,
+          })}
           inputClassName={styles.Input}
           panelClassName={styles.Panel}
         />

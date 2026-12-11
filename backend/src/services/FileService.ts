@@ -906,7 +906,7 @@ export default class FileService {
       if (depthRangeField) {
         const nrows = await this.getValidDepthRangeCount(requestData.entityManager, tableName, depthRangeField);
         if (nrows === 0) {
-          throw new JobError('FTD_INVALID_DEPTH_RANGE');
+          throw new JobError('FTD_INVALID_DEPTH_RANGE', { column: depthRangeField });
         }
       }
 
@@ -1204,7 +1204,7 @@ export default class FileService {
     if (depthRangeField) {
       const nrows = await this.getValidDepthRangeCount(em, tableName, sanitizeField(depthRangeField));
       if (nrows === 0) {
-        throw new JobError('FTD_INVALID_DEPTH_RANGE');
+        throw new JobError('FTD_INVALID_DEPTH_RANGE', { column: depthRangeField });
       }
     }
 

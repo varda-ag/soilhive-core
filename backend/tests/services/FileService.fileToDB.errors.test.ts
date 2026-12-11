@@ -166,7 +166,7 @@ describe('FileService.fileToDB — JobError surfacing', () => {
 
     await expect(
       fileService.fileToDB({ entityManager: makeEntityManagerWithDepthMapping('depth_col'), entitlements: {} }, 'file-id'),
-    ).rejects.toMatchObject({ name: 'JobError', code: 'FTD_INVALID_DEPTH_RANGE' });
+    ).rejects.toMatchObject({ name: 'JobError', code: 'FTD_INVALID_DEPTH_RANGE', params: { column: 'depth_col' } });
   });
 
   it('proceeds past depth check when at least one valid X-Y format depth row exists', async () => {

@@ -404,6 +404,44 @@ describe('useMappingsStep', () => {
     });
   });
 
+  describe('job errors', () => {
+    async function continueAndFail(jobs: Record<string, unknown>[]) {
+      setupWithColumns(['depth', 'ph'], { depth: 'depth' }, true);
+      // One job per failure, whichever ids are polled
+      (useJobsQueries as jest.Mock).mockImplementation(() =>
+        jobs.map((job, i) => ({ data: { id: `job-${i}`, status: 'failed', ...job } })),
+      );
+      const { result } = renderHook(() => useMappingsStep('42'));
+      await act(async () => {
+        await result.current.handleContinue();
+      });
+      return result;
+    }
+
+    const depthFailure = {
+      message: 'Invalid range.',
+      data: { errors: [{ code: 'FTD_INVALID_DEPTH_RANGE', params: { column: 'depth' } }] },
+    };
+    const fileFailure = { message: 'File removed.', data: { errors: [{ code: 'FTD_FILE_NOT_FOUND', params: {} }] } };
+
+    it('shows a failure naming a column on its row, and any other in the banner', async () => {
+      const result = await continueAndFail([depthFailure, fileFailure]);
+
+      expect(result.current.jobErrorsByColumn).toEqual({ depth: ['Invalid range.'] });
+      expect(result.current.bannerJobErrors).toEqual([{ type: 'error', message: 'File removed.' }]);
+    });
+
+    it("drops a row's failure once its concept changes", async () => {
+      const result = await continueAndFail([depthFailure]);
+
+      act(() => {
+        result.current.handleConceptChange('depth', 'min_depth');
+      });
+
+      expect(result.current.jobErrorsByColumn).toEqual({});
+    });
+  });
+
   describe('conceptOptionsByColumn', () => {
     it('always includes the hardcoded metadata field options for each column', () => {
       setupWithColumns(['col1']);

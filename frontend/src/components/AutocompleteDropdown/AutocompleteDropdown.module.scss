@@ -30,6 +30,12 @@
   width: 100%;
 }
 
+// Mirrors Dropdown's .Invalid; :hover to win over the global hover colour
+.Root.Invalid,
+.Root.Invalid:hover {
+  border-color: var(--color-accent-danger-1000);
+}
+
 // Default (medium) — mirrors Dropdown's .Medium size
 .Input {
   width: 100%;
