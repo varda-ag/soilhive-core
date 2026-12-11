@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.10.0 (2026-12-11)
+
+## What's Changed
+* feat: sp-5991 request access to a private dataset from the map's datasets list by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1007
+* feat: sp-6056 - record the Sign-in email from the id_token by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1010
+* feat: raster filters as aggregation units by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1011
+* fix: sp-5991 give the Access button the same width as Metadata by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1013
+* feat: sp-6014 review access requests to private datasets in the admin console by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1012
+* Feature/sp 6067 by @federicodelsanto in https://github.com/varda-ag/soilhive-core/pull/1009
+* feat: sp-6082 user requests of four kinds with admin notes by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1014
+* fix: sp-6043 add files picked with browse to the row they were picked in by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1016
+* Feature/sp 6089 by @federicodelsanto in https://github.com/varda-ag/soilhive-core/pull/1019
+* fix: sp-6082 read the admins' access request queue in one call by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1017
+* feat: sp-5984 - coverage displaying when drawing on map by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1022
+* feat: sp-6014 internal comments and hints in the access request review by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1018
+* feat: sp-5984 - application blinking on the first map selection fix by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1024
+* feat: sp-5984 - selection over the coverage map fix by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1026
+* feat: sp-6092 data catalogue at /datasets and /data-catalogue by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1023
+* feat: sp-6079 add get /data-filters/{filterid}/layers endpoint by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1015
+* fix: sp-6092 show only the text of a dataset's HTML in the catalogue by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1028
+* feat: sp-6095 name the place and the map's filter on a request for more data by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1029
+* feat: sp-6015 request additional soil data from the map by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1025
+* feat: sp-6099 keep home's map in its url as a map link by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1030
+* fix: sp-6069 - border styles in the pdf table fixed by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1031
+* fix: sp-6104 load each translation once from en, whatever the browser language by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1032
+* feat: sp-5989 my data requests page by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1027
+* feat: sp-6097 admins turn on, review and close requests for more data by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1033
+* fix: sp-6057 show and keep a newly created license in the metadata dropdown by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1035
+* fix: sp-6117 hide the info card's request link where the area has no data by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1037
+* feat: sp-6074 suggest raster Band Mappings from file names, other Datasets and band names by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1034
+* feat: sp-6118 show requests for more data in my data requests by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1036
+* feat: sp-6119 filter the map by data license by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1038
+* fix(be): avoid sidecar files on gpkgMerge by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1039
+* feat: sp-6120 filter the data catalogue by license by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1041
+* fix: dai stack overflow by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1042
+* fix(be): faster raster-filter coverage and live dai queries by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1043
+
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.9.0...v1.10.0
+
 ## 1.9.0 (2026-11-27)
 
 ## What's Changed
