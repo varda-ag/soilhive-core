@@ -10,13 +10,13 @@ import {
   findPrerenderedTile,
   getSoilIndexScore,
   getSoilIndexTiling,
-  gunzipTile,
   prerenderSoilIndexTiles,
   renderTile,
   tileLonLatBounds,
   tileTouchesBounds,
   TILING_VERSION,
 } from '../../src/data-layer/SoilIndexTiles';
+import { gunzipTile } from '../../src/data-layer/MapTiles';
 import { SoilIndexFeature } from '../../src/jobs/soil-indexes/types';
 import { SoilIndexType } from '../../src/types/enums';
 

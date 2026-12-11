@@ -1,6 +1,4 @@
 import { EntityManager } from 'typeorm';
-import { promisify } from 'util';
-import { gunzip, gzip } from 'zlib';
 import { validate } from 'uuid';
 import { LRUCache } from 'lru-cache';
 import {
@@ -11,9 +9,7 @@ import {
   tileRowSql,
   tileVerticesSql,
 } from './SoilIndex';
-
-const gzipAsync = promisify(gzip);
-const gunzipAsync = promisify(gunzip);
+import { gzipTile, TileAddress } from './MapTiles';
 
 /**
  * Bumped whenever how tiles are produced changes. Tiles are immutable to clients, so a new
@@ -38,12 +34,6 @@ const CELL_ZOOM_OFFSET = 6;
  */
 const CELL_ID_BASE = 2 ** 31;
 const CELL_ID_MASK = 2 ** 52 - 1;
-
-export interface TileAddress {
-  z: number;
-  x: number;
-  y: number;
-}
 
 /** What a Run's tiles need from `soil_index_runs`. */
 export interface SoilIndexTiling {
@@ -208,9 +198,6 @@ export async function findPrerenderedTile(entityManager: EntityManager, run: str
   );
   return row?.data ?? null;
 }
-
-export const gzipTile = (mvt: Buffer): Promise<Buffer> => gzipAsync(mvt);
-export const gunzipTile = (data: Buffer): Promise<Buffer> => gunzipAsync(data);
 
 /** Postgres' undefined_table: a Run's partition dropped by a DELETE while it was being read. */
 export const isUndefinedTable = (error: unknown): boolean => (error as { code?: string })?.code === '42P01';

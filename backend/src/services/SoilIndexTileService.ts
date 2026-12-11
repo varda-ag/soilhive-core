@@ -6,15 +6,14 @@ import {
   forgetSoilIndexTiling,
   getSoilIndexScore,
   getSoilIndexTiling,
-  gzipTile,
   isUndefinedTable,
   renderTile,
   SoilIndexScore,
   TILE_LAYER,
-  TileAddress,
   tileTouchesBounds,
   TILING_VERSION,
 } from '../data-layer/SoilIndexTiles';
+import { gzipTile, TileAddress, tileExists } from '../data-layer/MapTiles';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { getEntityManager } from '../utils/data-source';
 import { ErrorResponse } from '../utils/error';
@@ -71,7 +70,7 @@ export default class SoilIndexTileService {
     if (version !== TILING_VERSION) {
       throw new ErrorResponse(`Unknown tiling version ${version}`, StatusCodes.NOT_FOUND);
     }
-    if (tile.x >= 2 ** tile.z || tile.y >= 2 ** tile.z) {
+    if (!tileExists(tile)) {
       throw new ErrorResponse(`No tile ${tile.x}/${tile.y} at zoom ${tile.z}`, StatusCodes.BAD_REQUEST);
     }
     const entityManager = await getEntityManager();

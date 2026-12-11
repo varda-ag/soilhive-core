@@ -1192,4 +1192,77 @@ describe('Testing /data-filters routes', () => {
       expect(res.body.next_cursor).toBeNull();
     });
   });
+
+  describe('GET /data-filters/{filterId}/layers/{layerId}/tiles/{z}/{x}/{y}', () => {
+    // Around the synthetic Dataset's Features
+    const aoi = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-82, -35],
+          [-82, -33],
+          [-80, -33],
+          [-80, -35],
+          [-82, -35],
+        ],
+      ],
+    };
+    const postFilter = async (parameters: object = {}) =>
+      (
+        await request(app)
+          .post('/data-filters')
+          .send({ parameters, geometries: [aoi] })
+      ).body.id as string;
+    // A public point Dataset in the AOI, and the id of its one vector Filter Layer
+    const addPointLayer = async (id: number) => {
+      const { dataset, procedure } = await addSyntheticData({ ...syntheticDataOptions, id, spatial_extent: [-81.5, -34.5, -81, -34] });
+      return `${dataset.slug}:${syntheticDataOptions.soilPropertyNames[0]}:${procedure!.slug}`;
+    };
+    const tilePath = (filterId: string, layerId: string, z: number, x: number, y: number) =>
+      `/data-filters/${filterId}/layers/${encodeURIComponent(layerId)}/tiles/${z}/${x}/${y}`;
+
+    it('is 404 for an unknown filter', async () => {
+      const layerId = await addPointLayer(140);
+
+      await request(app)
+        .get(tilePath('00000000-0000-4000-8000-000000000000', layerId, 0, 0, 0))
+        .expect(StatusCodes.NOT_FOUND);
+    });
+
+    it('is 404 for a layer the filter does not list', async () => {
+      await addPointLayer(141);
+      const filterId = await postFilter();
+
+      await request(app)
+        .get(tilePath(filterId, 'test_dataset_141:ph:unknown_procedure', 0, 0, 0))
+        .expect(StatusCodes.NOT_FOUND);
+    });
+
+    it('is 400 for a tile that does not exist at its zoom, or a zoom above the maximum', async () => {
+      const layerId = await addPointLayer(142);
+      const filterId = await postFilter();
+
+      await request(app)
+        .get(tilePath(filterId, layerId, 2, 4, 0))
+        .expect(StatusCodes.BAD_REQUEST);
+      await request(app)
+        .get(tilePath(filterId, layerId, 2, 0, 4))
+        .expect(StatusCodes.BAD_REQUEST);
+      await request(app)
+        .get(tilePath(filterId, layerId, 23, 0, 0))
+        .expect(StatusCodes.BAD_REQUEST);
+    });
+
+    it('is 204 for a tile with nothing of the layer, cached privately for a short time', async () => {
+      const layerId = await addPointLayer(143);
+      const filterId = await postFilter();
+
+      // Far north of the AOI
+      const res = await request(app)
+        .get(tilePath(filterId, layerId, 2, 0, 0))
+        .expect(StatusCodes.NO_CONTENT);
+
+      expect(res.headers['cache-control']).toBe('private, max-age=300');
+    });
+  });
 });

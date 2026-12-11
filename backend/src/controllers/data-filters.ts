@@ -2,8 +2,11 @@ import { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { parseBboxString } from '../utils/geometry';
 import FilterService from '../services/FilterService';
+import FilterLayerTileService from '../services/FilterLayerTileService';
+import { sendTile } from '../utils/tile-response';
 
 const filterService = new FilterService();
+const filterLayerTileService = new FilterLayerTileService();
 
 export const postDataFilters = async (req: Request, res: Response) => {
   const data = await filterService.createFilter(req.customData, req.body);
@@ -33,6 +36,17 @@ export const getDataFilterDatasets = async (req: Request, res: Response) => {
 export const getDataFilterLayers = async (req: Request, res: Response) => {
   const data = await filterService.getLayers(req.customData, req.params['filterId']! as string);
   res.json(data);
+};
+
+export const getDataFilterLayerTile = async (req: Request, res: Response) => {
+  const data = await filterLayerTileService.getTile(req.customData, req.params['filterId'] as string, req.params['layerId'] as string, {
+    z: Number(req.params['z']),
+    x: Number(req.params['x']),
+    y: Number(req.params['y']),
+  });
+  // Private: a tile of a private Dataset is for this caller only. Short: Bulk Loads and Purges change it (docs/adr/0090).
+  res.set('Cache-Control', 'private, max-age=300');
+  await sendTile(req, res, data);
 };
 
 export const getDataFilterGeometries = async (req: Request, res: Response) => {
