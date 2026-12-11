@@ -780,10 +780,18 @@ export default class SoilDataStorage {
         GROUP BY f.id
       )`;
 
+    // eligible_datasets once: joined inside the LATERAL, the dataset search ran again for every feature.
     const sql = `
       WITH
       ${aoiCte},
-      ${spatialCtePart}
+      ${spatialCtePart},
+      eligible_datasets AS MATERIALIZED (
+        SELECT * FROM ${schema}.datasets
+        WHERE deleted_at IS NULL
+          AND status = 'PUBLISHED'
+          AND gis_datatype != 'raster'
+          AND spatial_extent && (SELECT ST_SetSRID(ST_Extent(geom), 4326) FROM aoi)
+      )
       SELECT
         ST_X(ST_Centroid(f.geom)) AS lon,
         ST_Y(ST_Centroid(f.geom)) AS lat,
@@ -799,11 +807,7 @@ export default class SoilDataStorage {
           COUNT(DISTINCT layer.id) FILTER (WHERE layer.sampling_date IS NOT NULL)::int AS num_dated_layers,
           COUNT(DISTINCT LEFT(layer.sampling_date, 4)::int)::int AS num_distinct_years
         FROM ${schema}.dataset_layers dl
-        INNER JOIN ${schema}.datasets ds ON ds.id = dl.dataset_id
-          AND ds.deleted_at IS NULL
-          AND ds.status = 'PUBLISHED'
-          AND ds.gis_datatype != 'raster'
-          AND ds.spatial_extent && (SELECT ST_SetSRID(ST_Extent(geom), 4326) FROM aoi)
+        INNER JOIN eligible_datasets ds ON ds.id = dl.dataset_id
         INNER JOIN ${schema}.layers layer ON layer.id = dl.layer_id
         ${joins.join('\n        ')}
         WHERE dl.feature_id = f.id
@@ -2046,7 +2050,9 @@ const matchingRasterLayersSql = async (
  *    LATERAL into a single all-footprints join, which tested ~300K footprints instead of ~1K.
  * Without raster filters, aoi is the user geometries' subdivision pieces, named by `geometryIdsParam`:
  * the exact test probes them through their GiST index, so each footprint is tested only against the
- * few pieces near it. With raster filters, aoi is the masked geometry, tested directly.
+ * few pieces near it. With raster filters, aoi is the masked geometry, tested directly; its bbox pass
+ * uses subdivided pieces, as one bbox around a spread-out mask lets in most footprints (France with
+ * its overseas parts: 1.2M candidates, 36s, against 27K and 1.5s).
  * An EXISTS rather than a join, and the OFFSET 0 is load-bearing: it stops Postgres from
  * turning the EXISTS into a semi-join, so it stays a per-footprint subplan and the group's
  * footprint ids are always the driving side. As a join, a single-piece AOI (estimated rows=1)
@@ -2054,6 +2060,7 @@ const matchingRasterLayersSql = async (
  * the GiST index, once per group, and matched them against the ids.
  */
 const aoiLayerGroupCtes = (schema: string, filters: FilterCriteria, geometryIdsParam: string): string => {
+  const bboxPieces = hasRasterFilters(filters) ? 'SELECT ST_Subdivide(geom, 256) FROM aoi' : 'SELECT geom FROM aoi';
   const exactIntersectionTest = hasRasterFilters(filters)
     ? 'EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(aoi.geom, rf2.geom) OFFSET 0)'
     : `EXISTS (
@@ -2066,7 +2073,7 @@ const aoiLayerGroupCtes = (schema: string, filters: FilterCriteria, geometryIdsP
   return `fp_candidates AS MATERIALIZED (
         SELECT rf.layer_group_id, array_agg(rf.id) AS footprint_ids
         FROM ${schema}.raster_footprints rf
-        WHERE rf.geom && ANY (ARRAY(SELECT geom FROM aoi))
+        WHERE rf.geom && ANY (ARRAY(${bboxPieces}))
           AND rf.layer_group_id IS NOT NULL
         GROUP BY rf.layer_group_id
       )
