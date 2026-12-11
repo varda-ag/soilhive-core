@@ -1,0 +1,132 @@
+import { describe, it, expect, beforeAll } from '@jest/globals';
+import { execFileSync } from 'child_process';
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+import { cellCentres, pickImage, RASTER_TILE_CELLS, RasterTileSource, sampleRasterTile } from '../../src/data-layer/RasterTiles';
+import { TileAddress } from '../../src/data-layer/MapTiles';
+
+const ASSETS = path.join(__dirname, '../assets/raster');
+// EPSG:4326, 0.00208° pixels, nodata 255, with overviews
+const GEOGRAPHIC = path.join(ASSETS, 'sol_ph.h2o_usda.4c1a2a_m_250m_b0..0cm_1950..2017_v0.2_250.tif');
+const GEOGRAPHIC_BBOX: [number, number, number, number] = [-81.1625158, -34.0153972, -80.4645993, -33.4299807];
+// In the one patch of the raster that is not nodata
+const ON_DATA: [number, number] = [-80.79, -33.77];
+
+/** The tile holding a point at a zoom. */
+const tileOf = ([lon, lat]: [number, number], z: number): TileAddress => {
+  const tiles = 2 ** z;
+  const latitude = (lat * Math.PI) / 180;
+  return {
+    z,
+    x: Math.floor(((lon + 180) / 360) * tiles),
+    y: Math.floor(((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2) * tiles),
+  };
+};
+
+/** What GDAL reads at a point, as the oracle: null for nodata or outside the raster. */
+const gdalValueAt = (file: string, [lon, lat]: [number, number]): number | null => {
+  const out = execFileSync('gdallocationinfo', ['-valonly', '-wgs84', file, String(lon), String(lat)])
+    .toString()
+    .trim();
+  return out === '' || Number(out) === 255 ? null : Number(out);
+};
+
+const source = (filePath: string, bbox: [number, number, number, number], wkt: string | null = null): RasterTileSource => ({
+  filePath,
+  wkt,
+  band: 1,
+  nodataValue: 255,
+  bbox,
+});
+
+/** Every cell's value against GDAL's at the cell centre. */
+const expectGdalValues = async (file: string, tileSource: RasterTileSource, tile: TileAddress) => {
+  const sample = await sampleRasterTile(tileSource, tile);
+  const centres = cellCentres(tile);
+  // Every 7th cell keeps the GDAL calls few
+  const checked = centres.map((centre, i) => [centre, i] as const).filter((_, i) => i % 7 === 0);
+  const expected = checked.map(([centre]) => gdalValueAt(file, centre));
+  expect(checked.map(([, i]) => sample?.[i] ?? null)).toEqual(expected);
+  expect(expected.filter(value => value !== null).length).toBeGreaterThan(10);
+};
+
+describe('cellCentres', () => {
+  it('gives 64×64 cell centres, north-west first, row by row', () => {
+    const centres = cellCentres({ z: 0, x: 0, y: 0 });
+
+    expect(centres).toHaveLength(RASTER_TILE_CELLS * RASTER_TILE_CELLS);
+    expect(centres[0]![0]).toBeCloseTo(-180 + 360 / 128, 9);
+    expect(centres[1]![0]).toBeCloseTo(-180 + (3 * 360) / 128, 9);
+    expect(centres[0]![1]).toBeGreaterThan(centres[RASTER_TILE_CELLS]![1]);
+  });
+});
+
+describe('pickImage', () => {
+  // Resolutions of the full image, then of each overview, finest first
+  const resolutions = [1, 2, 4, 8];
+
+  it('takes the coarsest image no coarser than the cell', () => {
+    expect(pickImage(resolutions, 5)).toBe(2);
+    expect(pickImage(resolutions, 8)).toBe(3);
+    expect(pickImage(resolutions, 100)).toBe(3);
+  });
+
+  it('takes the full image when the cell is finer than every image', () => {
+    expect(pickImage(resolutions, 0.5)).toBe(0);
+  });
+});
+
+describe('sampleRasterTile', () => {
+  it('reads an EPSG:4326 raster at the cell centres, as GDAL does', async () => {
+    // Cells finer than the pixels: the full image is read
+    const tile = tileOf(ON_DATA, 13);
+
+    await expectGdalValues(GEOGRAPHIC, source(GEOGRAPHIC, GEOGRAPHIC_BBOX), tile);
+  });
+
+  it('drops nodata and the cells outside the raster', async () => {
+    // Wider than the raster
+    const sample = await sampleRasterTile(source(GEOGRAPHIC, GEOGRAPHIC_BBOX), tileOf(ON_DATA, 8));
+
+    expect(sample).not.toBeNull();
+    expect(sample!.some(value => value === null)).toBe(true);
+    expect(sample!.some(value => value !== null)).toBe(true);
+    expect(sample!.every(value => value !== 255)).toBe(true);
+  });
+
+  it('reads an overview at a low zoom', async () => {
+    // One tile holds the whole raster: 64 cells across ~0.7° are coarser than every overview but the last
+    const sample = await sampleRasterTile(source(GEOGRAPHIC, GEOGRAPHIC_BBOX), tileOf(ON_DATA, 6));
+
+    expect(sample!.filter(value => value !== null).length).toBeGreaterThan(0);
+  });
+
+  it('is null for a tile outside the bbox, without opening the file', async () => {
+    expect(await sampleRasterTile(source('/no/such/file.tif', GEOGRAPHIC_BBOX), tileOf([10, 45], 8))).toBeNull();
+  });
+
+  describe('a projected raster', () => {
+    let projected: string;
+    let wkt: string;
+    let bbox: [number, number, number, number];
+
+    beforeAll(() => {
+      projected = path.join(mkdtempSync(path.join(tmpdir(), 'raster-tiles-')), 'ph_3035.tif');
+      execFileSync('gdalwarp', ['-q', '-t_srs', 'EPSG:3035', '-tr', '200', '200', '-of', 'COG', GEOGRAPHIC, projected]);
+      wkt = execFileSync('gdalsrsinfo', ['-o', 'wkt2', projected]).toString().trim();
+      const info = JSON.parse(execFileSync('gdalinfo', ['-json', projected]).toString());
+      const ring: [number, number][] = info.wgs84Extent.coordinates[0];
+      bbox = [
+        Math.min(...ring.map(([x]) => x)),
+        Math.min(...ring.map(([, y]) => y)),
+        Math.max(...ring.map(([x]) => x)),
+        Math.max(...ring.map(([, y]) => y)),
+      ];
+    });
+
+    it('reads an EPSG:3035 raster at the cell centres, as GDAL does', async () => {
+      await expectGdalValues(projected, source(projected, bbox, wkt), tileOf(ON_DATA, 13));
+    });
+  });
+});
