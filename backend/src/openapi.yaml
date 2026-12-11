@@ -4100,7 +4100,8 @@ components:
         id:
           type: string
           description: >-
-            Opaque Filter Layer identifier: store it and send it back as it is, never build or split it
+            Filter Layer identifier: `<dataset slug>:<soil property slug>:<procedure slug>`, or
+            `<dataset slug>:<soil property slug>` for the observations that have no procedure. A slug never contains `:`
         dataset_id:
           type: string
           description: Dataset identifier (slug)
