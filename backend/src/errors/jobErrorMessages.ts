@@ -13,9 +13,10 @@ export interface JobErrorMessage {
 //     actions: ["Open the mapping for file '{file_id}' and remove the duplicate."],
 //   },
 
-// The per-data-type ingestion guides. Actions embed these as bare URLs, which the error modal
-// linkifies. The guide states the conditions a load enforces; these messages state the remedies -
-// so a remedy lives here and nowhere else, and the guide links back rather than restating it.
+// The per-data-type ingestion guides. Actions embed these as bare URLs or as [label](url) links,
+// which the frontend renders as links. The guide states the conditions a load enforces; these
+// messages state the remedies - so a remedy lives here and nowhere else, and the guide links back
+// rather than restating it.
 const DOCS_BASE_URL = 'https://github.com/varda-ag/soilhive-core/blob/main/docs/data-model';
 const VECTOR_DOCS_URL = `${DOCS_BASE_URL}/1a-vector-data-ingestion.md`;
 const RASTER_DOCS_URL = `${DOCS_BASE_URL}/1b-raster-data-ingestion.md`;
@@ -55,7 +56,7 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: 'Column mapped to depth did not contain a valid range.',
     actions: [
       'Review your mapping to ensure you have mapped the depth related columns to depth if range, or min depth and max depth if separate values.',
-      `Check your file is compliant with the guidelines in the documentation: ${VECTOR_DOCS_URL}#what-your-file-should-contain`,
+      `Check your file is compliant with the [guidelines](${VECTOR_DOCS_URL}#what-your-file-should-contain).`,
     ],
   },
   FTD_FILE_ALREADY_LOADED: {

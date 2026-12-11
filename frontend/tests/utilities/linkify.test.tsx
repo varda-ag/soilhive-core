@@ -26,6 +26,13 @@ describe('linkify', () => {
     expect(screen.getByRole('link')).toHaveTextContent('https://example.com/docs');
   });
 
+  it('renders a [label](url) link with its label', () => {
+    render(<Wrapper text="Check the [guidelines](https://example.com/docs#section)." />);
+    const link = screen.getByRole('link', { name: 'guidelines' });
+    expect(link).toHaveAttribute('href', 'https://example.com/docs#section');
+    expect(link.parentElement).toHaveTextContent('Check the guidelines.');
+  });
+
   it('renders multiple URLs as separate links', () => {
     render(<Wrapper text="See https://example.com and https://other.com" />);
     const links = screen.getAllByRole('link');

@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { useApiQuery } from './useApiQuery';
 import { useIngestionStatus } from './useIngestionStatus';
 import { useCreateProcedureMutation } from './useCreateProcedureMutation';
@@ -11,7 +12,25 @@ import { ADMIN_PATHS } from '../configuration/admin';
 import { GISDataType, IngestionStatus } from 'types/backend';
 import useIngestionFlow from './useIngestionFlow';
 import type { FileDescriptor, DataMappingResponse, DatasetFileMappingResponse } from 'types/backend';
+import type { AsyncJob } from 'types/jobs';
 import { useDataset } from './useDatasets';
+
+// Why a job failed, and the mapping row it is about when it names one
+export interface JobFailure {
+  message: string;
+  column?: string;
+}
+
+// Each failure once: several Files can fail the same way
+function jobFailures(jobs: (AsyncJob | null | undefined)[], fallbackMessage: string): JobFailure[] {
+  const failures = jobs
+    .filter((job): job is AsyncJob => job?.status === 'failed')
+    .map(job => {
+      const column = job.data?.errors?.[0]?.params?.column;
+      return { message: job.message || fallbackMessage, column: typeof column === 'string' ? column : undefined };
+    });
+  return failures.filter((f, i) => failures.findIndex(o => o.message === f.message && o.column === f.column) === i);
+}
 
 // Setup shared by useMappingsStep and useRasterMappingStep: dataset/files/mappings fetching,
 // the mutations used to save a mapping and kick off ingestion, the "importing" state machine
@@ -19,6 +38,7 @@ import { useDataset } from './useDatasets';
 // navigation handlers. Each caller keeps its own columnMappings shape, save() implementation, and
 // handleContinue logic — those differ per data model (per-column vs per-file/band).
 export function useDatasetIngestionState(datasetId?: string) {
+  const { t } = useTranslation('admin');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { markAsChanged, resetChanges } = useIngestionFlow();
@@ -45,6 +65,8 @@ export function useDatasetIngestionState(datasetId?: string) {
   // true from the moment Continue is clicked until navigate fires (or save fails)
   const [isImportingState, setIsImportingState] = useState(false);
   const [activeJobIds, setActiveJobIds] = useState<string[]>([]);
+  // Why the last Continue failed, until the next one
+  const [jobErrors, setJobErrors] = useState<JobFailure[]>([]);
 
   const { data: dataset } = useDataset(datasetId);
   const datasetGisDataType = useMemo(() => dataset?.gis_datatype ?? null, [dataset]);
@@ -91,6 +113,7 @@ export function useDatasetIngestionState(datasetId?: string) {
     const allCompleted = jobsData.every(job => job!.status === 'completed');
     const anyFailed = jobsData.some(job => job!.status === 'failed');
     if (anyFailed) {
+      setJobErrors(jobFailures(jobsData, t('datasets.mappings.job_failed')));
       setIsImportingState(false);
       setActiveJobIds([]);
       return;
@@ -105,7 +128,7 @@ export function useDatasetIngestionState(datasetId?: string) {
         navigate(`${ADMIN_PATHS.DATASETS}/edit/${datasetId}/preview`);
       }
     }
-  }, [isImportingState, activeJobIds, jobsData, isIngestionLoading, datasetId, updateFurthestStep, navigate, datasetGisDataType]);
+  }, [isImportingState, activeJobIds, jobsData, isIngestionLoading, datasetId, updateFurthestStep, navigate, datasetGisDataType, t]);
 
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
@@ -149,6 +172,8 @@ export function useDatasetIngestionState(datasetId?: string) {
     setIsImportingState,
     activeJobIds,
     setActiveJobIds,
+    jobErrors,
+    setJobErrors,
     dataset,
     datasetName,
     datasetGisDataType,
