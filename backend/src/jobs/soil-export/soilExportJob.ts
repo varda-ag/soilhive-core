@@ -235,8 +235,8 @@ async function exportVectorData(
       const progress_description_raster =
         (stored_data.total_layers_processed ?? 0) > 0 ? `${stored_data.total_layers_processed} raster_layers` : null;
 
+      // Progress fields only: `data` holds just the vector half of dataset_ids, and the Downloads panel counts the stored list
       await updateJobState(jobId, {
-        ...data,
         current_cursor: cursor ?? null,
         total_records_processed: totalRecordsProcessed,
         progress_percentage,
@@ -339,8 +339,8 @@ async function exportRasterData(
       (stored_data.total_records_processed ?? 0) > 0 ? `${stored_data.total_records_processed} records` : null;
     const progress_description_raster = totalLayersProcessed > 0 ? `${totalLayersProcessed} raster layers` : null;
 
+    // Progress fields only: `data` holds just the raster half of dataset_ids, and the Downloads panel counts the stored list
     await updateJobState(jobId, {
-      ...data,
       total_layers_processed: totalLayersProcessed,
       progress_percentage,
       progress_description: `Processed ${[progress_description_vector, progress_description_raster].filter(e => e !== null).join(' and ')}...`,

@@ -17,7 +17,8 @@ import {
   addAssetToRasterLayer,
   addRasterLayerAsset,
 } from '../../../src/utils/mock';
-import { getPgBoss, initPgBoss, stopPgBoss } from '../../../src/services/PgBoss';
+import * as PgBossModule from '../../../src/services/PgBoss';
+import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
 import { getExportBatchSize, getExportXlsxMaxRecords, sanitizeField, sleep } from '../../../src/utils/utils';
 import { RasterFileFormat, VectorFileFormat } from '../../../src/jobs/soil-export/types';
 import { StatusCodes } from 'http-status-codes';
@@ -614,6 +615,33 @@ describe('Soil Export Job Integration Test', () => {
 
       // Cleanup
       fs.rmSync(tempDir, { recursive: true, force: true });
+    });
+
+    it('keeps every requested dataset in the job data while a raster and vector export runs', async () => {
+      // The Downloads panel counts job.data.dataset_ids, so every progress write must leave the whole list in place
+      const datasetIds = [dataset!.slug, raster_layer!.dataset.slug].sort();
+      const storedDatasetIds: string[][] = [];
+      const realUpdateJobState = PgBossModule.updateJobState;
+      jest.spyOn(PgBossModule, 'updateJobState').mockImplementation(async (jobId, update) => {
+        await realUpdateJobState(jobId, update);
+        const { rows } = await getPgBoss()
+          .getDb()
+          .executeSql(`SELECT data->'dataset_ids' AS dataset_ids FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [jobId]);
+        storedDatasetIds.push(rows[0].dataset_ids);
+      });
+
+      try {
+        const job = await runExport(datasetIds, [VectorFileFormat.CSV, RasterFileFormat.TIFF], undefined, filterPolygon);
+        expect(job.status).toBe('completed');
+      } finally {
+        jest.restoreAllMocks();
+      }
+
+      // The first write, one per vector batch, one per raster layer and the last write
+      expect(storedDatasetIds.length).toBeGreaterThanOrEqual(4);
+      for (const ids of storedDatasetIds) {
+        expect([...ids].sort()).toEqual(datasetIds);
+      }
     });
 
     it('should create one output file with several bands when several raster datasets requested with format GPKG', async () => {
