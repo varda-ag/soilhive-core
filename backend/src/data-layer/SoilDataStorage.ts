@@ -9,7 +9,7 @@ import { selectOverviewTable } from '../utils/raster';
 import { Capability } from '../types/enums';
 import {
   FilteredDatasetSummary,
-  VectorDatasetBuckets,
+  VectorFilterLayerRow,
   FilteredDataset,
   FilterCriteria,
   FilteredRasterLayer,
@@ -58,10 +58,7 @@ export default class SoilDataStorage {
       filter,
       statuses,
       effective => `SUM(pl.feature_layer_count) AS dataset_layer_count,
-          MIN(${effective.start}) AS min_sampling_date,
-          ${latestEnding(effective.stop)} AS max_sampling_date,
-          MIN(${effective.minDepth}) AS min_depth,
-          MAX(${effective.maxDepth}) AS max_depth,
+          ${layerBoundsSql(effective)},
           STRING_AGG(DISTINCT layer.horizon, ',') AS horizons,
           STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties`,
     );
@@ -83,10 +80,7 @@ export default class SoilDataStorage {
           ','
         ) AS licenses,
         SUM(base_agg.dataset_layer_count) AS dataset_layer_count,
-        MIN(base_agg.min_sampling_date) AS min_sampling_date,
-        ${latestEnding('base_agg.max_sampling_date')} AS max_sampling_date,
-        MIN(base_agg.min_depth) AS min_depth,
-        MAX(base_agg.max_depth) AS max_depth,
+        ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.horizons, ',') AS horizons,
         STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties
       ${from}
@@ -118,15 +112,15 @@ export default class SoilDataStorage {
   };
 
   /**
-   * Per vector Dataset, the Standard Depth Ranges and the years its matching Layers overlap (effective
-   * depth and period): the DatasetLayers filterVector summarises. `statuses` as in filterVector.
+   * One row per (vector Dataset, Soil Property, procedure) of the Observations matching the filter: its effective depth and
+   * period bounds, and the Standard Depth Ranges and years its matching Layers overlap. `statuses` as in filterVector.
    */
-  filterVectorBuckets = async (
+  filterVectorLayers = async (
     entityManager: EntityManager,
     filter: DataFilter,
     signal?: AbortSignal,
     statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
-  ): Promise<VectorDatasetBuckets[]> => {
+  ): Promise<VectorFilterLayerRow[]> => {
     if (!mayMatchDatasetLayers(filter)) {
       return [];
     }
@@ -134,33 +128,46 @@ export default class SoilDataStorage {
       entityManager,
       filter,
       statuses,
-      effective => `STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
+      effective => `${layerBoundsSql(effective)},
+          STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
           STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
+      { byFilterLayer: true },
     );
 
     const sql = `
       ${ctes}
       SELECT
         ds.slug AS dataset_slug,
+        ds.name AS dataset_name,
+        ds.gis_datatype,
+        base_agg.soil_property,
+        ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts,
         STRING_AGG(DISTINCT base_agg.years, ',') AS years,
-        ds.variables_measured AS measured_properties
+        base_agg.procedure
       ${from}
-      GROUP BY ds.slug, ds.variables_measured
+      GROUP BY ds.id, base_agg.soil_property, base_agg.procedure
     `;
 
     const results = await runCancelableQuery(entityManager, signal, async transactionalEntityManager => {
       await transactionalEntityManager.query(SET_LOCAL_WORK_MEM_SQL);
-      return timed('filterVectorBuckets.query', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
+      return timed('filterVectorLayers.query', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
     });
 
     // A Layer in no range or year gives an empty item
     const numbers = (list: string | null): number[] => (list ?? '').split(',').filter(Boolean).map(Number);
     return results.map(row => ({
-      id: row.dataset_slug,
+      dataset_id: row.dataset_slug,
+      dataset_name: row.dataset_name,
+      data_type: row.gis_datatype,
+      soil_property: row.soil_property,
+      min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
+      max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
+      min_sampling_date: row.min_sampling_date,
+      max_sampling_date: row.max_sampling_date,
       depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
       years: distinctSorted(numbers(row.years)),
-      measured_properties: row.measured_properties ?? [],
+      procedure: row.procedure,
     }));
   };
 
@@ -346,8 +353,8 @@ export default class SoilDataStorage {
       dataset_id: row.dataset_id,
       dataset_name: row.dataset_name,
       data_type: GISDataType.RASTER,
-      soil_properties: [row.soil_property],
-      procedures: row.procedure ? [row.procedure] : [],
+      soil_property: row.soil_property,
+      procedure: row.procedure ?? null,
       min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
       max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
       min_sampling_date: row.min_sampling_date,
@@ -1075,6 +1082,18 @@ const effectiveLayer = (layer: string, ds: string) => ({
   minDepth: `COALESCE(${layer}.min_depth, (${ds}.soil_depth->>'min')::int)`,
   maxDepth: `COALESCE(${layer}.max_depth, (${ds}.soil_depth->>'max')::int)`,
 });
+
+/** Effective depth and period bounds over the matched Layers, as base_agg aggregates; `effective` from effectiveLayer. */
+const layerBoundsSql = (effective: ReturnType<typeof effectiveLayer>): string => `MIN(${effective.start}) AS min_sampling_date,
+          ${latestEnding(effective.stop)} AS max_sampling_date,
+          MIN(${effective.minDepth}) AS min_depth,
+          MAX(${effective.maxDepth}) AS max_depth`;
+
+/** The layerBoundsSql columns of the base_agg rows rolled up. */
+const ROLLED_UP_BOUNDS_SQL = `MIN(base_agg.min_sampling_date) AS min_sampling_date,
+        ${latestEnding('base_agg.max_sampling_date')} AS max_sampling_date,
+        MIN(base_agg.min_depth) AS min_depth,
+        MAX(base_agg.max_depth) AS max_depth`;
 
 /** The same for a Raster Layer, aliased `rl`, of Dataset `ds`. */
 const EFFECTIVE_RASTER_LAYER = {
@@ -1822,16 +1841,19 @@ const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
 
 /**
  * The DatasetLayers a Filter matches among vector Datasets in `statuses`: AOI, raster filters, depth,
- * period, property, licence and visibility. Shared by filterVector and filterVectorBuckets, so both
- * read the same Layers. `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
+ * period, property, licence and visibility. Shared by filterVector and filterVectorLayers, so both
+ * read the same Layers (filterVectorLayers only those whose DatasetLayers have Observations). `ctes` ends in CTE `base_agg`: one row per (Dataset, licence) with
  * the `aggregates` built from the effective Layer bounds, over its matched Layers (`pl`, `layer`, `ds` in scope). `from` reads the `base_agg`
- * rows of the matching Datasets, joined to `ds` and `license`.
+ * rows of the matching Datasets, joined to `ds` and `license`. With `byFilterLayer`, base_agg has one
+ * row per (Dataset, licence, Soil Property, procedure) of the matching Observations instead, with the
+ * slugs in `soil_property` and `procedure` (null for Observations with no procedure).
  */
 const matchingDatasetLayersSql = async (
   entityManager: EntityManager,
   filter: DataFilter,
   statuses: IngestionStatus[],
   aggregates: (effective: ReturnType<typeof effectiveLayer>) => string,
+  { byFilterLayer = false }: { byFilterLayer?: boolean } = {},
 ): Promise<{ ctes: string; from: string; params: any[] }> => {
   const { geometryIds, parameters: filters } = filter;
   const schema = process.env.POSTGRES_SCHEMA;
@@ -1929,6 +1951,28 @@ const matchingDatasetLayersSql = async (
             WHERE deleted_at IS NULL ${soilPropertiesWhere}
           )`;
   const layerWhereClause = layerWhere.length > 0 ? `WHERE ${layerWhere.join('\n          AND ')}` : '';
+  // Per Filter Layer, per_layer has one row per (Dataset, Layer, Soil Property, procedure) of the matching
+  // Observations instead of one per (Dataset, Layer); ADR 0091
+  const perLayer = byFilterLayer
+    ? {
+        select: `soil_property.slug AS soil_property,
+          obs.procedure_id`,
+        join: `\n        INNER JOIN ${schema}.observations obs ON obs.dataset_layer_id = dl.id`,
+        groupBy: ', soil_property.slug, obs.procedure_id',
+      }
+    : {
+        select: `COUNT(DISTINCT dl.feature_id) AS feature_layer_count,
+          ARRAY_AGG(DISTINCT soil_property.slug) AS prop_slugs`,
+        join: '',
+        groupBy: '',
+      };
+  const baseAgg = byFilterLayer
+    ? {
+        select: '\n          pl.soil_property,\n          proc.slug AS procedure,',
+        join: `\n        LEFT JOIN ${schema}.procedures proc ON proc.id = pl.procedure_id`,
+        groupBy: ', pl.soil_property, proc.slug',
+      }
+    : { select: '', join: '', groupBy: '' };
 
   const ctes = `
       WITH
@@ -1938,22 +1982,26 @@ const matchingDatasetLayersSql = async (
       )
       ${aoiFeaturesCte}
       ${activeSoilPropertiesCte}
-      -- Collapse the raw feature × layer × soil_property fan-out to one narrow row per
-      -- (dataset, layer) before any join. SUM(COUNT(DISTINCT feature_id)) over these
-      -- groups equals the distinct (dataset, feature, layer) tuple count that
-      -- COUNT(DISTINCT datasets_feature_layer_hash) used to compute over raw rows —
-      -- (feature, layer) pairs are disjoint across layer groups — while sorting only
-      -- uuids instead of 64-char hash text.
+      -- per_layer: shrink the AOI's dataset_layers rows before joining layers and datasets
+      -- (the planner underestimates the AOI row count, see the comment at the top of
+      -- matchingDatasetLayersSql, and would probe layers once per raw row).
+      -- Default: one row per (dataset, layer), with the number of distinct features
+      -- (feature_layer_count) and the soil property slugs (prop_slugs). Summing
+      -- feature_layer_count over a Dataset's rows gives its number of distinct
+      -- (feature, layer) pairs, because each pair falls in exactly one layer group.
+      -- byFilterLayer: one row per (dataset, layer, soil property, procedure) of the
+      -- Observations, with procedure_id NULL for Observations that have none. A DatasetLayer
+      -- with no Observation gives no row. There are more rows than in the default, so the
+      -- joins in base_agg run more often.
       , per_layer AS (
         SELECT
           dl.dataset_id,
           dl.layer_id,
-          COUNT(DISTINCT dl.feature_id) AS feature_layer_count,
-          ARRAY_AGG(DISTINCT soil_property.slug) AS prop_slugs
+          ${perLayer.select}
         FROM ${schema}.dataset_layers dl
-        INNER JOIN active_soil_properties soil_property on dl.soil_property_id=soil_property.id
+        INNER JOIN active_soil_properties soil_property on dl.soil_property_id=soil_property.id${perLayer.join}
         WHERE dl.feature_id = ANY(ARRAY(SELECT id FROM ${featureSource})::uuid[])
-        GROUP BY dl.dataset_id, dl.layer_id
+        GROUP BY dl.dataset_id, dl.layer_id${perLayer.groupBy}
       )
       -- License rollup and layer-level filters on the collapsed set: layers is now
       -- probed once per distinct (dataset, layer) instead of once per raw row.
@@ -1961,13 +2009,13 @@ const matchingDatasetLayersSql = async (
       , base_agg AS (
         SELECT
           pl.dataset_id,
-          layer.license,
+          layer.license,${baseAgg.select}
           ${aggregates(effective)}
         FROM per_layer pl
         INNER JOIN ${schema}.layers layer ON layer.id = pl.layer_id
-        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id
+        INNER JOIN ${schema}.datasets ds ON ds.id = pl.dataset_id${baseAgg.join}
         ${layerWhereClause}
-        GROUP BY pl.dataset_id, layer.license
+        GROUP BY pl.dataset_id, layer.license${baseAgg.groupBy}
       )`;
   const from = `FROM base_agg
       INNER JOIN ${schema}.datasets ds ON ds.id = base_agg.dataset_id
