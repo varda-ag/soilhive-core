@@ -3,7 +3,7 @@ import { DataFilter } from '../interfaces/DatasetFilter';
 import { EntityType } from '../types/data';
 import { parseVectorLayerId, vectorLayerId } from '../utils/filterLayers';
 import { getEnabledRasterFilterTables } from './EnabledRasterFilters';
-import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
+import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, mvtOrNull, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
 import { RASTER_TILE_CELLS, RasterTileSource } from './RasterTiles';
 import { tileColumnSql, tileRowSql } from './SoilIndex';
 import { buildObservationCriteria, buildRasterSql, effectiveLayer } from './SoilDataStorage';
@@ -30,7 +30,6 @@ export interface VectorTileLayer {
 /** A Raster Layer as its tiles read it. */
 export interface RasterTileLayer {
   kind: 'raster';
-  id: string;
   datasetSlug: string;
   source: RasterTileSource;
 }
@@ -232,7 +231,7 @@ export async function renderVectorTile(
     ) cells`;
 
   const [row]: { mvt: Buffer | null }[] = await entityManager.query(raw ? rawSql : cellSql, params);
-  return row?.mvt && row.mvt.length > 0 ? row.mvt : null;
+  return mvtOrNull(row);
 }
 
 /**
@@ -274,5 +273,5 @@ export async function renderRasterTile(
     ) features
     WHERE features.geom IS NOT NULL`;
   const [row]: { mvt: Buffer | null }[] = await entityManager.query(sql, params);
-  return row?.mvt && row.mvt.length > 0 ? row.mvt : null;
+  return mvtOrNull(row);
 }

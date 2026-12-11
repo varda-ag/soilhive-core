@@ -74,9 +74,9 @@ const MAX_LAYER_CONCURRENCY = 64;
 // Ground width of one degree of longitude at the equator, as resolution_m measures a geographic raster
 const METRES_PER_DEGREE = 111320;
 // How long a File's presigned URL must stay valid: a page's reads take seconds
-const URL_LIFETIME_S = 30 * 60;
+export const URL_LIFETIME_S = 30 * 60;
 
-const WGS84 = 'EPSG:4326';
+export const WGS84 = 'EPSG:4326';
 
 interface Edge {
   x1: number;
@@ -294,6 +294,10 @@ export const collectTouchedPixels = async (options: CollectTouchedPixelsOptions)
   }
   return found;
 };
+
+/** Whether a band (0-based) holds Float32 values, whose nodata markers nodataPredicate rounds. */
+export const isFloat32Sample = (image: GeoTIFFImage, sample: number): boolean =>
+  image.getSampleFormat(sample) === 3 && image.getBitsPerSample(sample) === 32;
 
 /**
  * Whether a pixel value is nodata: NaN, infinite, or equal to one of the markers. An infinite pixel
@@ -530,7 +534,7 @@ export const readRasterPixels = async (
     signal?.throwIfAborted();
     const { image, grid, crs } = await openFile(layer.file_path, layer.wkt);
     const sampleIndex = layer.band - 1;
-    const float32 = image.getSampleFormat(sampleIndex) === 3 && image.getBitsPerSample(sampleIndex) === 32;
+    const float32 = isFloat32Sample(image, sampleIndex);
     const samples = await collectTouchedPixels({
       sweep: new AllTouchedSweep(toPixelSpace(await aoiInCrs(crs), grid)),
       grid,

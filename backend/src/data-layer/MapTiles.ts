@@ -27,10 +27,17 @@ export const CELL_ZOOM_OFFSET = 6;
  * PROJ wraps to the far side of the globe. Clamped to the globe, and the top and bottom rows reach
  * the poles, matching tile coordinates, which place geometries beyond Web Mercator's latitudes there.
  */
+/** The longitude of a tile column at zoom z; a fractional column is inside the tile. */
+export const tileColumnLongitude = (z: number, column: number): number => (column / 2 ** z) * 360 - 180;
+
+/** The latitude of a tile row at zoom z; a fractional row is inside the tile. */
+export const tileRowLatitude = (z: number, row: number): number =>
+  (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / 2 ** z))) * 180) / Math.PI;
+
 export function tileLonLatBounds({ z, x, y }: TileAddress, margin = 0): [number, number, number, number] {
   const tiles = 2 ** z;
-  const longitude = (column: number) => Math.min(Math.max((column / tiles) * 360 - 180, -180), 180);
-  const latitude = (row: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / tiles))) * 180) / Math.PI;
+  const longitude = (column: number) => Math.min(Math.max(tileColumnLongitude(z, column), -180), 180);
+  const latitude = (row: number) => tileRowLatitude(z, row);
   return [
     longitude(x - margin),
     y === tiles - 1 ? -90 : latitude(y + 1 + margin),
@@ -58,6 +65,9 @@ export const withinMercatorSql = (geometry: string): string =>
      THEN ST_SetSRID(ST_MakePoint(ST_X(${geometry}), LEAST(GREATEST(ST_Y(${geometry}), -${MERCATOR_MAX_LATITUDE}), ${MERCATOR_MAX_LATITUDE})), 4326)
      ELSE ST_ClipByBox2D(${geometry}, ST_MakeEnvelope(-180, -${MERCATOR_MAX_LATITUDE}, 180, ${MERCATOR_MAX_LATITUDE}, 4326))
    END`;
+
+/** The MVT a tile query returned, or null when it holds no feature. */
+export const mvtOrNull = (row: { mvt: Buffer | null } | undefined): Buffer | null => (row?.mvt && row.mvt.length > 0 ? row.mvt : null);
 
 export const gzipTile = (mvt: Buffer): Promise<Buffer> => gzipAsync(mvt);
 export const gunzipTile = (data: Buffer): Promise<Buffer> => gunzipAsync(data);

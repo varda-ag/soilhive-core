@@ -2,7 +2,7 @@ import { EntityManager } from 'typeorm';
 import { validate } from 'uuid';
 import { LRUCache } from 'lru-cache';
 import { scoredGeometriesSql, soilIndexTilesPartition, tileColumnSql, tileRowSql, tileVerticesSql } from './SoilIndex';
-import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, gzipTile, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
+import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, gzipTile, mvtOrNull, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
 
 /**
  * Bumped whenever how tiles are produced changes. Tiles are immutable to clients, so a new
@@ -132,7 +132,7 @@ export async function renderTile(entityManager: EntityManager, run: string, deta
     tile.y,
     ...extent,
   ]);
-  return row?.mvt && row.mvt.length > 0 ? row.mvt : null;
+  return mvtOrNull(row);
 }
 
 /**

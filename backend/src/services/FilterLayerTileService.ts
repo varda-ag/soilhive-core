@@ -1,4 +1,5 @@
 import { StatusCodes } from 'http-status-codes';
+import { EntityManager } from 'typeorm';
 import { validate as isUuid } from 'uuid';
 import SoilDataStorage from '../data-layer/SoilDataStorage';
 import {
@@ -31,8 +32,15 @@ const sds = new SoilDataStorage();
 const filterService = new FilterService();
 const entitlementService = new EntitlementService();
 
-// A tile nobody waits for this long is not worth its connection: a map asks dozens at once
-const STATEMENT_TIMEOUT_SQL = "SET LOCAL statement_timeout = '30s'";
+/**
+ * Runs a tile's query on its own pooled connection, cancelled when the client goes away. A tile
+ * nobody waits for 30 s is not worth its connection: a map asks dozens at once.
+ */
+const runTileQuery = async (signal: AbortSignal | undefined, run: (entityManager: EntityManager) => Promise<Buffer | null>) =>
+  runCancelableQuery(await getEntityManager(), signal, async transactionalEntityManager => {
+    await transactionalEntityManager.query("SET LOCAL statement_timeout = '30s'");
+    return run(transactionalEntityManager);
+  });
 
 /** Map tiles of the Filter Layers of a filter (docs/adr/0090). */
 export default class FilterLayerTileService {
@@ -71,16 +79,8 @@ export default class FilterLayerTileService {
     });
   };
 
-  private renderVector = async (
-    filter: DataFilter,
-    layer: VectorTileLayer,
-    tile: TileAddress,
-    signal?: AbortSignal,
-  ): Promise<Buffer | null> =>
-    runCancelableQuery(await getEntityManager(), signal, async transactionalEntityManager => {
-      await transactionalEntityManager.query(STATEMENT_TIMEOUT_SQL);
-      return renderVectorTile(transactionalEntityManager, filter, layer, tile, getFilterTilesDetailZoom());
-    });
+  private renderVector = (filter: DataFilter, layer: VectorTileLayer, tile: TileAddress, signal?: AbortSignal): Promise<Buffer | null> =>
+    runTileQuery(signal, entityManager => renderVectorTile(entityManager, filter, layer, tile, getFilterTilesDetailZoom()));
 
   private renderRaster = async (
     filter: DataFilter,
@@ -92,10 +92,7 @@ export default class FilterLayerTileService {
     if (!values) {
       return null;
     }
-    return runCancelableQuery(await getEntityManager(), signal, async transactionalEntityManager => {
-      await transactionalEntityManager.query(STATEMENT_TIMEOUT_SQL);
-      return renderRasterTile(transactionalEntityManager, filter, tile, values);
-    });
+    return runTileQuery(signal, entityManager => renderRasterTile(entityManager, filter, tile, values));
   };
 
   /**
@@ -121,17 +118,15 @@ export default class FilterLayerTileService {
     // The same queries as GET /data-filters/{filterId}/layers, so a map that just listed them hits the query cache
     const pooledEntityManager = await getEntityManager();
     if (isUuid(layerId)) {
-      const listed = (await sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses)).find(
-        layer => layer.id === layerId,
-      );
-      if (!listed) {
+      const [rasterLayers, source] = await Promise.all([
+        sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
+        findRasterTileSource(requestData.entityManager, layerId),
+      ]);
+      const listed = rasterLayers.find(layer => layer.id === layerId);
+      if (!listed || !source) {
         throw notFound;
       }
-      const source = await findRasterTileSource(requestData.entityManager, listed.id);
-      if (!source) {
-        throw notFound;
-      }
-      return { kind: 'raster', id: listed.id, datasetSlug: listed.dataset_id, source };
+      return { kind: 'raster', datasetSlug: listed.dataset_id, source };
     }
     const layer = await findVectorTileLayer(requestData.entityManager, layerId);
     if (!layer) {
