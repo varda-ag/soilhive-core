@@ -4,6 +4,7 @@ import { EntityType } from '../types/data';
 import { parseVectorLayerId, vectorLayerId } from '../utils/filterLayers';
 import { getEnabledRasterFilterTables } from './EnabledRasterFilters';
 import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
+import { RASTER_TILE_CELLS } from './RasterTiles';
 import { tileColumnSql, tileRowSql } from './SoilIndex';
 import { buildObservationCriteria, buildRasterSql, effectiveLayer } from './SoilDataStorage';
 import { viewportAoiParams, viewportAoiSql } from './ViewportAoi';
@@ -198,5 +199,47 @@ export async function renderVectorTile(
     ) cells`;
 
   const [row]: { mvt: Buffer | null }[] = await entityManager.query(raw ? rawSql : cellSql, params);
+  return row?.mvt && row.mvt.length > 0 ? row.mvt : null;
+}
+
+/**
+ * A raster tile's cell values as uncompressed MVT, or null when none is drawn. `values` holds one
+ * value per cell of the RASTER_TILE_CELLS grid, row by row from the north-west, null for no value. Each
+ * cell with a value is a square, kept when its centre is in the filter's geometries.
+ */
+export async function renderRasterTile(
+  entityManager: EntityManager,
+  filter: DataFilter,
+  tile: TileAddress,
+  values: (number | null)[],
+): Promise<Buffer | null> {
+  const params: unknown[] = viewportAoiParams(tileLonLatBounds(tile), filter.geometryIds);
+  const p = (value: unknown) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const envelope = `ST_TileEnvelope(${p(tile.z)}::int, ${p(tile.x)}::int, ${p(tile.y)}::int)`;
+  const n = p(RASTER_TILE_CELLS);
+  const sql = `WITH
+    aoi AS MATERIALIZED (${viewportAoiSql(filter.geometryIds.length > 0)}),
+    tile AS (SELECT ST_XMin(e) AS west, ST_YMax(e) AS north, (ST_XMax(e) - ST_XMin(e)) / ${n}::int AS side FROM ${envelope} e),
+    cells AS (
+      SELECT cell.value, (cell.i - 1) / ${n}::int AS row, (cell.i - 1) % ${n}::int AS col
+      FROM unnest(${p(values)}::float8[]) WITH ORDINALITY AS cell(value, i)
+      WHERE cell.value IS NOT NULL
+    ),
+    squares AS (
+      SELECT cells.value,
+             ST_MakeEnvelope(west + col * side, north - (row + 1) * side, west + (col + 1) * side, north - row * side, 3857) AS square
+      FROM cells CROSS JOIN tile
+    )
+    SELECT ST_AsMVT(features, '${FILTER_TILE_LAYER}', ${EXTENT}, 'geom') AS mvt
+    FROM (
+      SELECT value::real AS value, ST_AsMVTGeom(square, ${envelope}, ${EXTENT}, 0, true) AS geom
+      FROM squares
+      WHERE EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(aoi.geom, ST_Transform(ST_Centroid(squares.square), 4326)))
+    ) features
+    WHERE features.geom IS NOT NULL`;
+  const [row]: { mvt: Buffer | null }[] = await entityManager.query(sql, params);
   return row?.mvt && row.mvt.length > 0 ? row.mvt : null;
 }

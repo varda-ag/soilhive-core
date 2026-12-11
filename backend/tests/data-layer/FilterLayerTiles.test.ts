@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import request from 'supertest';
 import { app } from '../../src/app';
-import { findVectorTileLayer, renderVectorTile, VectorTileLayer } from '../../src/data-layer/FilterLayerTiles';
-import { TileAddress } from '../../src/data-layer/MapTiles';
+import { findVectorTileLayer, renderRasterTile, renderVectorTile, VectorTileLayer } from '../../src/data-layer/FilterLayerTiles';
+import { TileAddress, tileLonLatBounds } from '../../src/data-layer/MapTiles';
 import { DataFilter } from '../../src/interfaces/DatasetFilter';
 import FilterService from '../../src/services/FilterService';
 import { GISDataType } from '../../src/types/data';
@@ -43,6 +43,23 @@ const tileOf = ([lon, lat]: [number, number], z: number): TileAddress => {
     z,
     x: Math.floor(((lon + 180) / 360) * tiles),
     y: Math.floor(((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2) * tiles),
+  };
+};
+
+/** A polygon over the whole tile and around it. */
+const AOI_OVER = (tile: TileAddress) => {
+  const [west, south, east, north] = tileLonLatBounds(tile);
+  return {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [west - 1, south - 1],
+        [east + 1, south - 1],
+        [east + 1, north + 1],
+        [west - 1, north + 1],
+        [west - 1, south - 1],
+      ],
+    ],
   };
 };
 
@@ -224,5 +241,53 @@ describe('renderVectorTile', () => {
     expect(cells[0]!.properties).toMatchObject({ value: 6, count: 2, min: 5, max: 7, year: 2020, min_depth: 0, max_depth: 10 });
     expect(cells[0]!.properties).not.toHaveProperty('feature_id');
     expect(cells[0]!.id).toBe(again[0]!.id);
+  });
+});
+
+describe('renderRasterTile', () => {
+  const TILE: TileAddress = { z: 8, x: 136, y: 91 };
+  const CELLS = 64;
+  // Cell i holds i, so a feature's value names its cell
+  const values = Array.from({ length: CELLS * CELLS }, (_, i) => i);
+
+  const render = async (filter: DataFilter, cellValues: (number | null)[]) => {
+    const mvt = await renderRasterTile(await getEntityManager(), filter, TILE, cellValues);
+    return mvt ? decodeLayer(mvt, 'values') : null;
+  };
+
+  it("draws only the cells whose centre is in the filter's geometries, as squares", async () => {
+    const [west, south, east, north] = tileLonLatBounds(TILE);
+    const middle = (west + east) / 2;
+    const westHalf = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [west - 1, south - 1],
+          [middle, south - 1],
+          [middle, north + 1],
+          [west - 1, north + 1],
+          [west - 1, south - 1],
+        ],
+      ],
+    };
+
+    const features = (await render(await postFilter({}, [westHalf]), values))!;
+
+    const drawn = features.map(feature => feature.properties['value'] as number).sort((a, b) => a - b);
+    expect(drawn).toEqual(values.filter(i => i % CELLS < CELLS / 2));
+    expect(features.every(feature => feature.type === 'Polygon' && feature.id === undefined)).toBe(true);
+    // Cell 0 is the north-west square: 64 MVT units a side
+    const first = features.find(feature => feature.properties['value'] === 0)!;
+    expect(new Set(first.vertices.map(([x]) => x))).toEqual(new Set([0, 64]));
+    expect(new Set(first.vertices.map(([, y]) => y))).toEqual(new Set([0, 64]));
+  });
+
+  it('draws no square for a cell without a value, and is null when none has one', async () => {
+    const filter = await postFilter({}, [AOI_OVER(TILE)]);
+
+    const features = (await render(filter, [7, null, ...Array(CELLS * CELLS - 2).fill(null)]))!;
+
+    expect(features.map(feature => feature.properties['value'])).toEqual([7]);
+    expect(await render(filter, Array(CELLS * CELLS).fill(null))).toBeNull();
   });
 });
