@@ -326,7 +326,7 @@ describe('DatasetsSettingsPage', () => {
     expect(link).toHaveTextContent('Open documentation');
     expect(link).toHaveAttribute(
       'href',
-      'https://github.com/varda-ag/soilhive-core/blob/main/docs/data-model/1-data-management-portal.md#publication',
+      'https://github.com/varda-ag/soilhive-core/blob/main/docs/loading-data/1-datasets-publication.md#publication',
     );
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noreferrer');

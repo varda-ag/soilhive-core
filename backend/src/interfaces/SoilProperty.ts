@@ -19,6 +19,6 @@ export interface SoilPropertyClass {
 
 /**
  * Class codes of a categorical property, keyed by the integer code as a string (jsonb keys are
- * text): {"1": {"label": "Clay"}, ...}. Synced from 4g-soil-property-classes-table.csv.
+ * text): {"1": {"label": "Clay"}, ...}. Synced from soil-property-classes-table.csv.
  */
 export type SoilPropertyClasses = Record<string, SoilPropertyClass>;

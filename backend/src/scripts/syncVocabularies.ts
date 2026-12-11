@@ -34,12 +34,12 @@ const DEFAULT_DATA_MODEL_DIR = path.join(__dirname, '../../docs/data-model');
 // chosen so a multi-pod deploy has exactly one pod doing the sync instead of every pod
 // redoing the same upserts concurrently at once.
 export const ADVISORY_LOCK_KEY = 727_501_001;
-const LICENSES_CSV = '6-license_options.csv';
-const CATEGORIES_CSV = '4f-soil-property-category-table.csv';
-const SOIL_PROPERTIES_CSV = '4c-soil-property-vocabulary-table.csv';
-const PROCEDURES_CSV = '4e-analytical-methodology-table.csv';
-const UNIT_CONVERSIONS_CSV = '5b-conversion-rules-table.csv';
-const SOIL_PROPERTY_CLASSES_CSV = '4g-soil-property-classes-table.csv';
+const LICENSES_CSV = 'license_options.csv';
+const CATEGORIES_CSV = 'soil-property-category-table.csv';
+const SOIL_PROPERTIES_CSV = 'soil-property-vocabulary-table.csv';
+const PROCEDURES_CSV = 'analytical-methodology-table.csv';
+const UNIT_CONVERSIONS_CSV = 'conversion-rules-table.csv';
+const SOIL_PROPERTY_CLASSES_CSV = 'soil-property-classes-table.csv';
 
 interface SyncResult {
   inserted: number;

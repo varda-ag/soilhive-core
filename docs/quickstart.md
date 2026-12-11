@@ -88,17 +88,22 @@ Note that you don't need to log in at all to search, browse, filter, or download
 
 ## Sample dataset
 
-[quickstart-sample-data/soilhive-quickstart-sample.csv](../quickstart-sample-data/soilhive-quickstart-sample.csv) is a small (12-row), ready-to-upload CSV purpose-built for this guide, so you can try out the ingestion pipeline end to end without sourcing your own file first. It has a WKT point-geometry column plus six soil property columns (pH, organic carbon, total nitrogen, clay %, sand %, CEC), covering fabricated sample points, at two depths for a couple of them across ten cities:
+[quickstart-sample-data/random_east_west_africa_soil_samples.csv](../quickstart-sample-data/random_east_west_africa_soil_samples.csv) is a small, ready-to-upload CSV, so you can try the ingestion flow end to end without finding a file of your own first. Its values were randomly generated and have no real-world meaning.
+
+- **24 rows**: 12 sampling plots, each with one row for the `0-20` cm depth range and one for `0-50` cm.
+- **Locations**: the `WKT` column holds each plot as a WKT polygon, a small square about 70–90 m across, in Ghana, Kenya, Tanzania and Malawi.
+- **Depth**: a single `depth` column holds the range, e.g. `0-20`, which SoilHive splits into minimum and maximum depth.
+- **Soil properties**: six columns, with the unit in each column name: `pH`, `SOC_g_kg` (organic carbon, g/kg), `TN_g_kg` (total nitrogen, g/kg), `clay_pct` and `sand_pct` (clay and sand, %), and `CEC_cmolc_kg` (cation exchange capacity, cmolc/kg). Every row has a value for all six.
 
 ```
 WKT,depth,pH,SOC_g_kg,TN_g_kg,clay_pct,sand_pct,CEC_cmolc_kg
-POINT (36.8219 -1.2921),20,6.2,21.5,1.9,32,40,15.6
+"POLYGON ((36.066386 -0.303459,36.067014 -0.303459,36.067014 -0.302741,36.066386 -0.302741,36.066386 -0.303459))",0-20,6.3,24.8,2.2,34,36,18.4
 ...
 ```
 
-It doesn't include a `licence` column — during the **Field Mapping** or dataset settings step, set a single fixed license for the whole dataset instead (see the platform's [supported licenses list](../backend/docs/data-model/6-license_options.csv)).
+[quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md](../quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md) lists what to pick for each column during **Field Mapping**: the SoilHive property, the unit, and the analytical methodology.
 
-[quickstart-sample-data/random_east_west_africa_soil_samples.csv](../quickstart-sample-data/random_east_west_africa_soil_samples.csv) is a second sample file, with WKT polygon geometries and multiple depth ranges per location. Its values were randomly generated and have no real-world meaning — they exist solely to provide sample data for testing the ingestion flow. Use [quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md](../quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md) as the **Field Mapping** reference when uploading it.
+The file doesn't include a `licence` column — during the **Field Mapping** or dataset settings step, set a single fixed license for the whole dataset instead (see the platform's [supported licenses list](../backend/docs/data-model/license_options.csv)).
 
 ## Walkthrough: exploring the platform
 
@@ -119,10 +124,10 @@ Log out, log back in as `data-admin`, open the **Admin console**, and go to **Da
 
 1. **General Info** — name and describe the dataset
 2. **File Upload** — upload the [sample dataset](#sample-dataset) above (or your own file)
-3. **Field Mapping** — map `pH`, `SOC_g_kg`, `TN_g_kg`, `clay_pct`, `sand_pct`, and `CEC_cmolc_kg` to the matching SoilHive vocabulary properties and specify their original units; the `WKT` geometry column is detected automatically
+3. **Field Mapping** — map `pH`, `SOC_g_kg`, `TN_g_kg`, `clay_pct`, `sand_pct`, and `CEC_cmolc_kg` to the matching SoilHive vocabulary properties and specify their original units, as listed in the [mapping reference](../quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md); the `WKT` geometry and `depth` columns are detected automatically
 4. **Preview** — review the parsed rows, drop any bad ones, and confirm the load
 
-See [Data Management Portal](data-model/1-data-management-portal.md) for the full, detailed walkthrough of this flow, and [Loading vector data](data-model/1a-vector-data-ingestion.md) for supported file formats and mapping rules. Raster datasets follow a shorter path, described in [Loading raster data](data-model/1b-raster-data-ingestion.md).
+See [Data Management Portal](loading-data/1-datasets-publication.md) for the full, detailed walkthrough of this flow, and [Loading vector data](loading-data/1a-loading-vector-data.md) for supported file formats and mapping rules. Raster datasets follow a shorter path, described in [Loading raster data](loading-data/1b-loading-raster-data.md).
 
 ### 3. Choose visibility and publish
 
@@ -165,6 +170,6 @@ After `docker compose up -d`, a quick way to confirm everything is wired correct
 - [Authentication](authentication.md): authentication modes and configuration in more depth
 - [Keycloak setup](keycloak-setup.md): how the `soilhive` realm/client were built, or how to set up your own
 - [Frontend](frontend.md) / [Backend](backend.md): running and developing each service outside of Docker
-- [Data Management Portal](data-model/1-data-management-portal.md): the full data upload/harmonization/publication workflow, with per-data-type guides for [vector](data-model/1a-vector-data-ingestion.md) and [raster](data-model/1b-raster-data-ingestion.md)
+- [Data Management Portal](loading-data/1-datasets-publication.md): the full data upload/harmonization/publication workflow, with per-data-type guides for [vector](loading-data/1a-loading-vector-data.md) and [raster](loading-data/1b-loading-raster-data.md)
 - [Map based filters](map-based-filters.md): configuring the map's filter options
 - [Bare metal install](bare-metal-install.md): running the platform without containers

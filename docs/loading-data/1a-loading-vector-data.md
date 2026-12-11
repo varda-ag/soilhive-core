@@ -1,11 +1,11 @@
 # Loading Vector Data
 
-Vector data is soil data with one record per sampling location: a point, a polygon or a multipolygon, with the measured soil properties held in columns beside it. This page covers everything specific to loading it. The steps common to every dataset (creating it, describing it, uploading the files, and publishing it) are on the [Data Management Portal](1-data-management-portal.md) page.
+Vector data is soil data with one record per sampling location: a point, a polygon or a multipolygon, with the measured soil properties held in columns beside it. This page covers everything specific to loading it. The steps common to every dataset (creating it, describing it, uploading the files, and publishing it) are on the [Data Management Portal](1-datasets-publication.md) page.
 
 For vector data the portal walks you through four steps:
 
-1. **General Info** - fill in essential metadata ([common](1-data-management-portal.md#general-info--describe-the-dataset))
-2. **File/s Upload** - upload your data file(s) ([common](1-data-management-portal.md#soil-data--upload-your-files), with the format requirements below)
+1. **General Info** - fill in essential metadata ([common](1-datasets-publication.md#general-info--describe-the-dataset))
+2. **File/s Upload** - upload your data file(s) ([common](1-datasets-publication.md#soil-data--upload-your-files), with the format requirements below)
 3. **Field Mapping** - map your columns to the SoilHive vocabulary and specify units and analytical methods
 4. **Preview** - review, clean, and load your dataset
 
@@ -35,7 +35,7 @@ A geometry field, or separate latitude and longitude columns, is required, becau
 
 - Sampling date, in `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` format
 - Depth, as upper and lower values in centimetres, either in separate columns or as a single depth range value with the upper and lower bounds separated by a dash (e.g. `10-15` or `10 cm - 15 cm`)
-- License at the record level, if individual observations carry different licenses (if the whole dataset shares a single license, it can instead be set as a fixed value in a later step; see the [list of supported licenses](../../backend/docs/data-model/6-license_options.csv))
+- License at the record level, if individual observations carry different licenses (if the whole dataset shares a single license, it can instead be set as a fixed value in a later step; see the [list of supported licenses](../../backend/docs/data-model/license_options.csv))
 - Soil properties, either each in its own column (a **wide** file: one column per property, unit, and analytical procedure) or one row per measured value (a **long** file, see below)
 
 > **Note:** If sampling date, depth, or license are not present in the file, fixed values can be applied at the dataset level in a later step.
@@ -83,7 +83,7 @@ This is the first harmonisation step. It's required to align the property names 
 
 The following structural fields are recognised automatically when they follow commonly used naming conventions: latitude, longitude, geometry, minimum and maximum depth or depth range, sampling date, license, and horizon. If a field name doesn't match a recognised convention, you'll need to map it manually.
 
-For soil property fields, you complete the mapping manually by selecting the matching property from the SoilHive vocabulary (see [Soil Property Vocabulary](4b-soil-property-vocabulary.md)) and specifying the original unit. The platform then determines the standard unit and records the conversion rule automatically (see [Unit Conversion Reference](5a-unit-conversion-reference.md)).
+For soil property fields, if a column with exactly the same name has been mapped before, in any dataset, its property, unit and analytical methodology are filled in for you; check them and change any that don't fit. Otherwise, you complete the mapping manually by selecting the matching property from the SoilHive vocabulary (see [Soil Property Vocabulary](../data-model/4b-soil-property-vocabulary.md)) and specifying the original unit. The platform then determines the standard unit and records the conversion rule automatically (see [Unit Conversion Reference](../data-model/5-unit-conversion-reference.md)).
 
 Any field left unmapped will not be loaded into the platform.
 
@@ -100,7 +100,7 @@ For each mapped property, you can expand the methodology panel to record how the
 - **Measurement procedure**: instrument or procedure used to determine the value
 - **Limit of detection**: the lowest concentration reliably distinguishable from zero
 
-See [Analytical Methodology Vocabulary](4d-analytical-methodology-vocabulary.md).
+See [Analytical Methodology Vocabulary](../data-model/4c-analytical-methodology-vocabulary.md).
 
 **Long files**
 
@@ -164,7 +164,7 @@ You can review exactly which rows and cells were affected directly in the previe
 
 Once you're satisfied with the preview, confirm to load the data into the SoilHive database. The system applies all field mappings, coordinate reprojection, and unit conversions defined in the previous steps.
 
-When the load finishes the dataset is marked **Loaded** and is ready to publish. See [Publication](1-data-management-portal.md#publication).
+When the load finishes the dataset is marked **Loaded** and is ready to publish. See [Publication](1-datasets-publication.md#publication).
 
 A load doesn't change the dataset's status while it runs: the dataset list shows it as **Loading**. If the load fails, the dataset keeps the status it had. Records written before the failure stay in it, and a retry doesn't write them twice. A published dataset is never loaded into, so a failed load never touches published data.
 
@@ -174,6 +174,6 @@ A load only processes files that have not been loaded yet. A file that is alread
 
 Once a file is loaded it no longer appears in the preview and its field mapping can no longer be changed.
 
-To add files to a **published** dataset, open a version of it with **Add files** (see [Adding data to a published dataset](1-data-management-portal.md#adding-data-to-a-published-dataset)). A version uses the dataset's field mapping, read-only, so the files you add must have the same columns. A loaded file's records don't record which file they came from, so a wrong file can't be removed from a version on its own: **Reset version data** removes everything loaded into the version, and then you can remove the file and load the rest again.
+To add files to a **published** dataset, open a version of it with **Add files** (see [Adding data to a published dataset](1-datasets-publication.md#adding-data-to-a-published-dataset)). A version uses the dataset's field mapping, read-only, so the files you add must have the same columns. A loaded file's records don't record which file they came from, so a wrong file can't be removed from a version on its own: **Reset version data** removes everything loaded into the version, and then you can remove the file and load the rest again.
 
 > **Note:** Data cleaning should ideally be done before upload. The portal supports row-level deletion as a final check but does not yet provide a full cleaning environment.
