@@ -23,6 +23,9 @@ const PAGE_HEIGHT = 841.89; // A4 pt
 const MARGIN = 60;
 const COVER_HEIGHT = 84;
 const LOGO_HEIGHT = 44;
+const HEADER_BAND_HEIGHT = 60;
+// Where the text of every page but the cover starts, below the header
+const CONTENT_TOP = 125;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
 const VERTICAL_SPACE = 0.75;
 const YEAR = new Date().getFullYear();
@@ -155,9 +158,15 @@ export function drawFooter(doc: PDFKit.PDFDocument, pageNumber: number, homepage
 
 // ─── Private section renderers ───────────────────────────────────────────────
 
+// The 1-based number of the page being laid out. Until drawHeadersAndFooters goes back over the
+// pages, it is always the last one.
+const currentPageNumber = (doc: PDFKit.PDFDocument): number => doc.bufferedPageRange().count;
+
+/** Draws a section title and its rule, and returns the number of the page the title is on. */
 function sectionHeading(doc: PDFKit.PDFDocument, title: string, y?: number): number {
   const startY = (y ?? doc.y) + 6;
   doc.font(FONT.regular).fontSize(18).fillColor(COLOR.teal).text(title, MARGIN, startY);
+  const page = currentPageNumber(doc);
   const ruleY = doc.y + 2;
   // save/restore keeps the thick rule's line width from carrying over to what is drawn next
   doc
@@ -169,7 +178,7 @@ function sectionHeading(doc: PDFKit.PDFDocument, title: string, y?: number): num
     .stroke()
     .restore();
   doc.moveDown(1.2);
-  return doc.y;
+  return page;
 }
 
 function subHeading(doc: PDFKit.PDFDocument, title: string): void {
@@ -316,8 +325,9 @@ function drawDataRequestSection(doc: PDFKit.PDFDocument, params: GeneratePdfPara
   doc.moveDown(VERTICAL_SPACE);
 }
 
-function drawDataStructureSection(doc: PDFKit.PDFDocument, hasVector: boolean, hasRaster: boolean, fileFormat: string): void {
-  sectionHeading(doc, 'Data structure');
+/** Returns the number of the page the section starts on: page 2 may be full before it. */
+function drawDataStructureSection(doc: PDFKit.PDFDocument, hasVector: boolean, hasRaster: boolean, fileFormat: string): number {
+  const page = sectionHeading(doc, 'Data structure');
 
   const fmt = fileFormat.toLowerCase();
 
@@ -347,7 +357,7 @@ function drawDataStructureSection(doc: PDFKit.PDFDocument, hasVector: boolean, h
       `Raster maps (GeoTIFF) are delivered as one single-band layer per raster layer, following the naming convention: [dataset_name]_[property_name]_[laboratory_method]_[standard_unit]_[depth_range_cm]_[year]_[crs](.tif). Layers sharing all of these are numbered with a suffix (_1, _2, ...). Each layer is described in the raster layers table.`,
     );
     if (!hasVector) {
-      return;
+      return page;
     }
     doc.moveDown(VERTICAL_SPACE);
   }
@@ -373,6 +383,7 @@ function drawDataStructureSection(doc: PDFKit.PDFDocument, hasVector: boolean, h
     doc,
     'Each record represents a single soil observation, including contextual information on sampling depth, analytical procedures, and dataset provenance.',
   );
+  return page;
 }
 
 function drawFieldDictionarySection(doc: PDFKit.PDFDocument): void {
@@ -380,6 +391,9 @@ function drawFieldDictionarySection(doc: PDFKit.PDFDocument): void {
   const COL2 = CONTENT_WIDTH - COL1;
   const ROW_H = 20;
   const TABLE_X = MARGIN;
+
+  // Set here, not inherited: nothing else is stroked before the table on its page
+  doc.lineWidth(0.5);
 
   // Header row
   let ty = doc.y;
@@ -451,26 +465,40 @@ const RASTER_LAYER_COLUMNS: TableColumn<RasterLayerPdfInfo>[] = [
   { header: 'CRS', width: CONTENT_WIDTH - 435, value: l => (l.crs === 'custom' ? 'custom' : `EPSG:${l.crs}`) },
 ];
 
+// A page PDFKit adds by itself, when text runs past the bottom margin, takes the options of the
+// page before it: with this top margin, its text starts below the header too.
+const CONTENT_PAGE: PDFKit.PDFDocumentOptions = {
+  size: 'A4',
+  margins: { top: CONTENT_TOP, bottom: MARGIN, left: MARGIN, right: MARGIN },
+};
+
+/** Adds a page after the cover, with doc.y at CONTENT_TOP, and returns its 1-based number. */
+function addContentPage(doc: PDFKit.PDFDocument): number {
+  doc.addPage(CONTENT_PAGE);
+  return currentPageNumber(doc);
+}
+
 /**
- * Opens a content page as the other pages are laid out (header band, header, footer) and returns
- * its 1-based number. The footer is drawn here, since a table may break onto pages of its own.
+ * Draws the header of every page but the cover, and the footer of every page, once all the content
+ * is laid out. Any page PDFKit added by itself then gets them too, with its own page number.
  */
-function startContentPage(doc: PDFKit.PDFDocument, params: GeneratePdfParams): number {
-  doc.addPage();
-  doc.rect(0, 0, PAGE_WIDTH, 60).fill(COLOR.header);
-  const page = doc.bufferedPageRange().count;
-  drawHeader(doc, params.logoBuffer);
-  drawFooter(doc, page, params.homepageUrl);
-  doc.y = MARGIN;
-  doc.moveDown(5);
-  return page;
+function drawHeadersAndFooters(doc: PDFKit.PDFDocument, params: GeneratePdfParams): void {
+  const { count } = doc.bufferedPageRange();
+  for (let i = 0; i < count; i++) {
+    doc.switchToPage(i);
+    if (i > 0) {
+      doc.rect(0, 0, PAGE_WIDTH, HEADER_BAND_HEIGHT).fill(COLOR.header);
+      drawHeader(doc, params.logoBuffer);
+    }
+    drawFooter(doc, i + 1, params.homepageUrl);
+  }
 }
 
 /**
  * A table styled as the field dictionary's, with every cell wrapped to its column. A row that
  * doesn't fit above the footer moves to a new page, where the header row is repeated.
  */
-function drawTable<T>(doc: PDFKit.PDFDocument, params: GeneratePdfParams, columns: TableColumn<T>[], rows: T[]): void {
+function drawTable<T>(doc: PDFKit.PDFDocument, columns: TableColumn<T>[], rows: T[]): void {
   const FONT_SIZE_TABLE = 7;
   const PAD = 4;
   const MIN_ROW_H = 16;
@@ -515,7 +543,7 @@ function drawTable<T>(doc: PDFKit.PDFDocument, params: GeneratePdfParams, column
     const cells = columns.map(c => c.value(row));
     const height = rowHeight(cells, FONT.regular);
     if (y + height > TABLE_BOTTOM) {
-      startContentPage(doc, params);
+      addContentPage(doc);
       y = doc.y;
       drawRow(headerCells, y, headerHeight, true);
       y += headerHeight;
@@ -527,13 +555,13 @@ function drawTable<T>(doc: PDFKit.PDFDocument, params: GeneratePdfParams, column
   doc.y = y + 10;
 }
 
-function drawRasterLayersSection(doc: PDFKit.PDFDocument, params: GeneratePdfParams, rasterLayers: RasterLayerPdfInfo[]): void {
+function drawRasterLayersSection(doc: PDFKit.PDFDocument, rasterLayers: RasterLayerPdfInfo[]): void {
   sectionHeading(doc, 'Raster layers');
   bodyText(
     doc,
     'Each raster layer in this data package, by the name it is delivered under: its file name without extension (GeoTIFF), or its raster table (GeoPackage).',
   );
-  drawTable(doc, params, RASTER_LAYER_COLUMNS, sortRasterLayers(rasterLayers));
+  drawTable(doc, RASTER_LAYER_COLUMNS, sortRasterLayers(rasterLayers));
 }
 
 function drawStandardsSection(doc: PDFKit.PDFDocument): void {
@@ -644,54 +672,38 @@ export async function generateExportPdf(params: GeneratePdfParams): Promise<void
   // Reserve space for TOC (filled in after all pages are rendered)
   doc.moveDown(8);
 
-  // Footer for page 1 (no header on cover)
-  drawFooter(doc, 1, params.homepageUrl);
-
-  // ── PAGE 2: Data request + Data structure ──────────────────────────────────
-  doc.addPage();
-  doc.rect(0, 0, PAGE_WIDTH, 60).fill(COLOR.header);
-  const p2 = doc.bufferedPageRange().count; // 1-based page number
-  tocEntries.push({ title: 'Data request summary and data', indent: false, page: p2 });
-  tocEntries.push({ title: 'Data structure', indent: false, page: p2 });
-  drawHeader(doc, params.logoBuffer);
-  doc.moveDown(5);
+  // ── PAGE 2: Data request + Data structure, over more pages with many datasets
+  const p2 = addContentPage(doc);
   drawDataRequestSection(doc, params);
   doc.moveDown(3);
-  drawDataStructureSection(doc, params.hasVector, params.hasRaster, params.fileFormat);
-  drawFooter(doc, p2, params.homepageUrl);
+  const pDataStructure = drawDataStructureSection(doc, params.hasVector, params.hasRaster, params.fileFormat);
+  tocEntries.push({ title: 'Data request summary and data', indent: false, page: p2 });
+  tocEntries.push({ title: 'Data structure', indent: false, page: pDataStructure });
 
   if (params.rasterLayers?.length) {
     // ── Raster layers table, over as many pages as it needs ──────────────────
-    const pRaster = startContentPage(doc, params);
+    const pRaster = addContentPage(doc);
     tocEntries.push({ title: 'Raster layers', indent: false, page: pRaster });
-    drawRasterLayersSection(doc, params, params.rasterLayers);
+    drawRasterLayersSection(doc, params.rasterLayers);
   }
 
   if (params.hasVector) {
     // ── PAGE 3: Field dictionary ───────────────────────────────────────────────
-    doc.addPage();
-    doc.rect(0, 0, PAGE_WIDTH, 60).fill(COLOR.header);
-    const p3 = doc.bufferedPageRange().count;
-    drawHeader(doc, params.logoBuffer);
-    doc.moveDown(5);
+    addContentPage(doc);
     drawFieldDictionarySection(doc);
-    drawFooter(doc, p3, params.homepageUrl);
   }
 
   // ── PAGE 4: Standards + Terms ──────────────────────────────────────────────
-  doc.addPage();
-  doc.rect(0, 0, PAGE_WIDTH, 60).fill(COLOR.header);
-  const p4 = doc.bufferedPageRange().count;
+  const p4 = addContentPage(doc);
   tocEntries.push({ title: 'Data and metadata standards', indent: false, page: p4 });
   tocEntries.push({ title: 'Metadata framework', indent: true, indexLabel: '1', page: p4 });
   tocEntries.push({ title: 'Data model', indent: true, indexLabel: '2', page: p4 });
   tocEntries.push({ title: 'SoilHive vocabulary', indent: true, indexLabel: '3', page: p4 });
   tocEntries.push({ title: 'Terms and conditions', indent: false, page: p4 });
-  drawHeader(doc, params.logoBuffer);
-  doc.moveDown(5);
   drawStandardsSection(doc);
   drawTermsSection(doc, params.termsUrl, params.homepageUrl);
-  drawFooter(doc, p4, params.homepageUrl);
+
+  drawHeadersAndFooters(doc, params);
 
   // ── Back to page 1: fill TOC (drawToc calls switchToPage(0) internally) ───
   drawToc(doc, tocEntries, tocStartY);

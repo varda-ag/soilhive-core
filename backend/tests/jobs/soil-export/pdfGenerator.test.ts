@@ -1,5 +1,16 @@
-import { describe, it, expect } from '@jest/globals';
-import { RasterLayerPdfInfo, sortRasterLayers } from '../../../src/jobs/soil-export/pdfGenerator';
+import { afterEach, beforeEach, describe, it, expect, jest } from '@jest/globals';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import PDFDocument from 'pdfkit';
+import {
+  DatasetPdfInfo,
+  generateExportPdf,
+  GeneratePdfParams,
+  RasterLayerPdfInfo,
+  sortRasterLayers,
+} from '../../../src/jobs/soil-export/pdfGenerator';
+import { GISDataType } from '../../../src/types/data';
 
 const makeLayer = (overrides: Partial<RasterLayerPdfInfo>): RasterLayerPdfInfo => ({
   layer_name: 'layer',
@@ -66,5 +77,113 @@ describe('sortRasterLayers', () => {
 
     expect(names(sorted)).toEqual(['a', 'b']);
     expect(names(layers)).toEqual(['b', 'a']);
+  });
+});
+
+interface DrawnText {
+  page: number; // 0-based index of the page the line is drawn on
+  text: string;
+  y: number; // top of the line
+}
+
+// PDFKit draws each line of text with _fragment, once the line's page and position are final
+type FragmentDrawer = { _fragment: (text: string, x: number, y: number, options: object) => void };
+
+/** Spies on PDFKit to record each line of text the readme draws, with its page and position. */
+function recordDrawnTexts(): { texts: DrawnText[]; pages: PDFKit.PDFPage[] } {
+  const texts: DrawnText[] = [];
+  const pages: PDFKit.PDFPage[] = [];
+  const prototype = PDFDocument.prototype as PDFKit.PDFDocument & FragmentDrawer;
+  const { addPage, _fragment } = prototype;
+  // Also called by PDFKit itself, when text runs past the bottom margin
+  jest.spyOn(prototype, 'addPage').mockImplementation(function (this: PDFKit.PDFDocument, options) {
+    addPage.call(this, options);
+    pages.push(this.page);
+    return this;
+  });
+  jest.spyOn(prototype, '_fragment').mockImplementation(function (this: PDFKit.PDFDocument, text, x, y, options) {
+    texts.push({ page: pages.indexOf(this.page), text: String(text), y });
+    _fragment.call(this, text, x, y, options);
+  });
+  return { texts, pages };
+}
+
+const HEADER_TEXT = 'Data download summary';
+const CONTENT_TOP = 125; // where the text of every page but the cover starts
+const FOOTER_Y = 841.89 - 60 + 10; // drawFooter's y on an A4 page
+const isPageNumber = (t: DrawnText) => /^\d+$/.test(t.text);
+
+const makeDatasets = (count: number): DatasetPdfInfo[] =>
+  Array.from({ length: count }, (_, i) => ({
+    slug: `dataset-${i + 1}`,
+    name: `Soil observations dataset ${i + 1}`,
+    url: `https://example.org/datasets/dataset-${i + 1}`,
+    gis_datatype: GISDataType.POINT,
+  }));
+
+describe('generateExportPdf', () => {
+  let outputDir: string;
+
+  const makeParams = (overrides: Partial<GeneratePdfParams>): GeneratePdfParams => ({
+    outputPath: path.join(outputDir, 'Readme.pdf'),
+    datasets: makeDatasets(1),
+    filter: null,
+    logoBuffer: null,
+    fileFormat: 'csv',
+    exportDate: new Date('2026-12-10T00:00:00Z'),
+    homepageUrl: 'https://example.org',
+    termsUrl: 'https://example.org/terms',
+    hasVector: true,
+    hasRaster: false,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'readme-pdf-'));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  });
+
+  it.each<[string, number, Partial<GeneratePdfParams>]>([
+    ['one dataset', 4, {}],
+    ['so many datasets that page 2 runs onto a page of its own', 5, { datasets: makeDatasets(16) }],
+    [
+      'a raster layers table over several pages',
+      9,
+      {
+        hasRaster: true,
+        rasterLayers: Array.from({ length: 80 }, (_, i) => makeLayer({ layer_name: `layer_${String(i).padStart(2, '0')}` })),
+      },
+    ],
+  ])('draws the header and a footer with its own page number on every page, with %s', async (_, pageCount, overrides) => {
+    const { texts, pages } = recordDrawnTexts();
+
+    await generateExportPdf(makeParams(overrides));
+
+    expect(pages).toHaveLength(pageCount);
+    const headersAndFooters = pages.map((_page, i) => ({
+      page: i + 1,
+      headers: texts.filter(t => t.page === i && t.text === HEADER_TEXT).length,
+      footers: texts.filter(t => t.page === i && t.y === FOOTER_Y && isPageNumber(t)).map(t => t.text),
+    }));
+    // The cover has no header
+    expect(headersAndFooters).toEqual(pages.map((_page, i) => ({ page: i + 1, headers: i === 0 ? 0 : 1, footers: [String(i + 1)] })));
+    // The rest of the text is below the header, also on a page PDFKit added by itself
+    expect(texts.filter(t => t.page > 0 && t.text !== HEADER_TEXT && t.y < CONTENT_TOP)).toEqual([]);
+  });
+
+  it('gives the page Data structure starts on in the summary, when the data request fills page 2', async () => {
+    const { texts } = recordDrawnTexts();
+
+    await generateExportPdf(makeParams({ datasets: makeDatasets(40) }));
+
+    const heading = texts.find(t => t.page > 0 && t.text === 'Data structure');
+    const summaryRow = texts.find(t => t.page === 0 && t.text === 'Data structure');
+    const summaryPage = texts.find(t => t.page === 0 && t.y === summaryRow?.y && isPageNumber(t));
+    expect(heading?.page).toBe(2);
+    expect(summaryPage?.text).toBe('3');
   });
 });
