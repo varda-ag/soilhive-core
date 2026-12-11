@@ -51,7 +51,7 @@ export interface DepthRange {
   max_depth: number | null;
 }
 
-/** One Soil Property of a vector Dataset, over the Layers a Filter matches: a vector Filter Layer before it gets its id. */
+/** One Soil Property and procedure of a vector Dataset, over the Layers a Filter matches: a vector Filter Layer before it gets its id. */
 export interface VectorFilterLayerRow {
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
@@ -121,7 +121,7 @@ export interface VectorFilterLayer {
   procedures: [] | [string];
 }
 
-/** A Filter Layer: one vector Dataset's Soil Property, or one Raster Layer. `data_type` tells them apart. */
+/** A Filter Layer: one vector Dataset's Soil Property and procedure, or one Raster Layer. `data_type` tells them apart. */
 export type FilterLayer = VectorFilterLayer | RasterFilterLayer;
 
 export interface FilteredRasterLayer {

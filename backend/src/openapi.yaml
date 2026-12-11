@@ -4120,25 +4120,25 @@ components:
           type: number
           nullable: true
           description: >-
-            Smallest minimum depth (cm) of the matching layers carrying the soil property; a layer with none takes its
+            Smallest minimum depth (cm) of the matching layers carrying the soil property measured with the procedure; a layer with none takes its
             dataset's
         max_depth:
           type: number
           nullable: true
           description: >-
-            Largest maximum depth (cm) of the matching layers carrying the soil property; a layer with none takes its
+            Largest maximum depth (cm) of the matching layers carrying the soil property measured with the procedure; a layer with none takes its
             dataset's
         min_sampling_date:
           type: string
           nullable: true
           description: >-
-            Earliest sampling date of the matching layers carrying the soil property; a layer with none takes its
+            Earliest sampling date of the matching layers carrying the soil property measured with the procedure; a layer with none takes its
             dataset's reference period
         max_sampling_date:
           type: string
           nullable: true
           description: >-
-            Latest sampling date of the matching layers carrying the soil property; a layer with none takes its
+            Latest sampling date of the matching layers carrying the soil property measured with the procedure; a layer with none takes its
             dataset's reference period
         depth_ranges:
           type: array

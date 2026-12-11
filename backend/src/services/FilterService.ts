@@ -394,7 +394,7 @@ export default class FilterService {
     return [...vectorDatasets, ...rasterDatasets];
   };
 
-  /** The Filter Layers of the filter: one per vector Dataset and Soil Property, then one per matching Raster Layer. */
+  /** The Filter Layers of the filter: one per vector Dataset, Soil Property and procedure, then one per matching Raster Layer. */
   getLayers = async (requestData: RequestData, filterId: string): Promise<FilterLayer[]> => {
     const filter = await this.getFilterById(requestData, filterId);
     // As in getCoverage: LOADED Datasets too for an admin
