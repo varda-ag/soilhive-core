@@ -133,10 +133,10 @@ export default class FilterLayerTileService {
       throw notFound;
     }
     // This one layer alone: listing all the filter's layers can outlast the statement timeout
-    const listed = await runCancelableQuery(pooledEntityManager, requestData.signal, transactionalEntityManager =>
+    const matches = await runCancelableQuery(pooledEntityManager, requestData.signal, transactionalEntityManager =>
       vectorLayerMatches(transactionalEntityManager, filter, layer, statuses),
     );
-    if (!listed) {
+    if (!matches) {
       throw notFound;
     }
     return layer;

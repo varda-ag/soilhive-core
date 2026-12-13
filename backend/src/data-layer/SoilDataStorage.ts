@@ -645,7 +645,7 @@ export default class SoilDataStorage {
         ${
           hasRasterFilters(filters)
             ? 'SELECT ST_Subdivide(ST_SetSRID(ST_GeomFromGeoJSON($1::text), 4326)) AS geom'
-            : selectGeometryPiecesByIds().replace(/:geometryIds/g, '$1')
+            : selectGeometryPiecesByIds('$1')
         }
       )
       , aoi_extent AS MATERIALIZED (
@@ -1320,6 +1320,12 @@ export const buildObservationCriteria = (
  */
 export const datasetStatusIn = (statuses: IngestionStatus[], p: (val: any) => string): string => `ds.status = ANY(${p(statuses)}::text[])`;
 
+/** The Datasets, as `ds`, a filter's vector listing (/layers, coverage) reads: not deleted, at one of `statuses`. */
+export const listedDatasetWhere = (statuses: IngestionStatus[], p: (val: any) => string): string[] => [
+  'ds.deleted_at IS NULL',
+  datasetStatusIn(statuses, p),
+];
+
 export const buildDatasetFilterClauses = (
   filters: FilterCriteria,
   p: (val: any) => string,
@@ -1893,7 +1899,7 @@ const matchingDatasetLayersSql = async (
   // both key on a GROUP BY column of the stage below them (dataset_id / layer_id),
   // so filtering after the per_layer collapse is equivalent to filtering the raw
   // dataset_layers rows. Soil-property filtering happens in active_soil_properties.
-  const datasetWhere: string[] = ['ds.deleted_at IS NULL', datasetStatusIn(statuses, p)];
+  const datasetWhere: string[] = listedDatasetWhere(statuses, p);
   const layerWhere: string[] = [];
   const effective = effectiveLayer('layer', 'ds');
 
@@ -2149,8 +2155,9 @@ const layersInAoiGroupsSql = (schema: string, candidateIdsSql: string): string =
         WHERE m.layer_group_id IN (SELECT layer_group_id FROM aoi_groups)
           AND m.raster_layer_id IN (${candidateIdsSql})`;
 
-const selectGeometryPiecesByIds = (): string => {
+/** The subdivision pieces of a filter's geometries, whose ids are bound at `geometryIds`. */
+export const selectGeometryPiecesByIds = (geometryIds: string = ':geometryIds'): string => {
   const schema = process.env.POSTGRES_SCHEMA;
   return `SELECT ugs.geom
-          FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY(:geometryIds::uuid[])`;
+          FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY(${geometryIds}::uuid[])`;
 };

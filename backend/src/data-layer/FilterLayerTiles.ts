@@ -6,7 +6,14 @@ import { getEnabledRasterFilterTables } from './EnabledRasterFilters';
 import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, mvtOrNull, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
 import { RASTER_TILE_CELLS, RasterTileSource } from './RasterTiles';
 import { tileColumnSql, tileRowSql } from './SoilIndex';
-import { buildObservationCriteria, buildRasterSql, datasetStatusIn, effectiveLayer, mayMatchDatasetLayers } from './SoilDataStorage';
+import {
+  buildObservationCriteria,
+  buildRasterSql,
+  effectiveLayer,
+  listedDatasetWhere,
+  mayMatchDatasetLayers,
+  selectGeometryPiecesByIds,
+} from './SoilDataStorage';
 import { viewportAoiParams, viewportAoiSql } from './ViewportAoi';
 
 /** The one MVT layer of every Filter Layer tile. */
@@ -146,6 +153,24 @@ const layerObservationsSql = (filter: DataFilter, layer: VectorTileLayer, p: (va
 };
 
 /**
+ * The CTEs the raster filters of a filter need, after an `aoi` CTE, and the predicate keeping a Feature
+ * `f` in the filter's geometries and raster filters. `aoiPrefix` is an extra fence tried first.
+ */
+const filterFeaturesSql = async (
+  entityManager: EntityManager,
+  filter: DataFilter,
+  aoiPrefix = '',
+): Promise<{ rasterCtes: string; inAoi: string }> => {
+  const { ctes, usesMatchingFeatures } = buildRasterSql(filter, await getEnabledRasterFilterTables(entityManager));
+  return {
+    rasterCtes: ctes ? `,\n    ${ctes}` : '',
+    inAoi: usesMatchingFeatures
+      ? 'f.id IN (SELECT id FROM matching_features)'
+      : `${aoiPrefix}EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))`,
+  };
+};
+
+/**
  * Whether GET /data-filters/{filterId}/layers lists a vector Filter Layer for a caller who sees Datasets
  * in `statuses`: some Observation of it in the filter's geometries that the filter's criteria keep.
  * Stops at the first one, where listing the filter's layers reads all of them.
@@ -159,22 +184,16 @@ export async function vectorLayerMatches(
   if (!mayMatchDatasetLayers(filter)) {
     return false;
   }
-  const schema = process.env.POSTGRES_SCHEMA;
   const params: unknown[] = [filter.geometryIds];
   const p = (value: unknown) => {
     params.push(value);
     return `$${params.length}`;
   };
-  const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, await getEnabledRasterFilterTables(entityManager));
-  const inAoi = usesMatchingFeatures
-    ? 'f.id IN (SELECT id FROM matching_features)'
-    : 'EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))';
-  // The Dataset and Soil Property rules of the listing (matchingDatasetLayersSql)
-  const listed = ['ds.deleted_at IS NULL', datasetStatusIn(statuses, p), 'soil_property.deleted_at IS NULL'];
+  const { rasterCtes, inAoi } = await filterFeaturesSql(entityManager, filter);
+  // The Dataset and Soil Property rules of the listing (matchingDatasetLayersSql, active_soil_properties there)
+  const listed = [...listedDatasetWhere(statuses, p), 'soil_property.deleted_at IS NULL'];
   const sql = `WITH
-    aoi AS MATERIALIZED (
-      SELECT ugs.geom FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY($1::uuid[])
-    )${rasterCtes ? `,\n    ${rasterCtes}` : ''}
+    aoi AS MATERIALIZED (${selectGeometryPiecesByIds('$1')})${rasterCtes}
     SELECT EXISTS (SELECT 1 ${layerObservationsSql(filter, layer, p, [inAoi, ...listed])}) AS matches`;
   const [row]: { matches: boolean }[] = await entityManager.query(sql, params);
   return row?.matches ?? false;
@@ -203,15 +222,12 @@ export async function renderVectorTile(
   const [z, x, y] = [p(tile.z), p(tile.x), p(tile.y)];
   const envelope = `ST_TileEnvelope(${z}::int, ${x}::int, ${y}::int)`;
 
-  const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, await getEnabledRasterFilterTables(entityManager));
-  const inAoi = usesMatchingFeatures
-    ? 'f.id IN (SELECT id FROM matching_features)'
-    : 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326) AND EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))';
+  const { rasterCtes, inAoi } = await filterFeaturesSql(entityManager, filter, 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326) AND ');
   const effective = effectiveLayer('layer', 'ds');
 
   // per_feature: one row per Feature and year, summing the Observations it averages
   const ctes = `WITH
-    aoi AS MATERIALIZED (${viewportAoiSql(filter.geometryIds.length > 0)})${rasterCtes ? `,\n    ${rasterCtes}` : ''},
+    aoi AS MATERIALIZED (${viewportAoiSql(filter.geometryIds.length > 0)})${rasterCtes},
     per_feature AS (
       SELECT f.id AS feature_id,
              LEFT(layer.sampling_date, 4)::int AS year,
