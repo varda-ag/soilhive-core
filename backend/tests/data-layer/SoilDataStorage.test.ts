@@ -211,6 +211,36 @@ describe('SoilDataStorage class', () => {
       );
     });
 
+    it('gives one row for several Observations of one procedure, and none for a DatasetLayer with no Observation', async () => {
+      const { dataset, features, soilProperties, procedure: firstProcedure } = await addTwoPropertyDataset();
+      const entityManager = await getEntityManager();
+      // A 50-60 Layer from 2024: prop_a measured three times with one procedure, prop_b not measured
+      const layer = await addLayer(undefined, '2024-05-01', 50, 60, 'A10');
+      const second = await addProcedure('second_procedure');
+      await addObservations([1, 2, 3], second.id, (await addDatasetLayer(dataset.id, layer.id, features[0]!.id, soilProperties[0]!.id)).id);
+      await addDatasetLayer(dataset.id, layer.id, features[0]!.id, soilProperties[1]!.id);
+      const first = firstProcedure!.slug;
+      const sds = new SoilDataStorage();
+
+      const rows = byFilterLayer(await sds.filterVectorLayers(entityManager, await makeFilter(entityManager, bboxPolygon)));
+
+      expect(
+        rows.map(({ soil_property, procedure, min_depth, max_depth, years }) => ({
+          soil_property,
+          procedure,
+          min_depth,
+          max_depth,
+          years,
+        })),
+      ).toEqual(
+        byFilterLayer([
+          { soil_property: 'prop_a', procedure: first, min_depth: 0, max_depth: 10, years: [2021] },
+          { soil_property: 'prop_a', procedure: second.slug, min_depth: 50, max_depth: 60, years: [2024] },
+          { soil_property: 'prop_b', procedure: first, min_depth: 10, max_depth: 20, years: [2021] },
+        ]),
+      );
+    });
+
     it.each([
       [{ max_depth: 5 }, ['prop_a']],
       [{ soil_properties: ['prop_b'] }, ['prop_b']],

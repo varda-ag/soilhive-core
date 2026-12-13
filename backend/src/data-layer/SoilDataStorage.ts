@@ -1957,7 +1957,7 @@ const matchingDatasetLayersSql = async (
     ? {
         select: `soil_property.slug AS soil_property,
           obs.procedure_id`,
-        join: `\n        INNER JOIN ${schema}.observations obs ON obs.dataset_layer_id = dl.id`,
+        join: `\n        CROSS JOIN LATERAL (SELECT DISTINCT o.procedure_id FROM ${schema}.observations o WHERE o.dataset_layer_id = dl.id) obs`,
         groupBy: ', soil_property.slug, obs.procedure_id',
       }
     : {
@@ -1992,7 +1992,8 @@ const matchingDatasetLayersSql = async (
       -- byFilterLayer: one row per (dataset, layer, soil property, procedure) of the
       -- Observations, with procedure_id NULL for Observations that have none. A DatasetLayer
       -- with no Observation gives no row. There are more rows than in the default, so the
-      -- joins in base_agg run more often.
+      -- joins in base_agg run more often. The LATERAL DISTINCT collapses the Observations of
+      -- each DatasetLayer to its procedures before the GROUP BY, so far fewer rows reach it.
       , per_layer AS (
         SELECT
           dl.dataset_id,
