@@ -1831,7 +1831,7 @@ const buildRawSoilQuery = (
 };
 
 /** Whether a Filter can match any vector DatasetLayer: it has geometries and admits point or polygonal Datasets. */
-const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
+export const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
   const { geometryIds, parameters: filters } = filter;
   const vectorTypeRequested: boolean =
     (filters.data_types?.length && [GISDataType.POINT, GISDataType.POLYGONAL].some(dt => filters.data_types?.includes(dt))) ||

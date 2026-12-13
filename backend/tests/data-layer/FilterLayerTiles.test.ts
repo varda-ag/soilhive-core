@@ -1,11 +1,19 @@
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import request from 'supertest';
 import { app } from '../../src/app';
-import { findVectorTileLayer, renderRasterTile, renderVectorTile, VectorTileLayer } from '../../src/data-layer/FilterLayerTiles';
+import {
+  findVectorTileLayer,
+  renderRasterTile,
+  renderVectorTile,
+  vectorLayerMatches,
+  VectorTileLayer,
+} from '../../src/data-layer/FilterLayerTiles';
 import { TileAddress, tileLonLatBounds } from '../../src/data-layer/MapTiles';
 import { DataFilter } from '../../src/interfaces/DatasetFilter';
 import FilterService from '../../src/services/FilterService';
-import { GISDataType } from '../../src/types/data';
+import SoilDataStorage from '../../src/data-layer/SoilDataStorage';
+import { GISDataType, IngestionStatus } from '../../src/types/data';
+import { vectorLayerId } from '../../src/utils/filterLayers';
 import { getEntityManager } from '../../src/utils/data-source';
 import {
   addCategory,
@@ -241,6 +249,77 @@ describe('renderVectorTile', () => {
     expect(cells[0]!.properties).toMatchObject({ value: 6, count: 2, min: 5, max: 7, year: 2020, min_depth: 0, max_depth: 10 });
     expect(cells[0]!.properties).not.toHaveProperty('feature_id');
     expect(cells[0]!.id).toBe(again[0]!.id);
+  });
+
+  describe('vectorLayerMatches', () => {
+    const PUBLISHED = [IngestionStatus.PUBLISHED];
+
+    /** Whether the one-layer check matches, asserted equal to whether GET /layers lists the layer. */
+    const matches = async (filter: DataFilter, tileLayer: VectorTileLayer = layer, statuses: IngestionStatus[] = PUBLISHED) => {
+      const entityManager = await getEntityManager();
+      const matched = await vectorLayerMatches(entityManager, filter, tileLayer, statuses);
+      const listed = (await new SoilDataStorage().filterVectorLayers(entityManager, filter, undefined, statuses)).some(
+        row => vectorLayerId(row.dataset_id, row.soil_property, row.procedure) === tileLayer.id,
+      );
+      expect(matched).toBe(listed);
+      return matched;
+    };
+
+    it('matches a layer with an Observation the filter keeps', async () => {
+      await addFeature([10.5, 45.5], [{ values: [5] }]);
+
+      expect(await matches(await postFilter())).toBe(true);
+    });
+
+    it("does not match a layer whose Observations are all outside the filter's geometries", async () => {
+      await addFeature([10.5, 45.5], [{ values: [5] }]);
+      const elsewhere = {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [10.6, 45.6],
+            [10.7, 45.6],
+            [10.7, 45.7],
+            [10.6, 45.7],
+            [10.6, 45.6],
+          ],
+        ],
+      };
+
+      expect(await matches(await postFilter({}, [elsewhere]))).toBe(false);
+    });
+
+    it('does not match a layer whose Observations are all outside the depth criterion', async () => {
+      await addFeature([10.5, 45.5], [{ values: [8], depth: [40, 50] }]);
+
+      expect(await matches(await postFilter({ max_depth: 30 }))).toBe(false);
+      expect(await matches(await postFilter({ max_depth: 45 }))).toBe(true);
+    });
+
+    it('matches only the layer of its procedure, and a two-part id only Observations with none', async () => {
+      const other = await addProcedure('other match procedure');
+      await addFeature([10.5, 45.5], [{ values: [10], procedure: other.id }]);
+      const filter = await postFilter();
+      const twoPart = { ...layer, id: layer.id.split(':').slice(0, 2).join(':'), procedureId: null };
+
+      expect(await matches(filter)).toBe(false);
+      expect(await matches(filter, twoPart)).toBe(false);
+      await addFeature([10.5, 45.5], [{ values: [3], procedure: null, depth: [10, 20] }]);
+      expect(await matches(filter, twoPart)).toBe(true);
+    });
+
+    it("matches a Dataset only at the caller's statuses", async () => {
+      await addFeature([10.5, 45.5], [{ values: [5] }]);
+      const entityManager = await getEntityManager();
+      await entityManager.query(`UPDATE ${process.env.POSTGRES_SCHEMA}.datasets SET status = $1 WHERE id = $2`, [
+        IngestionStatus.LOADED,
+        datasetId,
+      ]);
+      const filter = await postFilter();
+
+      expect(await matches(filter)).toBe(false);
+      expect(await matches(filter, layer, [IngestionStatus.PUBLISHED, IngestionStatus.LOADED])).toBe(true);
+    });
   });
 });
 

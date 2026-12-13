@@ -1,12 +1,12 @@
 import { EntityManager } from 'typeorm';
 import { DataFilter } from '../interfaces/DatasetFilter';
-import { EntityType } from '../types/data';
+import { EntityType, IngestionStatus } from '../types/data';
 import { parseVectorLayerId, vectorLayerId } from '../utils/filterLayers';
 import { getEnabledRasterFilterTables } from './EnabledRasterFilters';
 import { BUFFER, CELL_ZOOM_OFFSET, EXTENT, mvtOrNull, TileAddress, tileLonLatBounds, withinMercatorSql } from './MapTiles';
 import { RASTER_TILE_CELLS, RasterTileSource } from './RasterTiles';
 import { tileColumnSql, tileRowSql } from './SoilIndex';
-import { buildObservationCriteria, buildRasterSql, effectiveLayer } from './SoilDataStorage';
+import { buildObservationCriteria, buildRasterSql, datasetStatusIn, effectiveLayer, mayMatchDatasetLayers } from './SoilDataStorage';
 import { viewportAoiParams, viewportAoiSql } from './ViewportAoi';
 
 /** The one MVT layer of every Filter Layer tile. */
@@ -120,6 +120,67 @@ const sortedLicensesSql = (commaJoined: string): string =>
   `NULLIF(array_to_string(ARRAY(SELECT DISTINCT l FROM unnest(string_to_array(${commaJoined}, ',')) l WHERE l <> '' ORDER BY l), ','), '')`;
 
 /**
+ * The FROM and WHERE of the Observations of a vector Filter Layer that the filter's criteria keep, on
+ * the Features `where` keeps too, as `f`, `dl`, `ds`, `layer`, `obs`, `soil_property` and `license`.
+ * Shared by the layer's tiles and its match check, so both read the same Observations.
+ */
+const layerObservationsSql = (filter: DataFilter, layer: VectorTileLayer, p: (value: unknown) => string, where: string[]): string => {
+  const schema = process.env.POSTGRES_SCHEMA;
+  const { whereClauses } = buildObservationCriteria(
+    filter.parameters,
+    p,
+    { dataset: 'ds', layer: 'layer', soilProperty: 'soil_property', license: 'license' },
+    { includeVisibility: true },
+  );
+  return `FROM ${schema}.features f
+      INNER JOIN ${schema}.dataset_layers dl ON dl.feature_id = f.id
+      INNER JOIN ${schema}.datasets ds ON ds.id = dl.dataset_id
+      INNER JOIN ${schema}.layers layer ON layer.id = dl.layer_id
+      INNER JOIN ${schema}.observations obs ON obs.dataset_layer_id = dl.id
+      INNER JOIN ${schema}.soil_properties soil_property ON soil_property.id = dl.soil_property_id
+      LEFT JOIN ${schema}.licenses license ON license.id = layer.license AND license.deleted_at IS NULL
+      WHERE dl.dataset_id = ${p(layer.datasetId)}
+        AND dl.soil_property_id = ${p(layer.soilPropertyId)}
+        AND ${layer.procedureId === null ? 'obs.procedure_id IS NULL' : `obs.procedure_id = ${p(layer.procedureId)}`}
+        ${[...where, ...whereClauses].map(clause => `AND ${clause}`).join('\n        ')}`;
+};
+
+/**
+ * Whether GET /data-filters/{filterId}/layers lists a vector Filter Layer for a caller who sees Datasets
+ * in `statuses`: some Observation of it in the filter's geometries that the filter's criteria keep.
+ * Stops at the first one, where listing the filter's layers reads all of them.
+ */
+export async function vectorLayerMatches(
+  entityManager: EntityManager,
+  filter: DataFilter,
+  layer: VectorTileLayer,
+  statuses: IngestionStatus[],
+): Promise<boolean> {
+  if (!mayMatchDatasetLayers(filter)) {
+    return false;
+  }
+  const schema = process.env.POSTGRES_SCHEMA;
+  const params: unknown[] = [filter.geometryIds];
+  const p = (value: unknown) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, await getEnabledRasterFilterTables(entityManager));
+  const inAoi = usesMatchingFeatures
+    ? 'f.id IN (SELECT id FROM matching_features)'
+    : 'EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))';
+  // The Dataset and Soil Property rules of the listing (matchingDatasetLayersSql)
+  const listed = ['ds.deleted_at IS NULL', datasetStatusIn(statuses, p), 'soil_property.deleted_at IS NULL'];
+  const sql = `WITH
+    aoi AS MATERIALIZED (
+      SELECT ugs.geom FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY($1::uuid[])
+    )${rasterCtes ? `,\n    ${rasterCtes}` : ''}
+    SELECT EXISTS (SELECT 1 ${layerObservationsSql(filter, layer, p, [inAoi, ...listed])}) AS matches`;
+  const [row]: { matches: boolean }[] = await entityManager.query(sql, params);
+  return row?.matches ?? false;
+}
+
+/**
  * One tile of a vector Filter Layer as uncompressed MVT, or null when nothing of it is in the tile.
  * Reads the Observations of the layer's Dataset, Soil Property and procedure that the filter's
  * criteria keep, on the Features in the filter's geometries. From `detailZoom` up, each feature is
@@ -133,7 +194,6 @@ export async function renderVectorTile(
   detailZoom: number,
 ): Promise<Buffer | null> {
   const raw = tile.z >= detailZoom;
-  const schema = process.env.POSTGRES_SCHEMA;
   // Raw geometries are drawn into the render buffer; a cell holds only what its point places in the tile.
   const params: unknown[] = viewportAoiParams(tileLonLatBounds(tile, raw ? BUFFER / EXTENT : 0), filter.geometryIds);
   const p = (value: unknown) => {
@@ -147,12 +207,6 @@ export async function renderVectorTile(
   const inAoi = usesMatchingFeatures
     ? 'f.id IN (SELECT id FROM matching_features)'
     : 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326) AND EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))';
-  const { whereClauses } = buildObservationCriteria(
-    filter.parameters,
-    p,
-    { dataset: 'ds', layer: 'layer', soilProperty: 'soil_property', license: 'license' },
-    { includeVisibility: true },
-  );
   const effective = effectiveLayer('layer', 'ds');
 
   // per_feature: one row per Feature and year, summing the Observations it averages
@@ -170,18 +224,7 @@ export async function renderVectorTile(
              MAX(${effective.maxDepth}) AS max_depth,
              -- A Layer without a licence has its Dataset's (CONTEXT.md)
              string_agg(CASE WHEN layer.license IS NULL THEN array_to_string(ds.licenses, ',') ELSE license.slug END, ',') AS licenses
-      FROM ${schema}.features f
-      INNER JOIN ${schema}.dataset_layers dl ON dl.feature_id = f.id
-      INNER JOIN ${schema}.datasets ds ON ds.id = dl.dataset_id
-      INNER JOIN ${schema}.layers layer ON layer.id = dl.layer_id
-      INNER JOIN ${schema}.observations obs ON obs.dataset_layer_id = dl.id
-      INNER JOIN ${schema}.soil_properties soil_property ON soil_property.id = dl.soil_property_id
-      LEFT JOIN ${schema}.licenses license ON license.id = layer.license AND license.deleted_at IS NULL
-      WHERE ${inAoi}
-        AND dl.dataset_id = ${p(layer.datasetId)}
-        AND dl.soil_property_id = ${p(layer.soilPropertyId)}
-        AND ${layer.procedureId === null ? 'obs.procedure_id IS NULL' : `obs.procedure_id = ${p(layer.procedureId)}`}
-        ${whereClauses.map(clause => `AND ${clause}`).join('\n        ')}
+      ${layerObservationsSql(filter, layer, p, [inAoi])}
       GROUP BY f.id, year
     )`;
 

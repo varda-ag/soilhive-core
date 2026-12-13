@@ -9,6 +9,7 @@ import {
   renderRasterTile,
   renderVectorTile,
   TileLayer,
+  vectorLayerMatches,
   VectorTileLayer,
 } from '../data-layer/FilterLayerTiles';
 import { gzipTile, TileAddress, tileExists } from '../data-layer/MapTiles';
@@ -21,7 +22,6 @@ import { listedDatasetStatuses } from '../utils/auth';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { getEntityManager } from '../utils/data-source';
 import { ErrorResponse } from '../utils/error';
-import { vectorLayerId } from '../utils/filterLayers';
 import { CACHE_TTL_SPATIAL_MS, cachedCompute } from '../utils/query-cache';
 import { tileLimit } from '../utils/tile-limit';
 import { getFilterTilesDetailZoom } from '../utils/utils';
@@ -96,8 +96,8 @@ export default class FilterLayerTileService {
   };
 
   /**
-   * The Filter Layer `layerId` names, when the filter lists it for the caller; else a 404. Cached:
-   * the match costs as much as listing the filter's layers, and a map asks it for every tile. A
+   * The Filter Layer `layerId` names, when the filter lists it for the caller; else a 404. Cached: a
+   * map asks it for every tile, and a Raster Layer's match costs as much as listing the filter's. A
    * filter's content never changes (docs/adr/0007), and the statuses in the key keep an admin's
    * LOADED Datasets from other callers.
    */
@@ -115,9 +115,9 @@ export default class FilterLayerTileService {
     statuses: IngestionStatus[],
   ): Promise<TileLayer> => {
     const notFound = new ErrorResponse(`Layer '${layerId}' not found in the filter`, StatusCodes.NOT_FOUND);
-    // The same queries as GET /data-filters/{filterId}/layers, so a map that just listed them hits the query cache
     const pooledEntityManager = await getEntityManager();
     if (isUuid(layerId)) {
+      // The same query as GET /data-filters/{filterId}/layers, so a map that just listed them hits the query cache
       const [rasterLayers, source] = await Promise.all([
         sds.filterRasterLayers(pooledEntityManager, filter, requestData.signal, statuses),
         findRasterTileSource(requestData.entityManager, layerId),
@@ -132,8 +132,11 @@ export default class FilterLayerTileService {
     if (!layer) {
       throw notFound;
     }
-    const listed = await sds.filterVectorLayers(pooledEntityManager, filter, requestData.signal, statuses);
-    if (!listed.some(row => vectorLayerId(row.dataset_id, row.soil_property, row.procedure) === layer.id)) {
+    // This one layer alone: listing all the filter's layers can outlast the statement timeout
+    const listed = await runCancelableQuery(pooledEntityManager, requestData.signal, transactionalEntityManager =>
+      vectorLayerMatches(transactionalEntityManager, filter, layer, statuses),
+    );
+    if (!listed) {
       throw notFound;
     }
     return layer;
