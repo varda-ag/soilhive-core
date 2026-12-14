@@ -251,6 +251,43 @@ describe('renderVectorTile', () => {
     expect(cells[0]!.id).toBe(again[0]!.id);
   });
 
+  it("puts a polygon in the cell of its point below the detail zoom, when it meets the filter's geometries only in another tile", async () => {
+    // Its point is west of 0°, where the filter has no geometry
+    const [polygon] = await addFeatures(GISDataType.POLYGONAL, [
+      [
+        [
+          [-3, 10],
+          [0.5, 10],
+          [0.5, 11],
+          [-3, 11],
+          [-3, 10],
+        ],
+      ],
+    ]);
+    const soilLayer = await layerOf(licenseIds[0], '2020-05-01', [0, 10]);
+    const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, polygon.id, soilPropertyId);
+    await addObservations([5], procedureId, datasetLayer.id);
+    const east = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0.1, 9],
+          [1, 9],
+          [1, 12],
+          [0.1, 12],
+          [0.1, 9],
+        ],
+      ],
+    };
+    const filter = await postFilter({}, [east]);
+
+    const west = await render(filter, { z: 1, x: 0, y: 0 });
+
+    expect(west).toHaveLength(1);
+    expect(west![0]!.properties).toMatchObject({ value: 5, count: 1 });
+    expect(await render(filter, { z: 1, x: 1, y: 0 })).toBeNull();
+  });
+
   describe('vectorLayerMatches', () => {
     const PUBLISHED = [IngestionStatus.PUBLISHED];
 
