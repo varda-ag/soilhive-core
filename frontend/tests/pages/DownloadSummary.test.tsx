@@ -11,6 +11,22 @@ import { trackEvent } from 'utilities/analytics';
 
 jest.mock('utilities/analytics', () => ({ trackEvent: jest.fn() }));
 
+// The shared mock, picking i18next's plural keys (_one, _other) by count
+jest.mock('react-i18next', () => {
+  const mock = jest.requireActual('../__mocks__/react-i18next');
+  return {
+    ...mock,
+    useTranslation: (ns: string) => {
+      const { t, ...rest } = mock.useTranslation(ns);
+      const tWithCount = (key: string, options?: { count?: number; defaultValue?: string }) =>
+        typeof options?.count === 'number'
+          ? t(`${key}_${new Intl.PluralRules('en').select(options.count)}`, { defaultValue: t(key, options) })
+          : t(key, options);
+      return { ...rest, t: tWithCount };
+    },
+  };
+});
+
 jest.mock('react-router', () => {
   const mockSearchParamsGet = jest.fn();
   return {
@@ -87,9 +103,14 @@ jest.mock('primereact/datatable', () => {
 const { mockDataTableProps } = jest.requireMock('primereact/datatable');
 
 jest.mock('primereact/column', () => {
-  const Column = () => <div>Mock Column</div>;
-  return { Column };
+  const mockColumnProps = jest.fn();
+  const Column = (props: unknown) => {
+    mockColumnProps(props);
+    return <div>Mock Column</div>;
+  };
+  return { Column, mockColumnProps };
 });
+const { mockColumnProps } = jest.requireMock('primereact/column');
 
 jest.mock('primereact/api', () => {
   const PrimeReactProvider = ({ children }: { children: React.ReactNode }) => <div>Mock PrimeReactProvider {children}</div>;
@@ -197,6 +218,34 @@ describe('DownloadSummary', () => {
 
       selectDatasets([rasterDataset]);
       expect(dropdown).toHaveValue('tiff');
+    });
+  });
+
+  describe('amount of data', () => {
+    const polygonDataset = { id: 'p1', name: 'Polygon Dataset', licenses: [], dataType: GISDataType.POLYGONAL, layerCount: 3408 };
+
+    // The text of the Amount of data cell for a Dataset, as the table draws it
+    const amountOfData = (dataset: typeof vectorDataset) => {
+      type ColumnProps = { field?: string; body: (row: typeof vectorDataset) => React.ReactNode };
+      const columns = (mockColumnProps.mock.calls as [ColumnProps][]).map(([props]) => props).filter(props => props.field === 'layerCount');
+      const { body } = columns[columns.length - 1];
+      return render(<>{body(dataset)}</>).container.textContent;
+    };
+
+    it('names the count after the data type of each Dataset', () => {
+      (useDownloadSummary as jest.Mock).mockReturnValue({ datasets: [vectorDataset, polygonDataset, rasterDataset], datasetsSummary: {} });
+      render(<DownloadSummary />);
+      expect(amountOfData(vectorDataset)).toBe('100 soil samples');
+      expect(amountOfData(polygonDataset)).toBe('3.408 polygons');
+      expect(amountOfData(rasterDataset)).toBe('5 raster layers');
+    });
+
+    it('names a count of one in the singular', () => {
+      (useDownloadSummary as jest.Mock).mockReturnValue({ datasets: [vectorDataset], datasetsSummary: {} });
+      render(<DownloadSummary />);
+      expect(amountOfData({ ...vectorDataset, layerCount: 1 })).toBe('1 soil sample');
+      expect(amountOfData({ ...polygonDataset, layerCount: 1 })).toBe('1 polygon');
+      expect(amountOfData({ ...rasterDataset, layerCount: 1 })).toBe('1 raster layer');
     });
   });
 
