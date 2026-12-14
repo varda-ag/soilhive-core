@@ -183,11 +183,18 @@ function DownloadSummary() {
     );
   };
 
+  // A polygon Dataset counts its polygons, not soil samples
+  const dataCountLabel = (dataType?: string) => {
+    if (dataType === GISDataType.RASTER) return t('download_summary.raster_layers');
+    if (dataType === GISDataType.POLYGONAL) return t('download_summary.polygons');
+    return t('download_summary.soil_samples');
+  };
+
   const dataCountCell = ({ dataType, layerCount }: DownloadSummaryDataset) => {
     const formattedCount = numberFormatter.format(layerCount);
     return (
       <>
-        {formattedCount} {dataType === GISDataType.RASTER ? t('download_summary.raster_layers') : t('download_summary.soil_samples')}
+        {formattedCount} {dataCountLabel(dataType)}
       </>
     );
   };
