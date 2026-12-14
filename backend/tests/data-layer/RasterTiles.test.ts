@@ -24,12 +24,19 @@ const tileOf = ([lon, lat]: [number, number], z: number): TileAddress => {
   };
 };
 
-/** What GDAL reads at a point, as the oracle: null for nodata or outside the raster. */
-const gdalValueAt = (file: string, [lon, lat]: [number, number]): number | null => {
-  const out = execFileSync('gdallocationinfo', ['-valonly', '-wgs84', file, String(lon), String(lat)])
-    .toString()
-    .trim();
-  return out === '' || Number(out) === 255 ? null : Number(out);
+/**
+ * What GDAL reads at each point, as the oracle: null for nodata or outside the raster. One process
+ * reads every point from stdin; one process per point made each test take over a minute.
+ */
+const gdalValuesAt = (file: string, points: [number, number][]): (number | null)[] => {
+  const out = execFileSync('gdallocationinfo', ['-valonly', '-wgs84', file], {
+    input: points.map(([lon, lat]) => `${lon} ${lat}`).join('\n') + '\n',
+  }).toString();
+  // One line per point, empty outside the raster
+  return out
+    .split('\n')
+    .slice(0, points.length)
+    .map(line => (line.trim() === '' || Number(line) === 255 ? null : Number(line)));
 };
 
 const source = (filePath: string, bbox: [number, number, number, number], wkt: string | null = null): RasterTileSource => ({
@@ -44,10 +51,8 @@ const source = (filePath: string, bbox: [number, number, number, number], wkt: s
 const expectGdalValues = async (file: string, tileSource: RasterTileSource, tile: TileAddress) => {
   const sample = await sampleRasterTile(tileSource, tile);
   const centres = cellCentres(tile);
-  // Every 7th cell keeps the GDAL calls few
-  const checked = centres.map((centre, i) => [centre, i] as const).filter((_, i) => i % 7 === 0);
-  const expected = checked.map(([centre]) => gdalValueAt(file, centre));
-  expect(checked.map(([, i]) => sample?.[i] ?? null)).toEqual(expected);
+  const expected = gdalValuesAt(file, centres);
+  expect(centres.map((_, i) => sample?.[i] ?? null)).toEqual(expected);
   expect(expected.filter(value => value !== null).length).toBeGreaterThan(10);
 };
 
