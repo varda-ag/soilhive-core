@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1 (2026-12-14)
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.10.0...v1.10.1
+
 ## 1.10.0 (2026-12-11)
 
 ## What's Changed
