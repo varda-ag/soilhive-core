@@ -903,6 +903,25 @@ describe('SoilDataStorage class', () => {
       },
     );
 
+    // A point lookup's AOI is an H3 res-10 cell (~0.015 km²), smaller than a 1 km soil groups pixel,
+    // so it rarely holds a pixel centre: coverage must count every pixel the AOI touches (SP-6132).
+    it.each([
+      // ~120 m square inside one 30" pixel, away from its centre (-80.779167, -33.7375)
+      ['soil_groups', [-80.7817, -33.741, -80.7805, -33.74], [6777]],
+      // ~40 m square around a corner of four land cover pixels, holding none of their centres
+      ['land_cover', [-80.78095, -33.74524, -80.78055, -33.74484], [20, 30]],
+    ])(
+      'reports the %s values of every pixel an AOI smaller than a pixel touches, though it holds no pixel centre',
+      async (table, bbox, expected) => {
+        const entityManager = await getEntityManager();
+        const results = await new SoilDataStorage().getRasterCoverage(
+          entityManager,
+          await makeFilter(entityManager, getPolygonFromBbox(bbox)),
+        );
+        expect([...results[table]].sort((a, b) => a - b)).toEqual(expected);
+      },
+    );
+
     it.each([
       [
         [
