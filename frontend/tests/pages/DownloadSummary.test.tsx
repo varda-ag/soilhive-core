@@ -11,6 +11,22 @@ import { trackEvent } from 'utilities/analytics';
 
 jest.mock('utilities/analytics', () => ({ trackEvent: jest.fn() }));
 
+// The shared mock, picking i18next's plural keys (_one, _other) by count
+jest.mock('react-i18next', () => {
+  const mock = jest.requireActual('../__mocks__/react-i18next');
+  return {
+    ...mock,
+    useTranslation: (ns: string) => {
+      const { t, ...rest } = mock.useTranslation(ns);
+      const tWithCount = (key: string, options?: { count?: number; defaultValue?: string }) =>
+        typeof options?.count === 'number'
+          ? t(`${key}_${new Intl.PluralRules('en').select(options.count)}`, { defaultValue: t(key, options) })
+          : t(key, options);
+      return { ...rest, t: tWithCount };
+    },
+  };
+});
+
 jest.mock('react-router', () => {
   const mockSearchParamsGet = jest.fn();
   return {
@@ -222,6 +238,14 @@ describe('DownloadSummary', () => {
       expect(amountOfData(vectorDataset)).toBe('100 soil samples');
       expect(amountOfData(polygonDataset)).toBe('3.408 polygons');
       expect(amountOfData(rasterDataset)).toBe('5 raster layers');
+    });
+
+    it('names a count of one in the singular', () => {
+      (useDownloadSummary as jest.Mock).mockReturnValue({ datasets: [vectorDataset], datasetsSummary: {} });
+      render(<DownloadSummary />);
+      expect(amountOfData({ ...vectorDataset, layerCount: 1 })).toBe('1 soil sample');
+      expect(amountOfData({ ...polygonDataset, layerCount: 1 })).toBe('1 polygon');
+      expect(amountOfData({ ...rasterDataset, layerCount: 1 })).toBe('1 raster layer');
     });
   });
 
