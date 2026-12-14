@@ -419,8 +419,9 @@ describe('Plugin tokens', () => {
   });
 });
 
-// Every GET a Plugin token may make, as audited for docs/adr/0065; a new GET changes this count
-const ALLOWED_GET_COUNT = 50;
+// Every GET a Plugin token may make, as audited for docs/adr/0065; a new GET changes this count.
+// 51: Filter Layer tiles, which read what /soil-data and /data-filters/{filterId}/layers already allow (docs/adr/0090).
+const ALLOWED_GET_COUNT = 51;
 
 const getUserTokenExpiringIn = (seconds: number): string => {
   getUserToken('plugin-user-id', 'plugin-user@example.com'); // sets up the env the key comes from
