@@ -7,6 +7,7 @@ import FilterLayerTileService from '../../src/services/FilterLayerTileService';
 import { RequestData } from '../../src/interfaces/RequestData';
 import { GISDataType } from '../../src/types/data';
 import { getEntityManager } from '../../src/utils/data-source';
+import { getPolygonFromBbox } from '../../src/utils/geometry';
 import {
   addCategory,
   addDataset,
@@ -35,18 +36,7 @@ jest.mock('../../src/data-layer/SoilDataStorage', () => {
   return { ...actual, __esModule: true, default: SpiedSoilDataStorage };
 });
 
-const AOI = {
-  type: 'Polygon',
-  coordinates: [
-    [
-      [10, 45],
-      [11, 45],
-      [11, 46],
-      [10, 46],
-      [10, 45],
-    ],
-  ],
-};
+const AOI = getPolygonFromBbox([10, 45, 11, 46]);
 
 describe('FilterLayerTileService.getTile', () => {
   it('is null for a client that went away, without a query', async () => {

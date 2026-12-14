@@ -14,6 +14,9 @@
  * $1..$4 = minLon, minLat, maxLon, maxLat; $5 = uuid[] of user_geometry ids,
  * bound only when the Filter has geometries.
  */
+/** The placeholder viewportAoiParams binds the Filter's geometry ids to. */
+export const VIEWPORT_GEOMETRY_IDS_PARAM = '$5';
+
 export const viewportAoiSql = (hasGeometries: boolean): string => {
   const envelope = 'ST_MakeEnvelope($1, $2, $3, $4, 4326)';
   if (!hasGeometries) return `SELECT ${envelope} AS geom`;
@@ -27,7 +30,7 @@ export const viewportAoiSql = (hasGeometries: boolean): string => {
       FROM (
         SELECT ST_CollectionExtract(ST_Intersection(ugs.geom, ${envelope}), 3) AS geom
         FROM ${schema}.user_geometry_subdivisions ugs
-        WHERE ugs.user_geometry_id = ANY($5::uuid[])
+        WHERE ugs.user_geometry_id = ANY(${VIEWPORT_GEOMETRY_IDS_PARAM}::uuid[])
           AND ST_Intersects(ugs.geom, ${envelope})
       ) clipped
       WHERE NOT ST_IsEmpty(clipped.geom)`;

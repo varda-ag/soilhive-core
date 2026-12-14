@@ -14,6 +14,7 @@ import FilterService from '../../src/services/FilterService';
 import SoilDataStorage from '../../src/data-layer/SoilDataStorage';
 import { GISDataType, IngestionStatus } from '../../src/types/data';
 import { vectorLayerId } from '../../src/utils/filterLayers';
+import { getPolygonFromBbox } from '../../src/utils/geometry';
 import { getEntityManager } from '../../src/utils/data-source';
 import {
   addCategory,
@@ -267,19 +268,7 @@ describe('renderVectorTile', () => {
     const soilLayer = await layerOf(licenseIds[0], '2020-05-01', [0, 10]);
     const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, polygon.id, soilPropertyId);
     await addObservations([5], procedureId, datasetLayer.id);
-    const east = {
-      type: 'Polygon',
-      coordinates: [
-        [
-          [0.1, 9],
-          [1, 9],
-          [1, 12],
-          [0.1, 12],
-          [0.1, 9],
-        ],
-      ],
-    };
-    const filter = await postFilter({}, [east]);
+    const filter = await postFilter({}, [getPolygonFromBbox([0.1, 9, 1, 12])]);
 
     const west = await render(filter, { z: 1, x: 0, y: 0 });
 

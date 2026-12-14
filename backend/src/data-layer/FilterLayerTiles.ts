@@ -14,7 +14,7 @@ import {
   mayMatchDatasetLayers,
   selectGeometryPiecesByIds,
 } from './SoilDataStorage';
-import { viewportAoiParams, viewportAoiSql } from './ViewportAoi';
+import { VIEWPORT_GEOMETRY_IDS_PARAM, viewportAoiParams, viewportAoiSql } from './ViewportAoi';
 
 /** The one MVT layer of every Filter Layer tile. */
 export const FILTER_TILE_LAYER = 'values';
@@ -214,7 +214,6 @@ export async function renderVectorTile(
 ): Promise<Buffer | null> {
   const raw = tile.z >= detailZoom;
   const hasGeometries = filter.geometryIds.length > 0;
-  // Raw geometries are drawn into the render buffer; a cell holds only what its point places in the tile.
   const params: unknown[] = viewportAoiParams(tileLonLatBounds(tile, raw ? BUFFER / EXTENT : 0), filter.geometryIds);
   const p = (value: unknown) => {
     params.push(value);
@@ -226,10 +225,10 @@ export async function renderVectorTile(
   const { rasterCtes, inAoi } = await filterFeaturesSql(entityManager, filter, 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326) AND ');
   const effective = effectiveLayer('layer', 'ds');
 
-  // A raw Feature is drawn where it meets the tile, so the AOI is clipped to the tile. A cell Feature is
-  // placed by its point, and may meet the filter's geometries only in another tile: it is tested
-  // against them whole, so each Observation is in the one cell of the one tile its point falls in.
-  const aoiSql = raw || !hasGeometries ? viewportAoiSql(hasGeometries) : selectGeometryPiecesByIds('$5');
+  // A raw Feature is drawn where it meets the tile and its render buffer, so the AOI is clipped to them. A
+  // cell Feature is placed by its point, and may meet the filter's geometries only in another tile: it
+  // is tested against them whole, so each Observation is in the one cell of the one tile its point falls in.
+  const aoiSql = raw || !hasGeometries ? viewportAoiSql(hasGeometries) : selectGeometryPiecesByIds(VIEWPORT_GEOMETRY_IDS_PARAM);
 
   // per_feature: one row per Feature and year, summing the Observations it averages
   const ctes = `WITH
