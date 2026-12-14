@@ -1,3 +1,6 @@
+/** The placeholder viewportAoiParams binds the Filter's geometry ids to. */
+export const VIEWPORT_GEOMETRY_IDS_PARAM = '$5';
+
 /**
  * The DAI AOI resolved in-DB (ADR 0010): instead of loading a Filter's
  * geometries into Node and clipping them to the viewport with turf, the AOI
@@ -14,9 +17,6 @@
  * $1..$4 = minLon, minLat, maxLon, maxLat; $5 = uuid[] of user_geometry ids,
  * bound only when the Filter has geometries.
  */
-/** The placeholder viewportAoiParams binds the Filter's geometry ids to. */
-export const VIEWPORT_GEOMETRY_IDS_PARAM = '$5';
-
 export const viewportAoiSql = (hasGeometries: boolean): string => {
   const envelope = 'ST_MakeEnvelope($1, $2, $3, $4, 4326)';
   if (!hasGeometries) return `SELECT ${envelope} AS geom`;
