@@ -35,6 +35,19 @@ jest.mock('../../src/data-layer/SoilDataStorage', () => {
   return { ...actual, __esModule: true, default: SpiedSoilDataStorage };
 });
 
+const AOI = {
+  type: 'Polygon',
+  coordinates: [
+    [
+      [10, 45],
+      [11, 45],
+      [11, 46],
+      [10, 46],
+      [10, 45],
+    ],
+  ],
+};
+
 describe('FilterLayerTileService.getTile', () => {
   it('is null for a client that went away, without a query', async () => {
     const query = jest.fn(async () => []);
@@ -56,6 +69,44 @@ describe('FilterLayerTileService.getTile', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it('is null for a client that goes away while the layer is matched', async () => {
+    const dataset = await addDataset('gone tile dataset', [10, 45, 11, 46], GISDataType.POINT);
+    const soilProperty = await addSoilProperty('gone tile ph', (await addCategory('gone tile category')).id);
+    const procedure = await addProcedure('gone tile procedure');
+    const filterId = (
+      await request(app)
+        .post('/data-filters')
+        .send({ parameters: {}, geometries: [AOI] })
+    ).body.id;
+    const entityManager = await getEntityManager();
+    const controller = new AbortController();
+    // The client goes away as the layer id's slugs are resolved, before the match query
+    const query = (sql: string, parameters?: unknown[]) => {
+      if (sql.includes('slug_history')) {
+        controller.abort();
+      }
+      return entityManager.query(sql, parameters);
+    };
+    const requestData = {
+      entityManager: new Proxy(entityManager, { get: (target, key) => (key === 'query' ? query : Reflect.get(target, key)) }),
+      entitlements: {},
+      signal: controller.signal,
+    } as RequestData;
+
+    const tile = await new FilterLayerTileService().getTile(
+      requestData,
+      filterId,
+      `${dataset.slug}:${soilProperty.slug}:${procedure.slug}`,
+      {
+        z: 0,
+        x: 0,
+        y: 0,
+      },
+    );
+
+    expect(tile).toBeNull();
+  });
+
   it("checks a vector layer alone, without listing the filter's layers", async () => {
     const dataset = await addDataset('service tile dataset', [10, 45, 11, 46], GISDataType.POINT);
     const soilProperty = await addSoilProperty('service tile ph', (await addCategory('service tile category')).id);
@@ -63,22 +114,10 @@ describe('FilterLayerTileService.getTile', () => {
     const [feature] = await addFeatures(GISDataType.POINT, [[10.5, 45.5]]);
     const layer = await addLayer(undefined, '2020-05-01', 0, 10);
     await addObservations([5], procedure.id, (await addDatasetLayer(dataset.id, layer.id, feature!.id, soilProperty.id)).id);
-    const aoi = {
-      type: 'Polygon',
-      coordinates: [
-        [
-          [10, 45],
-          [11, 45],
-          [11, 46],
-          [10, 46],
-          [10, 45],
-        ],
-      ],
-    };
     const filterId = (
       await request(app)
         .post('/data-filters')
-        .send({ parameters: {}, geometries: [aoi] })
+        .send({ parameters: {}, geometries: [AOI] })
     ).body.id;
     const requestData = { entityManager: await getEntityManager(), entitlements: {} } as RequestData;
     const getTile = (layerId: string) => new FilterLayerTileService().getTile(requestData, filterId, layerId, { z: 0, x: 0, y: 0 });

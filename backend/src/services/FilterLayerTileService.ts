@@ -59,11 +59,11 @@ export default class FilterLayerTileService {
       if (signal?.aborted) {
         return null;
       }
-      const filter = await filterService.getFilterById(requestData, filterId);
-      const layer = await this.resolveLayer(requestData, filterId, filter, layerId);
-      // Checked on every tile, uncached: a grant or a revocation takes effect at once
-      await entitlementService.enforceDatasetEntitlements(requestData, [layer.datasetSlug], Capability.PREVIEW, { requireAll: true });
       try {
+        const filter = await filterService.getFilterById(requestData, filterId);
+        const layer = await this.resolveLayer(requestData, filterId, filter, layerId);
+        // Checked on every tile, uncached: a grant or a revocation takes effect at once
+        await entitlementService.enforceDatasetEntitlements(requestData, [layer.datasetSlug], Capability.PREVIEW, { requireAll: true });
         const mvt =
           layer.kind === 'vector'
             ? await this.renderVector(filter, layer, tile, signal)
