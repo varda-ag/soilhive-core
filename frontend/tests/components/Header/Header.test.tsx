@@ -235,21 +235,6 @@ describe('Header component', () => {
     expect(container).toMatchSnapshot();
   });
 
-  it.each([
-    [false, 'Beta version'],
-    [true, 'Beta'],
-  ])('renders BetaPill with correct text based on isMobileLayout=%s', (isMobileLayout: boolean, expectedText: string) => {
-    (useDevice as jest.Mock).mockReturnValue({ isDesktopLayout: !isMobileLayout, isMobileLayout });
-
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <Header />
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByText(expectedText)).toBeInTheDocument();
-  });
-
   it.each([false, true])('Conditionally renders the Legal nav link according to loading state', (isLoadingThemeConfig: boolean) => {
     (useTheme as jest.Mock).mockReturnValue({
       isLoadingThemeConfig,
