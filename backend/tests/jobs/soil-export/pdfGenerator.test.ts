@@ -192,11 +192,13 @@ describe('generateExportPdf', () => {
 
   describe('Applied filters', () => {
     const RIGHT_MARGIN = 595.28 - 60; // where the text of an A4 page ends
+    const landCover = (year: number) =>
+      `Land cover ${year}: Shrubs, Herbaceous vegetation, Cultivated and managed vegetation / agriculture, Urban / built up, ` +
+      'Herbaceous wetland, Closed forest, evergreen broad leaf, Closed forest, not matching any of the other definitions, ' +
+      'Open forest, evergreen broad leaf, Open forest, not matching any of the other definitions';
     // One line per filter, as getFilterString in exportHelpers.ts writes them
     const LONG_FILTER = [
-      'Land cover 2019: Shrubs, Herbaceous vegetation, Cultivated and managed vegetation / agriculture, Urban / built up, ' +
-        'Herbaceous wetland, Closed forest, evergreen broad leaf, Closed forest, not matching any of the other definitions, ' +
-        'Open forest, evergreen broad leaf, Open forest, not matching any of the other definitions',
+      landCover(2019),
       'Soil Groups: Acrisols, Andosols, Cambisols, Ferralsols, Gleysols, Leptosols, Luvisols, Nitisols, Phaeozems, Planosols, ' +
         'Solonchaks, Technosols, Vertisols',
       'Land cover 2024: Water, Trees, Flooded Vegetation, Crops, Built Area, Bare ground, Rangeland',
@@ -221,6 +223,21 @@ describe('generateExportPdf', () => {
       expect(valueLines[0].x).toBeGreaterThan(label.right);
       // No word is lost in the wrapping
       expect(valueLines.map(t => t.text.trim()).join(' ')).toBe(LONG_FILTER.replace(/\n/g, ' '));
+    });
+
+    it('keeps a value that runs onto the next page inside the right margin, under the start of the value', async () => {
+      const { texts } = recordDrawnTexts();
+      // More lines than page 2 holds below the section's heading
+      const filter = Array.from({ length: 12 }, (_, i) => landCover(2019 + i)).join('\n');
+
+      await generateExportPdf(makeParams({ filter }));
+
+      const { valueLines } = appliedFilters(texts);
+      expect([...new Set(valueLines.map(t => t.page))]).toEqual([1, 2]);
+      expect(valueLines.filter(t => t.right > RIGHT_MARGIN)).toEqual([]);
+      expect(new Set(valueLines.map(t => t.x)).size).toBe(1);
+      // On page 3 the value goes on below the header
+      expect(Math.min(...valueLines.filter(t => t.page === 2).map(t => t.y))).toBeGreaterThanOrEqual(CONTENT_TOP);
     });
 
     it.each([
