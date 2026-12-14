@@ -319,9 +319,11 @@ describe('renderVectorTile', () => {
     });
 
     it("puts a polygon in the cell of its point, when it meets the filter's geometries only in another tile", async () => {
-      // At z=9 a tile edge is at lon -80.859: the polygon's point is west of it, the filter east of it
-      await addPolygon([-81.5, -33.8, -80.83, -33.7], 5);
-      const filter = await postFilter(LAND_COVER, [getPolygonFromBbox([-80.85, -34, -80.5, -33.5])]);
+      // At z=9 a tile edge is at lon -80.859: the polygon's point is west of it, the filter east of it.
+      // Their overlap (lon -80.82..-80.80) lies only in the land_cover raster tile lon -80.842..-80.588,
+      // which does not meet the west tile, so the raster must be clipped by the Features' extent, not the tile.
+      await addPolygon([-81.5, -33.8, -80.8, -33.7], 5);
+      const filter = await postFilter(LAND_COVER, [getPolygonFromBbox([-80.82, -34, -80.5, -33.5])]);
       const west = tileOf([-81.2, -33.75], 9);
       const east = { ...west, x: west.x + 1 };
 
