@@ -21,12 +21,6 @@ export const BUFFER = 64;
 /** Below the detail zoom a tile is 2^6 = 64 cells a side. */
 export const CELL_ZOOM_OFFSET = 6;
 
-/**
- * A tile's extent as [west, south, east, north] in EPSG:4326, widened by `margin` tiles. Computed
- * here rather than by transforming ST_TileEnvelope: a widened edge tile reaches past ±180°, which
- * PROJ wraps to the far side of the globe. Clamped to the globe, and the top and bottom rows reach
- * the poles, matching tile coordinates, which place geometries beyond Web Mercator's latitudes there.
- */
 /** The longitude of a tile column at zoom z; a fractional column is inside the tile. */
 export const tileColumnLongitude = (z: number, column: number): number => (column / 2 ** z) * 360 - 180;
 
@@ -34,6 +28,12 @@ export const tileColumnLongitude = (z: number, column: number): number => (colum
 export const tileRowLatitude = (z: number, row: number): number =>
   (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / 2 ** z))) * 180) / Math.PI;
 
+/**
+ * A tile's extent as [west, south, east, north] in EPSG:4326, widened by `margin` tiles. Computed
+ * here rather than by transforming ST_TileEnvelope: a widened edge tile reaches past ±180°, which
+ * PROJ wraps to the far side of the globe. Clamped to the globe, and the top and bottom rows reach
+ * the poles, matching tile coordinates, which place geometries beyond Web Mercator's latitudes there.
+ */
 export function tileLonLatBounds({ z, x, y }: TileAddress, margin = 0): [number, number, number, number] {
   const tiles = 2 ** z;
   const longitude = (column: number) => Math.min(Math.max(tileColumnLongitude(z, column), -180), 180);
