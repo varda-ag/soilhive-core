@@ -154,19 +154,21 @@ const layerObservationsSql = (filter: DataFilter, layer: VectorTileLayer, p: (va
 
 /**
  * The CTEs the raster filters of a filter need, after an `aoi` CTE, and the predicate keeping a Feature
- * `f` in the filter's geometries and raster filters. `aoiPrefix` is an extra fence tried first.
+ * `f` in the filter's geometries and raster filters. `fence`, a predicate on `f`, is tried first, and
+ * bounds the raster filters' match work too.
  */
 const filterFeaturesSql = async (
   entityManager: EntityManager,
   filter: DataFilter,
-  aoiPrefix = '',
+  fence?: string,
 ): Promise<{ rasterCtes: string; inAoi: string }> => {
-  const { ctes, usesMatchingFeatures } = buildRasterSql(filter, await getEnabledRasterFilterTables(entityManager));
+  const { ctes, usesMatchingFeatures } = buildRasterSql(filter, await getEnabledRasterFilterTables(entityManager), fence);
+  const inAoi = usesMatchingFeatures
+    ? 'f.id IN (SELECT id FROM matching_features)'
+    : 'EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))';
   return {
     rasterCtes: ctes ? `,\n    ${ctes}` : '',
-    inAoi: usesMatchingFeatures
-      ? 'f.id IN (SELECT id FROM matching_features)'
-      : `${aoiPrefix}EXISTS (SELECT 1 FROM aoi WHERE ST_Intersects(f.geom, aoi.geom))`,
+    inAoi: fence ? `${fence} AND ${inAoi}` : inAoi,
   };
 };
 
@@ -222,7 +224,7 @@ export async function renderVectorTile(
   const [z, x, y] = [p(tile.z), p(tile.x), p(tile.y)];
   const envelope = `ST_TileEnvelope(${z}::int, ${x}::int, ${y}::int)`;
 
-  const { rasterCtes, inAoi } = await filterFeaturesSql(entityManager, filter, 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326) AND ');
+  const { rasterCtes, inAoi } = await filterFeaturesSql(entityManager, filter, 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)');
   const effective = effectiveLayer('layer', 'ds');
 
   // A raw Feature is drawn where it meets the tile and its render buffer, so the AOI is clipped to them. A

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import request from 'supertest';
 import { app } from '../../src/app';
 import {
@@ -28,6 +28,8 @@ import {
   addSoilProperty,
 } from '../../src/utils/mock';
 import { decodeLayer } from '../mvt';
+import { addRasterFilterData, addRasterFilterMappings } from '../helper';
+import * as RasterUtilsModule from '../../src/utils/raster';
 
 const DETAIL_ZOOM = 10;
 // Around every Feature these tests add
@@ -275,6 +277,83 @@ describe('renderVectorTile', () => {
     expect(west).toHaveLength(1);
     expect(west![0]!.properties).toMatchObject({ value: 5, count: 1 });
     expect(await render(filter, { z: 1, x: 1, y: 0 })).toBeNull();
+  });
+
+  describe('with raster filters', () => {
+    // The land_cover fixture is 200 everywhere over lon -82.1..-80, lat -35..-31.9
+    const IN_RASTER = getPolygonFromBbox([-80.82, -33.8, -80.76, -33.73]);
+    const POINT: [number, number] = [-80.8, -33.75];
+    const LAND_COVER = { raster_filters: { land_cover: [200] } };
+
+    beforeEach(async () => {
+      await addRasterFilterData();
+      await addRasterFilterMappings();
+      // The test dump has no overview tables
+      jest.spyOn(RasterUtilsModule, 'selectOverviewTable').mockImplementation((table: string) => table);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    /** A polygonal Feature of the tile layer with one Observation. */
+    const addPolygon = async (bbox: [number, number, number, number], value: number) => {
+      const [polygon] = await addFeatures(GISDataType.POLYGONAL, [getPolygonFromBbox(bbox).coordinates]);
+      const soilLayer = await layerOf(licenseIds[0], '2020-05-01', [0, 10]);
+      const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, polygon.id, soilPropertyId);
+      await addObservations([value], procedureId, datasetLayer.id);
+    };
+
+    it.each([
+      ['a point', () => addFeature(POINT, [{ values: [5] }])],
+      ['a polygon', () => addPolygon([-80.81, -33.76, -80.79, -33.74], 5)],
+    ])('summarises %s below the detail zoom, and leaves it out when the raster filter does not keep it', async (_, add) => {
+      await add();
+      const tile = tileOf(POINT, 5);
+
+      const cells = await render(await postFilter(LAND_COVER, [IN_RASTER]), tile);
+
+      expect(cells).toHaveLength(1);
+      expect(cells![0]!.properties).toMatchObject({ value: 5, count: 1 });
+      expect(await render(await postFilter({ raster_filters: { land_cover: [10] } }, [IN_RASTER]), tile)).toBeNull();
+    });
+
+    it("puts a polygon in the cell of its point, when it meets the filter's geometries only in another tile", async () => {
+      // At z=9 a tile edge is at lon -80.859: the polygon's point is west of it, the filter east of it
+      await addPolygon([-81.5, -33.8, -80.83, -33.7], 5);
+      const filter = await postFilter(LAND_COVER, [getPolygonFromBbox([-80.85, -34, -80.5, -33.5])]);
+      const west = tileOf([-81.2, -33.75], 9);
+      const east = { ...west, x: west.x + 1 };
+
+      const cells = await render(filter, west);
+
+      expect(cells).toHaveLength(1);
+      expect(cells![0]!.properties).toMatchObject({ value: 5, count: 1 });
+      expect(await render(filter, east)).toBeNull();
+    });
+
+    it.each([
+      [DETAIL_ZOOM, true, true],
+      [DETAIL_ZOOM, true, false],
+      [DETAIL_ZOOM, false, true],
+      [DETAIL_ZOOM, false, false],
+      [5, true, true],
+      [5, true, false],
+      [5, false, true],
+      [5, false, false],
+    ])('binds only parameters its SQL uses, at z=%i, with geometries %s and raster filters %s', async (z, geometries, rasterFilters) => {
+      await addFeature(POINT, [{ values: [5] }]);
+      const filter = await postFilter(rasterFilters ? LAND_COVER : {}, geometries ? [IN_RASTER] : []);
+      const entityManager = await getEntityManager();
+      const query = jest.spyOn(entityManager, 'query');
+
+      const mvt = await renderVectorTile(entityManager, filter, layer, tileOf(POINT, z), DETAIL_ZOOM);
+
+      expect(mvt).not.toBeNull();
+      const [sql, params] = query.mock.calls.at(-1)!;
+      const unused = (params as unknown[]).map((_, i) => `$${i + 1}`).filter(n => !new RegExp(`\\${n}(?!\\d)`).test(sql));
+      expect(unused).toEqual([]);
+    });
   });
 
   describe('vectorLayerMatches', () => {

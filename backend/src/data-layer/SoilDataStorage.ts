@@ -1438,10 +1438,14 @@ export const buildDatasetFilterClauses = (
  * parity with coverage without duplicating the clip/ST_ValueCount logic. It reads only
  * the `aoi` CTE, so any caller whose aoi is the subdivision pieces of a geometry set —
  * which is every caller — can reuse it unchanged.
+ *
+ * `fence`, a predicate on a Feature `f`, narrows the candidate Features, and the raster then
+ * clipped to their extent: the match work is bounded by the fence, not by the whole aoi.
  */
 export const buildRasterSql = (
   filter: DataFilter,
   enabledRasterFilterTables: EnabledRasterFilterTable[],
+  fence?: string,
 ): { ctes: string; usesMatchingFeatures: boolean } => {
   const { geometryIds, parameters: filters, area: aoiAreaM2 } = filter;
   const hasGeometry = geometryIds.length > 0;
@@ -1468,7 +1472,7 @@ export const buildRasterSql = (
       SELECT ST_Union(ST_Clip(rr.rast, aoi.geom, touched => TRUE)) AS rast
       FROM ${schema}.${table} rr
       CROSS JOIN aoi
-      WHERE ST_Intersects(rr.rast, aoi.geom)
+      WHERE ST_Intersects(rr.rast, aoi.geom)${fence ? '\n        AND rr.rast && (SELECT ST_SetSRID(ST_Extent(geom)::geometry, 4326) FROM candidate_features)' : ''}
     )`);
 
     joinTables.push(`CROSS JOIN ${clippedRaster}`);
@@ -1492,7 +1496,7 @@ export const buildRasterSql = (
   allCtes.push(`candidate_features AS MATERIALIZED (
     SELECT f.id, f.geom
     FROM ${schema}.features f
-    JOIN aoi ON ST_Intersects(f.geom, aoi.geom)
+    JOIN aoi ON ST_Intersects(f.geom, aoi.geom)${fence ? `\n    WHERE ${fence}` : ''}
     GROUP BY f.id
   )`);
 
