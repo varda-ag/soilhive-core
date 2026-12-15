@@ -227,9 +227,12 @@ export async function renderVectorTile(
   const { rasterCtes, inAoi } = await filterFeaturesSql(entityManager, filter, 'f.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)');
   const effective = effectiveLayer('layer', 'ds');
 
-  // A raw Feature is drawn where it meets the tile and its render buffer, so the AOI is clipped to them. A
-  // cell Feature is placed by its point, and may meet the filter's geometries only in another tile: it
-  // is tested against them whole, so each Observation is in the one cell of the one tile its point falls in.
+  // Which part of the filter's geometries a Feature must meet to be in this tile.
+  // Zoom ≥ detail: a Feature is drawn as itself, cut at the tile edge, so only the part
+  // inside the tile (and its render buffer) matters. Below it: a Feature goes into the cell
+  // of its point, and only the tile holding that point draws it. A polygon can meet the
+  // filter only on the other side of a tile edge from its point, so test the whole geometries:
+  // a cut copy would drop it from every tile.
   const aoiSql = raw || !hasGeometries ? viewportAoiSql(hasGeometries) : selectGeometryPiecesByIds(VIEWPORT_GEOMETRY_IDS_PARAM);
 
   // per_feature: one row per Feature and year, summing the Observations it averages
