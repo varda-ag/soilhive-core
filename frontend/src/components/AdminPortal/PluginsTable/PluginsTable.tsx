@@ -77,7 +77,8 @@ export function PluginsTable({ connections, isBusy, onSetEnabled, onSetLoginRequ
 
   return (
     <div className={styles.PluginsTable}>
-      <Table value={connections} columns={columns} columnClassName={styles.TableColumn} dataKey="url" />
+      {/* cellMemo off: a row that did not change must still get the latest handlers and isBusy */}
+      <Table value={connections} columns={columns} columnClassName={styles.TableColumn} dataKey="url" cellMemo={false} />
     </div>
   );
 }
