@@ -22,7 +22,7 @@ A plugin with its own backend calls it from the browser with a short-lived token
 
 ## Connecting a plugin
 
-Each row on the **Plugins** page is a plugin's address and two switches:
+Each row on the **Plugins** page is a plugin's address, its type and two switches:
 
 - **Enabled**: whether SoilHive loads the plugin.
 - **Login required**: only signed-in users can open it. A plugin that needs login itself always requires it.

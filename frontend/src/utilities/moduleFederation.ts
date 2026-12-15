@@ -220,12 +220,13 @@ export const toAbsoluteUrl = (url: string): string | undefined => {
 
 const MAP_INFO_CARD_EXPOSE = 'mapInfoCard';
 
-export type LoadedPluginId = Pick<RemotePlugin, 'pluginId' | 'name'>;
+// What a module said about itself. requiresAuth is the module's own flag, without the connection's mustBeLoggedIn.
+export type LoadedPlugin = Pick<RemotePlugin, 'pluginId' | 'name' | 'type' | 'hasMapInfoCard' | 'requiresAuth'>;
 
 // Every module that loaded in this tab, by absolute url, kept or not after the checks that follow loading
-const loadedPluginIds = new Map<string, LoadedPluginId>();
+const loadedPlugins = new Map<string, LoadedPlugin>();
 
-export const getLoadedPluginId = (url: string): LoadedPluginId | undefined => loadedPluginIds.get(toAbsoluteUrl(url) ?? url);
+export const getLoadedPlugin = (url: string): LoadedPlugin | undefined => loadedPlugins.get(toAbsoluteUrl(url) ?? url);
 
 // A remote that failed to load still resolves (to fallbackPlugin's placeholder object above)
 // rather than rejecting, so a failure is only detectable via failedRemoteUrls.
@@ -280,7 +281,15 @@ async function loadRemotes(configs: Plugin[]): Promise<{ loaded: RemotePlugin[];
       return;
     }
     loadedUrls.add(url);
-    if (module.pluginId) loadedPluginIds.set(toAbsoluteUrl(url) ?? url, { pluginId: module.pluginId, name: module.name });
+    if (module.pluginId) {
+      loadedPlugins.set(toAbsoluteUrl(url) ?? url, {
+        pluginId: module.pluginId,
+        name: module.name,
+        type: module.type,
+        hasMapInfoCard: !!module.hasMapInfoCard,
+        requiresAuth: !!module.requiresAuth,
+      });
+    }
     // Copied rather than mutated: a loaded module is an ES module namespace,
     // which is not extensible. Any truthy value gates, so a malformed flag
     // fails closed. remoteUrl and MapInfoCard come last so a module can't supply its own.
@@ -316,7 +325,7 @@ async function checkRemote(url: string): Promise<RemoteCheck> {
     }
   }
 
-  const { loaded } = await loadRemotes([{ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] }]);
+  const { loaded } = await loadRemotes([{ url, enabled: true, mustBeLoggedIn: false }]);
   if (loaded.length === 0) return { status: 'failed' };
 
   const { valid, invalid } = partitionInvalidPlugins(loaded);

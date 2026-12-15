@@ -2,9 +2,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import useTheme from './useTheme';
+import useRemotes from './useRemotes';
 import useNotifications from './useNotifications';
 import { isConfigSaveRefusal } from './useConfig';
-import { checkRemote, getLoadedPluginId, toAbsoluteUrl } from '../utilities/moduleFederation';
+import { checkRemote, getLoadedPlugin, toAbsoluteUrl, type LoadedPlugin } from '../utilities/moduleFederation';
 import type { Plugin } from '../types/plugins';
 
 // Why a Plugin Connection was not added or enabled
@@ -18,6 +19,9 @@ export type NewConnection = Pick<Plugin, 'url' | 'enabled' | 'mustBeLoggedIn'>;
 
 type Switch = 'enabled' | 'mustBeLoggedIn';
 
+// A connection, and what its Plugin said about itself if it loaded in this tab
+export type PluginConnectionRow = Plugin & { loaded?: LoadedPlugin };
+
 // One change at a time: each save writes the whole list, so a second one would undo the first
 type Pending = { url: string; field?: Switch; value?: boolean };
 
@@ -25,23 +29,33 @@ const EMPTY: Plugin[] = [];
 
 const sameUrl = (a: string, b: string) => (toAbsoluteUrl(a) ?? a) === (toAbsoluteUrl(b) ?? b);
 
+// Only the known fields are saved, so leftovers such as the old enableACL and acl drop out
+const toStored = ({ url, enabled, mustBeLoggedIn }: Plugin): Plugin => ({ url, enabled, mustBeLoggedIn });
+
 // The Plugin Connections, and the changes the Plugins page makes to them (CONTEXT.md, Plugin Connection)
 export function usePluginConnections() {
   const { t } = useTranslation('admin');
   const { themeConfig, isLoadingThemeConfig, isThemeConfigError, savePlugins } = useTheme();
+  // Plugins loaded at page load are recorded once this turns false
+  const { isLoadingRemotes } = useRemotes();
   const { showNotification } = useNotifications();
   const [pending, setPending] = useState<Pending | null>(null);
 
   const stored = themeConfig.plugins ?? EMPTY;
 
   // A flipped switch shows as flipped until its save answers
-  const connections = useMemo(
+  const connections: PluginConnectionRow[] = useMemo(
     () =>
-      stored.map(connection =>
-        pending?.field && pending.url === connection.url ? { ...connection, [pending.field]: pending.value } : connection,
-      ),
-    [stored, pending],
+      stored.map(connection => ({
+        ...(pending?.field && pending.url === connection.url ? { ...connection, [pending.field]: pending.value } : connection),
+        loaded: getLoadedPlugin(connection.url),
+      })),
+    // isLoadingRemotes, because the record fills outside React
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stored, pending, isLoadingRemotes],
   );
+
+  const save = useCallback((list: Plugin[]) => savePlugins(list.map(toStored)), [savePlugins]);
 
   const describeRefusal = useCallback(
     (refusal: ConnectionRefusal) =>
@@ -89,10 +103,10 @@ export function usePluginConnections() {
       const { plugin } = result;
       const others = stored.filter(connection => connection.enabled && !sameUrl(connection.url, url));
       // One not loaded in this tab yet runs on every page load anyway; one that still fails is skipped
-      await Promise.all(others.filter(other => !getLoadedPluginId(other.url)).map(other => checkRemote(other.url).catch(() => undefined)));
-      const taken = others.find(other => getLoadedPluginId(other.url)?.pluginId === plugin.pluginId);
+      await Promise.all(others.filter(other => !getLoadedPlugin(other.url)).map(other => checkRemote(other.url).catch(() => undefined)));
+      const taken = others.find(other => getLoadedPlugin(other.url)?.pluginId === plugin.pluginId);
       if (!taken) return null;
-      return { reason: 'duplicate_id', pluginId: plugin.pluginId, name: getLoadedPluginId(taken.url)?.name || taken.url };
+      return { reason: 'duplicate_id', pluginId: plugin.pluginId, name: getLoadedPlugin(taken.url)?.name || taken.url };
     },
     [stored],
   );
@@ -110,7 +124,7 @@ export function usePluginConnections() {
           const refusal = await check(trimmed);
           if (refusal) return refusal;
         }
-        await savePlugins([...stored, { url: trimmed, enabled, mustBeLoggedIn, enableACL: false, acl: [] }]);
+        await save([...stored, { url: trimmed, enabled, mustBeLoggedIn }]);
         notifySaved('added');
         return null;
       } catch (error) {
@@ -120,7 +134,7 @@ export function usePluginConnections() {
         setPending(null);
       }
     },
-    [stored, check, savePlugins, notifySaved, reportError],
+    [stored, check, save, notifySaved, reportError],
   );
 
   // Turning a Plugin on checks that it loads first, as adding it enabled does
@@ -141,7 +155,7 @@ export function usePluginConnections() {
             return;
           }
         }
-        await savePlugins(stored.map(connection => (connection.url === url ? { ...connection, [field]: value } : connection)));
+        await save(stored.map(connection => (connection.url === url ? { ...connection, [field]: value } : connection)));
         notifySaved('updated');
       } catch (error) {
         // The switch goes back
@@ -150,7 +164,7 @@ export function usePluginConnections() {
         setPending(null);
       }
     },
-    [pending, stored, check, savePlugins, notifySaved, showNotification, describeRefusal, reportError, t],
+    [pending, stored, check, save, notifySaved, showNotification, describeRefusal, reportError, t],
   );
 
   // Throws when it fails, already reported
@@ -158,7 +172,7 @@ export function usePluginConnections() {
     async (url: string) => {
       setPending({ url });
       try {
-        await savePlugins(stored.filter(connection => connection.url !== url));
+        await save(stored.filter(connection => connection.url !== url));
         notifySaved('removed');
       } catch (error) {
         reportError(error);
@@ -167,7 +181,7 @@ export function usePluginConnections() {
         setPending(null);
       }
     },
-    [stored, savePlugins, notifySaved, reportError],
+    [stored, save, notifySaved, reportError],
   );
 
   return {

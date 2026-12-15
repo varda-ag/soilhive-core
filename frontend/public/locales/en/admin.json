@@ -679,8 +679,20 @@
         "add_button": "Add plugin",
         "columns": {
             "url": "URL",
+            "type": "Type",
             "enabled": "Enabled",
             "login_required": "Login required"
+        },
+        "type": {
+            "single_page": "Page",
+            "new_tab": "New tab",
+            "map_info_card": "Map info card",
+            "page_with_card": "Page + info card",
+            "enable_first": "Enable to see its type",
+            "not_loaded": "Didn't load on this page"
+        },
+        "login_locked": {
+            "plugin": "Required by the plugin"
         },
         "enabled_aria": "Enabled: {{url}}",
         "login_required_aria": "Login required: {{url}}",

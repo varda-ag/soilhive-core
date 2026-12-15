@@ -8,8 +8,6 @@ export interface Plugin {
   url: string; // Remote URL pointing to mf-manifest.json
   enabled: boolean;
   mustBeLoggedIn: boolean;
-  enableACL: boolean;
-  acl: string[];
 }
 
 export enum PluginType {

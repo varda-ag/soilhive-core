@@ -12,7 +12,7 @@ jest.mock('@module-federation/enhanced/runtime', () => ({
 
 import {
   checkRemote,
-  getLoadedPluginId,
+  getLoadedPlugin,
   isNewTabModule,
   isSinglePageModule,
   loadRemotes,
@@ -131,7 +131,7 @@ describe('partitionDuplicatePluginIds', () => {
 });
 
 describe('loadRemotes', () => {
-  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] });
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false });
 
   beforeEach(() => {
     loadRemote.mockReset();
@@ -305,7 +305,7 @@ describe('loadRemotes', () => {
 });
 
 describe('checkRemote', () => {
-  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] });
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false });
   const registerRemotes = mf.registerRemotes as jest.Mock;
 
   beforeEach(() => {
@@ -362,8 +362,11 @@ describe('checkRemote', () => {
   });
 });
 
-describe('getLoadedPluginId', () => {
-  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] });
+describe('getLoadedPlugin', () => {
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false });
+  const flags = { hasMapInfoCard: false, requiresAuth: false };
+  const firstRecord = { pluginId: 'single', name: 'single', type: PluginType.SINGLE_PAGE, ...flags };
+  const tabRecord = { pluginId: 'tab', name: 'tab', type: PluginType.NEW_TAB, ...flags };
 
   beforeEach(() => {
     loadRemote.mockReset();
@@ -377,9 +380,9 @@ describe('getLoadedPluginId', () => {
 
     await loadRemotes([toConfig('/record/first/mf-manifest.json'), toConfig('https://record-second.example/mf-manifest.json')]);
 
-    expect(getLoadedPluginId(`${window.location.origin}/record/first/mf-manifest.json`)).toEqual({ pluginId: 'single', name: 'single' });
-    expect(getLoadedPluginId('/record/first/mf-manifest.json')).toEqual({ pluginId: 'single', name: 'single' });
-    expect(getLoadedPluginId('https://record-second.example/mf-manifest.json')).toEqual({ pluginId: 'single', name: 'Second' });
+    expect(getLoadedPlugin(`${window.location.origin}/record/first/mf-manifest.json`)).toEqual(firstRecord);
+    expect(getLoadedPlugin('/record/first/mf-manifest.json')).toEqual(firstRecord);
+    expect(getLoadedPlugin('https://record-second.example/mf-manifest.json')).toEqual({ ...firstRecord, name: 'Second' });
   });
 
   it('knows a module checked by checkRemote, and none that failed or has no id', async () => {
@@ -393,8 +396,20 @@ describe('getLoadedPluginId', () => {
     await checkRemote('https://record-down.example/mf-manifest.json');
     await checkRemote('https://record-noid.example/mf-manifest.json');
 
-    expect(getLoadedPluginId('https://record-checked.example/mf-manifest.json')).toEqual({ pluginId: 'tab', name: 'tab' });
-    expect(getLoadedPluginId('https://record-down.example/mf-manifest.json')).toBeUndefined();
-    expect(getLoadedPluginId('https://record-noid.example/mf-manifest.json')).toBeUndefined();
+    expect(getLoadedPlugin('https://record-checked.example/mf-manifest.json')).toEqual(tabRecord);
+    expect(getLoadedPlugin('https://record-down.example/mf-manifest.json')).toBeUndefined();
+    expect(getLoadedPlugin('https://record-noid.example/mf-manifest.json')).toBeUndefined();
+  });
+
+  it("keeps the module's own flags, as booleans", async () => {
+    loadRemote.mockResolvedValue({ ...flaggedPage, requiresAuth: 'yes' });
+
+    await checkRemote('https://record-flags.example/mf-manifest.json');
+
+    expect(getLoadedPlugin('https://record-flags.example/mf-manifest.json')).toEqual({
+      ...firstRecord,
+      hasMapInfoCard: true,
+      requiresAuth: true,
+    });
   });
 });
