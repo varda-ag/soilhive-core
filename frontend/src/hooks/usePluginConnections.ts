@@ -1,12 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 
 import useTheme from './useTheme';
 import useRemotes from './useRemotes';
 import useNotifications from './useNotifications';
 import { isConfigSaveRefusal } from './useConfig';
+import { pluginAccessListKey, pluginAccessListUrl } from './usePluginAccessList';
+import { useRequest } from '../api-client';
 import { checkRemote, getLoadedPlugin, toAbsoluteUrl, type LoadedPlugin } from '../utilities/moduleFederation';
-import type { Plugin } from '../types/plugins';
+import type { Plugin, PluginAccessList } from '../types/plugins';
 
 // Why a Plugin Connection was not added or enabled
 export type ConnectionRefusal =
@@ -21,6 +24,8 @@ type Switch = 'enabled' | 'mustBeLoggedIn';
 
 // A connection, and what its Plugin said about itself if it loaded in this tab
 export type PluginConnectionRow = Plugin & { loaded?: LoadedPlugin };
+
+type Checked = { refusal: ConnectionRefusal } | { pluginId: string };
 
 // One change at a time: each save writes the whole list, so a second one would undo the first
 type Pending = { url: string; field?: Switch; value?: boolean };
@@ -39,6 +44,8 @@ export function usePluginConnections() {
   // Plugins loaded at page load are recorded once this turns false
   const { isLoadingRemotes } = useRemotes();
   const { showNotification } = useNotifications();
+  const queryClient = useQueryClient();
+  const { request } = useRequest<PluginAccessList>();
   const [pending, setPending] = useState<Pending | null>(null);
 
   const stored = themeConfig.plugins ?? EMPTY;
@@ -56,6 +63,18 @@ export function usePluginConnections() {
   );
 
   const save = useCallback((list: Plugin[]) => savePlugins(list.map(toStored)), [savePlugins]);
+
+  // A Restricted Plugin's connection requires login (ADR 0092). Reads the same cache entry as the table.
+  const isRestricted = useCallback(
+    async (pluginId: string): Promise<boolean> => {
+      const list = await queryClient.fetchQuery({
+        queryKey: pluginAccessListKey(pluginId),
+        queryFn: () => request({ url: pluginAccessListUrl(pluginId), method: 'GET' }),
+      });
+      return !!list?.restricted;
+    },
+    [queryClient, request],
+  );
 
   const describeRefusal = useCallback(
     (refusal: ConnectionRefusal) =>
@@ -95,18 +114,18 @@ export function usePluginConnections() {
 
   // Loads the Plugin, then refuses it if an enabled connection's Plugin already has its id
   const check = useCallback(
-    async (url: string): Promise<ConnectionRefusal | null> => {
+    async (url: string): Promise<Checked> => {
       const result = await checkRemote(url);
-      if (result.status === 'failed') return { reason: 'load_failed' };
-      if (result.status === 'invalid') return { reason: 'invalid', missingFields: result.missingFields };
+      if (result.status === 'failed') return { refusal: { reason: 'load_failed' } };
+      if (result.status === 'invalid') return { refusal: { reason: 'invalid', missingFields: result.missingFields } };
 
-      const { plugin } = result;
+      const { pluginId } = result.plugin;
       const others = stored.filter(connection => connection.enabled && !sameUrl(connection.url, url));
       // One not loaded in this tab yet runs on every page load anyway; one that still fails is skipped
       await Promise.all(others.filter(other => !getLoadedPlugin(other.url)).map(other => checkRemote(other.url).catch(() => undefined)));
-      const taken = others.find(other => getLoadedPlugin(other.url)?.pluginId === plugin.pluginId);
-      if (!taken) return null;
-      return { reason: 'duplicate_id', pluginId: plugin.pluginId, name: getLoadedPlugin(taken.url)?.name || taken.url };
+      const taken = others.find(other => getLoadedPlugin(other.url)?.pluginId === pluginId);
+      if (!taken) return { pluginId };
+      return { refusal: { reason: 'duplicate_id', pluginId, name: getLoadedPlugin(taken.url)?.name || taken.url } };
     },
     [stored],
   );
@@ -119,12 +138,14 @@ export function usePluginConnections() {
 
       setPending({ url: trimmed });
       try {
+        let loginRequired = mustBeLoggedIn;
         // A disabled one is added unchecked: checking would run its code (CONTEXT.md, Plugin Connection)
         if (enabled) {
-          const refusal = await check(trimmed);
-          if (refusal) return refusal;
+          const checked = await check(trimmed);
+          if ('refusal' in checked) return checked.refusal;
+          loginRequired ||= await isRestricted(checked.pluginId);
         }
-        await save([...stored, { url: trimmed, enabled, mustBeLoggedIn }]);
+        await save([...stored, { url: trimmed, enabled, mustBeLoggedIn: loginRequired }]);
         notifySaved('added');
         return null;
       } catch (error) {
@@ -134,37 +155,45 @@ export function usePluginConnections() {
         setPending(null);
       }
     },
-    [stored, check, save, notifySaved, reportError],
+    [stored, check, isRestricted, save, notifySaved, reportError],
   );
 
-  // Turning a Plugin on checks that it loads first, as adding it enabled does
+  // Turning a Plugin on checks that it loads first, as adding it enabled does. True once saved.
   const setSwitch = useCallback(
-    async (url: string, field: Switch, value: boolean) => {
-      if (pending) return;
+    async (url: string, field: Switch, value: boolean): Promise<boolean> => {
+      if (pending) return false;
       setPending({ url, field, value });
       try {
+        let changes: Partial<Plugin> = { [field]: value };
         if (field === 'enabled' && value) {
-          const refusal = await check(url);
-          if (refusal) {
+          const checked = await check(url);
+          if ('refusal' in checked) {
             showNotification({
               id: `pluginNotEnabled-${url}`,
               title: t('plugins.notification.not_enabled'),
-              message: describeRefusal(refusal),
+              message: describeRefusal(checked.refusal),
               type: 'error',
             });
-            return;
+            return false;
           }
+          if (await isRestricted(checked.pluginId)) changes = { ...changes, mustBeLoggedIn: true };
         }
-        await save(stored.map(connection => (connection.url === url ? { ...connection, [field]: value } : connection)));
+        // Login stays required while the Plugin is Restricted
+        const pluginId = getLoadedPlugin(url)?.pluginId;
+        if (field === 'mustBeLoggedIn' && !value && pluginId && (await isRestricted(pluginId))) return false;
+
+        await save(stored.map(connection => (connection.url === url ? { ...connection, ...changes } : connection)));
         notifySaved('updated');
+        return true;
       } catch (error) {
         // The switch goes back
         reportError(error);
+        return false;
       } finally {
         setPending(null);
       }
     },
-    [pending, stored, check, save, notifySaved, showNotification, describeRefusal, reportError, t],
+    [pending, stored, check, isRestricted, save, notifySaved, showNotification, describeRefusal, reportError, t],
   );
 
   // Throws when it fails, already reported

@@ -1,14 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { Plugins } from 'pages/AdminPortal/Plugins/Plugins';
 import useTheme from 'hooks/useTheme';
 import useNotifications from 'hooks/useNotifications';
 import { ConfigNotWritableError } from 'hooks/useConfig';
+import { pluginAccessPath } from 'configuration/admin';
 import { checkRemote, type LoadedPlugin, type RemoteCheck } from 'utilities/moduleFederation';
-import { PluginType, type Plugin, type RemotePlugin } from 'types/plugins';
+import { PluginType, type Plugin, type PluginAccessList, type RemotePlugin } from 'types/plugins';
+import { useRequest } from '../../../src/api-client';
 
 // The real react-i18next, so the refusals show their plugin ids and names
 jest.unmock('react-i18next');
@@ -16,6 +18,20 @@ jest.unmock('react-i18next');
 jest.mock('hooks/useTheme', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('hooks/useNotifications', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('hooks/useRemotes', () => ({ __esModule: true, default: () => ({ isLoadingRemotes: false }) }));
+jest.mock('../../../src/api-client', () => ({ useRequest: jest.fn() }));
+const mockNavigate = jest.fn();
+jest.mock('react-router', () => ({ ...jest.requireActual('react-router'), useNavigate: () => mockNavigate }));
+// The access list the backend holds per pluginId; open when not listed
+let mockAccessLists: Record<string, PluginAccessList> = {};
+const mockAccessListOf = (pluginId: string) => mockAccessLists[pluginId] ?? { restricted: false, emails: [] };
+jest.mock('@tanstack/react-query', () => ({
+  ...jest.requireActual('@tanstack/react-query'),
+  useQueryClient: () => ({ fetchQuery: ({ queryFn }: { queryFn: () => unknown }) => queryFn() }),
+}));
+jest.mock('hooks/usePluginAccessList', () => ({
+  ...jest.requireActual('hooks/usePluginAccessList'),
+  usePluginAccessLists: (pluginIds: string[]) => Object.fromEntries(pluginIds.map(pluginId => [pluginId, mockAccessListOf(pluginId)])),
+}));
 // Stands in for the tab's record of every module that loaded, by url
 const mockLoadedIds = new Map<string, LoadedPlugin>();
 jest.mock('utilities/moduleFederation', () => ({
@@ -82,7 +98,12 @@ const recordOf = ({ pluginId, name, type }: RemotePlugin): LoadedPlugin => ({
   type,
   hasMapInfoCard: false,
   requiresAuth: false,
+  checksAccess: true,
 });
+
+const request = jest.fn(async ({ url }: { url: string }) =>
+  mockAccessListOf(decodeURIComponent(/\/plugins\/([^/]+)\/entitlements/.exec(url)![1])),
+);
 
 const savePlugins = jest.fn();
 const showNotification = jest.fn();
@@ -127,6 +148,8 @@ describe('Plugins', () => {
 
   beforeEach(() => {
     mockLoadedIds.clear();
+    mockAccessLists = {};
+    (useRequest as jest.Mock).mockReturnValue({ request });
     mockTheme([connection(DASHBOARDS), connection(ZONES, { enabled: false, mustBeLoggedIn: true })]);
     mockLoaded([remote('dashboards', 'Dashboards', DASHBOARDS)]);
     (useNotifications as jest.Mock).mockReturnValue({ showNotification });
@@ -184,6 +207,37 @@ describe('Plugins', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
+  describe('type and access', () => {
+    const rowOf = (url: string) => within(screen.getByText(url).closest('tr') as HTMLElement);
+
+    it("shows each loaded Plugin's type and access, and says why the others have none", async () => {
+      mockAccessLists = { dashboards: { restricted: true, emails: ['a@x.org', 'b@x.org'] } };
+      render(<Plugins />);
+
+      expect(rowOf(DASHBOARDS).getByText('Page')).toBeInTheDocument();
+      expect(await rowOf(DASHBOARDS).findByText('Restricted (2)')).toBeInTheDocument();
+      expect(rowOf(ZONES).getByText('Enable to see its type')).toBeInTheDocument();
+      expect(rowOf(ZONES).getByText('Enable to manage access')).toBeInTheDocument();
+    });
+
+    it("opens a Plugin's access page by its id", () => {
+      render(<Plugins />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Manage access to Dashboards' }));
+
+      expect(mockNavigate).toHaveBeenCalledWith(pluginAccessPath('dashboards'));
+    });
+
+    it('locks Login required on while the Plugin is Restricted', async () => {
+      mockAccessLists = { dashboards: { restricted: true, emails: [] } };
+      render(<Plugins />);
+
+      expect(await screen.findByText('Required while restricted')).toBeInTheDocument();
+      expect(loginSwitch(DASHBOARDS)).toBeChecked();
+      expect(loginSwitch(DASHBOARDS)).toBeDisabled();
+    });
+  });
+
   describe('adding a plugin', () => {
     it('warns that the URL runs its code in this browser, and to add only trusted URLs', () => {
       render(<Plugins />);
@@ -214,6 +268,22 @@ describe('Plugins', () => {
         expect.objectContaining({ title: 'Plugin added', message: 'Reload the page to see the change here.', type: 'success' }),
       );
       expect(screen.queryByTestId('mock-dialog')).not.toBeInTheDocument();
+    });
+
+    it('saves a Restricted Plugin with login required, whatever the switch says', async () => {
+      mockAccessLists = { new: { restricted: true, emails: ['a@x.org'] } };
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('new', 'New', NEW) } });
+      render(<Plugins />);
+      openAddDialog();
+
+      typeUrl(NEW);
+      await save();
+
+      expect(savePlugins).toHaveBeenCalledWith([
+        connection(DASHBOARDS),
+        connection(ZONES, { enabled: false, mustBeLoggedIn: true }),
+        connection(NEW, { mustBeLoggedIn: true }),
+      ]);
     });
 
     it('drops fields the list no longer has when it saves', async () => {
@@ -373,6 +443,17 @@ describe('Plugins', () => {
       expect(savePlugins).toHaveBeenCalledWith([connection(DASHBOARDS), connection(ZONES, { mustBeLoggedIn: true })]);
       expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Plugin updated', type: 'success' }));
       expect(enabledSwitch(DASHBOARDS)).toBeEnabled();
+    });
+
+    it('turns on a Restricted Plugin with login required', async () => {
+      mockTheme([connection(ZONES, { enabled: false })]);
+      mockAccessLists = { zones: { restricted: true, emails: [] } };
+      mockChecks({ [ZONES]: { status: 'loaded', plugin: remote('zones', 'Zones', ZONES) } });
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(enabledSwitch(ZONES)));
+
+      expect(savePlugins).toHaveBeenCalledWith([connection(ZONES, { mustBeLoggedIn: true })]);
     });
 
     it('stays off and says why when the plugin does not load', async () => {

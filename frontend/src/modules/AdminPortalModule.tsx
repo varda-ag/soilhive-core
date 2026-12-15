@@ -13,7 +13,7 @@ import {
   PrivacyPolicy,
   UserRequests,
 } from '../pages/AdminPortal';
-import { ADMIN_ROOT, ADMIN_ROUTES, FILTERS_ROUTES } from '../configuration/admin';
+import { ADMIN_ROOT, ADMIN_ROUTES, FILTERS_ROUTES, PLUGIN_ACCESS_ROUTE } from '../configuration/admin';
 import {
   ADMIN_PORTAL_DATA_MENU,
   ADMIN_PORTAL_LEGAL_MENU,
@@ -28,6 +28,7 @@ import { DatasetsSoilDataStep } from '../pages/AdminPortal/DatasetsSoilDataStep/
 import { DatasetsMappingsStep } from '../pages/AdminPortal/DatasetsMappingsStep/DatasetsMappingsStep';
 import { DatasetsPreviewStep } from '../pages/AdminPortal/DatasetsPreviewStep/DatasetsPreviewStep';
 import { DatasetsSettingsPage } from '../pages/AdminPortal/DatasetsSettingsPage/DatasetsSettingsPage';
+import { PluginAccessPage } from '../pages/AdminPortal/PluginAccessPage/PluginAccessPage';
 import { DatasetsEditRedirect } from '../pages/AdminPortal/DatasetsEditRedirect';
 import { IngestionFlowProvider } from '../contexts/IngestionFlowContext';
 import { IngestionFlowGuard } from '../guards/IngestionFlowGuard';
@@ -168,6 +169,15 @@ export function AdminPortalModule() {
                 <>
                   <PageTitle title={t('page_titles.plugins')} />
                   <Plugins />
+                </>
+              }
+            />
+            <Route
+              path={PLUGIN_ACCESS_ROUTE}
+              element={
+                <>
+                  <PageTitle title={`${t('page_titles.plugins')} - ${t('plugin_access.title')}`} />
+                  <PluginAccessPage />
                 </>
               }
             />

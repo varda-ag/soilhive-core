@@ -10,6 +10,12 @@ export interface Plugin {
   mustBeLoggedIn: boolean;
 }
 
+// Who may use a Plugin (ADR 0092): everyone when open, only the emails on its list when restricted
+export interface PluginAccessList {
+  restricted: boolean;
+  emails: string[];
+}
+
 export enum PluginType {
   SINGLE_PAGE = 'single-page',
   NEW_TAB = 'new-tab',
@@ -40,6 +46,8 @@ export interface RemotePlugin {
   Page?: React.ComponentType<any>;
   // Set by a page module whose remote also exposes './mapInfoCard' (ADR 0066)
   hasMapInfoCard?: boolean;
+  // Set when the plugin reads usePluginAccess and turns away visitors it does not admit. Only then can it be Restricted (ADR 0092)
+  checksAccess?: boolean;
   // The Page of that './mapInfoCard' module, attached by loadRemotes, never from the module.
   // Missing on a plugin that sets hasMapInfoCard when its card did not load.
   MapInfoCard?: React.ComponentType<{ context: PluginContext }>;

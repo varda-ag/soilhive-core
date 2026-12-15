@@ -5,18 +5,22 @@ import TrashIcon from 'assets/icons/trash-icon.svg?react';
 import { Table } from 'components/Table/Table';
 import { Button, ToggleButton } from 'components/UI';
 import type { PluginConnectionRow } from 'hooks/usePluginConnections';
-import { PluginType } from 'types/plugins';
+import { PluginType, type PluginAccessList } from 'types/plugins';
 import type { TableColumn } from 'types/components';
 import type { LoadedPlugin } from 'utilities/moduleFederation';
+import { accessUnavailableReason } from 'utilities/pluginAccess';
 
 import styles from './PluginsTable.module.scss';
 
 interface Props {
   connections: PluginConnectionRow[];
+  // By pluginId; undefined while one loads
+  accessLists: Record<string, PluginAccessList | undefined>;
   // A change is being saved: nothing else can change until it is
   isBusy: boolean;
   onSetEnabled: (url: string, enabled: boolean) => void;
   onSetLoginRequired: (url: string, required: boolean) => void;
+  onManageAccess: (pluginId: string) => void;
   onRemove: (url: string) => void;
 }
 
@@ -26,7 +30,7 @@ const typeKey = ({ type, hasMapInfoCard }: LoadedPlugin): string => {
 };
 
 // The Plugin Connections in the order they load, each switch saved as soon as it is flipped
-export function PluginsTable({ connections, isBusy, onSetEnabled, onSetLoginRequired, onRemove }: Props) {
+export function PluginsTable({ connections, accessLists, isBusy, onSetEnabled, onSetLoginRequired, onManageAccess, onRemove }: Props) {
   const { t } = useTranslation('admin');
 
   const columns: TableColumn<PluginConnectionRow>[] = useMemo(
@@ -67,18 +71,52 @@ export function PluginsTable({ connections, isBusy, onSetEnabled, onSetLoginRequ
         value: 'mustBeLoggedIn',
         bodyClassName: styles.SwitchCell,
         bodyTemplate: ({ url, mustBeLoggedIn, loaded }) => {
-          // Locked on when the Plugin requires login itself: only shown, never saved (ADR 0056)
-          const isLocked = !!loaded?.requiresAuth;
+          // Locked on while Restricted, which is saved, or when the Plugin requires login itself, which is only shown (ADR 0092)
+          const isRestricted = !!(loaded && accessLists[loaded.pluginId]?.restricted);
+          const lockedBy = isRestricted ? 'restricted' : loaded?.requiresAuth ? 'plugin' : null;
           return (
             <>
               <ToggleButton
-                checked={mustBeLoggedIn || isLocked}
-                disabled={isBusy || isLocked}
+                checked={mustBeLoggedIn || lockedBy !== null}
+                disabled={isBusy || lockedBy !== null}
                 ariaLabel={t('plugins.login_required_aria', { url })}
                 onChange={checked => onSetLoginRequired(url, checked)}
               />
-              {isLocked && <span className={styles.Note}>{t('plugins.login_locked.plugin')}</span>}
+              {lockedBy && <span className={styles.Note}>{t(`plugins.login_locked.${lockedBy}`)}</span>}
             </>
+          );
+        },
+      },
+      {
+        name: t('plugins.columns.access'),
+        value: 'access',
+        bodyTemplate: row => {
+          const list = row.loaded ? accessLists[row.loaded.pluginId] : undefined;
+          const reason = accessUnavailableReason(row, list);
+          if (reason || !row.loaded) {
+            return (
+              <>
+                <span>{t('plugins.access.unavailable')}</span>
+                <span className={styles.Note}>{t(`plugins.access.reason.${reason ?? 'not_loaded'}`)}</span>
+              </>
+            );
+          }
+          const { pluginId, name } = row.loaded;
+          return (
+            <div className={styles.Access}>
+              <span>
+                {list ? (list.restricted ? t('plugins.access.restricted', { count: list.emails.length }) : t('plugins.access.open')) : '—'}
+              </span>
+              <Button
+                type="tertiary"
+                size="small"
+                isDisabled={isBusy}
+                ariaLabel={t('plugins.access.manage_aria', { name: name || pluginId })}
+                onClick={() => onManageAccess(pluginId)}
+              >
+                {t('plugins.access.manage')}
+              </Button>
+            </div>
           );
         },
       },
@@ -99,7 +137,7 @@ export function PluginsTable({ connections, isBusy, onSetEnabled, onSetLoginRequ
         ),
       },
     ],
-    [t, isBusy, onSetEnabled, onSetLoginRequired, onRemove],
+    [t, accessLists, isBusy, onSetEnabled, onSetLoginRequired, onManageAccess, onRemove],
   );
 
   return (

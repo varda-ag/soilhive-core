@@ -39,6 +39,7 @@ import { useInviteRedeem } from './useInviteRedeem';
 import { useAccessRequestCreate } from './useAccessRequestCreate';
 import { useMyAccessRequests } from './useMyAccessRequests';
 import { usePluginUserEntitlements } from './usePluginUserEntitlements';
+import { usePluginAccess } from './usePluginAccess';
 import { usePluginDataRequest, usePluginDataRequestDelete, usePluginDataRequestSubmit } from './usePluginDataRequest';
 import { useSoilIndexScore, useSoilIndexTileSource } from './useSoilIndexTiles';
 import { usePluginSoilIndex, usePluginSoilIndexDelete, usePluginSoilIndexes, usePluginSoilIndexSubmit } from './usePluginSoilIndex';
@@ -173,6 +174,8 @@ export function usePluginContext(): PluginContext {
       useAccessRequestCreate,
       useMyAccessRequests,
       usePluginUserEntitlements,
+      // Already plugin-shaped: GET /plugins/{pluginId}/access answers PluginAccess (ADR 0092)
+      usePluginAccess,
       useDataRequestSubmit: usePluginDataRequestSubmit,
       useDataRequest: usePluginDataRequest,
       useDataRequestDelete: usePluginDataRequestDelete,

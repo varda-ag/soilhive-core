@@ -13,6 +13,10 @@
       min-width: 9rem;
     }
     &:nth-child(5) {
+      width: 13rem;
+      min-width: 13rem;
+    }
+    &:nth-child(6) {
       width: 5rem;
       min-width: 5rem;
     }
@@ -37,4 +41,11 @@
   margin-top: 0.25rem;
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
+}
+
+.Access {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
 }

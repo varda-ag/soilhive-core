@@ -681,7 +681,8 @@
             "url": "URL",
             "type": "Type",
             "enabled": "Enabled",
-            "login_required": "Login required"
+            "login_required": "Login required",
+            "access": "Access"
         },
         "type": {
             "single_page": "Page",
@@ -692,7 +693,21 @@
             "not_loaded": "Didn't load on this page"
         },
         "login_locked": {
+            "restricted": "Required while restricted",
             "plugin": "Required by the plugin"
+        },
+        "access": {
+            "open": "Open",
+            "restricted": "Restricted ({{count}})",
+            "manage": "Manage access",
+            "manage_aria": "Manage access to {{name}}",
+            "unavailable": "Not available",
+            "reason": {
+                "enable_first": "Enable to manage access",
+                "not_loaded": "Didn't load on this page",
+                "new_tab": "New-tab plugins open outside the app",
+                "no_check": "This plugin doesn't check access"
+            }
         },
         "enabled_aria": "Enabled: {{url}}",
         "login_required_aria": "Login required: {{url}}",
@@ -860,6 +875,43 @@
                 "close_failed_title": "Request not closed",
                 "close_failed_message": "The request couldn't be closed. Try again."
             }
+        }
+    },
+    "plugin_access": {
+        "title": "Plugin access",
+        "unavailable_title": "Access can't be managed here",
+        "unavailable": {
+            "not_loaded": "This plugin isn't loaded on this page. Enable it on the Plugins page to manage its access.",
+            "new_tab": "New-tab plugins open outside the app, so the app cannot restrict them.",
+            "no_check": "This plugin doesn't check access, so restricting it would not stop anyone from opening it. Ask its developer to support access checks."
+        },
+        "back": "Back to plugins",
+        "open": {
+            "title": "Open",
+            "description": "Anyone can use this plugin, as long as its Login required setting lets them in."
+        },
+        "restricted": {
+            "title": "Restricted",
+            "description": "Only the people on the list below can use it, and they must sign in. An empty list lets no one in."
+        },
+        "list_title": "Who can use this plugin",
+        "remove_dialog": {
+            "title": "Remove from the list",
+            "message": "This person will no longer be able to use this plugin."
+        },
+        "open_dialog": {
+            "title": "Open this plugin?",
+            "message": "Opening removes the {{count}} people on its list. To restrict it again, you will need to add them back.",
+            "cancel": "Cancel",
+            "confirm": "Open plugin"
+        },
+        "actions": {
+            "cancel": "Cancel",
+            "save": "Save"
+        },
+        "notification": {
+            "saved": "Access saved",
+            "saved_message": "Changes apply right away."
         }
     }
 }
