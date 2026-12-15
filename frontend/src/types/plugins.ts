@@ -3,6 +3,7 @@ import type { PluginContext, PluginLoginPageProps } from 'frontend-plugin-types'
 
 export type { PluginContext, PluginLoginPageProps };
 
+// A Plugin Connection: how this deployment loads one Plugin
 export interface Plugin {
   url: string; // Remote URL pointing to mf-manifest.json
   enabled: boolean;

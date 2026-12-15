@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+
+import PlusIcon from 'assets/icons/small-plus-icon.svg?react';
+import PlugIcon from 'assets/icons/plug-icon.svg?react';
+import { Button } from 'components/UI';
+import { AddPluginDialog } from 'components/AdminPortal/AddPluginDialog/AddPluginDialog';
+import { PluginsTable } from 'components/AdminPortal/PluginsTable/PluginsTable';
+import { RemovePluginDialog } from 'components/AdminPortal/RemovePluginDialog/RemovePluginDialog';
+import { usePluginConnections } from 'hooks/usePluginConnections';
+
+import styles from './Plugins.module.scss';
+
+const PLUGINS_DOCS_URL = 'https://github.com/varda-ag/soilhive-core/blob/main/docs/plugins.md';
+
+// The Plugin Connections of this deployment. Changes take effect on the next page load: remotes load once.
+export function Plugins() {
+  const { t } = useTranslation('admin');
+  const { connections, isBusy, add, setEnabled, setLoginRequired, remove, describeRefusal } = usePluginConnections();
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [urlToRemove, setUrlToRemove] = useState<string | null>(null);
+
+  const onRemoveConfirm = async () => {
+    if (!urlToRemove) return;
+    try {
+      await remove(urlToRemove);
+      setUrlToRemove(null);
+    } catch {
+      // Already reported: the failed request shows its own error notification, and the dialog stays open
+    }
+  };
+
+  return (
+    <div className={styles.Plugins}>
+      <section className={styles.Section}>
+        <div className={styles.Header}>
+          <div>
+            <h2 className={styles.Title}>{t('plugins.title')}</h2>
+            <p className={styles.Description}>
+              <Trans
+                t={t}
+                i18nKey="plugins.description"
+                components={{ a: <a href={PLUGINS_DOCS_URL} target="_blank" rel="noopener noreferrer" /> }}
+              />
+            </p>
+            <p className={styles.Description}>{t('plugins.reload_note')}</p>
+          </div>
+          <Button isDisabled={isBusy} onClick={() => setIsAddOpen(true)}>
+            <PlusIcon /> {t('plugins.add_button')}
+          </Button>
+        </div>
+
+        {connections.length > 0 ? (
+          <PluginsTable
+            connections={connections}
+            isBusy={isBusy}
+            onSetEnabled={(url, enabled) => void setEnabled(url, enabled)}
+            onSetLoginRequired={(url, required) => void setLoginRequired(url, required)}
+            onRemove={setUrlToRemove}
+          />
+        ) : (
+          <div className={styles.Empty} data-testid="sh-plugins-empty">
+            <PlugIcon className={styles.EmptyIcon} aria-hidden="true" />
+            <p className={styles.EmptyTitle}>{t('plugins.empty.title')}</p>
+            <p className={styles.EmptyMessage}>{t('plugins.empty.message')}</p>
+          </div>
+        )}
+      </section>
+
+      {isAddOpen && <AddPluginDialog onAdd={add} describeRefusal={describeRefusal} onClose={() => setIsAddOpen(false)} />}
+      {urlToRemove && (
+        <RemovePluginDialog
+          url={urlToRemove}
+          isRemoving={isBusy}
+          onConfirm={() => void onRemoveConfirm()}
+          onCancel={() => setUrlToRemove(null)}
+        />
+      )}
+    </div>
+  );
+}

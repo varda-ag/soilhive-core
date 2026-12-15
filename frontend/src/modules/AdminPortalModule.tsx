@@ -9,6 +9,7 @@ import {
   MapBasedFilters,
   MapSettings,
   NotificationBanner,
+  Plugins,
   PrivacyPolicy,
   UserRequests,
 } from '../pages/AdminPortal';
@@ -169,6 +170,15 @@ export function AdminPortalModule() {
                 <>
                   <PageTitle title={t('page_titles.look_and_feel')} />
                   <LookAndFeel />
+                </>
+              }
+            />
+            <Route
+              path={ADMIN_ROUTES.PLUGINS}
+              element={
+                <>
+                  <PageTitle title={t('page_titles.plugins')} />
+                  <Plugins />
                 </>
               }
             />

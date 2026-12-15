@@ -149,6 +149,29 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
                 Look & Feel
               </span>
             </a>
+            <a
+              aria-disabled="false"
+              class="Link"
+              data-discover="true"
+              data-testid="sh-admin-sidebarlink"
+              href="/admin/plugins"
+            >
+              <span
+                class="LinkWrapper"
+              >
+                <svg
+                  class="LinkIcon"
+                  data-testid="svg-icon-mock"
+                >
+                  mock-svg
+                </svg>
+              </span>
+              <span
+                class="LinkTitle"
+              >
+                Plugins
+              </span>
+            </a>
           </nav>
         </div>
         <div
@@ -582,6 +605,29 @@ exports[`AdminSidebar renders sidebar for user with only ADMIN_PORTAL_UI_MENU pe
                 class="LinkTitle"
               >
                 Look & Feel
+              </span>
+            </a>
+            <a
+              aria-disabled="false"
+              class="Link"
+              data-discover="true"
+              data-testid="sh-admin-sidebarlink"
+              href="/admin/plugins"
+            >
+              <span
+                class="LinkWrapper"
+              >
+                <svg
+                  class="LinkIcon"
+                  data-testid="svg-icon-mock"
+                >
+                  mock-svg
+                </svg>
+              </span>
+              <span
+                class="LinkTitle"
+              >
+                Plugins
               </span>
             </a>
           </nav>

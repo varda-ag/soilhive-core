@@ -22,6 +22,7 @@ jest.mock('../../src/pages/AdminPortal', () => ({
   NotificationBanner: () => <div>NotificationBanner page</div>,
   DatasetsPublication: () => <div>DatasetsPublication page</div>,
   LookAndFeel: () => <div>LookAndFeel page</div>,
+  Plugins: () => <div>Plugins page</div>,
   MapBasedFilters: () => <div>MapBasedFilters page</div>,
   ExportSettings: () => <div>ExportSettings page</div>,
   MapSettings: () => <div>MapSettings page</div>,
@@ -161,6 +162,13 @@ describe('AdminPortalModule', () => {
 
     expect(screen.getByText('LookAndFeel page')).toBeInTheDocument();
     expect(screen.getByTestId('page-title')).toHaveTextContent('SoilHive - Look & Feel');
+  });
+
+  it('renders plugins page', () => {
+    renderWithRouter(`${ADMIN_ROOT}/${ADMIN_ROUTES.PLUGINS}`);
+
+    expect(screen.getByText('Plugins page')).toBeInTheDocument();
+    expect(screen.getByTestId('page-title')).toHaveTextContent('SoilHive - Plugins');
   });
 
   it('renders datasets publication page', () => {

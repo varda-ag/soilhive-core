@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import useConfig from '../hooks/useConfig';
 import { REST_END_POINTS } from '../configuration/api';
 import type { DaiConfig, ExportLimits, ThemeColors, ThemeConfig, UserRequestSwitches } from '../types/config';
+import type { Plugin } from '../types/plugins';
 import useNotifications from 'hooks/useNotifications';
 import { useApiQuery } from '../hooks/useApiQuery';
 import { defaultColors } from '../configuration/colors';
@@ -23,6 +24,7 @@ type ThemeContextType = {
   saveNotificationBanner: (notificationBannerHtml: string) => Promise<void>;
   saveExportLimits: (exportLimits: ExportLimits) => Promise<void>;
   saveMoreDataRequestsEnabled: (isEnabled: boolean) => Promise<void>;
+  savePlugins: (plugins: Plugin[]) => Promise<void>;
 };
 
 export const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -181,6 +183,14 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     });
   };
 
+  // The caller reports the outcome, which differs by change
+  const savePlugins = async (plugins: Plugin[]) => {
+    await saveConfig({
+      ...themeConfig,
+      plugins,
+    });
+  };
+
   const [logo, setLogo] = useState<string | null>(null);
 
   // notFoundAsNull resolves a missing logo (404) to null, so isLogoError only flags real failures.
@@ -230,6 +240,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
         saveNotificationBanner,
         saveExportLimits,
         saveMoreDataRequestsEnabled,
+        savePlugins,
         setLogo,
         isLogoLoading,
         isLogoError,

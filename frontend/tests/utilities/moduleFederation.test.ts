@@ -11,6 +11,7 @@ jest.mock('@module-federation/enhanced/runtime', () => ({
 }));
 
 import {
+  checkRemote,
   isNewTabModule,
   isSinglePageModule,
   loadRemotes,
@@ -299,5 +300,63 @@ describe('loadRemotes', () => {
 
     expect(result).toEqual({ loaded: [], failed: [] });
     expect(loadRemote).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkRemote', () => {
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] });
+  const registerRemotes = mf.registerRemotes as jest.Mock;
+
+  beforeEach(() => {
+    loadRemote.mockReset();
+    registerRemotes.mockClear();
+  });
+
+  it('answers with the plugin when it loads with every required field', async () => {
+    const url = 'https://check-ok.example/mf-manifest.json';
+    loadRemote.mockResolvedValue(singlePage);
+
+    await expect(checkRemote(url)).resolves.toEqual({ status: 'loaded', plugin: { ...singlePage, requiresAuth: false, remoteUrl: url } });
+  });
+
+  it('answers failed when the remote does not load', async () => {
+    loadRemote.mockRejectedValue(new Error('network error'));
+
+    await expect(checkRemote('https://check-down.example/mf-manifest.json')).resolves.toEqual({ status: 'failed' });
+  });
+
+  it('answers invalid with the fields the module is missing', async () => {
+    loadRemote.mockResolvedValue({ ...singlePage, pluginId: '', route: undefined });
+
+    await expect(checkRemote('https://check-invalid.example/mf-manifest.json')).resolves.toEqual({
+      status: 'invalid',
+      missingFields: ['pluginId', 'route'],
+    });
+  });
+
+  // The runtime keeps a failed entry load: without force, a retry would get that failure back unfetched
+  it('registers a remote that has not loaded in this tab again on every check', async () => {
+    const url = 'https://check-retry.example/mf-manifest.json';
+    loadRemote.mockRejectedValueOnce(new Error('network error')).mockResolvedValueOnce(singlePage);
+
+    await expect(checkRemote(url)).resolves.toEqual({ status: 'failed' });
+    await expect(checkRemote(url)).resolves.toMatchObject({ status: 'loaded' });
+
+    const forced = registerRemotes.mock.calls.filter(([, options]) => options?.force);
+    expect(forced).toEqual([
+      [[{ name: url, entry: url }], { force: true }],
+      [[{ name: url, entry: url }], { force: true }],
+    ]);
+  });
+
+  it('never registers a remote that already loaded in this tab again, as its code is in use', async () => {
+    const url = 'https://check-loaded.example/mf-manifest.json';
+    loadRemote.mockResolvedValue(singlePage);
+    await loadRemotes([toConfig(url)]);
+    registerRemotes.mockClear();
+
+    await expect(checkRemote(url)).resolves.toMatchObject({ status: 'loaded' });
+
+    expect(registerRemotes.mock.calls.some(([, options]) => options?.force)).toBe(false);
   });
 });

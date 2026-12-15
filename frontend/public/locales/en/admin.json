@@ -5,6 +5,7 @@
         "notification_banner": "SoilHive - Notification Banner",
         "map_settings": "SoilHive - Map settings",
         "look_and_feel": "SoilHive - Look & Feel",
+        "plugins": "SoilHive - Plugins",
         "datasets": "SoilHive - Datasets publication",
         "filters": "SoilHive - Map-based filters",
         "export_settings": "SoilHive - Export settings",
@@ -22,6 +23,7 @@
             "notification_banner": "Notification Banner",
             "map_settings": "Map settings",
             "look_and_feel": "Look & Feel",
+            "plugins": "Plugins",
             "datasets": "Datasets publication",
             "filters": "Map-based filters",
             "export_settings": "Export settings",
@@ -660,6 +662,56 @@
                 "title": "Error",
                 "message": "Failed to save metadata. Please try again."
             }
+        }
+    },
+    "plugins": {
+        "title": "Plugins",
+        "description": "Connect external plugins to SoilHive and control who can use them. <a>How plugins work</a>.",
+        "reload_note": "Changes reach visitors the next time they load SoilHive.",
+        "add_button": "Add plugin",
+        "columns": {
+            "url": "URL",
+            "enabled": "Enabled",
+            "login_required": "Login required"
+        },
+        "enabled_aria": "Enabled: {{url}}",
+        "login_required_aria": "Login required: {{url}}",
+        "remove_aria": "Remove {{url}}",
+        "empty": {
+            "title": "No plugins yet",
+            "message": "Click “Add plugin” to connect your first one."
+        },
+        "add_dialog": {
+            "title": "Add plugin",
+            "url_label": "URL",
+            "url_placeholder": "https://plugins.example.com/my-plugin/mf-manifest.json",
+            "url_hint": "The address of the plugin's mf-manifest.json.",
+            "enabled_label": "Enable",
+            "enabled_description": "Make this plugin available on the platform.",
+            "login_required_label": "Login required",
+            "login_required_description": "Only logged-in users can open this plugin. Plugins that need login themselves always require it.",
+            "cancel": "Cancel",
+            "save": "Save"
+        },
+        "remove_dialog": {
+            "title": "Remove plugin",
+            "message": "Remove the plugin at <strong>{{url}}</strong>?",
+            "detail": "It will no longer load for anyone. Its saved data stays, and comes back if you add the same plugin again.",
+            "cancel": "Cancel",
+            "confirm": "Remove"
+        },
+        "refusal": {
+            "duplicate_url": "This URL is already in the list.",
+            "load_failed": "No plugin could be loaded from this URL. Check that it points to the plugin's mf-manifest.json and that the plugin's server is running.",
+            "invalid": "This isn't a SoilHive plugin: it is missing {{missingFields}}.",
+            "duplicate_id": "Plugin id \"{{pluginId}}\" is already used by \"{{name}}\"."
+        },
+        "notification": {
+            "added": "Plugin added",
+            "updated": "Plugin updated",
+            "removed": "Plugin removed",
+            "reload": "Reload the page to see the change here.",
+            "not_enabled": "Plugin not enabled"
         }
     },
     "user_requests": {

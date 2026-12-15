@@ -697,7 +697,7 @@ The host shows your card only while your routed page is available, e.g. not for 
 
 ## Registering your plugin with the host
 
-Scaffolding and syncing a plugin does not make it appear in the host. That is a separate step, and it currently has no UI. You must add an entry directly to the host's `ThemeConfig.plugins` — for example through `PUT /configs/theme`, or directly in the database — with `url` pointing at your remote's `mf-manifest.json`.
+Scaffolding and syncing a plugin does not make it appear in the host. An admin adds it on the Admin console's **Plugins** page, with the URL of your remote's `mf-manifest.json`. The page saves it only once the plugin loads from that URL with every required field, so serve it first.
 
 See [Module Federation § Configuring remotes](./module-federation.md#configuring-remotes) for the full field list: `enabled`, `mustBeLoggedIn`, `enableACL`, `acl`.
 
