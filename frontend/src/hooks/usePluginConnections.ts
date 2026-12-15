@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import useTheme from './useTheme';
-import useRemotes from './useRemotes';
 import useNotifications from './useNotifications';
-import { checkRemote, toAbsoluteUrl } from '../utilities/moduleFederation';
-import type { Plugin, RemotePlugin } from '../types/plugins';
+import { isConfigSaveRefusal } from './useConfig';
+import { checkRemote, getLoadedPluginId, toAbsoluteUrl } from '../utilities/moduleFederation';
+import type { Plugin } from '../types/plugins';
 
 // Why a Plugin Connection was not added or enabled
 export type ConnectionRefusal =
@@ -28,12 +28,9 @@ const sameUrl = (a: string, b: string) => (toAbsoluteUrl(a) ?? a) === (toAbsolut
 // The Plugin Connections, and the changes the Plugins page makes to them (CONTEXT.md, Plugin Connection)
 export function usePluginConnections() {
   const { t } = useTranslation('admin');
-  const { themeConfig, savePlugins } = useTheme();
-  const { plugins: loadedPlugins } = useRemotes();
+  const { themeConfig, isLoadingThemeConfig, isThemeConfigError, savePlugins } = useTheme();
   const { showNotification } = useNotifications();
   const [pending, setPending] = useState<Pending | null>(null);
-  // The Plugins checked on this page, by absolute url: their ids are not in useRemotes
-  const checkedRef = useRef(new Map<string, RemotePlugin>());
 
   const stored = themeConfig.plugins ?? EMPTY;
 
@@ -67,6 +64,21 @@ export function usePluginConnections() {
     [showNotification, t],
   );
 
+  // A request error has a status and a refused theme save has its own notification: both already reported
+  const reportError = useCallback(
+    (error: unknown) => {
+      const status = (error as { status?: unknown } | null | undefined)?.status;
+      if (typeof status === 'number' || isConfigSaveRefusal(error)) return;
+      showNotification({
+        id: 'pluginsUnexpectedError',
+        title: t('plugins.notification.unexpected'),
+        message: error instanceof Error ? error.message : String(error),
+        type: 'error',
+      });
+    },
+    [showNotification, t],
+  );
+
   // Loads the Plugin, then refuses it if an enabled connection's Plugin already has its id
   const check = useCallback(
     async (url: string): Promise<ConnectionRefusal | null> => {
@@ -75,21 +87,17 @@ export function usePluginConnections() {
       if (result.status === 'invalid') return { reason: 'invalid', missingFields: result.missingFields };
 
       const { plugin } = result;
-      checkedRef.current.set(toAbsoluteUrl(url) ?? url, plugin);
-      const knownPlugin = (other: string) => {
-        const absolute = toAbsoluteUrl(other) ?? other;
-        return checkedRef.current.get(absolute) ?? loadedPlugins.find(loaded => loaded.remoteUrl === absolute);
-      };
-      const taken = stored
-        .filter(connection => connection.enabled && !sameUrl(connection.url, url))
-        .map(connection => knownPlugin(connection.url))
-        .find(other => other?.pluginId === plugin.pluginId);
-      return taken ? { reason: 'duplicate_id', pluginId: plugin.pluginId, name: taken.name } : null;
+      const others = stored.filter(connection => connection.enabled && !sameUrl(connection.url, url));
+      // One not loaded in this tab yet runs on every page load anyway; one that still fails is skipped
+      await Promise.all(others.filter(other => !getLoadedPluginId(other.url)).map(other => checkRemote(other.url).catch(() => undefined)));
+      const taken = others.find(other => getLoadedPluginId(other.url)?.pluginId === plugin.pluginId);
+      if (!taken) return null;
+      return { reason: 'duplicate_id', pluginId: plugin.pluginId, name: getLoadedPluginId(taken.url)?.name || taken.url };
     },
-    [stored, loadedPlugins],
+    [stored],
   );
 
-  // Answers why it was refused, or null once saved. Throws when the save fails, already reported by the request.
+  // Answers why it was refused, or null once saved. Throws when it fails, already reported.
   const add = useCallback(
     async ({ url, enabled, mustBeLoggedIn }: NewConnection): Promise<ConnectionRefusal | null> => {
       const trimmed = url.trim();
@@ -97,19 +105,25 @@ export function usePluginConnections() {
 
       setPending({ url: trimmed });
       try {
-        const refusal = await check(trimmed);
-        if (refusal) return refusal;
+        // A disabled one is added unchecked: checking would run its code (CONTEXT.md, Plugin Connection)
+        if (enabled) {
+          const refusal = await check(trimmed);
+          if (refusal) return refusal;
+        }
         await savePlugins([...stored, { url: trimmed, enabled, mustBeLoggedIn, enableACL: false, acl: [] }]);
         notifySaved('added');
         return null;
+      } catch (error) {
+        reportError(error);
+        throw error;
       } finally {
         setPending(null);
       }
     },
-    [stored, check, savePlugins, notifySaved],
+    [stored, check, savePlugins, notifySaved, reportError],
   );
 
-  // Turning a Plugin on checks that it loads first, as adding it does
+  // Turning a Plugin on checks that it loads first, as adding it enabled does
   const setSwitch = useCallback(
     async (url: string, field: Switch, value: boolean) => {
       if (pending) return;
@@ -129,31 +143,38 @@ export function usePluginConnections() {
         }
         await savePlugins(stored.map(connection => (connection.url === url ? { ...connection, [field]: value } : connection)));
         notifySaved('updated');
-      } catch {
-        // Already reported: the failed request shows its own error notification, and the switch goes back
+      } catch (error) {
+        // The switch goes back
+        reportError(error);
       } finally {
         setPending(null);
       }
     },
-    [pending, stored, check, savePlugins, notifySaved, showNotification, describeRefusal, t],
+    [pending, stored, check, savePlugins, notifySaved, showNotification, describeRefusal, reportError, t],
   );
 
-  // Throws when the save fails, already reported by the request
+  // Throws when it fails, already reported
   const remove = useCallback(
     async (url: string) => {
       setPending({ url });
       try {
         await savePlugins(stored.filter(connection => connection.url !== url));
         notifySaved('removed');
+      } catch (error) {
+        reportError(error);
+        throw error;
       } finally {
         setPending(null);
       }
     },
-    [stored, savePlugins, notifySaved],
+    [stored, savePlugins, notifySaved, reportError],
   );
 
   return {
     connections,
+    // Nothing can change until the stored list has loaded: a save would overwrite it with the defaults
+    isLoading: isLoadingThemeConfig,
+    isLoadError: isThemeConfigError,
     isBusy: pending !== null,
     add,
     setEnabled: (url: string, enabled: boolean) => setSwitch(url, 'enabled', enabled),

@@ -37,7 +37,8 @@ Remotes are **not** hardcoded in the frontend source. Each one is a **Plugin Con
 
 Admins edit the list on the Admin console's **Plugins** page (`/admin/plugins`):
 
-- A URL is added, or turned back on, only if `checkRemote` loads it in the admin's browser at that moment, with every required field and a `pluginId` no other enabled Plugin loaded in that tab has.
+- A URL is turned on, whether added enabled or switched on later, only if `checkRemote` loads it in the admin's browser at that moment, with every required field and a `pluginId` no other enabled Plugin has. Enabled Plugins not yet loaded in the tab are loaded for the check, and ones that fail are skipped.
+- A URL added disabled is saved without loading it, so none of its code runs.
 - Changes take effect on the next page load: remotes load once, and a loaded remote can't be unloaded.
 - Removing an entry leaves the Plugin's config items in place.
 

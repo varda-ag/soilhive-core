@@ -220,6 +220,13 @@ export const toAbsoluteUrl = (url: string): string | undefined => {
 
 const MAP_INFO_CARD_EXPOSE = 'mapInfoCard';
 
+export type LoadedPluginId = Pick<RemotePlugin, 'pluginId' | 'name'>;
+
+// Every module that loaded in this tab, by absolute url, kept or not after the checks that follow loading
+const loadedPluginIds = new Map<string, LoadedPluginId>();
+
+export const getLoadedPluginId = (url: string): LoadedPluginId | undefined => loadedPluginIds.get(toAbsoluteUrl(url) ?? url);
+
 // A remote that failed to load still resolves (to fallbackPlugin's placeholder object above)
 // rather than rejecting, so a failure is only detectable via failedRemoteUrls.
 async function loadRemoteModule(id: string): Promise<RemotePlugin | null> {
@@ -273,6 +280,7 @@ async function loadRemotes(configs: Plugin[]): Promise<{ loaded: RemotePlugin[];
       return;
     }
     loadedUrls.add(url);
+    if (module.pluginId) loadedPluginIds.set(toAbsoluteUrl(url) ?? url, { pluginId: module.pluginId, name: module.name });
     // Copied rather than mutated: a loaded module is an ES module namespace,
     // which is not extensible. Any truthy value gates, so a malformed flag
     // fails closed. remoteUrl and MapInfoCard come last so a module can't supply its own.

@@ -27,7 +27,9 @@ Each row on the **Plugins** page is a plugin's address and two switches:
 - **Enabled**: whether SoilHive loads the plugin.
 - **Login required**: only signed-in users can open it. A plugin that needs login itself always requires it.
 
-SoilHive adds a plugin, or turns one back on, only if it loads from that address there and then, in your browser, with every required export and a `pluginId` no other enabled plugin uses. So start the plugin first. If it doesn't load, the page says why.
+SoilHive turns a plugin on, whether you add it enabled or switch it on later, only if it loads from that address there and then, in your browser, with every required export and a `pluginId` no other enabled plugin uses. So start the plugin first. If it doesn't load, the page says why. A plugin added turned off is saved without loading it.
+
+Turning a plugin on runs its code in your browser, signed in as you, and then in every visitor's. Only add addresses you trust.
 
 Removing a plugin keeps the settings it saved, so they are back if you connect it again.
 

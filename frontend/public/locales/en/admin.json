@@ -681,6 +681,10 @@
             "title": "No plugins yet",
             "message": "Click “Add plugin” to connect your first one."
         },
+        "load_error": {
+            "title": "Plugins couldn't be loaded",
+            "message": "Reload the page to try again."
+        },
         "add_dialog": {
             "title": "Add plugin",
             "url_label": "URL",
@@ -690,6 +694,7 @@
             "enabled_description": "Make this plugin available on the platform.",
             "login_required_label": "Login required",
             "login_required_description": "Only logged-in users can open this plugin. Plugins that need login themselves always require it.",
+            "trust_warning": "When Enable is on, Save runs this URL's code in your browser straight away, signed in as you. Once enabled, it runs for every visitor too. Only add URLs you trust.",
             "cancel": "Cancel",
             "save": "Save"
         },
@@ -711,7 +716,18 @@
             "updated": "Plugin updated",
             "removed": "Plugin removed",
             "reload": "Reload the page to see the change here.",
-            "not_enabled": "Plugin not enabled"
+            "not_enabled": "Plugin not enabled",
+            "unexpected": "Something went wrong"
+        }
+    },
+    "settings_save": {
+        "not_writable": {
+            "title": "Not saved",
+            "message": "Your account can't change this deployment's settings."
+        },
+        "not_loaded": {
+            "title": "Not saved",
+            "message": "Settings haven't loaded. Reload the page and try again."
         }
     },
     "user_requests": {

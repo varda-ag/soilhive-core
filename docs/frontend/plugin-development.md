@@ -250,6 +250,8 @@ const Page: React.FC<{ context: PluginContext }> = ({ context }) => {
 export { pluginId, name, route, type, Page };
 ```
 
+`saveConfig` rejects, without a request, until the config's `GET` has answered (a `404` counts): saving a config you never read would overwrite it.
+
 #### Config ownership and sharing
 
 A `plugin:{pluginId}:{id}` config isn't shared by every user of your plugin by default: only the first `saveConfig` call to a fresh id claims it, granting `write` (which implies `read`) to that one caller only. Every other user gets `403` on both `saveConfig` and the config's `GET`, until someone with access grants them capabilities explicitly.

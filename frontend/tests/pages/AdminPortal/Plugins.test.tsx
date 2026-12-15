@@ -5,19 +5,21 @@ import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { Plugins } from 'pages/AdminPortal/Plugins/Plugins';
 import useTheme from 'hooks/useTheme';
-import useRemotes from 'hooks/useRemotes';
 import useNotifications from 'hooks/useNotifications';
-import { checkRemote } from 'utilities/moduleFederation';
+import { ConfigNotWritableError } from 'hooks/useConfig';
+import { checkRemote, type RemoteCheck } from 'utilities/moduleFederation';
 import { PluginType, type Plugin, type RemotePlugin } from 'types/plugins';
 
 // The real react-i18next, so the refusals show their plugin ids and names
 jest.unmock('react-i18next');
 
 jest.mock('hooks/useTheme', () => ({ __esModule: true, default: jest.fn() }));
-jest.mock('hooks/useRemotes', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('hooks/useNotifications', () => ({ __esModule: true, default: jest.fn() }));
+// Stands in for the tab's record of every module that loaded, by url
+const mockLoadedIds = new Map<string, { pluginId: string; name: string }>();
 jest.mock('utilities/moduleFederation', () => ({
   checkRemote: jest.fn(),
+  getLoadedPluginId: (url: string) => mockLoadedIds.get(url),
   toAbsoluteUrl: (url: string) => new URL(url, window.location.href).href,
 }));
 
@@ -76,8 +78,24 @@ const remote = (pluginId: string, name: string, remoteUrl: string): RemotePlugin
 
 const savePlugins = jest.fn();
 const showNotification = jest.fn();
-const mockTheme = (plugins: Plugin[] | undefined) => (useTheme as jest.Mock).mockReturnValue({ themeConfig: { plugins }, savePlugins });
-const mockLoaded = (plugins: RemotePlugin[]) => (useRemotes as jest.Mock).mockReturnValue({ plugins, isLoadingRemotes: false });
+const mockTheme = (plugins: Plugin[] | undefined, state: { isLoadingThemeConfig?: boolean; isThemeConfigError?: boolean } = {}) =>
+  (useTheme as jest.Mock).mockReturnValue({
+    themeConfig: { plugins },
+    isLoadingThemeConfig: false,
+    isThemeConfigError: false,
+    ...state,
+    savePlugins,
+  });
+// Loaded in this tab before the page opened
+const mockLoaded = (plugins: RemotePlugin[]) =>
+  plugins.forEach(({ remoteUrl, pluginId, name }) => mockLoadedIds.set(remoteUrl!, { pluginId, name }));
+// checkRemote answers by url, a url not listed failing, and records what loads as the real one does
+const mockChecks = (results: Record<string, RemoteCheck>) =>
+  (checkRemote as jest.Mock).mockImplementation(async (url: string) => {
+    const result = results[url] ?? { status: 'failed' };
+    if (result.status === 'loaded') mockLoadedIds.set(url, { pluginId: result.plugin.pluginId, name: result.plugin.name });
+    return result;
+  });
 
 const urlField = () => screen.getByPlaceholderText('https://plugins.example.com/my-plugin/mf-manifest.json');
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
@@ -101,6 +119,7 @@ describe('Plugins', () => {
   });
 
   beforeEach(() => {
+    mockLoadedIds.clear();
     mockTheme([connection(DASHBOARDS), connection(ZONES, { enabled: false, mustBeLoggedIn: true })]);
     mockLoaded([remote('dashboards', 'Dashboards', DASHBOARDS)]);
     (useNotifications as jest.Mock).mockReturnValue({ showNotification });
@@ -117,6 +136,26 @@ describe('Plugins', () => {
 
     expect(screen.getByTestId('sh-plugins-empty')).toHaveTextContent('No plugins yet');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('shows a loader, and takes no change, while the list loads', () => {
+    mockTheme(undefined, { isLoadingThemeConfig: true });
+    render(<Plugins />);
+
+    expect(screen.getByTestId('sh-plugins-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('sh-plugins-empty')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add plugin/ })).toBeDisabled();
+  });
+
+  it('says the list could not be loaded, rather than that there is none, and takes no change', () => {
+    mockTheme([], { isThemeConfigError: true });
+    render(<Plugins />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Plugins couldn't be loaded");
+    expect(screen.getByRole('alert')).toHaveTextContent('Reload the page to try again.');
+    expect(screen.queryByTestId('sh-plugins-empty')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add plugin/ })).toBeDisabled();
   });
 
   it('lists each connection in its order, with its two switches', () => {
@@ -139,8 +178,17 @@ describe('Plugins', () => {
   });
 
   describe('adding a plugin', () => {
+    it('warns that the URL runs its code in this browser, and to add only trusted URLs', () => {
+      render(<Plugins />);
+      openAddDialog();
+
+      expect(screen.getByTestId('dialog-content')).toHaveTextContent(
+        "When Enable is on, Save runs this URL's code in your browser straight away, signed in as you. Once enabled, it runs for every visitor too. Only add URLs you trust.",
+      );
+    });
+
     it('saves it at the end of the list once it loads, enabled and open to everyone unless switched', async () => {
-      (checkRemote as jest.Mock).mockResolvedValue({ status: 'loaded', plugin: remote('new', 'New', NEW) });
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('new', 'New', NEW) } });
       render(<Plugins />);
       openAddDialog();
 
@@ -190,7 +238,7 @@ describe('Plugins', () => {
         'Plugin id "dashboards" is already used by "Dashboards".',
       ],
     ])('refuses a plugin %s, saying why under the field', async (_label, result, message) => {
-      (checkRemote as jest.Mock).mockResolvedValue(result);
+      mockChecks({ [NEW]: result as RemoteCheck });
       render(<Plugins />);
       openAddDialog();
 
@@ -207,7 +255,7 @@ describe('Plugins', () => {
 
     it('takes an id that only a disabled plugin has', async () => {
       mockTheme([connection(DASHBOARDS, { enabled: false })]);
-      (checkRemote as jest.Mock).mockResolvedValue({ status: 'loaded', plugin: remote('dashboards', 'Dashboards copy', NEW) });
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('dashboards', 'Dashboards copy', NEW) } });
       render(<Plugins />);
       openAddDialog();
 
@@ -217,9 +265,38 @@ describe('Plugins', () => {
       expect(savePlugins).toHaveBeenCalledWith([connection(DASHBOARDS, { enabled: false }), connection(NEW)]);
     });
 
-    it('keeps the dialog open when the save fails', async () => {
-      (checkRemote as jest.Mock).mockResolvedValue({ status: 'loaded', plugin: remote('new', 'New', NEW) });
-      savePlugins.mockRejectedValue(new Error('Forbidden'));
+    it('adds one turned off without loading it, so no id is checked against the enabled ones', async () => {
+      render(<Plugins />);
+      openAddDialog();
+
+      typeUrl(NEW);
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Enable' }));
+      await save();
+
+      expect(checkRemote).not.toHaveBeenCalled();
+      expect(savePlugins).toHaveBeenCalledWith([
+        connection(DASHBOARDS),
+        connection(ZONES, { enabled: false, mustBeLoggedIn: true }),
+        connection(NEW, { enabled: false }),
+      ]);
+      expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Plugin added', type: 'success' }));
+    });
+
+    it('still refuses a URL already in the list when turned off', async () => {
+      render(<Plugins />);
+      openAddDialog();
+
+      typeUrl(DASHBOARDS);
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Enable' }));
+      await save();
+
+      expect(screen.getByText('This URL is already in the list.')).toBeInTheDocument();
+      expect(savePlugins).not.toHaveBeenCalled();
+    });
+
+    it('keeps the dialog open when the request fails, leaving the request to report it', async () => {
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('new', 'New', NEW) } });
+      savePlugins.mockRejectedValue({ status: 403, message: 'Forbidden' });
       render(<Plugins />);
       openAddDialog();
 
@@ -228,6 +305,34 @@ describe('Plugins', () => {
 
       expect(screen.getByTestId('mock-dialog')).toBeInTheDocument();
       expect(showNotification).not.toHaveBeenCalled();
+    });
+
+    it('leaves a refused theme save to the theme, which reports it', async () => {
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('new', 'New', NEW) } });
+      savePlugins.mockRejectedValue(new ConfigNotWritableError('theme'));
+      render(<Plugins />);
+      openAddDialog();
+
+      typeUrl(NEW);
+      await save();
+
+      expect(screen.getByTestId('mock-dialog')).toBeInTheDocument();
+      expect(showNotification).not.toHaveBeenCalled();
+    });
+
+    it('reports any other error, keeping the dialog open', async () => {
+      (checkRemote as jest.Mock).mockRejectedValue(new Error('Invalid entry'));
+      render(<Plugins />);
+      openAddDialog();
+
+      typeUrl(NEW);
+      await save();
+
+      expect(screen.getByTestId('mock-dialog')).toHaveAttribute('data-loading', 'false');
+      expect(showNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Something went wrong', message: 'Invalid entry', type: 'error' }),
+      );
+      expect(savePlugins).not.toHaveBeenCalled();
     });
   });
 
@@ -252,7 +357,7 @@ describe('Plugins', () => {
     });
 
     it('stays off and says why when the plugin does not load', async () => {
-      (checkRemote as jest.Mock).mockResolvedValue({ status: 'failed' });
+      mockChecks({});
       render(<Plugins />);
 
       await act(async () => fireEvent.click(enabledSwitch(ZONES)));
@@ -268,18 +373,18 @@ describe('Plugins', () => {
       );
     });
 
-    it("refuses the id of a plugin added on this page, which the app hasn't loaded", async () => {
+    it('refuses the id of a plugin added on this page, also after leaving the page and coming back', async () => {
       mockTheme([connection(ZONES, { enabled: false })]);
-      mockLoaded([]);
-      (checkRemote as jest.Mock).mockResolvedValue({ status: 'loaded', plugin: remote('zones', 'Zones', NEW) });
-      const { rerender } = render(<Plugins />);
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('zones', 'Zones', NEW) } });
+      const { unmount } = render(<Plugins />);
       openAddDialog();
       typeUrl(NEW);
       await save();
+      unmount();
 
       mockTheme([connection(ZONES, { enabled: false }), connection(NEW)]);
-      rerender(<Plugins />);
-      (checkRemote as jest.Mock).mockResolvedValue({ status: 'loaded', plugin: remote('zones', 'Zones again', ZONES) });
+      render(<Plugins />);
+      mockChecks({ [ZONES]: { status: 'loaded', plugin: remote('zones', 'Zones again', ZONES) } });
       savePlugins.mockClear();
       await act(async () => fireEvent.click(enabledSwitch(ZONES)));
 
@@ -287,6 +392,35 @@ describe('Plugins', () => {
       expect(showNotification).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Plugin not enabled', message: 'Plugin id "zones" is already used by "Zones".' }),
       );
+    });
+
+    it('loads an enabled plugin not loaded in this tab yet, and refuses its id', async () => {
+      // DASHBOARDS failed to load when the page opened, and is up again
+      mockLoadedIds.clear();
+      mockChecks({
+        [ZONES]: { status: 'loaded', plugin: remote('dashboards', 'Zones', ZONES) },
+        [DASHBOARDS]: { status: 'loaded', plugin: remote('dashboards', 'Dashboards', DASHBOARDS) },
+      });
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(enabledSwitch(ZONES)));
+
+      expect(checkRemote).toHaveBeenCalledWith(DASHBOARDS);
+      expect(savePlugins).not.toHaveBeenCalled();
+      expect(showNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Plugin not enabled', message: 'Plugin id "dashboards" is already used by "Dashboards".' }),
+      );
+    });
+
+    it('skips an enabled plugin that still does not load', async () => {
+      mockLoadedIds.clear();
+      mockChecks({ [ZONES]: { status: 'loaded', plugin: remote('dashboards', 'Zones', ZONES) } });
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(enabledSwitch(ZONES)));
+
+      expect(checkRemote).toHaveBeenCalledWith(DASHBOARDS);
+      expect(savePlugins).toHaveBeenCalledWith([connection(DASHBOARDS), connection(ZONES, { mustBeLoggedIn: true })]);
     });
 
     it('turns a plugin off without loading it', async () => {
@@ -301,14 +435,28 @@ describe('Plugins', () => {
       ]);
     });
 
-    it('goes back when the save fails', async () => {
-      savePlugins.mockRejectedValue(new Error('Forbidden'));
+    it('goes back when the request fails, leaving the request to report it', async () => {
+      savePlugins.mockRejectedValue({ status: 403, message: 'Forbidden' });
       render(<Plugins />);
 
       await act(async () => fireEvent.click(enabledSwitch(DASHBOARDS)));
 
       expect(enabledSwitch(DASHBOARDS)).toBeChecked();
       expect(enabledSwitch(DASHBOARDS)).toBeEnabled();
+      expect(showNotification).not.toHaveBeenCalled();
+    });
+
+    it('goes back and reports any other error', async () => {
+      (checkRemote as jest.Mock).mockRejectedValue(new Error('Invalid entry'));
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(enabledSwitch(ZONES)));
+
+      expect(enabledSwitch(ZONES)).not.toBeChecked();
+      expect(enabledSwitch(ZONES)).toBeEnabled();
+      expect(showNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Something went wrong', message: 'Invalid entry', type: 'error' }),
+      );
     });
   });
 
@@ -339,6 +487,17 @@ describe('Plugins', () => {
       expect(savePlugins).toHaveBeenCalledWith([connection(ZONES, { enabled: false, mustBeLoggedIn: true })]);
       expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Plugin removed', type: 'success' }));
       expect(screen.queryByTestId('mock-dialog')).not.toBeInTheDocument();
+    });
+
+    it('reports an error that is not a request error, keeping the dialog open', async () => {
+      savePlugins.mockRejectedValue(new Error('Boom'));
+      render(<Plugins />);
+
+      fireEvent.click(screen.getByRole('button', { name: `Remove ${DASHBOARDS}` }));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Remove' })));
+
+      expect(screen.getByTestId('mock-dialog')).toHaveAttribute('data-header', 'Remove plugin');
+      expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Something went wrong', message: 'Boom' }));
     });
 
     it('saves nothing when cancelled', () => {

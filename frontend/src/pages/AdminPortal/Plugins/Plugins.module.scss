@@ -35,6 +35,11 @@
   line-height: 135%;
 }
 
+.Loading {
+  position: relative;
+  min-height: 10rem;
+}
+
 .Empty {
   display: flex;
   flex-direction: column;

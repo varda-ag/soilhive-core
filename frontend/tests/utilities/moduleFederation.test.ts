@@ -12,6 +12,7 @@ jest.mock('@module-federation/enhanced/runtime', () => ({
 
 import {
   checkRemote,
+  getLoadedPluginId,
   isNewTabModule,
   isSinglePageModule,
   loadRemotes,
@@ -358,5 +359,42 @@ describe('checkRemote', () => {
     await expect(checkRemote(url)).resolves.toMatchObject({ status: 'loaded' });
 
     expect(registerRemotes.mock.calls.some(([, options]) => options?.force)).toBe(false);
+  });
+});
+
+describe('getLoadedPluginId', () => {
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] });
+
+  beforeEach(() => {
+    loadRemote.mockReset();
+  });
+
+  // The ones the app drops after loading still hold their id: missing fields, a taken id, or sign-in on a deployment without it
+  it('knows every module that loaded in this tab, by absolute url, whatever happens to it after', async () => {
+    loadRemote.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('first') ? singlePage : { ...singlePage, name: 'Second', route: undefined }),
+    );
+
+    await loadRemotes([toConfig('/record/first/mf-manifest.json'), toConfig('https://record-second.example/mf-manifest.json')]);
+
+    expect(getLoadedPluginId(`${window.location.origin}/record/first/mf-manifest.json`)).toEqual({ pluginId: 'single', name: 'single' });
+    expect(getLoadedPluginId('/record/first/mf-manifest.json')).toEqual({ pluginId: 'single', name: 'single' });
+    expect(getLoadedPluginId('https://record-second.example/mf-manifest.json')).toEqual({ pluginId: 'single', name: 'Second' });
+  });
+
+  it('knows a module checked by checkRemote, and none that failed or has no id', async () => {
+    loadRemote.mockImplementation((url: string) =>
+      url.includes('down')
+        ? Promise.reject(new Error('network error'))
+        : Promise.resolve(url.includes('noid') ? { ...newTab, pluginId: '' } : newTab),
+    );
+
+    await checkRemote('https://record-checked.example/mf-manifest.json');
+    await checkRemote('https://record-down.example/mf-manifest.json');
+    await checkRemote('https://record-noid.example/mf-manifest.json');
+
+    expect(getLoadedPluginId('https://record-checked.example/mf-manifest.json')).toEqual({ pluginId: 'tab', name: 'tab' });
+    expect(getLoadedPluginId('https://record-down.example/mf-manifest.json')).toBeUndefined();
+    expect(getLoadedPluginId('https://record-noid.example/mf-manifest.json')).toBeUndefined();
   });
 });

@@ -1,8 +1,9 @@
 import { renderHook, act } from '@testing-library/react';
 import { useIngestionStatus } from 'hooks/useIngestionStatus';
-import useConfig from 'hooks/useConfig';
+import useConfig, { ConfigNotLoadedError, ConfigNotWritableError } from 'hooks/useConfig';
 
 jest.mock('hooks/useConfig', () => ({
+  ...jest.requireActual('hooks/useConfig'),
   __esModule: true,
   default: jest.fn(),
 }));
@@ -56,6 +57,30 @@ describe('useIngestionStatus', () => {
         await result.current.updateFurthestStep('my-dataset', 'soil-data');
       });
       expect(mockSaveConfig).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a save that fails', () => {
+    it.each([
+      ['the user cannot write it', new ConfigNotWritableError('ingestion-status')],
+      ['the config did not load', new ConfigNotLoadedError('ingestion-status')],
+    ])('is ignored when %s: progress is best effort', async (_, error) => {
+      mockSaveConfig.mockRejectedValue(error);
+      const { result } = setup({ 'my-dataset': { furthestStep: 'mappings' } });
+
+      await act(async () => {
+        await expect(result.current.updateFurthestStep('my-dataset', 'preview')).resolves.toBeUndefined();
+        await expect(result.current.clearDatasetStatus('my-dataset')).resolves.toBeUndefined();
+      });
+    });
+
+    it('rejects on a failed request', async () => {
+      mockSaveConfig.mockRejectedValue({ status: 500 });
+      const { result } = setup({ 'my-dataset': { furthestStep: 'mappings' } });
+
+      await act(async () => {
+        await expect(result.current.clearDatasetStatus('my-dataset')).rejects.toEqual({ status: 500 });
+      });
     });
   });
 

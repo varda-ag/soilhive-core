@@ -494,7 +494,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Plugin** has at most one **Plugin Backend**, and names the address of its own calls to it; a **Plugin token** for it is accepted only by that Plugin's backend and, for reads, by the core
 - A **Plugin token** reads as its **Signed-in user**'s **Subject** and never writes — what a **Plugin Backend** may read is what the user may read, minus whatever only the external endpoint knows and the few reads that refuse Plugin tokens
 - A **Plugin** reaches a deployment only through a **Plugin Connection**, at most one per address. Removing the connection leaves the Plugin's config items in place, back in use once the same Plugin is connected again
-- A **Plugin Connection** is added, or enabled, only if its **Plugin** loads from it at that moment
+- A **Plugin Connection** is enabled, whether added enabled or turned on later, only if its **Plugin** loads from it at that moment; a disabled one is added unchecked
 - A **Plugin** requires a **Signed-in user** if it says so itself (`requiresAuth`) or if its **Plugin Connection** says so (`mustBeLoggedIn`); neither can lift the other's requirement
 - A **Plugin** that requires a **Signed-in user** keeps its menu entry for an anonymous visitor, and opening it asks them to sign in rather than showing the Plugin or sending them elsewhere; on a deployment with no identity system it is not available at all, menu entry and address included
 - A new-tab **Plugin** is never gated on a **Signed-in user**, whatever its flags say: its page is outside the host, so it is listed and opens for everyone, on every deployment

@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import PlusIcon from 'assets/icons/small-plus-icon.svg?react';
 import PlugIcon from 'assets/icons/plug-icon.svg?react';
-import { Button } from 'components/UI';
+import { Button, Loader } from 'components/UI';
 import { AddPluginDialog } from 'components/AdminPortal/AddPluginDialog/AddPluginDialog';
 import { PluginsTable } from 'components/AdminPortal/PluginsTable/PluginsTable';
 import { RemovePluginDialog } from 'components/AdminPortal/RemovePluginDialog/RemovePluginDialog';
@@ -16,7 +16,8 @@ const PLUGINS_DOCS_URL = 'https://github.com/varda-ag/soilhive-core/blob/main/do
 // The Plugin Connections of this deployment. Changes take effect on the next page load: remotes load once.
 export function Plugins() {
   const { t } = useTranslation('admin');
-  const { connections, isBusy, add, setEnabled, setLoginRequired, remove, describeRefusal } = usePluginConnections();
+  const { connections, isLoading, isLoadError, isBusy, add, setEnabled, setLoginRequired, remove, describeRefusal } =
+    usePluginConnections();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [urlToRemove, setUrlToRemove] = useState<string | null>(null);
 
@@ -26,7 +27,7 @@ export function Plugins() {
       await remove(urlToRemove);
       setUrlToRemove(null);
     } catch {
-      // Already reported: the failed request shows its own error notification, and the dialog stays open
+      // Already reported by usePluginConnections, and the dialog stays open
     }
   };
 
@@ -45,12 +46,21 @@ export function Plugins() {
             </p>
             <p className={styles.Description}>{t('plugins.reload_note')}</p>
           </div>
-          <Button isDisabled={isBusy} onClick={() => setIsAddOpen(true)}>
+          <Button isDisabled={isBusy || isLoading || isLoadError} onClick={() => setIsAddOpen(true)}>
             <PlusIcon /> {t('plugins.add_button')}
           </Button>
         </div>
 
-        {connections.length > 0 ? (
+        {isLoading ? (
+          <div className={styles.Loading} data-testid="sh-plugins-loading">
+            <Loader transparent />
+          </div>
+        ) : isLoadError ? (
+          <div className={styles.Empty} role="alert" data-testid="sh-plugins-load-error">
+            <p className={styles.EmptyTitle}>{t('plugins.load_error.title')}</p>
+            <p className={styles.EmptyMessage}>{t('plugins.load_error.message')}</p>
+          </div>
+        ) : connections.length > 0 ? (
           <PluginsTable
             connections={connections}
             isBusy={isBusy}

@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Dialog } from 'components/Dialog/Dialog';
-import { TextInput, ToggleButton } from 'components/UI';
+import { FormMessage, TextInput, ToggleButton } from 'components/UI';
 import type { ConnectionRefusal, NewConnection } from 'hooks/usePluginConnections';
 
 import styles from './AddPluginDialog.module.scss';
@@ -40,7 +40,7 @@ function SwitchRow({
   );
 }
 
-// Saves a new Plugin Connection only once its Plugin loads from the URL; otherwise says why under the field
+// Saves a new Plugin Connection, enabled only once its Plugin loads from the URL; otherwise says why under the field
 export function AddPluginDialog({ onAdd, describeRefusal, onClose }: Props) {
   const { t } = useTranslation('admin');
   const [url, setUrl] = useState('');
@@ -59,7 +59,7 @@ export function AddPluginDialog({ onAdd, describeRefusal, onClose }: Props) {
       }
       onClose();
     } catch {
-      // Already reported: the failed request shows its own error notification, and the dialog stays open
+      // Already reported by usePluginConnections, and the dialog stays open
     } finally {
       setIsSaving(false);
     }
@@ -92,6 +92,7 @@ export function AddPluginDialog({ onAdd, describeRefusal, onClose }: Props) {
           setError(null);
         }}
       />
+      <FormMessage type="warning" withBackground message={t('plugins.add_dialog.trust_warning')} />
       <div className={styles.Switches}>
         <SwitchRow
           label={t('plugins.add_dialog.enabled_label')}
