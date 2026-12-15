@@ -109,11 +109,11 @@ The access token the platform issues itself to a person who signs in with a pass
 _Avoid_: Self-signed token (also covers the platform's internal and download tokens, which are never published), login token (an OIDC sign-in yields a token too, issued by the identity provider), internal token
 
 **Plugin token**:
-A short-lived token the platform issues, in every mode with sign-in, for one **Plugin** and one **Signed-in user**: the host sends it to that Plugin's **Plugin Backend** instead of the user's own token. It names the Plugin as its audience and the user's **Subject** as its `sub`, and expires within minutes. The core accepts it only to read, as that Subject, and never as a **Privileged caller** unless the deployment lists the Plugin; its key is published apart from the **Password-grant token**'s, so no Plugin Backend can accept a user's own token.
+A short-lived token the platform issues, in every mode with sign-in, for one **Plugin** and one **Signed-in user**: the host sends it to that Plugin's **Plugin Backend** instead of the user's own token. It names the Plugin as its audience and the user's **Subject** as its `sub`, and expires within minutes. Never issued for a **Restricted** Plugin to a user it does not admit. The core accepts it only to read, as that Subject, and never as a **Privileged caller** unless the deployment lists the Plugin; its key is published apart from the **Password-grant token**'s, so no Plugin Backend can accept a user's own token.
 _Avoid_: Plugin JWT, core token, exchange token, plugin key (the key that signs it)
 
 **Entitlement**:
-A **Capability** (`preview`, `download`, `obfuscate_as_points`, `obfuscate_as_polygons`, `read`, `write`) granted to one **Subject** or to `everyone`, over one of two scopes: a Dataset, or a config item (`PUT /configs/{configId}`, keyed by its freeform id rather than a slug). Consulted only for private Datasets — a public Dataset needs none; a config item has no Visibility and is always consulted. Datasets draw from two independent sources: rows held locally, and an external entitlements endpoint reachable only while the caller's own raw token exists, never with a **Plugin token** — config items are local-only, the external endpoint has no notion of them. Entitlements are the access axis; **Visibility** is the attribute axis (Datasets only), and neither substitutes for the other. Whoever first saves a plugin-owned (`plugin:{pluginId}:{id}`) config item, a **Privileged caller** included, gains `write` on it — never on a Dataset (see ADR 0035). A Dataset Entitlement's lifetime is bound to the Dataset's *data*, not its record: it survives an **Archive** and is destroyed by a **Purge**, and only the locally held rows are, since the external endpoint's answers are outside the system's reach. Reading a config item of the `dashboards` **Config Kind** also needs `preview` on each private Dataset in its `datasets` list, and each of those Datasets must exist for the caller (ADR-0079); the refusal names only the Datasets that take **Access Requests**.
+A **Capability** (`preview`, `download`, `obfuscate_as_points`, `obfuscate_as_polygons`, `read`, `write`) granted to one **Subject** or to `everyone`, over one of three scopes: a Dataset, a config item (`PUT /configs/{configId}`, keyed by its freeform id rather than a slug), or a **Plugin** (keyed by its pluginId). Consulted only for private Datasets — a public Dataset needs none; a config item has no Visibility and is always consulted; a Plugin's are consulted by the Plugin itself, and by the core only when it issues a **Plugin token**. Datasets draw from two independent sources: rows held locally, and an external entitlements endpoint reachable only while the caller's own raw token exists, never with a **Plugin token** — config items and Plugins are local-only, the external endpoint has no notion of them. Entitlements are the access axis; **Visibility** is the attribute axis (Datasets only), and neither substitutes for the other. Whoever first saves a plugin-owned (`plugin:{pluginId}:{id}`) config item, a **Privileged caller** included, gains `write` on it — never on a Dataset (see ADR 0035). A Dataset Entitlement's lifetime is bound to the Dataset's *data*, not its record: it survives an **Archive** and is destroyed by a **Purge**, and only the locally held rows are, since the external endpoint's answers are outside the system's reach. Reading a config item of the `dashboards` **Config Kind** also needs `preview` on each private Dataset in its `datasets` list, and each of those Datasets must exist for the caller (ADR-0079); the refusal names only the Datasets that take **Access Requests**.
 _Avoid_: Permission, access right, grant, role
 
 **Invite**:
@@ -357,7 +357,7 @@ The end of an **Attempt** because the worker running it went away (crash, OOM ki
 _Avoid_: Pod crash (one cause of several), heartbeat timeout (how one is noticed), failure
 
 **Privileged caller**:
-A caller acting under an internal-request, data-admin or super-admin token scope — the single notion of privilege in the system, bypassing both the **Entitlement** checks and the **Published** requirement. It does not bypass **Export Limits** unless administrators are exempted from them. Not an **Entitlement** and not a **Subject** attribute: privilege comes from the token's scopes, while Entitlements are keyed by Subject. A **Plugin token** is never one, whatever its user's scopes, unless the deployment lists its Plugin, and never with internal-request.
+A caller acting under an internal-request, data-admin or super-admin token scope — the single notion of privilege in the system, bypassing both the **Entitlement** checks and the **Published** requirement. No privilege bypasses a **Plugin**'s own Entitlements. It does not bypass **Export Limits** unless administrators are exempted from them. Not an **Entitlement** and not a **Subject** attribute: privilege comes from the token's scopes, while Entitlements are keyed by Subject. A **Plugin token** is never one, whatever its user's scopes, unless the deployment lists its Plugin, and never with internal-request.
 _Avoid_: Admin (ambiguous across the three scopes, and "data admin" also names the human role that curates Datasets), role, superuser, owner
 
 **Archive**:
@@ -389,7 +389,7 @@ The HTTP API that a **Plugin**'s own deployment may serve next to its remote. Th
 _Avoid_: Plugin API (the client for it that the **Plugin Context** hands out, `usePluginApi`), plugin server
 
 **Remote Plugin** (`RemotePlugin`):
-The metadata a Plugin exposes describing how the host should mount it: its `PluginType` (`single-page`, `new-tab`, or `map-info-card`), whether it gets a menu item, its route, and its `Page` component. Defined in the host's `src/types/plugins.ts`, not in `frontend-plugin-types`. The Plugin-to-host half of the contract — the mirror image of Plugin Context, not an overlapping concept.
+The metadata a Plugin exposes describing how the host should mount it: its `PluginType` (`single-page`, `new-tab`, or `map-info-card`), whether it gets a menu item, its route, its `Page` component, and whether it checks access (see **Restricted**). Defined in the host's `src/types/plugins.ts`, not in `frontend-plugin-types`. The Plugin-to-host half of the contract — the mirror image of Plugin Context, not an overlapping concept.
 _Avoid_: Plugin (too generic when the mounting metadata specifically is meant), plugin config
 
 **Config item**:
@@ -399,6 +399,10 @@ _Avoid_: Config bare (see Flagged ambiguities), setting, preference
 **Plugin Namespace**:
 The `plugin:{pluginId}:` prefix that marks a config item as owned by one **Plugin**; a config id without it belongs to the host.
 _Avoid_: Plugin prefix
+
+**Restricted** (of a **Plugin**):
+A Plugin that only the **Subjects** holding an **Entitlement** on it may use. Only a **Privileged caller** restricts a Plugin or opens it again; it stays Restricted, even with no Subject left, until one does, and opening it removes every Entitlement on it. Follows the Plugin's pluginId, not its **Plugin Connection**. Only a Plugin that says it checks access can be Restricted, and never a new-tab one, whose page is outside the host.
+_Avoid_: Private (a Dataset's **Visibility**), ACL
 
 **Config Kind**:
 What a config item represents, carried as a `{kind}:` prefix on its id right after the **Plugin Namespace**, if any (`plugin:{pluginId}:dashboards:{id}`); `dashboards` is the only kind today.
@@ -453,7 +457,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A Soil Index **Run** keeps only the **Scored Geometries** whose year overlaps its **Filter**'s sampling dates, and records those dates, since the Filter may not outlive it; the Filter's other criteria never apply to scores
 - On a map, a **Year Window** groups **Scored Geometries** and never merges them across years: a location scored in three years of one window appears three times, once per score
 - On a map zoomed out past where a Run's **Scored Geometries** can be drawn one by one, those of the same year are summarised per grid cell (mean, extremes, count) rather than drawn; the summary never spans two years
-- An **Entitlement** grants one **Capability** over one **Dataset** or config item to one **Subject** (or to `everyone`); a Subject's effective Entitlements are the union of its own and `everyone`'s
+- An **Entitlement** grants one **Capability** over one **Dataset**, config item or **Plugin** to one **Subject** (or to `everyone`); a Subject's effective Entitlements are the union of its own and `everyone`'s
 - A **Dataset** named by any slug it has ever held is the same Dataset to every **Entitlement** check and every read of its data: an old slug never needs less than the current one, and reaches no less
 - A **File** with a **Dataset File Mapping** is never the source of **Aggregation Units**: it holds that Dataset's data, which no **Entitlement** check would then cover
 - Every caller is either a person or a **Machine caller**, and the kind decides which claim supplies its **Subject**; the kind is independent of whether the caller is **Privileged**, and a caller of unknown kind is treated as a person
@@ -492,6 +496,12 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Plugin** requires a **Signed-in user** if it says so itself (`requiresAuth`) or if the deployment's config for it says so (`mustBeLoggedIn`); neither can lift the other's requirement
 - A **Plugin** that requires a **Signed-in user** keeps its menu entry for an anonymous visitor, and opening it asks them to sign in rather than showing the Plugin or sending them elsewhere; on a deployment with no identity system it is not available at all, menu entry and address included
 - A new-tab **Plugin** is never gated on a **Signed-in user**, whatever its flags say: its page is outside the host, so it is listed and opens for everyone, on every deployment
+- A **Plugin**'s menu entry and page never depend on its own **Entitlements**: the host shows them as for any Plugin, and the Plugin asks the core whether its caller may use it and decides what to show. They follow its pluginId, not its **Plugin Connection**, so they outlive the connection like its config items
+- A **Plugin** that is not **Restricted** is open to everyone its sign-in rules let in. A Restricted one admits only the **Subjects** holding an **Entitlement** on it, and nobody when none do: losing the last of them, by an admin or by an account deletion, never opens it
+- While a **Plugin** is **Restricted**, its **Plugin Connection** requires login, whatever the Plugin says itself
+- An **Entitlement** on a **Plugin** is only ever `read`, and only a **Privileged caller** grants or removes one
+- A **Plugin**'s Entitlements answer the same for its frontend and its **Plugin Backend**: a **Privileged caller** missing from them is refused like anyone else
+- Whether a caller may use a **Plugin** is answered by the core, for signed-out callers too; a **Plugin token** may ask only about its own Plugin
 - A config item has at most one **Config Kind**, and only when a non-empty id follows the `{kind}:` prefix; the **Plugin** chooses it, and the host adds and strips only the **Plugin Namespace**
 - A **Data Request** is attached to at most one plugin config item, fixed at submission, which must already exist; a **Plugin** only ever submits attached Data Requests, and decides itself when each one is destroyed
 - A Soil Index **Run** is attached to at most one plugin config item, fixed at submission, on the same terms as a **Data Request**; attaching protects it from being destroyed, not from being read

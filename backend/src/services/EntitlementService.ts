@@ -222,7 +222,7 @@ export default class EntitlementService {
       // Without this predicate the update rewrites and row-locks the whole table, which a
       // caller running inside a long transaction (the purge) would hold for its duration.
       // Matches the scope's own GIN index (idx_entitlements_data_datasets_gin /
-      // idx_entitlements_data_configs_gin). Unaliased: an UPDATE emits no table alias, so
+      // idx_entitlements_data_configs_gin / idx_entitlements_data_plugins_gin). Unaliased: an UPDATE emits no table alias, so
       // `ent.` would not resolve here.
       .where('data->:scope ?| array[:...slugs]')
       .setParameters({ scope, slugs })
@@ -274,7 +274,8 @@ export default class EntitlementService {
     // Seeded fresh, not with the external result: the merge never writes into an object it was given.
     const merged = emptyEntitlements();
     for (const data of [externalEntitlements, ...rows.map(row => row.data)]) {
-      for (const scope of Object.values(EntitlementScope)) {
+      // Plugin grants stay out of the request's Entitlements: PluginAccessService reads them one Plugin at a time
+      for (const scope of [EntitlementScope.DATASETS, EntitlementScope.CONFIGS]) {
         const target = (merged[scope] ??= grantsMap());
         const scopedData = data[scope] ?? {};
         for (const key in scopedData) {
