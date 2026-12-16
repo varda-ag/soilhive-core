@@ -1,4 +1,4 @@
-// Between the card and the panel or the icon, as FILTER_INFO_GAP in placeFilterInfo.ts leaves room for it
+// Between the card and the icon, as FILTER_INFO_GAP in placeFilterInfo.ts leaves room for it
 $pointer-depth: 0.4375rem;
 $pointer-width: 0.875rem;
 
@@ -44,7 +44,6 @@ $pointer-width: 0.875rem;
   gap: 1rem;
   box-sizing: border-box;
   width: min(20.6875rem, calc(100vw - 1rem));
-  max-height: 22.5rem;
   padding: 1rem 1.5rem;
   border-radius: 0.5rem;
   background-color: var(--color-neutral-white);
@@ -57,7 +56,7 @@ $pointer-width: 0.875rem;
     background-color: var(--color-neutral-white);
   }
 
-  // Beside the panel: the pointer on the card's left edge
+  // Right of the icon: the pointer on the card's left edge
   &.Right::before {
     top: var(--pointer-offset);
     left: -$pointer-depth;
@@ -144,7 +143,7 @@ $pointer-width: 0.875rem;
   color: var(--color-neutral-dark-600);
   overflow-wrap: anywhere;
 
-  // The card shows the focus ring
+  // Focused when the card opens: the open card shows where the focus is
   &:focus {
     outline: none;
   }
@@ -158,7 +157,3 @@ $pointer-width: 0.875rem;
   }
 }
 
-.Card:has(> .Description:focus-visible) {
-  outline: 2px solid var(--color-cta-default-solid);
-  outline-offset: 2px;
-}

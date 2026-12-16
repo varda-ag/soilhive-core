@@ -103,14 +103,6 @@ const SIDE_CLASSES = { right: styles.Right, bottom: styles.Bottom, top: styles.T
 
 const toBox = (rect: DOMRect) => ({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
 
-// The nearest ancestor that scrolls: the filter panel's list, which the card opens beside
-const scrollingAncestorOf = (element: HTMLElement): HTMLElement => {
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) return parent;
-  }
-  return element;
-};
-
 function FilterInfoCard({ id, anchorRef, name, paragraphs, onClose }: CardProps) {
   const { t } = useTranslation('availability');
   const cardRef = useRef<HTMLDivElement>(null);
@@ -128,7 +120,6 @@ function FilterInfoCard({ id, anchorRef, name, paragraphs, onClose }: CardProps)
     setPlacement(
       placeFilterInfo(
         toBox(anchor.getBoundingClientRect()),
-        toBox(scrollingAncestorOf(anchor).getBoundingClientRect()),
         { width: card.offsetWidth, height: card.offsetHeight },
         { width: window.innerWidth, height: window.innerHeight },
       ),
@@ -194,7 +185,8 @@ function FilterInfoCard({ id, anchorRef, name, paragraphs, onClose }: CardProps)
     ? ({
         top: placement.top,
         left: placement.left,
-        maxHeight: `min(22.5rem, ${placement.maxHeight}px)`,
+        // The whole text when the window has room for it, else the description scrolls
+        maxHeight: `${placement.maxHeight}px`,
         '--pointer-offset': `${placement.pointerOffset}px`,
       } as CSSProperties)
     : { top: 0, left: 0, visibility: 'hidden' };

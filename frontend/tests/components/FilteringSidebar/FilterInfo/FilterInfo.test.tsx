@@ -102,10 +102,10 @@ describe('FilterInfo', () => {
     expect(card()).not.toBeInTheDocument();
   });
 
-  it('opens beside the panel, its pointer at the icon', () => {
+  it('opens right of its icon, the pointer at it, level with the title', () => {
     jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.dataset.testid === 'panel') return rect(56, 0, 296, 844);
-      if (this.dataset.testid === 'sh-filter-info-button') return rect(300, 250, 16, 16);
+      if (this.dataset.testid === 'sh-filter-info-button') return rect(300, 250, 24, 24);
       return rect(0, 0, 0, 0);
     });
     jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(331);
@@ -115,8 +115,17 @@ describe('FilterInfo', () => {
     fireEvent.click(infoButton());
 
     expect(card()).toHaveAttribute('data-side', 'right');
-    expect(card()).toHaveStyle({ top: '280px', left: '304px', '--pointer-offset': '28px' });
+    expect(card()).toHaveStyle({ top: '284px', left: '282px', '--pointer-offset': '28px' });
     expect(card()).not.toHaveStyle({ visibility: 'hidden' });
+  });
+
+  it('shows a long description whole when the window has room for it', () => {
+    jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+    renderInPanel();
+
+    fireEvent.click(infoButton());
+
+    expect(card()!.style.maxHeight).toBe(`${window.innerHeight - 16}px`);
   });
 
   describe('from the keyboard', () => {
