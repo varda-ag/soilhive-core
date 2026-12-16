@@ -392,6 +392,10 @@ _Avoid_: Plugin API (the client for it that the **Plugin Context** hands out, `u
 The metadata a Plugin exposes describing how the host should mount it: its `PluginType` (`single-page`, `new-tab`, or `map-info-card`), whether it gets a menu item, its route, and its `Page` component. Defined in the host's `src/types/plugins.ts`, not in `frontend-plugin-types`. The Plugin-to-host half of the contract — the mirror image of Plugin Context, not an overlapping concept.
 _Avoid_: Plugin (too generic when the mounting metadata specifically is meant), plugin config
 
+**Plugin Connection**:
+A deployment's link to one **Plugin**: the address it is loaded from, whether it is enabled, and whether the deployment requires login to use it.
+_Avoid_: Plugin config, plugin settings (both read as a plugin **Config item**), registration, installation
+
 **Config item**:
 A JSON document the platform stores under a freeform id chosen by whoever first writes it, belonging either to the host or to one **Plugin** (see **Plugin Namespace**). It has no **Visibility**; every read and write consults its **Entitlements**. What the deployment reports about its own auth and storage setup is *not* a config item: that comes from the environment, is never stored, has no id and consults no Entitlement.
 _Avoid_: Config bare (see Flagged ambiguities), setting, preference
@@ -489,7 +493,9 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Plugin** receives exactly one **Plugin Context** (host → Plugin) and exposes exactly one **Remote Plugin** (Plugin → host); neither implies the other
 - A **Plugin** has at most one **Plugin Backend**, and names the address of its own calls to it; a **Plugin token** for it is accepted only by that Plugin's backend and, for reads, by the core
 - A **Plugin token** reads as its **Signed-in user**'s **Subject** and never writes — what a **Plugin Backend** may read is what the user may read, minus whatever only the external endpoint knows and the few reads that refuse Plugin tokens
-- A **Plugin** requires a **Signed-in user** if it says so itself (`requiresAuth`) or if the deployment's config for it says so (`mustBeLoggedIn`); neither can lift the other's requirement
+- A **Plugin** reaches a deployment only through a **Plugin Connection**, at most one per address. Removing the connection leaves the Plugin's config items in place, back in use once the same Plugin is connected again
+- A **Plugin Connection** is enabled, whether added enabled or turned on later, only if its **Plugin** loads from it at that moment; a disabled one is added unchecked
+- A **Plugin** requires a **Signed-in user** if it says so itself (`requiresAuth`) or if its **Plugin Connection** says so (`mustBeLoggedIn`); neither can lift the other's requirement
 - A **Plugin** that requires a **Signed-in user** keeps its menu entry for an anonymous visitor, and opening it asks them to sign in rather than showing the Plugin or sending them elsewhere; on a deployment with no identity system it is not available at all, menu entry and address included
 - A new-tab **Plugin** is never gated on a **Signed-in user**, whatever its flags say: its page is outside the host, so it is listed and opens for everyone, on every deployment
 - A config item has at most one **Config Kind**, and only when a non-empty id follows the `{kind}:` prefix; the **Plugin** chooses it, and the host adds and strips only the **Plugin Namespace**
@@ -547,6 +553,8 @@ An optional list of external URLs associated with a Dataset (e.g. publications, 
 _Avoid_: Links, references, attachments, additional resources (the Band Mapping key that declares Raster Layer Assets)
 
 ## Flagged ambiguities
+
+- **"Plugin config" and "plugin settings" named two things.** Resolved: a deployment's switches for one Plugin are its **Plugin Connection**; a document stored under a **Plugin Namespace** is a plugin **Config item**. Removing the first never removes the second.
 
 - **"Config" names two things.** A **Config item** is stored, owned and entitlement-gated; the deployment's auth and storage configuration is derived from the environment and is neither. The API keeps the singular `config` for the latter and the plural `configs` for the collection of Config items.
 - **"scope" names both storage namespaces and Config Kinds.** `GET /entitlements?scope=` accepts `datasets`, `configs` and `dashboards`, but only the first two are namespaces. Resolved: `dashboards` is a **Config Kind**, a filtered view over `configs`; the query param keeps its name because it is API.

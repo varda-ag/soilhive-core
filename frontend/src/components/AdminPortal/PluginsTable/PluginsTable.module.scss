@@ -1,0 +1,28 @@
+.PluginsTable {
+  display: flex;
+  flex-direction: column;
+
+  .TableColumn {
+    &:nth-child(2),
+    &:nth-child(3) {
+      width: 10rem;
+      min-width: 10rem;
+    }
+    &:nth-child(4) {
+      width: 5rem;
+      min-width: 5rem;
+    }
+  }
+}
+
+.Url {
+  overflow-wrap: anywhere;
+}
+
+.SwitchCell {
+  text-align: center;
+}
+
+.ActionCell {
+  text-align: right;
+}

@@ -3,11 +3,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 
 import { ThemeProvider } from '../../src/contexts/ThemeContext';
 import useTheme from 'hooks/useTheme';
-import useConfig from 'hooks/useConfig';
+import useConfig, { ConfigNotLoadedError, ConfigNotWritableError } from 'hooks/useConfig';
 import useNotifications from 'hooks/useNotifications';
 import { useApiQuery } from 'hooks/useApiQuery';
 
-jest.mock('hooks/useConfig');
+// The real error classes: ThemeProvider tells them apart
+jest.mock('hooks/useConfig', () => ({ ...jest.requireActual('hooks/useConfig'), __esModule: true, default: jest.fn() }));
 jest.mock('hooks/useApiQuery');
 jest.mock('hooks/useNotifications');
 
@@ -352,6 +353,52 @@ describe('ThemeProvider / useTheme', () => {
     });
 
     expect(showNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'saveNotificationBannerSuccess', type: 'success' }));
+  });
+
+  it('reports a save refused for want of write, rethrows it and shows no success', async () => {
+    saveThemeConfigMock.mockRejectedValueOnce(new ConfigNotWritableError('theme'));
+    const { result } = renderHook(() => useTheme(), { wrapper });
+
+    await act(async () => {
+      await expect(result.current.saveNotificationBanner('<p>Banner</p>')).rejects.toBeInstanceOf(ConfigNotWritableError);
+    });
+
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'themeSaveRefused-not_writable',
+        type: 'error',
+        message: "Your account can't change this deployment's settings.",
+      }),
+    );
+  });
+
+  it('reports a save refused before the theme config loaded', async () => {
+    saveThemeConfigMock.mockRejectedValueOnce(new ConfigNotLoadedError('theme'));
+    const { result } = renderHook(() => useTheme(), { wrapper });
+
+    await act(async () => {
+      await expect(result.current.savePlugins([])).rejects.toBeInstanceOf(ConfigNotLoadedError);
+    });
+
+    expect(showNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'themeSaveRefused-not_loaded',
+        type: 'error',
+        message: "Settings haven't loaded. Reload the page and try again.",
+      }),
+    );
+  });
+
+  it('leaves a failed request to the request, which reports it itself', async () => {
+    saveThemeConfigMock.mockRejectedValueOnce({ status: 500, message: 'Server error' });
+    const { result } = renderHook(() => useTheme(), { wrapper });
+
+    await act(async () => {
+      await expect(result.current.saveExportLimits(mockThemeConfig as never)).rejects.toEqual({ status: 500, message: 'Server error' });
+    });
+
+    expect(showNotification).not.toHaveBeenCalled();
   });
 
   it('setLogo updates logo manually', async () => {

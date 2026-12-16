@@ -206,8 +206,11 @@ function unmuteConsole() {
   }
 }
 
+// The config urls whose page module loaded in this tab. Their code is in use, so checkRemote never re-registers them.
+const loadedUrls = new Set<string>();
+
 // A relative remote url is relative to the host page, as the MF runtime reads it
-const toAbsoluteUrl = (url: string): string | undefined => {
+export const toAbsoluteUrl = (url: string): string | undefined => {
   try {
     return new URL(url, window.location.href).href;
   } catch {
@@ -216,6 +219,13 @@ const toAbsoluteUrl = (url: string): string | undefined => {
 };
 
 const MAP_INFO_CARD_EXPOSE = 'mapInfoCard';
+
+export type LoadedPluginId = Pick<RemotePlugin, 'pluginId' | 'name'>;
+
+// Every module that loaded in this tab, by absolute url, kept or not after the checks that follow loading
+const loadedPluginIds = new Map<string, LoadedPluginId>();
+
+export const getLoadedPluginId = (url: string): LoadedPluginId | undefined => loadedPluginIds.get(toAbsoluteUrl(url) ?? url);
 
 // A remote that failed to load still resolves (to fallbackPlugin's placeholder object above)
 // rather than rejecting, so a failure is only detectable via failedRemoteUrls.
@@ -269,6 +279,8 @@ async function loadRemotes(configs: Plugin[]): Promise<{ loaded: RemotePlugin[];
       failed.push(url);
       return;
     }
+    loadedUrls.add(url);
+    if (module.pluginId) loadedPluginIds.set(toAbsoluteUrl(url) ?? url, { pluginId: module.pluginId, name: module.name });
     // Copied rather than mutated: a loaded module is an ES module namespace,
     // which is not extensible. Any truthy value gates, so a malformed flag
     // fails closed. remoteUrl and MapInfoCard come last so a module can't supply its own.
@@ -283,4 +295,32 @@ async function loadRemotes(configs: Plugin[]): Promise<{ loaded: RemotePlugin[];
   return { loaded, failed };
 }
 
-export { mf, loadRemotes, store };
+export type RemoteCheck =
+  | { status: 'loaded'; plugin: RemotePlugin }
+  | { status: 'failed' }
+  | { status: 'invalid'; missingFields: string[] };
+
+/**
+ * Loads the remote at url with loadRemotes, before a Plugin Connection is added or enabled. Its code stays in
+ * this tab: the host can't unload a remote. One not loaded here yet is registered again first, as the runtime
+ * keeps a failed entry load and would answer a retry with it.
+ */
+async function checkRemote(url: string): Promise<RemoteCheck> {
+  if (!loadedUrls.has(url)) {
+    // Muted: re-registering warns that the remote is already registered
+    muteConsole();
+    try {
+      mf.registerRemotes([{ name: url, entry: url }], { force: true });
+    } finally {
+      unmuteConsole();
+    }
+  }
+
+  const { loaded } = await loadRemotes([{ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] }]);
+  if (loaded.length === 0) return { status: 'failed' };
+
+  const { valid, invalid } = partitionInvalidPlugins(loaded);
+  return valid.length > 0 ? { status: 'loaded', plugin: valid[0] } : { status: 'invalid', missingFields: invalid[0].missingFields };
+}
+
+export { mf, loadRemotes, checkRemote, store };

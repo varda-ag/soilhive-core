@@ -3,7 +3,7 @@ import { useApiQuery } from 'hooks/useApiQuery';
 import { useApiMutation } from 'hooks/useApiMutation';
 import { useEntitlements } from 'hooks/useEntitlementsHook';
 import { Capability, EntitlementScope } from 'types/backend';
-import useConfig from 'hooks/useConfig';
+import useConfig, { ConfigNotLoadedError, ConfigNotWritableError } from 'hooks/useConfig';
 
 jest.mock('hooks/useApiQuery', () => ({ useApiQuery: jest.fn() }));
 jest.mock('hooks/useApiMutation', () => ({ useApiMutation: jest.fn() }));
@@ -90,17 +90,41 @@ describe('useConfig', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['entitlements', EntitlementScope.CONFIGS] });
   });
 
-  it('saveConfig is a no-op for a non-plugin (system) id when the caller lacks WRITE — the backend has no bootstrap for it', async () => {
+  it('saveConfig throws ConfigNotWritableError, with no request, for a host id the caller lacks WRITE on: the backend has no bootstrap for it', async () => {
     const can = jest.fn().mockReturnValue(false);
     useEntitlementsMock.mockReturnValue({ can });
 
     const { result } = renderHook(() => useConfig(systemConfigId));
-    await result.current.saveConfig({ updated: true });
+    await expect(result.current.saveConfig({ updated: true })).rejects.toBeInstanceOf(ConfigNotWritableError);
 
     expect(can).toHaveBeenCalledWith(Capability.WRITE, systemConfigId);
     expect(mutateAsync).not.toHaveBeenCalled();
     expect(setQueryData).not.toHaveBeenCalled();
     expect(invalidateQueries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['still loading', { data: undefined, isLoading: true, isError: false }],
+    ['failed', { data: undefined, isLoading: false, isError: true }],
+    ['failed on a refetch, keeping the old data', { data: { some: 'value' }, isLoading: false, isError: true }],
+  ])('saveConfig throws ConfigNotLoadedError, with no request, while the GET has %s, plugin ids included', async (_, query) => {
+    useApiQueryMock.mockReturnValue(query);
+    useEntitlementsMock.mockReturnValue({ can: jest.fn().mockReturnValue(true) });
+
+    const { result } = renderHook(() => useConfig(configId));
+
+    await expect(result.current.saveConfig({ updated: true })).rejects.toBeInstanceOf(ConfigNotLoadedError);
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('saveConfig writes once a 404 has answered the GET (read as null)', async () => {
+    useApiQueryMock.mockReturnValue({ data: null, isLoading: false, isError: false });
+    useEntitlementsMock.mockReturnValue({ can: jest.fn().mockReturnValue(true) });
+
+    const { result } = renderHook(() => useConfig(configId));
+    await result.current.saveConfig({ updated: true });
+
+    expect(mutateAsync).toHaveBeenCalledWith({ updated: true });
   });
 
   it('fetches GET /configs/{id} with the token when one exists, so an anonymous visit stays anonymous but a caller does not lose access to their own entitled configs', () => {
