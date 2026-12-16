@@ -865,14 +865,16 @@ export default class SoilDataStorage {
         // Get all values from mappings, which are keyed by pixel value
         let selectValues = `ARRAY(SELECT key::numeric FROM jsonb_each_text((SELECT mappings FROM ${schema}.raster_filters WHERE id = '${baseTable}')))`;
         if (calculateRealCoverage) {
-          // Add a select column with all raster values intersecting the input geometry
-          // Use ST_ValueCount to get distinct values as an array
+          // Add a select column with the distinct values of every pixel the input geometry touches.
+          // touched => TRUE, as the raster filter masks clip: by default ST_Clip keeps only pixels
+          // whose centre is inside, so an AOI smaller than a pixel, like a point lookup's H3 cell,
+          // would find no value at all (ADR 0045 rejects the pixel-centre rule for the same reason).
           selectValues = `ARRAY(
             SELECT DISTINCT value
             FROM ${table} rr
             JOIN aoi ON ST_Intersects(rr.rast, aoi.geom)
             CROSS JOIN LATERAL ST_ValueCount(
-              ST_Clip(rr.rast, aoi.geom, true),
+              ST_Clip(rr.rast, aoi.geom, true, touched => TRUE),
               1
             ) AS vc(value, cnt)
         )`;

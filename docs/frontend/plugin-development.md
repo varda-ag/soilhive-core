@@ -250,6 +250,8 @@ const Page: React.FC<{ context: PluginContext }> = ({ context }) => {
 export { pluginId, name, route, type, Page };
 ```
 
+`saveConfig` rejects, without a request, until the config's `GET` has answered (a `404` counts): saving a config you never read would overwrite it.
+
 #### Config ownership and sharing
 
 A `plugin:{pluginId}:{id}` config isn't shared by every user of your plugin by default: only the first `saveConfig` call to a fresh id claims it, granting `write` (which implies `read`) to that one caller only. Every other user gets `403` on both `saveConfig` and the config's `GET`, until someone with access grants them capabilities explicitly.
@@ -697,9 +699,9 @@ The host shows your card only while your routed page is available, e.g. not for 
 
 ## Registering your plugin with the host
 
-Scaffolding and syncing a plugin does not make it appear in the host. That is a separate step, and it currently has no UI. You must add an entry directly to the host's `ThemeConfig.plugins` — for example through `PUT /configs/theme`, or directly in the database — with `url` pointing at your remote's `mf-manifest.json`.
+Scaffolding and syncing a plugin does not make it appear in the host. An admin adds it on the Admin console's **Plugins** page, with the URL of your remote's `mf-manifest.json`. The page saves it only once the plugin loads from that URL with every required field, so serve it first.
 
-See [Module Federation § Configuring remotes](./module-federation.md#configuring-remotes) for the full field list: `enabled`, `mustBeLoggedIn`, `enableACL`, `acl`.
+See [Module Federation § Configuring remotes](./module-federation.md#configuring-remotes) for the full field list: `enabled` and `mustBeLoggedIn`.
 
 A plugin's backend needs no registration: calls go to the folder of the `url` above, or to the `baseUrl` the plugin passes. The core only needs Plugin tokens turned on, with `PLUGIN_TOKEN_SECRET` and `CORE_PUBLIC_URL`: see [environment configuration](../backend/environment-configuration.md#plugin-tokens).
 

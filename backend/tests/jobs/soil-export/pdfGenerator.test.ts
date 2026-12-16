@@ -83,6 +83,8 @@ describe('sortRasterLayers', () => {
 interface DrawnText {
   page: number; // 0-based index of the page the line is drawn on
   text: string;
+  x: number; // left end of the line
+  right: number; // right end of the line's text, without trailing spaces
   y: number; // top of the line
 }
 
@@ -102,7 +104,8 @@ function recordDrawnTexts(): { texts: DrawnText[]; pages: PDFKit.PDFPage[] } {
     return this;
   });
   jest.spyOn(prototype, '_fragment').mockImplementation(function (this: PDFKit.PDFDocument, text, x, y, options) {
-    texts.push({ page: pages.indexOf(this.page), text: String(text), y });
+    const right = x + this.widthOfString(String(text).trimEnd(), options);
+    texts.push({ page: pages.indexOf(this.page), text: String(text), x, right, y });
     _fragment.call(this, text, x, y, options);
   });
   return { texts, pages };
@@ -185,5 +188,69 @@ describe('generateExportPdf', () => {
     const summaryPage = texts.find(t => t.page === 0 && t.y === summaryRow?.y && isPageNumber(t));
     expect(heading?.page).toBe(2);
     expect(summaryPage?.text).toBe('3');
+  });
+
+  describe('Applied filters', () => {
+    const RIGHT_MARGIN = 595.28 - 60; // where the text of an A4 page ends
+    const landCover = (year: number) =>
+      `Land cover ${year}: Shrubs, Herbaceous vegetation, Cultivated and managed vegetation / agriculture, Urban / built up, ` +
+      'Herbaceous wetland, Closed forest, evergreen broad leaf, Closed forest, not matching any of the other definitions, ' +
+      'Open forest, evergreen broad leaf, Open forest, not matching any of the other definitions';
+    // One line per filter, as getFilterString in exportHelpers.ts writes them
+    const LONG_FILTER = [
+      landCover(2019),
+      'Soil Groups: Acrisols, Andosols, Cambisols, Ferralsols, Gleysols, Leptosols, Luvisols, Nitisols, Phaeozems, Planosols, ' +
+        'Solonchaks, Technosols, Vertisols',
+      'Land cover 2024: Water, Trees, Flooded Vegetation, Crops, Built Area, Bare ground, Rangeland',
+    ].join('\n');
+
+    /** The bullet's label, and the lines its value is drawn on: up to the next bullet's "• " and label. */
+    const appliedFilters = (texts: DrawnText[]) => {
+      const labelIndex = texts.findIndex(t => t.text === 'Applied filters: ');
+      const nextLabelIndex = texts.findIndex(t => t.text === 'File format: ');
+      return { label: texts[labelIndex], valueLines: texts.slice(labelIndex + 1, nextLabelIndex - 1) };
+    };
+
+    it('wraps a long value inside the right margin, every line under the start of the value', async () => {
+      const { texts } = recordDrawnTexts();
+
+      await generateExportPdf(makeParams({ filter: LONG_FILTER }));
+
+      const { label, valueLines } = appliedFilters(texts);
+      expect(valueLines.filter(t => t.right > RIGHT_MARGIN)).toEqual([]);
+      expect(valueLines[0].y).toBe(label.y);
+      expect(new Set(valueLines.map(t => t.x)).size).toBe(1);
+      expect(valueLines[0].x).toBeGreaterThan(label.right);
+      // No word is lost in the wrapping
+      expect(valueLines.map(t => t.text.trim()).join(' ')).toBe(LONG_FILTER.replace(/\n/g, ' '));
+    });
+
+    it('keeps a value that runs onto the next page inside the right margin, under the start of the value', async () => {
+      const { texts } = recordDrawnTexts();
+      // More lines than page 2 holds below the section's heading
+      const filter = Array.from({ length: 12 }, (_, i) => landCover(2019 + i)).join('\n');
+
+      await generateExportPdf(makeParams({ filter }));
+
+      const { valueLines } = appliedFilters(texts);
+      expect([...new Set(valueLines.map(t => t.page))]).toEqual([1, 2]);
+      expect(valueLines.filter(t => t.right > RIGHT_MARGIN)).toEqual([]);
+      expect(new Set(valueLines.map(t => t.x)).size).toBe(1);
+      // On page 3 the value goes on below the header
+      expect(Math.min(...valueLines.filter(t => t.page === 2).map(t => t.y))).toBeGreaterThanOrEqual(CONTENT_TOP);
+    });
+
+    it.each([
+      ['no filters', null, 'No filters applied'],
+      ['one short filter', 'Horizons: A, B', 'Horizons: A, B'],
+    ])('draws %s on one line after the label, as before', async (_, filter, expected) => {
+      const { texts } = recordDrawnTexts();
+
+      await generateExportPdf(makeParams({ filter }));
+
+      const { label, valueLines } = appliedFilters(texts);
+      expect(valueLines.map(({ text, y }) => ({ text, y }))).toEqual([{ text: expected, y: label.y }]);
+      expect(valueLines[0].x).toBeGreaterThan(label.right);
+    });
   });
 });

@@ -166,7 +166,8 @@ paths:
         `aud` is `plugin:{pluginId}`, `sub` is the caller's Subject, and the token expires within 5
         minutes and never after the caller's token. On the core API it only reads, as its user,
         without admin rights unless the deployment lists the plugin in PLUGIN_TOKEN_ADMIN_PLUGINS.
-        Limited per Subject and plugin, and per Subject overall.
+        Limited per Subject and plugin, and per Subject overall. Refused with 403 for a Restricted
+        plugin whose access list does not admit the caller (docs/adr/0092).
       security:
         - bearerAuth: []
       tags:
@@ -211,6 +212,108 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /plugins/{pluginId}/access:
+    parameters:
+      - name: pluginId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        description: The id the plugin exports as `pluginId`
+    get:
+      x-eov-operation-handler: controllers/plugins
+      x-eov-operation-id: getPluginAccess
+      summary: Whether the caller may use a plugin
+      description: >-
+        A plugin that is not Restricted is open to every caller. A Restricted one admits only the
+        Subjects on its access list, and no one when the list is empty; admins are not exempt
+        (docs/adr/0092). Answers signed-out callers too. A Plugin token may ask only about its own
+        plugin. The plugin enforces the answer itself; the core only refuses Plugin tokens to
+        callers it does not admit.
+      security:
+        - bearerAuth: []
+        - {}
+      tags:
+        - auth
+      responses:
+        '200':
+          description: The caller's access to the plugin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /plugins/{pluginId}/entitlements:
+    parameters:
+      - name: pluginId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        description: The id the plugin exports as `pluginId`
+    get:
+      x-eov-operation-handler: controllers/plugins
+      x-eov-operation-id: getPluginEntitlements
+      x-plugin-token-denied: true
+      summary: Get a plugin's access list
+      description: Privileged callers only (docs/adr/0092).
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      responses:
+        '200':
+          description: Whether the plugin is Restricted, and who is on its list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccessList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      x-eov-operation-handler: controllers/plugins
+      x-eov-operation-id: putPluginEntitlements
+      summary: Restrict a plugin, open it, or replace its access list
+      description: >-
+        Privileged callers only (docs/adr/0092). With `restricted: true`, the list replaces the old
+        one and may be empty, which admits no one. With `restricted: false`, the plugin is opened,
+        which removes its list, so `emails` must be empty. Emails are stored trimmed and in lowercase.
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PluginAccessList'
+      responses:
+        '200':
+          description: What was stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccessList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /me:
     get:
@@ -5604,6 +5707,37 @@ components:
             - obfuscate_as_polygons
             - read
             - write
+
+    PluginAccess:
+      type: object
+      additionalProperties: false
+      required:
+        - allowed
+        - restricted
+      properties:
+        allowed:
+          type: boolean
+          description: Whether the caller may use the plugin
+        restricted:
+          type: boolean
+          description: Whether only the people on the plugin's access list may use it
+
+    PluginAccessList:
+      type: object
+      additionalProperties: false
+      required:
+        - restricted
+        - emails
+      properties:
+        restricted:
+          type: boolean
+        emails:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            format: email
+            maxLength: 320
 
     InviteGrants:
       type: object

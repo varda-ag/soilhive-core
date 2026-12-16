@@ -1,9 +1,11 @@
 import { renderHook } from '@testing-library/react';
 import { useAdminAccessRequests } from 'hooks/useAdminAccessRequests';
 import { useApiQuery } from 'hooks/useApiQuery';
+import { useRefreshPendingRequestsCount } from 'hooks/useAdminPendingRequestsCount';
 import type { AccessRequestAdminView } from 'types/backend';
 
 jest.mock('hooks/useApiQuery', () => ({ useApiQuery: jest.fn() }));
+jest.mock('hooks/useAdminPendingRequestsCount', () => ({ useRefreshPendingRequestsCount: jest.fn() }));
 
 type Item = AccessRequestAdminView['items'][number];
 
@@ -184,5 +186,13 @@ describe('useAdminAccessRequests', () => {
       expect(result.current.isError).toBe(false);
       expect(result.current.rows.map(row => row.id)).toEqual(['r1/ds-a']);
     });
+  });
+
+  it("has the sidebar's count of pending requests read again each time the list is read", () => {
+    (useApiQuery as jest.Mock).mockReturnValue({ data: [], dataUpdatedAt: 1234, isLoading: false, isError: false });
+
+    renderHook(() => useAdminAccessRequests());
+
+    expect(useRefreshPendingRequestsCount).toHaveBeenCalledWith(1234);
   });
 });

@@ -1,0 +1,93 @@
+name: Docker latest
+
+# Points the latest tag of soilhive-core-backend and soilhive-core-frontend at one release.
+# docker-build.yaml calls it after both release images are built, with only-if-highest, so
+# latest never moves back to a hotfix of an older version. Run it by hand to set latest to
+# any release, a lower one included (rollback).
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The release to point latest at (vX.Y.Z)
+        type: string
+        required: true
+      only-if-highest:
+        description: Move latest only if version is the highest vX.Y.Z tag
+        type: boolean
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to point latest at (vX.Y.Z)
+        type: string
+        required: true
+
+jobs:
+  tag-latest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    # One at a time, so two releases never leave backend and frontend on different ones
+    concurrency:
+      group: docker-latest-${{ github.repository }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point latest at the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ inputs.version }}
+          # Empty on a manual run, where the input does not exist
+          ONLY_IF_HIGHEST: ${{ inputs.only-if-highest }}
+        run: |
+          set -euo pipefail
+
+          # Pre-releases (v1.2.3-rc.1) never become latest
+          PLAIN_VERSION='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ ! "${VERSION}" =~ ${PLAIN_VERSION} ]]; then
+            echo "::error::${VERSION} is not a vX.Y.Z release. latest not moved"
+            exit 1
+          fi
+
+          if [[ "${ONLY_IF_HIGHEST}" == "true" ]]; then
+            HIGHEST=$(gh api --paginate "repos/${REPOSITORY}/git/matching-refs/tags/v" --jq '.[].ref' \
+              | sed 's#^refs/tags/##' \
+              | grep -E "${PLAIN_VERSION}" \
+              | sort -V \
+              | tail -n 1)
+            if [[ "${VERSION}" != "${HIGHEST}" ]]; then
+              echo "::notice::${VERSION} is not the highest release (${HIGHEST}). latest not moved"
+              exit 0
+            fi
+          fi
+
+          REGISTRY=ghcr.io/$(echo "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
+          IMAGES=(soilhive-core-backend soilhive-core-frontend)
+
+          # Check both first, so latest never moves for one image only
+          for IMAGE in "${IMAGES[@]}"; do
+            if ! docker buildx imagetools inspect "${REGISTRY}/${IMAGE}:${VERSION}" > /dev/null; then
+              echo "::error::${REGISTRY}/${IMAGE}:${VERSION} not found. latest not moved"
+              exit 1
+            fi
+          done
+
+          for IMAGE in "${IMAGES[@]}"; do
+            docker buildx imagetools create \
+              --tag "${REGISTRY}/${IMAGE}:latest" \
+              "${REGISTRY}/${IMAGE}:${VERSION}"
+          done
+
+          echo "::notice::latest now points at ${VERSION}"

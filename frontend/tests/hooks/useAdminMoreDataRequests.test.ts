@@ -1,9 +1,11 @@
 import { renderHook } from '@testing-library/react';
 import { useAdminMoreDataRequests } from 'hooks/useAdminMoreDataRequests';
 import { useApiQuery } from 'hooks/useApiQuery';
+import { useRefreshPendingRequestsCount } from 'hooks/useAdminPendingRequestsCount';
 import type { MoreDataUserRequestAdminView } from 'types/backend';
 
 jest.mock('hooks/useApiQuery', () => ({ useApiQuery: jest.fn() }));
+jest.mock('hooks/useAdminPendingRequestsCount', () => ({ useRefreshPendingRequestsCount: jest.fn() }));
 
 const request = (id: string, createdAt: string, overrides: Partial<MoreDataUserRequestAdminView> = {}): MoreDataUserRequestAdminView => ({
   id,
@@ -114,5 +116,13 @@ describe('useAdminMoreDataRequests', () => {
     const { result } = renderHook(() => useAdminMoreDataRequests());
 
     expect(result.current.isError).toBe(true);
+  });
+
+  it("has the sidebar's count of pending requests read again each time the list is read", () => {
+    (useApiQuery as jest.Mock).mockReturnValue({ data: [], dataUpdatedAt: 1234, isLoading: false, isError: false });
+
+    renderHook(() => useAdminMoreDataRequests());
+
+    expect(useRefreshPendingRequestsCount).toHaveBeenCalledWith(1234);
   });
 });

@@ -116,6 +116,24 @@
               display: flex;
               align-items: center;
             }
+
+            .Badge {
+              display: flex;
+              justify-content: center;
+              align-items: center;
+              flex-shrink: 0;
+              min-width: 1.25rem;
+              height: 1.25rem;
+              margin-left: auto;
+              padding: 0 0.25rem;
+              box-sizing: border-box;
+              border-radius: 999px;
+              background-color: var(--color-brand-light-green-1000);
+              color: var(--color-neutral-black);
+              font-size: var(--font-size-xs);
+              font-weight: 700;
+              line-height: 1;
+            }
           }
         }
       }
@@ -155,6 +173,23 @@
 
             > .Link {
               padding: 0.5rem;
+
+              // The badge is hidden: a dot on the icon stands in for it
+              &.HasBadge .LinkWrapper {
+                position: relative;
+
+                &:after {
+                  content: '';
+                  display: block;
+                  width: 0.5rem;
+                  height: 0.5rem;
+                  border-radius: 50%;
+                  background-color: var(--color-brand-light-green-1000);
+                  position: absolute;
+                  top: 0;
+                  right: -4px;
+                }
+              }
             }
           }
         }

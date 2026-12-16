@@ -10,6 +10,25 @@ const getConfigEndpoint = (id: string) => `/configs/${id}`;
 
 const MAX_RETRIES = 3;
 
+// saveConfig refused: the caller can't write this host config
+export class ConfigNotWritableError extends Error {
+  constructor(id: string) {
+    super(`Config "${id}" is not writable by this user`);
+    this.name = 'ConfigNotWritableError';
+  }
+}
+
+// saveConfig refused: the GET has not answered, so the save would overwrite what it never read
+export class ConfigNotLoadedError extends Error {
+  constructor(id: string) {
+    super(`Config "${id}" has not loaded`);
+    this.name = 'ConfigNotLoadedError';
+  }
+}
+
+export const isConfigSaveRefusal = (error: unknown): error is ConfigNotWritableError | ConfigNotLoadedError =>
+  error instanceof ConfigNotWritableError || error instanceof ConfigNotLoadedError;
+
 // A 403 is final, e.g. a dashboard whose Datasets the user may not preview: retrying only delays the answer.
 const retryConfig = (failureCount: number, error: unknown): boolean => {
   const { status } = (error ?? {}) as { status?: number };
@@ -59,11 +78,15 @@ const useConfig = <T>(id: string, defaultConfig?: T) => {
   const config: T | undefined = isObject(data) && isObject(defaultConfig) ? { ...defaultConfig, ...data } : (data ?? defaultConfig);
 
   const saveConfig = async (newConfig: unknown): Promise<void> => {
+    // A 404 has answered (data is null); loading, paused or failed has not
+    if (isError || data === undefined) {
+      throw new ConfigNotLoadedError(id);
+    }
     const hasWrite = can(Capability.WRITE, id);
     // Attempt plugin: ids even without a grant yet — first access is claimed by PUT itself, and
-    // no-opping here would make that bootstrap unreachable from the UI (see ADR 0037).
+    // refusing here would make that bootstrap unreachable from the UI (see ADR 0037).
     if (!hasWrite && !PLUGIN_CONFIG_ID_PATTERN.test(id)) {
-      return;
+      throw new ConfigNotWritableError(id);
     }
 
     // The PUT returns the stored config (the same body as GET), so it goes straight into the cache.

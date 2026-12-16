@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { buildRequestMapLinkSearch } from '../domain/mapLink';
 import type { MoreDataUserRequestAdminView } from 'types/backend';
 import { useApiQuery } from './useApiQuery';
+import { useRefreshPendingRequestsCount } from './useAdminPendingRequestsCount';
 
 export const ADMIN_MORE_DATA_REQUESTS_QUERY_KEY = ['user-requests', 'admin', 'more_data'];
 
@@ -59,7 +60,7 @@ const rowOf = (request: MoreDataUserRequestAdminView): MoreDataRequestRow => ({
 // The requests for more data for the admins: the pending ones first, newest first in each group.
 // `status=all` has every pending request, however old, and the latest 200.
 export function useAdminMoreDataRequests() {
-  const { data, isLoading, isError } = useApiQuery<MoreDataUserRequestAdminView[]>({
+  const { data, dataUpdatedAt, isLoading, isError } = useApiQuery<MoreDataUserRequestAdminView[]>({
     endpoint: '/user-requests',
     method: 'GET',
     parameters: [
@@ -71,6 +72,8 @@ export function useAdminMoreDataRequests() {
     // Another admin may have closed one meanwhile
     disableCache: true,
   });
+
+  useRefreshPendingRequestsCount(dataUpdatedAt);
 
   const rows = useMemo(() => (data ?? []).map(rowOf).sort(pendingFirstThenNewest), [data]);
 

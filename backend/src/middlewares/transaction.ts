@@ -12,8 +12,8 @@ const skipSoilIndexTiles = /^(\/api\/v1)?\/soil-indexes\/[^/]+\/(tiles|scores)(\
 // the entitlements check reads the caller's grants before the controller runs.
 const skipFilterLayerTiles = /^(\/api\/v1)?\/data-filters\/[^/]+\/layers\/[^/]+\/tiles(\/|$)/;
 
-// Key sets never read the database; a Plugin token mint reads at most a Sign-in email, through the
-// pool (docs/adr/0065, 0086)
+// Key sets never read the database; a Plugin token mint reads at most a Sign-in email and the
+// Plugin's access list, through the pool (docs/adr/0065, 0086, 0092)
 const skipTokenRoutes = /^(\/api\/v1)?\/(\.well-known\/|plugins\/[^/]+\/token$)/;
 
 // Multipart uploads stream the file to storage before their first query, and POST /files then probes

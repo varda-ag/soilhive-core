@@ -199,7 +199,8 @@ function bullet(doc: PDFKit.PDFDocument, label: string, value?: string): void {
   if (value !== undefined) {
     doc.text('• ', bx, doc.y, { continued: true, lineBreak: false });
     doc.font(FONT.bold).text(`${label}: `, { continued: true, lineBreak: false });
-    doc.font(FONT.regular).text(value, { width: CONTENT_WIDTH - 20 });
+    // The value starts after the label, at doc.x, and so do its wrapped lines: wrap them at the right margin
+    doc.font(FONT.regular).text(value, { width: PAGE_WIDTH - MARGIN - doc.x });
   } else {
     doc.text(`• ${label}`, bx, doc.y, { width: CONTENT_WIDTH - 20 });
   }
