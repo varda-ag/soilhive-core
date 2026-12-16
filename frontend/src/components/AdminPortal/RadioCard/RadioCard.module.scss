@@ -1,0 +1,69 @@
+.RadioCards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.RadioCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--color-neutral-dark-100);
+  border-radius: 8px;
+  background-color: var(--color-neutral-white);
+  cursor: pointer;
+  transition: border-color 0.15s;
+
+  &.Selected {
+    border: 2px solid var(--color-brand-light-green-1000);
+  }
+}
+
+.RadioCardIcon {
+  width: 41px;
+  height: 41px;
+  flex-shrink: 0;
+}
+
+.RadioCardContent {
+  flex: 1;
+}
+
+.RadioCardTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-black);
+  margin: 0 0 4px;
+}
+
+.RadioCardDescription {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-neutral-black);
+  margin: 0;
+}
+
+.RadioIndicator {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--color-brand-green-1000);
+  background-color: var(--color-neutral-white);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.RadioIndicatorSelected {
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: var(--color-brand-light-green-1000);
+  }
+}

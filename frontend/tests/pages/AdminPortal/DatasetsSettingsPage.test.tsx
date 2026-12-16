@@ -1,9 +1,13 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DatasetsSettingsPage } from '../../../src/pages/AdminPortal/DatasetsSettingsPage/DatasetsSettingsPage';
-import { useDatasetsSettings } from 'hooks/useDatasetsSettings';
 
+const mockSettings = jest.fn();
 jest.mock('hooks/useDatasetsSettings', () => ({
-  useDatasetsSettings: jest.fn(),
+  // The page hands the access list state to AccessList as one object
+  useDatasetsSettings: () => {
+    const value = mockSettings();
+    return { ...value, access: value };
+  },
 }));
 
 jest.mock('react-router', () => ({
@@ -104,13 +108,13 @@ const baseHookValue = {
 
 describe('DatasetsSettingsPage', () => {
   beforeEach(() => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue(baseHookValue);
+    mockSettings.mockReturnValue(baseHookValue);
   });
 
   afterEach(() => jest.clearAllMocks());
 
   it('renders nothing while loading', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, isLoading: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, isLoading: true });
     const { container } = render(<DatasetsSettingsPage />);
     expect(container.firstChild).toBeNull();
   });
@@ -121,7 +125,7 @@ describe('DatasetsSettingsPage', () => {
   });
 
   it('shows the access section when visibility is private and access is email-based', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: true });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('sh-ui-text-input')).toBeInTheDocument();
     expect(screen.getByTestId('sh-ui-text-input')).not.toBeDisabled();
@@ -129,14 +133,14 @@ describe('DatasetsSettingsPage', () => {
   });
 
   it('warns and disables the grant form when private but access is not email-based', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: false });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: false });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('email-claim-warning')).toBeInTheDocument();
     expect(screen.getByTestId('sh-ui-text-input')).toBeDisabled();
   });
 
   it('keeps existing grants readable but not removable when access is not email-based', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({
+    mockSettings.mockReturnValue({
       ...baseHookValue,
       visibility: 'private',
       isEmailBasedAuth: false,
@@ -156,7 +160,7 @@ describe('DatasetsSettingsPage', () => {
     });
 
     it('is shown below the access list when visibility is private, off by default', () => {
-      (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private' });
+      mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private' });
       render(<DatasetsSettingsPage />);
       const card = screen.getByTestId('allow-access-requests');
       expect(card).toHaveTextContent('Allow access requests');
@@ -167,26 +171,26 @@ describe('DatasetsSettingsPage', () => {
     });
 
     it('describes the toggle with the card text', () => {
-      (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private' });
+      mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private' });
       render(<DatasetsSettingsPage />);
       expect(getToggle()).toHaveAccessibleDescription('Users can request access to this dataset by filling in a form');
     });
 
     it('shows the toggle on when the dataset takes access requests', () => {
-      (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private', allowAccessRequests: true });
+      mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', allowAccessRequests: true });
       render(<DatasetsSettingsPage />);
       expect(getToggle()).toBeChecked();
     });
 
     it('turning the toggle on calls setAllowAccessRequests with true', () => {
-      (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private' });
+      mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private' });
       render(<DatasetsSettingsPage />);
       fireEvent.click(getToggle());
       expect(setAllowAccessRequests).toHaveBeenCalledWith(true);
     });
 
     it('disables the toggle when access is not email-based', () => {
-      (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: false });
+      mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: false });
       render(<DatasetsSettingsPage />);
       expect(getToggle()).toBeDisabled();
     });
@@ -200,7 +204,7 @@ describe('DatasetsSettingsPage', () => {
   });
 
   it('clicking the public radio card calls setVisibility with public', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', isEmailBasedAuth: true });
     render(<DatasetsSettingsPage />);
     const [publicCard] = screen.getAllByRole('radio');
     fireEvent.click(publicCard);
@@ -208,14 +212,14 @@ describe('DatasetsSettingsPage', () => {
   });
 
   it('submitting the email form calls handleAddEmail', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private' });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private' });
     const { container } = render(<DatasetsSettingsPage />);
     fireEvent.submit(container.querySelector('form')!);
     expect(handleAddEmail).toHaveBeenCalledTimes(1);
   });
 
   it('trash button in the table calls handleRequestRemoveEmail with the row email', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({
+    mockSettings.mockReturnValue({
       ...baseHookValue,
       visibility: 'private',
       accessEmails: [{ email: 'user@example.com' }],
@@ -226,31 +230,32 @@ describe('DatasetsSettingsPage', () => {
   });
 
   it('publish button is disabled while saving', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, isSaving: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, isSaving: true });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('sh-ui-button-primary')).toBeDisabled();
   });
 
   it('does not show the remove dialog when emailToDelete is null', () => {
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private' });
     render(<DatasetsSettingsPage />);
     expect(screen.queryByTestId('sh-ui-dialog')).not.toBeInTheDocument();
   });
 
   it('shows the remove dialog when emailToDelete is set', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, emailToDelete: 'user@example.com' });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', emailToDelete: 'user@example.com' });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('sh-ui-dialog')).toBeInTheDocument();
   });
 
   it('confirm button in the dialog calls handleConfirmRemoveEmail', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, emailToDelete: 'user@example.com' });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', emailToDelete: 'user@example.com' });
     render(<DatasetsSettingsPage />);
     fireEvent.click(screen.getByTestId('sh-ui-dialog-confirm'));
     expect(handleConfirmRemoveEmail).toHaveBeenCalledTimes(1);
   });
 
   it('cancel button in the dialog calls handleCancelRemoveEmail', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, emailToDelete: 'user@example.com' });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', emailToDelete: 'user@example.com' });
     render(<DatasetsSettingsPage />);
     fireEvent.click(screen.getByTestId('sh-ui-dialog-cancel'));
     expect(handleCancelRemoveEmail).toHaveBeenCalledTimes(1);
@@ -274,33 +279,33 @@ describe('DatasetsSettingsPage', () => {
   });
 
   it('shows the publish warning dialog when isPublishWarningVisible is true', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, isPublishWarningVisible: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, isPublishWarningVisible: true });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('sh-ui-dialog')).toBeInTheDocument();
   });
 
   it('confirm button in the publish warning dialog calls handlePublishCancel', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, isPublishWarningVisible: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, isPublishWarningVisible: true });
     render(<DatasetsSettingsPage />);
     fireEvent.click(screen.getByTestId('sh-ui-dialog-confirm'));
     expect(handlePublishCancel).toHaveBeenCalledTimes(1);
   });
 
   it('cancel button in the publish warning dialog calls handlePublishProceed', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, isPublishWarningVisible: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, isPublishWarningVisible: true });
     render(<DatasetsSettingsPage />);
     fireEvent.click(screen.getByTestId('sh-ui-dialog-cancel'));
     expect(handlePublishProceed).toHaveBeenCalledTimes(1);
   });
 
   it('does not show the mandatory warning banner when all metadata is filled', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: true });
+    mockSettings.mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: true });
     render(<DatasetsSettingsPage />);
     expect(screen.queryByTestId('mandatory-metadata-warning')).not.toBeInTheDocument();
   });
 
   it('shows the mandatory warning banner when metadata is incomplete', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: false });
+    mockSettings.mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: false });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('mandatory-metadata-warning')).toBeInTheDocument();
     expect(screen.getByTestId('mandatory-metadata-warning')).toHaveTextContent(
@@ -309,13 +314,13 @@ describe('DatasetsSettingsPage', () => {
   });
 
   it('publish button is disabled when mandatory metadata is missing', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: false });
+    mockSettings.mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: false });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('sh-ui-button-primary')).toBeDisabled();
   });
 
   it('publish button is enabled when all metadata is filled and not saving', () => {
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: true, isSaving: false });
+    mockSettings.mockReturnValue({ ...baseHookValue, hasMandatoryMetadata: true, isSaving: false });
     render(<DatasetsSettingsPage />);
     expect(screen.getByTestId('sh-ui-button-primary')).not.toBeDisabled();
   });
@@ -336,7 +341,7 @@ describe('DatasetsSettingsPage', () => {
     const { rerender } = render(<DatasetsSettingsPage />);
     const initialHref = screen.getByTestId('sh-documentaion-link').getAttribute('href');
 
-    (useDatasetsSettings as jest.Mock).mockReturnValue({ ...baseHookValue, visibility: 'private', hasMandatoryMetadata: false });
+    mockSettings.mockReturnValue({ ...baseHookValue, visibility: 'private', hasMandatoryMetadata: false });
     rerender(<DatasetsSettingsPage />);
     expect(screen.getByTestId('sh-documentaion-link')).toHaveAttribute('href', initialHref);
   });

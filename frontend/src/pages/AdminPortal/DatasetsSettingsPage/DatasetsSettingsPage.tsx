@@ -1,7 +1,6 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
-import classnames from 'classnames';
 
 import CodeIcon from 'assets/icons/code-icon.svg?react';
 import WarningIcon from 'assets/icons/small-warning-icon.svg?react';
@@ -10,19 +9,15 @@ import FaceIdIconDeselected from 'assets/icons/face-id-icon-deselected.svg?react
 import LockCircleIconSelected from 'assets/icons/lock-circle-icon-selected.svg?react';
 import LockCircleIconDeselected from 'assets/icons/lock-circle-icon-deselected.svg?react';
 import LockIcon from 'assets/icons/lock-icon.svg?react';
-import UserAddIcon from 'assets/icons/user-add-icon.svg?react';
-import TrashIcon from 'assets/icons/trash-icon.svg?react';
 import ShieldGlobeIcon from 'assets/icons/shield-globe-icon.svg?react';
 import { Dialog } from 'components/Dialog/Dialog';
-import { Table } from 'components/Table/Table';
-import { Button, TextInput, ToggleButton } from 'components/UI';
+import { Button, ToggleButton } from 'components/UI';
+import { AccessList } from 'components/AdminPortal/AccessList/AccessList';
+import { RadioCard, RadioCards } from 'components/AdminPortal/RadioCard/RadioCard';
 import { DocumentationLink } from 'components/AdminPortal/DocumentationLink/DocumentationLink';
 import { INGESTION_DOCS_URL } from 'configuration/ingestion';
 import { metadataPath } from 'configuration/routes';
-import { isValidEmail } from '../../../utilities/validation';
 import { useDatasetsSettings } from '../../../hooks/useDatasetsSettings';
-import type { AccessEmail } from '../../../hooks/useDatasetsSettings';
-import type { TableColumn } from 'types/components';
 
 import styles from './DatasetsSettingsPage.module.scss';
 
@@ -39,49 +34,14 @@ export function DatasetsSettingsPage() {
     setVisibility,
     allowAccessRequests,
     setAllowAccessRequests,
-    emailInput,
-    emailError,
-    accessEmails,
-    emailToDelete,
+    access,
     isPublishWarningVisible,
-    handleEmailChange,
-    handleEmailBlur,
-    handleAddEmail,
-    handleRequestRemoveEmail,
-    handleConfirmRemoveEmail,
-    handleCancelRemoveEmail,
     handlePublish,
     handlePublishProceed,
     handlePublishCancel,
     handleCancel,
   } = useDatasetsSettings(id);
   const allowRequestsDescriptionId = useId();
-
-  const accessColumns: TableColumn<AccessEmail>[] = [
-    {
-      name: t('datasets.settings.access.table_column_email'),
-      value: 'email',
-      sortable: true,
-      bodyTemplate: row => <span className={styles.EmailCell}>{row.email}</span>,
-    },
-    {
-      name: '',
-      value: 'email',
-      bodyTemplate: row => (
-        <div className={styles.TrashCell}>
-          <Button
-            type="custom"
-            className={styles.TrashButton}
-            isIconOnly
-            isDisabled={!isEmailBasedAuth}
-            onClick={() => handleRequestRemoveEmail(row.email)}
-          >
-            <TrashIcon />
-          </Button>
-        </div>
-      ),
-    },
-  ];
 
   if (isLoading || !id) return null;
 
@@ -122,86 +82,35 @@ export function DatasetsSettingsPage() {
             <h3 className={styles.SectionTitle}>{t('datasets.settings.visibility.title')}</h3>
           </div>
 
-          <div className={styles.RadioCards}>
-            <div
-              role="radio"
-              aria-checked={visibility === 'public'}
-              className={classnames(styles.RadioCard, { [styles.Selected]: visibility === 'public' })}
-              onClick={() => setVisibility('public')}
-            >
-              {visibility === 'public' ? (
-                <FaceIdIconSelected className={styles.RadioCardIcon} />
-              ) : (
-                <FaceIdIconDeselected className={styles.RadioCardIcon} />
-              )}
-              <div className={styles.RadioCardContent}>
-                <p className={styles.RadioCardTitle}>{t('datasets.settings.visibility.public.title')}</p>
-                <p className={styles.RadioCardDescription}>{t('datasets.settings.visibility.public.description')}</p>
-              </div>
-              <div className={classnames(styles.RadioIndicator, { [styles.RadioIndicatorSelected]: visibility === 'public' })} />
-            </div>
-
-            <div
-              role="radio"
-              aria-checked={visibility === 'private'}
-              className={classnames(styles.RadioCard, { [styles.Selected]: visibility === 'private' })}
-              onClick={() => setVisibility('private')}
-            >
-              {visibility === 'private' ? (
-                <LockCircleIconSelected className={styles.RadioCardIcon} />
-              ) : (
-                <LockCircleIconDeselected className={styles.RadioCardIcon} />
-              )}
-              <div className={styles.RadioCardContent}>
-                <p className={styles.RadioCardTitle}>{t('datasets.settings.visibility.private.title')}</p>
-                <p className={styles.RadioCardDescription}>{t('datasets.settings.visibility.private.description')}</p>
-              </div>
-              <div className={classnames(styles.RadioIndicator, { [styles.RadioIndicatorSelected]: visibility === 'private' })} />
-            </div>
-          </div>
+          <RadioCards>
+            <RadioCard
+              selected={visibility === 'public'}
+              title={t('datasets.settings.visibility.public.title')}
+              description={t('datasets.settings.visibility.public.description')}
+              SelectedIcon={FaceIdIconSelected}
+              DeselectedIcon={FaceIdIconDeselected}
+              onSelect={() => setVisibility('public')}
+            />
+            <RadioCard
+              selected={visibility === 'private'}
+              title={t('datasets.settings.visibility.private.title')}
+              description={t('datasets.settings.visibility.private.description')}
+              SelectedIcon={LockCircleIconSelected}
+              DeselectedIcon={LockCircleIconDeselected}
+              onSelect={() => setVisibility('private')}
+            />
+          </RadioCards>
 
           {visibility === 'private' && (
-            <div className={styles.AccessSection}>
-              <div className={styles.AccessSectionHeader}>
-                <UserAddIcon className={styles.AccessSectionIcon} />
-                <h4 className={styles.AccessSectionTitle}>{t('datasets.settings.access.title')}</h4>
-              </div>
-              {!isEmailBasedAuth && (
-                <div className={styles.AccessWarning} data-testid="email-claim-warning">
-                  <WarningIcon className={styles.AccessWarningIcon} />
-                  <span>{t('datasets.settings.access.email_unavailable_warning')}</span>
-                </div>
-              )}
-              <form
-                id="add-email-form"
-                className={styles.EmailInputRow}
-                onSubmit={e => {
-                  e.preventDefault();
-                  handleAddEmail();
-                }}
-              >
-                <TextInput
-                  className={styles.EmailInput}
-                  label={t('datasets.settings.access.email_label')}
-                  placeholder={t('datasets.settings.access.email_placeholder')}
-                  value={emailInput}
-                  isError={!!emailError}
-                  errorMessage={emailError}
-                  isDisabled={!isEmailBasedAuth}
-                  onChange={handleEmailChange}
-                  onBlur={handleEmailBlur}
-                />
-                <Button
-                  className={styles.EmailAddButton}
-                  type="primary"
-                  size="small"
-                  form="add-email-form"
-                  isDisabled={!isEmailBasedAuth || !isValidEmail(emailInput)}
-                >
-                  {t('datasets.settings.access.add_button')}
-                </Button>
-              </form>
-              <Table<AccessEmail> value={accessEmails} columns={accessColumns} scrollHeight="auto" dataKey="email" />
+            <AccessList
+              title={t('datasets.settings.access.title')}
+              access={access}
+              isEmailBasedAuth={isEmailBasedAuth}
+              removeDialog={{
+                title: t('datasets.settings.access.remove_dialog.title'),
+                message: t('datasets.settings.access.remove_dialog.message'),
+              }}
+            >
               <div className={styles.AccessRequestsCard} data-testid="allow-access-requests">
                 <div className={styles.AccessRequestsText}>
                   <p className={styles.AccessRequestsTitle}>{t('datasets.settings.access.allow_requests.title')}</p>
@@ -217,7 +126,7 @@ export function DatasetsSettingsPage() {
                   onChange={setAllowAccessRequests}
                 />
               </div>
-            </div>
+            </AccessList>
           )}
         </div>
       </div>
@@ -230,21 +139,6 @@ export function DatasetsSettingsPage() {
           {t('datasets.settings.actions.publish')}
         </Button>
       </div>
-
-      <Dialog
-        visible={emailToDelete !== null}
-        header={t('datasets.settings.access.remove_dialog.title')}
-        secondaryText={t('datasets.settings.access.remove_dialog.cancel')}
-        primaryText={t('datasets.settings.access.remove_dialog.confirm')}
-        className={styles.RemoveDialog}
-        onPrimary={handleConfirmRemoveEmail}
-        onSecondary={handleCancelRemoveEmail}
-      >
-        <div className={styles.RemoveDialogContent}>
-          <TrashIcon className={styles.RemoveDialogIcon} />
-          <p className={styles.RemoveDialogMessage}>{t('datasets.settings.access.remove_dialog.message')}</p>
-        </div>
-      </Dialog>
 
       <Dialog
         visible={isPublishWarningVisible}

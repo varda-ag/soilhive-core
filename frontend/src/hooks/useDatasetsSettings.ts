@@ -1,29 +1,27 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { ADMIN_PATHS } from '../configuration/admin';
-import { isValidEmail, hasTextContent } from '../utilities/validation';
+import { hasTextContent } from '../utilities/validation';
 import { useAuthContext } from '../auth/AuthContextProvider';
 import { useDataset } from './useDatasets';
 import { useUpdateDatasetMutation } from './useDatasetMutation';
 import { IngestionStatus } from 'types/backend';
 import type { Dataset, DatasetEntitlements, EntitlementCapability } from 'types/backend';
 import { useDatasetEntitlements, useDatasetEntitlementsMutation } from './useDatasetEntitlements';
+import { useAccessEmails } from './useAccessEmails';
 import useTheme from './useTheme';
 import { dateStringToYYYYMMDD } from 'utilities/date';
 
 export type Visibility = 'public' | 'private';
 
-export type AccessEmail = { email: string; capabilities: EntitlementCapability[] };
+export type { AccessEmail } from './useAccessEmails';
 
 // What a newly added email is granted. Emails loaded from the API keep whatever they already have.
 const DEFAULT_CAPABILITIES: EntitlementCapability[] = ['preview', 'download'];
 
 export function useDatasetsSettings(datasetId: string | undefined) {
   const navigate = useNavigate();
-  const { t } = useTranslation('admin');
-  const invalidEmailMessage = t('datasets.settings.access.email_invalid');
 
   const queryClient = useQueryClient();
   const { themeConfig } = useTheme();
@@ -36,10 +34,8 @@ export function useDatasetsSettings(datasetId: string | undefined) {
 
   const [visibility, setVisibility] = useState<Visibility>('private');
   const [allowAccessRequests, setAllowAccessRequests] = useState(false);
-  const [emailInput, setEmailInput] = useState('');
-  const [emailError, setEmailError] = useState('');
-  const [accessEmails, setAccessEmails] = useState<AccessEmail[]>([]);
-  const [emailToDelete, setEmailToDelete] = useState<string | null>(null);
+  const access = useAccessEmails<EntitlementCapability>(DEFAULT_CAPABILITIES);
+  const { accessEmails, setAccessEmails } = access;
   const [isPublishWarningVisible, setIsPublishWarningVisible] = useState(false);
 
   useEffect(() => {
@@ -58,7 +54,7 @@ export function useDatasetsSettings(datasetId: string | undefined) {
     if (entitlements) {
       setAccessEmails(Object.entries(entitlements).map(([email, capabilities]) => ({ email, capabilities })));
     }
-  }, [entitlements]);
+  }, [entitlements, setAccessEmails]);
 
   const isLoading = isDatasetLoading || isEntitlementsLoading;
   const isSaving = updateDataset.isPending || updateEntitlements.isPending;
@@ -91,48 +87,6 @@ export function useDatasetsSettings(datasetId: string | undefined) {
     dataset.measured_properties.length > 0 &&
     hasSoilDepth &&
     hasLicenses;
-
-  function handleEmailChange(value: string) {
-    setEmailInput(value);
-    setEmailError('');
-  }
-
-  function handleEmailBlur() {
-    if (emailInput.trim() && !isValidEmail(emailInput)) {
-      setEmailError(invalidEmailMessage);
-    }
-  }
-
-  function handleAddEmail() {
-    const trimmed = emailInput.trim();
-    if (!trimmed) return;
-    if (!isValidEmail(trimmed)) {
-      setEmailError(invalidEmailMessage);
-      return;
-    }
-    if (accessEmails.some(e => e.email === trimmed)) {
-      setEmailError(t('datasets.settings.access.email_duplicate'));
-      return;
-    }
-    setAccessEmails(prev => [...prev, { email: trimmed, capabilities: [...DEFAULT_CAPABILITIES] }]);
-    setEmailInput('');
-    setEmailError('');
-  }
-
-  function handleRequestRemoveEmail(email: string) {
-    setEmailToDelete(email);
-  }
-
-  function handleConfirmRemoveEmail() {
-    if (emailToDelete) {
-      setAccessEmails(prev => prev.filter(e => e.email !== emailToDelete));
-    }
-    setEmailToDelete(null);
-  }
-
-  function handleCancelRemoveEmail() {
-    setEmailToDelete(null);
-  }
 
   async function handlePublish() {
     const hasLegalDocs = hasTextContent(themeConfig.privacyPolicyHtml) && hasTextContent(themeConfig.termsAndConditionsHtml);
@@ -195,17 +149,8 @@ export function useDatasetsSettings(datasetId: string | undefined) {
     setVisibility,
     allowAccessRequests,
     setAllowAccessRequests,
-    emailInput,
-    emailError,
-    accessEmails,
-    emailToDelete,
+    access,
     isPublishWarningVisible,
-    handleEmailChange,
-    handleEmailBlur,
-    handleAddEmail,
-    handleRequestRemoveEmail,
-    handleConfirmRemoveEmail,
-    handleCancelRemoveEmail,
     handlePublish,
     handlePublishProceed,
     handlePublishCancel,

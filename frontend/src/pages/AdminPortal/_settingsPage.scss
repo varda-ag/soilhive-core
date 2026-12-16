@@ -1,0 +1,71 @@
+// The frame of an admin settings page, such as a Dataset's or a Plugin's
+.Wrapper {
+  background-color: var(--color-neutral-white);
+  border-radius: 0.5rem 0.5rem 0 0;
+  padding: 1.5rem;
+  flex: 1;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.Header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.PageTitle {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-black);
+  margin: 0;
+}
+
+.Separator {
+  width: 1px;
+  height: 1.75rem;
+  background-color: var(--color-neutral-dark-100);
+}
+
+.Divider {
+  border: none;
+  border-top: 1px solid var(--color-neutral-dark-200);
+  margin: 0;
+}
+
+.Section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.SectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.SectionIcon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.SectionTitle {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-black);
+  margin: 0;
+}
+
+.Actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+  background-color: var(--color-neutral-white);
+  box-shadow: 0 -0.15rem 0.625rem var(--color-shadow-interface);
+}
