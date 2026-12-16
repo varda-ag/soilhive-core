@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { FilterInfo } from 'components/FilteringSidebar/FilterInfo/FilterInfo';
 
 const NAME = 'Agroecological zones v4';
@@ -117,5 +117,88 @@ describe('FilterInfo', () => {
     expect(card()).toHaveAttribute('data-side', 'right');
     expect(card()).toHaveStyle({ top: '280px', left: '304px', '--pointer-offset': '28px' });
     expect(card()).not.toHaveStyle({ visibility: 'hidden' });
+  });
+
+  describe('from the keyboard', () => {
+    it('moves the focus to the description, so arrow keys scroll it, and names the card by it', () => {
+      renderInPanel();
+
+      fireEvent.click(infoButton());
+
+      expect(card()!.lastElementChild).toHaveFocus();
+      expect(card()).toHaveAccessibleDescription(
+        'The FAO and the IIASA developed the AEZ framework. AEZ relies on land evaluation principles.',
+      );
+    });
+
+    it('closes the card on Tab past the description, and Tab carries on from the button', () => {
+      renderInPanel();
+      fireEvent.click(infoButton());
+
+      fireEvent.keyDown(card()!.lastElementChild!, { key: 'Tab' });
+
+      expect(card()).not.toBeInTheDocument();
+      expect(infoButton()).toHaveFocus();
+    });
+
+    it('closes the card and gives the focus back to the button on Shift+Tab before the close button', () => {
+      renderInPanel();
+      fireEvent.click(infoButton());
+      const close = screen.getByRole('button', { name: 'Close' });
+      act(() => close.focus());
+
+      fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+
+      expect(card()).not.toBeInTheDocument();
+      expect(infoButton()).toHaveFocus();
+    });
+
+    it('keeps one card open when another button is opened', () => {
+      render(
+        <div style={{ overflowY: 'auto' }}>
+          <FilterInfo name="Land cover" description="Copernicus land cover" />
+          <FilterInfo name="Soil groups" description="WRB soil groups" />
+        </div>,
+      );
+      const [landCover, soilGroups] = screen.getAllByRole('button', { name: 'About {{name}}' });
+      act(() => landCover.focus());
+      fireEvent.click(landCover);
+
+      act(() => soilGroups.focus());
+      fireEvent.click(soilGroups);
+
+      expect(screen.getAllByRole('dialog').map(dialog => dialog.querySelector('h3')!.textContent)).toEqual(['Soil groups']);
+    });
+  });
+
+  describe('bold text', () => {
+    it('shows text between strong or b tags in bold', () => {
+      renderInPanel('The <strong>FAO</strong> and the <b>IIASA</b> built AEZ.');
+
+      fireEvent.click(infoButton());
+
+      const paragraph = card()!.querySelector('p')!;
+      expect(paragraph).toHaveTextContent('The FAO and the IIASA built AEZ.');
+      expect(Array.from(paragraph.querySelectorAll('strong'), bold => bold.textContent)).toEqual(['FAO', 'IIASA']);
+    });
+
+    it('drops a bold tag that is never closed, as the seeded Agroecological zones text has', () => {
+      renderInPanel('Relative humidity) gives a <strong>general characterization of climatic resources.');
+
+      fireEvent.click(infoButton());
+
+      expect(card()!.querySelector('p')).toHaveTextContent(
+        /^Relative humidity\) gives a general characterization of climatic resources\.$/,
+      );
+      expect(card()!.querySelector('strong')).not.toBeInTheDocument();
+    });
+
+    it('leaves any other angle brackets as typed', () => {
+      renderInPanel('pH < 5 where a<b and c>d, <em>as is</em>');
+
+      fireEvent.click(infoButton());
+
+      expect(card()!.querySelector('p')!.textContent).toBe('pH < 5 where a<b and c>d, <em>as is</em>');
+    });
   });
 });

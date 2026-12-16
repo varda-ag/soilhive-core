@@ -4,9 +4,14 @@ $pointer-width: 0.875rem;
 
 .InfoButton {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  margin-right: 0.5rem;
+  // A 24px target around the 16px icon that takes the icon's room only: the row keeps its height,
+  // and the icon stays 8px from the arrow
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.25rem 0.25rem -0.25rem -0.25rem;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -139,7 +144,21 @@ $pointer-width: 0.875rem;
   color: var(--color-neutral-dark-600);
   overflow-wrap: anywhere;
 
+  // The card shows the focus ring
+  &:focus {
+    outline: none;
+  }
+
   p {
     margin: 0;
   }
+
+  strong {
+    font-weight: 700;
+  }
+}
+
+.Card:has(> .Description:focus-visible) {
+  outline: 2px solid var(--color-cta-default-solid);
+  outline-offset: 2px;
 }
