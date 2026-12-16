@@ -32,6 +32,7 @@ jobs:
       imageVersion: ${{ steps.image_version.outputs.imageVersion }}
       imageSuffix: ${{ steps.image_version.outputs.imageSuffix }}
       extraImageSuffix: ${{ steps.image_version.outputs.extraImageSuffix }}
+      isRelease: ${{ steps.image_version.outputs.isRelease }}
     steps:
       - name: Set image name and version
         id: image_version
@@ -46,6 +47,10 @@ jobs:
             echo "imageVersion=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
             # Also publish release images to the -dev package, so dev/qa can deploy them
             echo "extraImageSuffix=-dev" >> $GITHUB_OUTPUT
+            # Only a plain vX.Y.Z tag can move latest, not a pre-release
+            if [[ "${GITHUB_REF}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "isRelease=true" >> $GITHUB_OUTPUT
+            fi
           else
             # An empty version would build a broken tag, and make cleanup-on-failure match every image
             echo "::error::Unsupported ref ${GITHUB_REF}: images are built only for pull requests, main and v*.*.* tags"
@@ -92,3 +97,22 @@ jobs:
       pull-requests: write
       id-token: write # This is required for requesting the JWT token from OIDC
 
+  tag-latest:
+    name: Tag latest
+    uses: ./.github/workflows/docker-latest.yaml
+    needs:
+      - image-facts
+      - build-push-docker-backend
+      - build-push-docker-frontend
+    # Both images must be built, so latest always names one release for both
+    if: >
+      always() &&
+      needs.image-facts.outputs.isRelease == 'true' &&
+      needs.build-push-docker-backend.result == 'success' &&
+      needs.build-push-docker-frontend.result == 'success'
+    with:
+      version: ${{ needs.image-facts.outputs.imageVersion }}
+      only-if-highest: true
+    permissions:
+      contents: read
+      packages: write
