@@ -37,7 +37,9 @@ const toList = (grants: CapabilityGrants): PluginAccessList => ({
 /**
  * Restricted Plugins (docs/adr/0092). A Plugin is Restricted while any row holds its pluginId under
  * `plugins`. EVERYONE holds `[]` as the marker, so an empty list stays Restricted, and each listed
- * Subject holds `read`. Privileged callers get no bypass.
+ * Subject holds `read`. Privileged callers get no bypass. The marker shares EVERYONE's row with other
+ * grants, so it relies on every writer of that row changing only its own key (see
+ * `EntitlementService.setEntityEntitlements`).
  */
 export default class PluginAccessService {
   /** `GET /plugins/{pluginId}/access`. A Plugin token may ask only about its own Plugin. */
