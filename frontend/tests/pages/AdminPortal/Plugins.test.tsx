@@ -69,6 +69,8 @@ jest.mock('components/Table/Table', () => ({
   ),
 }));
 
+const ACCESS_UNKNOWN = "The app couldn't check whether this plugin is restricted, so nothing was saved. Try again.";
+
 const admin = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public', 'locales', 'en', 'admin.json'), 'utf-8'));
 
 const DASHBOARDS = 'https://plugins.example.com/dashboards/mf-manifest.json';
@@ -236,6 +238,13 @@ describe('Plugins', () => {
       expect(loginSwitch(DASHBOARDS)).toBeChecked();
       expect(loginSwitch(DASHBOARDS)).toBeDisabled();
     });
+
+    it('says why a Plugin whose id the backend refuses has no access to manage', () => {
+      mockLoaded([remote('@acme/dashboards', 'Dashboards', DASHBOARDS)]);
+      render(<Plugins />);
+
+      expect(rowOf(DASHBOARDS).getByText("Its id has characters the app can't use")).toBeInTheDocument();
+    });
   });
 
   describe('adding a plugin', () => {
@@ -284,6 +293,19 @@ describe('Plugins', () => {
         connection(ZONES, { enabled: false, mustBeLoggedIn: true }),
         connection(NEW, { mustBeLoggedIn: true }),
       ]);
+    });
+
+    it('refuses it when its access list cannot be read, as login might be required', async () => {
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('new', 'New', NEW) } });
+      request.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      render(<Plugins />);
+      openAddDialog();
+
+      typeUrl(NEW);
+      await save();
+
+      expect(screen.getByText(ACCESS_UNKNOWN)).toBeInTheDocument();
+      expect(savePlugins).not.toHaveBeenCalled();
     });
 
     it('drops fields the list no longer has when it saves', async () => {
@@ -456,6 +478,33 @@ describe('Plugins', () => {
       expect(savePlugins).toHaveBeenCalledWith([connection(ZONES, { mustBeLoggedIn: true })]);
     });
 
+    it('stays off and says why when its access list cannot be read, leaving the request quiet', async () => {
+      mockTheme([connection(ZONES, { enabled: false })]);
+      mockChecks({ [ZONES]: { status: 'loaded', plugin: remote('zones', 'Zones', ZONES) } });
+      request.mockRejectedValueOnce({ status: 500, message: 'Internal Server Error' });
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(enabledSwitch(ZONES)));
+
+      expect(request).toHaveBeenCalledWith(expect.objectContaining({ showErrorNotification: false }));
+      expect(savePlugins).not.toHaveBeenCalled();
+      expect(enabledSwitch(ZONES)).not.toBeChecked();
+      expect(showNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Plugin not enabled', message: ACCESS_UNKNOWN, type: 'error' }),
+      );
+    });
+
+    it('turns on a plugin whose id the backend refuses without reading its access list, which it cannot have', async () => {
+      mockTheme([connection(ZONES, { enabled: false })]);
+      mockChecks({ [ZONES]: { status: 'loaded', plugin: remote('@acme/zones', 'Zones', ZONES) } });
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(enabledSwitch(ZONES)));
+
+      expect(request).not.toHaveBeenCalled();
+      expect(savePlugins).toHaveBeenCalledWith([connection(ZONES)]);
+    });
+
     it('stays off and says why when the plugin does not load', async () => {
       mockChecks({});
       render(<Plugins />);
@@ -570,6 +619,20 @@ describe('Plugins', () => {
       connection(DASHBOARDS, { mustBeLoggedIn: true }),
       connection(ZONES, { enabled: false, mustBeLoggedIn: true }),
     ]);
+  });
+
+  it('keeps Login required on and says why when the access list cannot be read', async () => {
+    mockTheme([connection(DASHBOARDS, { mustBeLoggedIn: true })]);
+    request.mockRejectedValueOnce({ status: 500, message: 'Internal Server Error' });
+    render(<Plugins />);
+
+    await act(async () => fireEvent.click(loginSwitch(DASHBOARDS)));
+
+    expect(savePlugins).not.toHaveBeenCalled();
+    expect(loginSwitch(DASHBOARDS)).toBeChecked();
+    expect(showNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Plugin not updated', message: ACCESS_UNKNOWN, type: 'error' }),
+    );
   });
 
   describe('removing a plugin', () => {

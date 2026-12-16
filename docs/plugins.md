@@ -13,7 +13,7 @@ A plugin page gets a `context` from SoilHive with the theme, soil data and cover
 ## From code to SoilHive
 
 1. **Create the plugin.** In a `soilhive-core` checkout, run `pnpm soilhive-plugin <path-to-new-plugin>`, adding `--with-map` to use the map. This sets up a working plugin project. Run the same command again later to get SoilHive's latest components.
-2. **Describe it.** The plugin's main module exports a `pluginId` no other plugin uses, a `name` and a `type`, and for a page a `route` and a `Page`. It exports `requiresAuth = true` if it only works for signed-in users, and `checksAccess = true` if it checks who may use it (see [Restricting a plugin](#restricting-a-plugin)).
+2. **Describe it.** The plugin's main module exports a `pluginId` no other plugin uses (letters, digits, `.`, `_` and `-`, starting with a letter or digit, at most 128 characters), a `name` and a `type`, and for a page a `route` and a `Page`. It exports `requiresAuth = true` if it only works for signed-in users, and `checksAccess = true` if it checks who may use it (see [Restricting a plugin](#restricting-a-plugin)).
 3. **Host it.** Build the plugin and serve its files, `mf-manifest.json` included, at an address visitors' browsers can reach. While developing, `pnpm dev` serves it at `http://localhost:3333/mf-manifest.json`.
 4. **Connect it.** In the Admin console, open **Plugins**, click **Add plugin** and enter the address of the plugin's `mf-manifest.json`.
 5. **Use it.** Visitors see the plugin the next time they load SoilHive.

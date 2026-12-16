@@ -11,6 +11,7 @@ import { RemovePluginDialog } from 'components/AdminPortal/RemovePluginDialog/Re
 import { pluginAccessPath } from 'configuration/admin';
 import { usePluginConnections } from 'hooks/usePluginConnections';
 import { usePluginAccessLists } from 'hooks/usePluginAccessList';
+import { canHaveAccessList } from 'utilities/pluginAccess';
 
 import styles from './Plugins.module.scss';
 
@@ -26,7 +27,10 @@ export function Plugins() {
   const navigate = useNavigate();
 
   // Only a loaded Plugin's id is known (CONTEXT.md, Restricted)
-  const pluginIds = useMemo(() => [...new Set(connections.flatMap(({ loaded }) => (loaded ? [loaded.pluginId] : [])))], [connections]);
+  const pluginIds = useMemo(
+    () => [...new Set(connections.flatMap(({ loaded }) => (loaded && canHaveAccessList(loaded.pluginId) ? [loaded.pluginId] : [])))],
+    [connections],
+  );
   const accessLists = usePluginAccessLists(pluginIds);
 
   const onRemoveConfirm = async () => {

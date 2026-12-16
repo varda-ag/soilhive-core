@@ -1,6 +1,6 @@
 import type { PluginConnectionRow } from 'hooks/usePluginConnections';
 import { PluginType, type PluginAccessList } from 'types/plugins';
-import { accessUnavailableReason } from 'utilities/pluginAccess';
+import { accessUnavailableReason, canHaveAccessList } from 'utilities/pluginAccess';
 
 const loaded = {
   pluginId: 'demo',
@@ -25,6 +25,7 @@ describe('accessUnavailableReason', () => {
     ['no connection', undefined, OPEN, 'not_loaded'],
     ['an enabled Plugin that did not load', row({ loaded: undefined }), undefined, 'not_loaded'],
     ['a disabled Plugin', row({ enabled: false, loaded: undefined }), undefined, 'enable_first'],
+    ['a Plugin whose id the backend refuses', row({ loaded: { ...loaded, pluginId: '@acme/viewer' } }), undefined, 'invalid_id'],
     ['a new-tab Plugin', row({ loaded: { ...loaded, type: PluginType.NEW_TAB } }), OPEN, 'new_tab'],
     ['a Plugin that does not check access', row({ loaded: { ...loaded, checksAccess: false } }), OPEN, 'no_check'],
     ['a loaded Plugin that checks access', row(), OPEN, null],
@@ -34,5 +35,20 @@ describe('accessUnavailableReason', () => {
     ['a Restricted new-tab Plugin', row({ loaded: { ...loaded, type: PluginType.NEW_TAB } }), RESTRICTED, null],
   ])('answers %s with %s', (_label, connection, list, reason) => {
     expect(accessUnavailableReason(connection, list)).toBe(reason);
+  });
+});
+
+describe('canHaveAccessList', () => {
+  it.each([
+    ['demo', true],
+    ['Acme.viewer_2-beta', true],
+    ['a'.repeat(128), true],
+    ['a'.repeat(129), false],
+    ['', false],
+    ['-demo', false],
+    ['@acme/viewer', false],
+    ['my plugin', false],
+  ])('answers %s with %s', (pluginId, expected) => {
+    expect(canHaveAccessList(pluginId)).toBe(expected);
   });
 });

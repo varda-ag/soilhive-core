@@ -9,8 +9,9 @@ import { PluginType, type PluginAccessList } from 'types/plugins';
 import type { LoadedPlugin } from 'utilities/moduleFederation';
 
 const mockNavigate = jest.fn();
+let mockPluginId = 'demo';
 jest.mock('react-router', () => ({
-  useParams: () => ({ pluginId: 'demo' }),
+  useParams: () => ({ pluginId: mockPluginId }),
   useNavigate: () => mockNavigate,
   Link: ({ children, to }: any) => <a href={to}>{children}</a>,
 }));
@@ -72,11 +73,12 @@ const row = (loaded: Partial<LoadedPlugin> | null = {}, overrides: Partial<Plugi
 const setLoginRequired = jest.fn();
 const mutateAsync = jest.fn();
 const showNotification = jest.fn();
+const refetch = jest.fn();
 
 const mockConnections = (connections: PluginConnectionRow[], state: { isLoading?: boolean; isBusy?: boolean } = {}) =>
   (usePluginConnections as jest.Mock).mockReturnValue({ connections, isLoading: false, isBusy: false, setLoginRequired, ...state });
 const mockList = (data: PluginAccessList | undefined, isLoading = false) =>
-  (usePluginAccessList as jest.Mock).mockReturnValue({ data, isLoading });
+  (usePluginAccessList as jest.Mock).mockReturnValue({ data, isLoading, refetch });
 
 let queryClient: QueryClient;
 const renderPage = () =>
@@ -96,6 +98,7 @@ const save = () => act(async () => fireEvent.click(saveButton()));
 
 describe('PluginAccessPage', () => {
   beforeEach(() => {
+    mockPluginId = 'demo';
     queryClient = new QueryClient();
     mockConnections([row()]);
     mockList({ restricted: false, emails: [] });
@@ -130,6 +133,30 @@ describe('PluginAccessPage', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent("This plugin isn't loaded on this page.");
     expect(usePluginAccessList).toHaveBeenCalledWith(undefined);
+  });
+
+  it('reads no list for an id the backend refuses, and says why', () => {
+    mockPluginId = '@acme/viewer';
+    mockConnections([row({ pluginId: '@acme/viewer' })]);
+    renderPage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent("This plugin's id can only use letters, digits, dots, hyphens and underscores");
+    expect(usePluginAccessList).toHaveBeenCalledWith(undefined);
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  // Shown as Open, Save would remove the list with no question asked
+  it('takes no change when the list fails to load, and tries again', () => {
+    mockList(undefined);
+    renderPage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent("The access list couldn't be loaded");
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(refetch).toHaveBeenCalled();
   });
 
   it('shows the saved list of a Restricted Plugin', () => {
@@ -176,6 +203,18 @@ describe('PluginAccessPage', () => {
 
     expect(mutateAsync).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  // A disabled one refused as a duplicate stays loaded in the tab
+  it('requires login on the enabled connection when a disabled one with the same id has loaded too', async () => {
+    mockConnections([row({}, { url: 'https://plugins.example.com/demo-copy/mf-manifest.json', enabled: false }), row()]);
+    renderPage();
+
+    fireEvent.click(radios()[1]);
+    await save();
+
+    expect(setLoginRequired).toHaveBeenCalledTimes(1);
+    expect(setLoginRequired).toHaveBeenCalledWith(PLUGIN_URL, true);
   });
 
   it('leaves login required alone when it is already on', async () => {

@@ -21,7 +21,7 @@ import useRemotes from 'hooks/useRemotes';
 import { usePluginConnections } from 'hooks/usePluginConnections';
 import { pluginAccessListKey, usePluginAccessList, usePluginAccessListMutation } from 'hooks/usePluginAccessList';
 import type { ConfigEntitlementCapability } from 'types/backend';
-import { accessUnavailableReason } from 'utilities/pluginAccess';
+import { accessUnavailableReason, canHaveAccessList } from 'utilities/pluginAccess';
 
 import styles from './PluginAccessPage.module.scss';
 
@@ -38,9 +38,11 @@ export function PluginAccessPage() {
   const { isLoadingRemotes } = useRemotes();
   const { connections, isLoading: isLoadingConnections, isBusy, setLoginRequired } = usePluginConnections();
 
-  // Only a loaded Plugin's id is known (CONTEXT.md, Restricted)
-  const row = connections.find(({ loaded }) => loaded?.pluginId === pluginId);
-  const { data: list, isLoading: isLoadingList } = usePluginAccessList(row ? pluginId : undefined);
+  // Only a loaded Plugin's id is known (CONTEXT.md, Restricted). A disabled duplicate may have loaded too.
+  const matching = connections.filter(({ loaded }) => loaded?.pluginId === pluginId);
+  const row = matching.find(({ enabled }) => enabled) ?? matching[0];
+  const readsList = !!row && canHaveAccessList(pluginId);
+  const { data: list, isLoading: isLoadingList, refetch } = usePluginAccessList(readsList ? pluginId : undefined);
   const mutation = usePluginAccessListMutation(pluginId);
   const access = useAccessEmails(READ);
   const { setAccessEmails } = access;
@@ -83,15 +85,17 @@ export function PluginAccessPage() {
   };
 
   const onSave = () => {
+    // Without the saved list, Open could not be confirmed
+    if (!list) return;
     // Opening removes the list (CONTEXT.md, Restricted)
-    if (!restricted && list?.restricted && list.emails.length > 0) {
+    if (!restricted && list.restricted && list.emails.length > 0) {
       setIsOpenConfirmVisible(true);
       return;
     }
     void save();
   };
 
-  if (isLoadingConnections || isLoadingRemotes || (row && isLoadingList)) {
+  if (isLoadingConnections || isLoadingRemotes || (readsList && isLoadingList)) {
     return (
       <div className={styles.Loading} data-testid="sh-plugin-access-loading">
         <Loader transparent />
@@ -99,6 +103,8 @@ export function PluginAccessPage() {
     );
   }
 
+  // Showing it Open would let Save remove the list
+  const listFailed = readsList && !list;
   // The row is found by its loaded pluginId, so the reason is never enable_first here
   const reason = accessUnavailableReason(row, list);
   const name = row?.loaded?.name || pluginId;
@@ -115,7 +121,12 @@ export function PluginAccessPage() {
 
         <hr className={styles.Divider} />
 
-        {reason ? (
+        {listFailed ? (
+          <div className={styles.Unavailable} role="alert" data-testid="sh-plugin-access-load-error">
+            <p className={styles.UnavailableTitle}>{t('plugin_access.load_error.title')}</p>
+            <p>{t('plugin_access.load_error.message')}</p>
+          </div>
+        ) : reason ? (
           <div className={styles.Unavailable} role="alert" data-testid="sh-plugin-access-unavailable">
             <p className={styles.UnavailableTitle}>{t('plugin_access.unavailable_title')}</p>
             <p>{t(`plugin_access.unavailable.${reason}`)}</p>
@@ -163,10 +174,16 @@ export function PluginAccessPage() {
         <Button type="secondary" onClick={backToPlugins}>
           {t('plugin_access.actions.cancel')}
         </Button>
-        {!reason && (
-          <Button type="primary" isDisabled={isSaving} onClick={onSave}>
-            {t('plugin_access.actions.save')}
+        {listFailed ? (
+          <Button type="primary" onClick={() => void refetch()}>
+            {t('plugin_access.actions.retry')}
           </Button>
+        ) : (
+          !reason && (
+            <Button type="primary" isDisabled={isSaving} onClick={onSave}>
+              {t('plugin_access.actions.save')}
+            </Button>
+          )
         )}
       </div>
 

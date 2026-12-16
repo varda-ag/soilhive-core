@@ -9,6 +9,7 @@ import { isConfigSaveRefusal } from './useConfig';
 import { pluginAccessListKey, pluginAccessListUrl } from './usePluginAccessList';
 import { useRequest } from '../api-client';
 import { checkRemote, getLoadedPlugin, toAbsoluteUrl, type LoadedPlugin } from '../utilities/moduleFederation';
+import { canHaveAccessList } from '../utilities/pluginAccess';
 import type { Plugin, PluginAccessList } from '../types/plugins';
 
 // Why a Plugin Connection was not added or enabled
@@ -16,7 +17,8 @@ export type ConnectionRefusal =
   | { reason: 'duplicate_url' }
   | { reason: 'load_failed' }
   | { reason: 'invalid'; missingFields: string[] }
-  | { reason: 'duplicate_id'; pluginId: string; name: string };
+  | { reason: 'duplicate_id'; pluginId: string; name: string }
+  | { reason: 'access_unknown' };
 
 export type NewConnection = Pick<Plugin, 'url' | 'enabled' | 'mustBeLoggedIn'>;
 
@@ -25,7 +27,7 @@ type Switch = 'enabled' | 'mustBeLoggedIn';
 // A connection, and what its Plugin said about itself if it loaded in this tab
 export type PluginConnectionRow = Plugin & { loaded?: LoadedPlugin };
 
-type Checked = { refusal: ConnectionRefusal } | { pluginId: string };
+type Checked = { refusal: ConnectionRefusal } | { pluginId: string; restricted: boolean };
 
 // One change at a time: each save writes the whole list, so a second one would undo the first
 type Pending = { url: string; field?: Switch; value?: boolean };
@@ -65,13 +67,19 @@ export function usePluginConnections() {
   const save = useCallback((list: Plugin[]) => savePlugins(list.map(toStored)), [savePlugins]);
 
   // A Restricted Plugin's connection requires login (ADR 0092). Reads the same cache entry as the table.
-  const isRestricted = useCallback(
-    async (pluginId: string): Promise<boolean> => {
-      const list = await queryClient.fetchQuery({
-        queryKey: pluginAccessListKey(pluginId),
-        queryFn: () => request({ url: pluginAccessListUrl(pluginId), method: 'GET' }),
-      });
-      return !!list?.restricted;
+  // Null when the list can't be read: the caller then saves nothing, as login might be required.
+  const readRestricted = useCallback(
+    async (pluginId: string): Promise<boolean | null> => {
+      if (!canHaveAccessList(pluginId)) return false;
+      try {
+        const list = await queryClient.fetchQuery({
+          queryKey: pluginAccessListKey(pluginId),
+          queryFn: () => request({ url: pluginAccessListUrl(pluginId), method: 'GET', showErrorNotification: false }),
+        });
+        return !!list?.restricted;
+      } catch {
+        return null;
+      }
     },
     [queryClient, request],
   );
@@ -112,7 +120,7 @@ export function usePluginConnections() {
     [showNotification, t],
   );
 
-  // Loads the Plugin, then refuses it if an enabled connection's Plugin already has its id
+  // Loads the Plugin, then refuses it if an enabled connection's Plugin already has its id, or if its access list can't be read
   const check = useCallback(
     async (url: string): Promise<Checked> => {
       const result = await checkRemote(url);
@@ -124,10 +132,13 @@ export function usePluginConnections() {
       // One not loaded in this tab yet runs on every page load anyway; one that still fails is skipped
       await Promise.all(others.filter(other => !getLoadedPlugin(other.url)).map(other => checkRemote(other.url).catch(() => undefined)));
       const taken = others.find(other => getLoadedPlugin(other.url)?.pluginId === pluginId);
-      if (!taken) return { pluginId };
-      return { refusal: { reason: 'duplicate_id', pluginId, name: getLoadedPlugin(taken.url)?.name || taken.url } };
+      if (taken) return { refusal: { reason: 'duplicate_id', pluginId, name: getLoadedPlugin(taken.url)?.name || taken.url } };
+
+      const restricted = await readRestricted(pluginId);
+      if (restricted === null) return { refusal: { reason: 'access_unknown' } };
+      return { pluginId, restricted };
     },
-    [stored],
+    [stored, readRestricted],
   );
 
   // Answers why it was refused, or null once saved. Throws when it fails, already reported.
@@ -143,7 +154,7 @@ export function usePluginConnections() {
         if (enabled) {
           const checked = await check(trimmed);
           if ('refusal' in checked) return checked.refusal;
-          loginRequired ||= await isRestricted(checked.pluginId);
+          loginRequired ||= checked.restricted;
         }
         await save([...stored, { url: trimmed, enabled, mustBeLoggedIn: loginRequired }]);
         notifySaved('added');
@@ -155,7 +166,7 @@ export function usePluginConnections() {
         setPending(null);
       }
     },
-    [stored, check, isRestricted, save, notifySaved, reportError],
+    [stored, check, save, notifySaved, reportError],
   );
 
   // Turning a Plugin on checks that it loads first, as adding it enabled does. True once saved.
@@ -176,11 +187,22 @@ export function usePluginConnections() {
             });
             return false;
           }
-          if (await isRestricted(checked.pluginId)) changes = { ...changes, mustBeLoggedIn: true };
+          if (checked.restricted) changes = { ...changes, mustBeLoggedIn: true };
         }
         // Login stays required while the Plugin is Restricted
         const pluginId = getLoadedPlugin(url)?.pluginId;
-        if (field === 'mustBeLoggedIn' && !value && pluginId && (await isRestricted(pluginId))) return false;
+        if (field === 'mustBeLoggedIn' && !value && pluginId) {
+          const restricted = await readRestricted(pluginId);
+          if (restricted === null) {
+            showNotification({
+              id: `pluginNotUpdated-${url}`,
+              title: t('plugins.notification.not_updated'),
+              message: describeRefusal({ reason: 'access_unknown' }),
+              type: 'error',
+            });
+          }
+          if (restricted !== false) return false;
+        }
 
         await save(stored.map(connection => (connection.url === url ? { ...connection, ...changes } : connection)));
         notifySaved('updated');
@@ -193,7 +215,7 @@ export function usePluginConnections() {
         setPending(null);
       }
     },
-    [pending, stored, check, isRestricted, save, notifySaved, showNotification, describeRefusal, reportError, t],
+    [pending, stored, check, readRestricted, save, notifySaved, showNotification, describeRefusal, reportError, t],
   );
 
   // Throws when it fails, already reported
