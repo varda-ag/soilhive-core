@@ -13,9 +13,12 @@
     },
     "sidebar": {
         "logout": "Logout",
+        "with_pending_count": "{{title}}, {{count}} pending",
         "sections": {
             "user_interface": "User interface",
-            "data": "Data"
+            "data": "Data",
+            "users": "Users",
+            "legal": "Legal"
         },
         "menu": {
             "terms_and_conditions": "Terms of use",

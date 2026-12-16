@@ -2,7 +2,14 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { render, screen } from '@testing-library/react';
 import { AdminPortalModule } from '../../src/modules/AdminPortalModule';
 import { ADMIN_ROUTES, ADMIN_ROOT } from '../../src/configuration/admin';
-import { ADMIN_PORTAL_DATA_MENU, ADMIN_PORTAL_UI_MENU, useEntitlements } from 'hooks/useEntitlementsHook';
+import {
+  ADMIN_PORTAL_DATA_MENU,
+  ADMIN_PORTAL_LEGAL_MENU,
+  ADMIN_PORTAL_UI_MENU,
+  ADMIN_PORTAL_USERS_MENU,
+  MAP_BASED_FILTERS,
+  useEntitlements,
+} from 'hooks/useEntitlementsHook';
 
 jest.mock('components/PageTitle', () => ({
   __esModule: true,
@@ -13,6 +20,9 @@ jest.mock('hooks/useEntitlementsHook', () => ({
   __esModule: true,
   ADMIN_PORTAL_DATA_MENU: 0,
   ADMIN_PORTAL_UI_MENU: 1,
+  ADMIN_PORTAL_LEGAL_MENU: 2,
+  ADMIN_PORTAL_USERS_MENU: 3,
+  MAP_BASED_FILTERS: 4,
   useEntitlements: jest.fn(),
 }));
 
@@ -97,36 +107,31 @@ function renderWithRouter(initialPath = ADMIN_ROOT) {
 describe('AdminPortalModule', () => {
   beforeEach(() => {
     (useEntitlements as jest.Mock).mockReturnValue({
-      can: (permission: number) => {
-        if (permission === ADMIN_PORTAL_UI_MENU) return true;
-        if (permission === ADMIN_PORTAL_DATA_MENU) return true;
-        return false;
-      },
+      can: (permission: number) =>
+        [ADMIN_PORTAL_UI_MENU, ADMIN_PORTAL_DATA_MENU, ADMIN_PORTAL_LEGAL_MENU, ADMIN_PORTAL_USERS_MENU, MAP_BASED_FILTERS].includes(
+          permission,
+        ),
     });
   });
 
   afterEach(() => {
     jest.clearAllMocks();
   });
-  it('redirects index route to terms and conditions if user have access to the UI section', async () => {
-    renderWithRouter(ADMIN_ROOT);
-
-    expect(screen.getByText('TermsAndConditions page')).toBeInTheDocument();
-    expect(screen.getByTestId('page-title')).toHaveTextContent('SoilHive - Terms of use');
-  });
-
-  it('redirects index route to terms and conditions if user have access to the Data section only', async () => {
-    (useEntitlements as jest.Mock).mockReturnValue({
-      can: (permission: number) => {
-        if (permission === ADMIN_PORTAL_UI_MENU) return false;
-        if (permission === ADMIN_PORTAL_DATA_MENU) return true;
-        return false;
-      },
-    });
+  it('redirects index route to datasets publication if user has access to the Data section', async () => {
     renderWithRouter(ADMIN_ROOT);
 
     expect(screen.getByText('DatasetsPublication page')).toBeInTheDocument();
     expect(screen.getByTestId('page-title')).toHaveTextContent('SoilHive - Datasets publication');
+  });
+
+  it('redirects index route to terms and conditions if user has no access to the Data section', async () => {
+    (useEntitlements as jest.Mock).mockReturnValue({
+      can: (permission: number) => permission === ADMIN_PORTAL_LEGAL_MENU,
+    });
+    renderWithRouter(ADMIN_ROOT);
+
+    expect(screen.getByText('TermsAndConditions page')).toBeInTheDocument();
+    expect(screen.getByTestId('page-title')).toHaveTextContent('SoilHive - Terms of use');
   });
 
   it('renders terms and conditions page', () => {
