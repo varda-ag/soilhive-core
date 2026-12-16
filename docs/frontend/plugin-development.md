@@ -701,7 +701,7 @@ The host shows your card only while your routed page is available, e.g. not for 
 
 Scaffolding and syncing a plugin does not make it appear in the host. An admin adds it on the Admin console's **Plugins** page, with the URL of your remote's `mf-manifest.json`. The page saves it only once the plugin loads from that URL with every required field, so serve it first.
 
-See [Module Federation § Configuring remotes](./module-federation.md#configuring-remotes) for the full field list: `enabled`, `mustBeLoggedIn`, `enableACL`, `acl`.
+See [Module Federation § Configuring remotes](./module-federation.md#configuring-remotes) for the full field list: `enabled` and `mustBeLoggedIn`.
 
 A plugin's backend needs no registration: calls go to the folder of the `url` above, or to the `baseUrl` the plugin passes. The core only needs Plugin tokens turned on, with `PLUGIN_TOKEN_SECRET` and `CORE_PUBLIC_URL`: see [environment configuration](../backend/environment-configuration.md#plugin-tokens).
 

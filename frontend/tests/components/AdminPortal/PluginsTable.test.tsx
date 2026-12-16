@@ -1,13 +1,28 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { PluginsTable } from 'components/AdminPortal/PluginsTable/PluginsTable';
-import type { Plugin } from 'types/plugins';
+import type { PluginConnectionRow } from 'hooks/usePluginConnections';
+import { PluginType } from 'types/plugins';
+import type { LoadedPlugin } from 'utilities/moduleFederation';
 
 // The real Table: PrimeReact re-renders a cell only when its row changes, unless told not to
-const connection = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] });
+const connection = (url: string, loaded?: Partial<LoadedPlugin>): PluginConnectionRow => ({
+  url,
+  enabled: true,
+  mustBeLoggedIn: false,
+  loaded: loaded && {
+    pluginId: 'demo',
+    name: 'Demo',
+    type: PluginType.SINGLE_PAGE,
+    hasMapInfoCard: false,
+    requiresAuth: false,
+    ...loaded,
+  },
+});
 const FIRST = connection('https://plugins.example.com/first/mf-manifest.json');
 const SECOND = connection('https://plugins.example.com/second/mf-manifest.json');
 
-const switchesOf = (url: string) => within(screen.getByText(url).closest('tr') as HTMLElement).getAllByRole('checkbox');
+const rowOf = (url: string) => within(screen.getByText(url).closest('tr') as HTMLElement);
+const switchesOf = (url: string) => rowOf(url).getAllByRole('checkbox');
 
 const props = { isBusy: false, onSetEnabled: jest.fn(), onSetLoginRequired: jest.fn(), onRemove: jest.fn() };
 
@@ -29,5 +44,36 @@ describe('PluginsTable', () => {
     rerender(<PluginsTable {...props} connections={[FIRST]} isBusy />);
 
     switchesOf(FIRST.url).forEach(toggle => expect(toggle).toBeDisabled());
+  });
+
+  it.each([
+    [{ type: PluginType.SINGLE_PAGE }, 'Page'],
+    [{ type: PluginType.SINGLE_PAGE, hasMapInfoCard: true }, 'Page + info card'],
+    [{ type: PluginType.NEW_TAB }, 'New tab'],
+    [{ type: PluginType.MAP_INFO_CARD }, 'Map info card'],
+  ])('shows the type of a loaded Plugin %o as %s', (loaded, label) => {
+    const row = connection(FIRST.url, loaded);
+    render(<PluginsTable {...props} connections={[row]} />);
+
+    expect(rowOf(row.url).getByText(label)).toBeInTheDocument();
+  });
+
+  it('explains a missing type for a Plugin that did not load', () => {
+    const disabled = { ...SECOND, enabled: false };
+    render(<PluginsTable {...props} connections={[FIRST, disabled]} />);
+
+    expect(rowOf(FIRST.url).getByText("Didn't load on this page")).toBeInTheDocument();
+    expect(rowOf(disabled.url).getByText('Enable to see its type')).toBeInTheDocument();
+  });
+
+  it("locks Login required on when the Plugin requires it itself, though it isn't saved", () => {
+    const row = connection(FIRST.url, { requiresAuth: true });
+    render(<PluginsTable {...props} connections={[row]} />);
+
+    const login = switchesOf(row.url)[1];
+    expect(row.mustBeLoggedIn).toBe(false);
+    expect(login).toBeChecked();
+    expect(login).toBeDisabled();
+    expect(rowOf(row.url).getByText('Required by the plugin')).toBeInTheDocument();
   });
 });

@@ -7,7 +7,7 @@ import { Plugins } from 'pages/AdminPortal/Plugins/Plugins';
 import useTheme from 'hooks/useTheme';
 import useNotifications from 'hooks/useNotifications';
 import { ConfigNotWritableError } from 'hooks/useConfig';
-import { checkRemote, type RemoteCheck } from 'utilities/moduleFederation';
+import { checkRemote, type LoadedPlugin, type RemoteCheck } from 'utilities/moduleFederation';
 import { PluginType, type Plugin, type RemotePlugin } from 'types/plugins';
 
 // The real react-i18next, so the refusals show their plugin ids and names
@@ -15,11 +15,12 @@ jest.unmock('react-i18next');
 
 jest.mock('hooks/useTheme', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('hooks/useNotifications', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('hooks/useRemotes', () => ({ __esModule: true, default: () => ({ isLoadingRemotes: false }) }));
 // Stands in for the tab's record of every module that loaded, by url
-const mockLoadedIds = new Map<string, { pluginId: string; name: string }>();
+const mockLoadedIds = new Map<string, LoadedPlugin>();
 jest.mock('utilities/moduleFederation', () => ({
   checkRemote: jest.fn(),
-  getLoadedPluginId: (url: string) => mockLoadedIds.get(url),
+  getLoadedPlugin: (url: string) => mockLoadedIds.get(url),
   toAbsoluteUrl: (url: string) => new URL(url, window.location.href).href,
 }));
 
@@ -62,8 +63,6 @@ const connection = (url: string, overrides: Partial<Plugin> = {}): Plugin => ({
   url,
   enabled: true,
   mustBeLoggedIn: false,
-  enableACL: false,
-  acl: [],
   ...overrides,
 });
 
@@ -74,6 +73,15 @@ const remote = (pluginId: string, name: string, remoteUrl: string): RemotePlugin
   route: `/${pluginId}`,
   Page: () => null,
   remoteUrl,
+});
+
+// What the module tells the app about itself
+const recordOf = ({ pluginId, name, type }: RemotePlugin): LoadedPlugin => ({
+  pluginId,
+  name,
+  type,
+  hasMapInfoCard: false,
+  requiresAuth: false,
 });
 
 const savePlugins = jest.fn();
@@ -87,13 +95,12 @@ const mockTheme = (plugins: Plugin[] | undefined, state: { isLoadingThemeConfig?
     savePlugins,
   });
 // Loaded in this tab before the page opened
-const mockLoaded = (plugins: RemotePlugin[]) =>
-  plugins.forEach(({ remoteUrl, pluginId, name }) => mockLoadedIds.set(remoteUrl!, { pluginId, name }));
+const mockLoaded = (plugins: RemotePlugin[]) => plugins.forEach(plugin => mockLoadedIds.set(plugin.remoteUrl!, recordOf(plugin)));
 // checkRemote answers by url, a url not listed failing, and records what loads as the real one does
 const mockChecks = (results: Record<string, RemoteCheck>) =>
   (checkRemote as jest.Mock).mockImplementation(async (url: string) => {
     const result = results[url] ?? { status: 'failed' };
-    if (result.status === 'loaded') mockLoadedIds.set(url, { pluginId: result.plugin.pluginId, name: result.plugin.name });
+    if (result.status === 'loaded') mockLoadedIds.set(url, recordOf(result.plugin));
     return result;
   });
 
@@ -207,6 +214,18 @@ describe('Plugins', () => {
         expect.objectContaining({ title: 'Plugin added', message: 'Reload the page to see the change here.', type: 'success' }),
       );
       expect(screen.queryByTestId('mock-dialog')).not.toBeInTheDocument();
+    });
+
+    it('drops fields the list no longer has when it saves', async () => {
+      mockTheme([{ ...connection(DASHBOARDS), enableACL: false, acl: [] } as Plugin]);
+      mockChecks({ [NEW]: { status: 'loaded', plugin: remote('new', 'New', NEW) } });
+      render(<Plugins />);
+      openAddDialog();
+
+      typeUrl(NEW);
+      await save();
+
+      expect(savePlugins).toHaveBeenCalledWith([connection(DASHBOARDS), connection(NEW)]);
     });
 
     it('refuses a URL already in the list without loading it', async () => {

@@ -49,7 +49,8 @@ Admins edit the list on the Admin console's **Plugins** page (`/admin/plugins`):
 | `url` | The remote's manifest URL (`mf-manifest.json`) — also used as the remote's registration name, and its folder is where the plugin's `usePluginApi` calls go unless the plugin passes a `baseUrl` |
 | `enabled` | Whether the host should load this remote at all |
 | `mustBeLoggedIn` | Restricts the plugin to signed-in users, on top of the plugin's own `requiresAuth` |
-| `enableACL` / `acl` | Restricts the plugin to users in the listed ACL groups. Not enforced yet |
+
+The Plugins page saves only these fields, so older entries lose the unused `enableACL` and `acl`.
 
 The default theme config ships with `plugins: []` — no remotes registered — so a fresh environment shows no plugin pages until one is added. Nothing seeds a plugin entry automatically: running `frontend-plugin-example` locally (`module_example`, served at `http://localhost:3333/mf-manifest.json`) only makes the remote reachable — to actually see it in the host, a dev still has to add it on the Plugins page.
 
