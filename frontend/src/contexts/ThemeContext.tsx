@@ -1,8 +1,9 @@
 import React, { createContext, useState, useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import useConfig from '../hooks/useConfig';
+import useConfig, { ConfigNotWritableError, isConfigSaveRefusal } from '../hooks/useConfig';
 import { REST_END_POINTS } from '../configuration/api';
 import type { DaiConfig, ExportLimits, ThemeColors, ThemeConfig, UserRequestSwitches } from '../types/config';
+import type { Plugin } from '../types/plugins';
 import useNotifications from 'hooks/useNotifications';
 import { useApiQuery } from '../hooks/useApiQuery';
 import { defaultColors } from '../configuration/colors';
@@ -23,6 +24,7 @@ type ThemeContextType = {
   saveNotificationBanner: (notificationBannerHtml: string) => Promise<void>;
   saveExportLimits: (exportLimits: ExportLimits) => Promise<void>;
   saveMoreDataRequestsEnabled: (isEnabled: boolean) => Promise<void>;
+  savePlugins: (plugins: Plugin[]) => Promise<void>;
 };
 
 export const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -64,26 +66,34 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     saveConfig,
   } = useConfig<ThemeConfig>('theme', defaultThemeConfig);
 
+  // Every theme save: a refused one is reported here, then rethrown so the caller shows no success
+  const save = async (changes: Partial<ThemeConfig>) => {
+    try {
+      await saveConfig({ ...themeConfig, ...changes });
+    } catch (error) {
+      if (isConfigSaveRefusal(error)) {
+        const key = error instanceof ConfigNotWritableError ? 'not_writable' : 'not_loaded';
+        showNotification({
+          id: `themeSaveRefused-${key}`,
+          title: t(`settings_save.${key}.title`),
+          message: t(`settings_save.${key}.message`),
+          type: 'error',
+        });
+      }
+      throw error;
+    }
+  };
+
   const saveColors = async (colors: ThemeColors) => {
-    await saveConfig({
-      ...themeConfig,
-      colors,
-    });
+    await save({ colors });
   };
 
   const saveDefaultColors = async (defaultColors: ThemeColors) => {
-    await saveConfig({
-      ...themeConfig,
-      defaultColors,
-    });
+    await save({ defaultColors });
   };
 
   const saveMapSettings = async (initialBbox: number[], daiConfig: DaiConfig) => {
-    await saveConfig({
-      ...themeConfig,
-      initialBbox,
-      daiConfig,
-    });
+    await save({ initialBbox: initialBbox as ThemeConfig['initialBbox'], daiConfig });
 
     showNotification({
       id: 'saveMapSettingsSuccess',
@@ -100,11 +110,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       year: 'numeric',
     });
 
-    await saveConfig({
-      ...themeConfig,
-      termsAndConditionsHtml,
-      termsAndConditionsLatestUpdate: latestUpdate,
-    });
+    await save({ termsAndConditionsHtml, termsAndConditionsLatestUpdate: latestUpdate });
 
     showNotification({
       id: 'saveTermsAndConditionsSuccess',
@@ -121,11 +127,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       year: 'numeric',
     });
 
-    await saveConfig({
-      ...themeConfig,
-      privacyPolicyHtml,
-      privacyPolicyLatestUpdate: latestUpdate,
-    });
+    await save({ privacyPolicyHtml, privacyPolicyLatestUpdate: latestUpdate });
 
     showNotification({
       id: 'savePrivacyPolicySuccess',
@@ -136,10 +138,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   };
 
   const saveNotificationBanner = async (notificationBannerHtml: string) => {
-    await saveConfig({
-      ...themeConfig,
-      notificationBannerHtml,
-    });
+    await save({ notificationBannerHtml });
 
     showNotification({
       id: 'saveNotificationBannerSuccess',
@@ -150,10 +149,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   };
 
   const saveExportLimits = async (exportLimits: ExportLimits) => {
-    await saveConfig({
-      ...themeConfig,
-      exportLimits,
-    });
+    await save({ exportLimits });
 
     showNotification({
       id: 'saveExportLimitsSuccess',
@@ -166,10 +162,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   // The other kinds' switches stay as they are
   const saveMoreDataRequestsEnabled = async (isEnabled: boolean) => {
     const userRequests: UserRequestSwitches = { ...themeConfig?.userRequests, moreData: isEnabled };
-    await saveConfig({
-      ...themeConfig,
-      userRequests,
-    });
+    await save({ userRequests });
 
     showNotification({
       id: 'saveMoreDataRequestsEnabledSuccess',
@@ -179,6 +172,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       ),
       type: 'success',
     });
+  };
+
+  // The caller reports the outcome, which differs by change
+  const savePlugins = async (plugins: Plugin[]) => {
+    await save({ plugins });
   };
 
   const [logo, setLogo] = useState<string | null>(null);
@@ -230,6 +228,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
         saveNotificationBanner,
         saveExportLimits,
         saveMoreDataRequestsEnabled,
+        savePlugins,
         setLogo,
         isLogoLoading,
         isLogoError,

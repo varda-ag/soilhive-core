@@ -645,7 +645,7 @@ export default class SoilDataStorage {
         ${
           hasRasterFilters(filters)
             ? 'SELECT ST_Subdivide(ST_SetSRID(ST_GeomFromGeoJSON($1::text), 4326)) AS geom'
-            : selectGeometryPiecesByIds().replace(/:geometryIds/g, '$1')
+            : selectGeometryPiecesByIds('$1')
         }
       )
       , aoi_extent AS MATERIALIZED (
@@ -865,14 +865,16 @@ export default class SoilDataStorage {
         // Get all values from mappings, which are keyed by pixel value
         let selectValues = `ARRAY(SELECT key::numeric FROM jsonb_each_text((SELECT mappings FROM ${schema}.raster_filters WHERE id = '${baseTable}')))`;
         if (calculateRealCoverage) {
-          // Add a select column with all raster values intersecting the input geometry
-          // Use ST_ValueCount to get distinct values as an array
+          // Add a select column with the distinct values of every pixel the input geometry touches.
+          // touched => TRUE, as the raster filter masks clip: by default ST_Clip keeps only pixels
+          // whose centre is inside, so an AOI smaller than a pixel, like a point lookup's H3 cell,
+          // would find no value at all (ADR 0045 rejects the pixel-centre rule for the same reason).
           selectValues = `ARRAY(
             SELECT DISTINCT value
             FROM ${table} rr
             JOIN aoi ON ST_Intersects(rr.rast, aoi.geom)
             CROSS JOIN LATERAL ST_ValueCount(
-              ST_Clip(rr.rast, aoi.geom, true),
+              ST_Clip(rr.rast, aoi.geom, true, touched => TRUE),
               1
             ) AS vc(value, cnt)
         )`;
@@ -1076,7 +1078,7 @@ export const latestEnding = (column: string): string => `regexp_replace(MAX(rpad
  */
 
 /** Effective period bounds and depth bounds of a vector Layer `layer` within Dataset `ds`. */
-const effectiveLayer = (layer: string, ds: string) => ({
+export const effectiveLayer = (layer: string, ds: string) => ({
   start: `COALESCE(${layer}.sampling_date, ${ds}.reference_period_start)`,
   stop: `COALESCE(${layer}.sampling_date, ${ds}.reference_period_stop)`,
   minDepth: `COALESCE(${layer}.min_depth, (${ds}.soil_depth->>'min')::int)`,
@@ -1320,6 +1322,12 @@ export const buildObservationCriteria = (
  */
 export const datasetStatusIn = (statuses: IngestionStatus[], p: (val: any) => string): string => `ds.status = ANY(${p(statuses)}::text[])`;
 
+/** The Datasets, as `ds`, a filter's vector listing (/layers, coverage) reads: not deleted, at one of `statuses`. */
+export const listedDatasetWhere = (statuses: IngestionStatus[], p: (val: any) => string): string[] => [
+  'ds.deleted_at IS NULL',
+  datasetStatusIn(statuses, p),
+];
+
 export const buildDatasetFilterClauses = (
   filters: FilterCriteria,
   p: (val: any) => string,
@@ -1432,10 +1440,14 @@ export const buildDatasetFilterClauses = (
  * parity with coverage without duplicating the clip/ST_ValueCount logic. It reads only
  * the `aoi` CTE, so any caller whose aoi is the subdivision pieces of a geometry set —
  * which is every caller — can reuse it unchanged.
+ *
+ * `fence`, a predicate on a Feature `f`, narrows the candidate Features, and the raster then
+ * clipped to their extent: the match work is bounded by the fence, not by the whole aoi.
  */
 export const buildRasterSql = (
   filter: DataFilter,
   enabledRasterFilterTables: EnabledRasterFilterTable[],
+  fence?: string,
 ): { ctes: string; usesMatchingFeatures: boolean } => {
   const { geometryIds, parameters: filters, area: aoiAreaM2 } = filter;
   const hasGeometry = geometryIds.length > 0;
@@ -1462,7 +1474,7 @@ export const buildRasterSql = (
       SELECT ST_Union(ST_Clip(rr.rast, aoi.geom, touched => TRUE)) AS rast
       FROM ${schema}.${table} rr
       CROSS JOIN aoi
-      WHERE ST_Intersects(rr.rast, aoi.geom)
+      WHERE ST_Intersects(rr.rast, aoi.geom)${fence ? '\n        AND rr.rast && (SELECT ST_SetSRID(ST_Extent(geom)::geometry, 4326) FROM candidate_features)' : ''}
     )`);
 
     joinTables.push(`CROSS JOIN ${clippedRaster}`);
@@ -1486,7 +1498,7 @@ export const buildRasterSql = (
   allCtes.push(`candidate_features AS MATERIALIZED (
     SELECT f.id, f.geom
     FROM ${schema}.features f
-    JOIN aoi ON ST_Intersects(f.geom, aoi.geom)
+    JOIN aoi ON ST_Intersects(f.geom, aoi.geom)${fence ? `\n    WHERE ${fence}` : ''}
     GROUP BY f.id
   )`);
 
@@ -1831,7 +1843,7 @@ const buildRawSoilQuery = (
 };
 
 /** Whether a Filter can match any vector DatasetLayer: it has geometries and admits point or polygonal Datasets. */
-const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
+export const mayMatchDatasetLayers = (filter: DataFilter): boolean => {
   const { geometryIds, parameters: filters } = filter;
   const vectorTypeRequested: boolean =
     (filters.data_types?.length && [GISDataType.POINT, GISDataType.POLYGONAL].some(dt => filters.data_types?.includes(dt))) ||
@@ -1893,7 +1905,7 @@ const matchingDatasetLayersSql = async (
   // both key on a GROUP BY column of the stage below them (dataset_id / layer_id),
   // so filtering after the per_layer collapse is equivalent to filtering the raw
   // dataset_layers rows. Soil-property filtering happens in active_soil_properties.
-  const datasetWhere: string[] = ['ds.deleted_at IS NULL', datasetStatusIn(statuses, p)];
+  const datasetWhere: string[] = listedDatasetWhere(statuses, p);
   const layerWhere: string[] = [];
   const effective = effectiveLayer('layer', 'ds');
 
@@ -1957,7 +1969,7 @@ const matchingDatasetLayersSql = async (
     ? {
         select: `soil_property.slug AS soil_property,
           obs.procedure_id`,
-        join: `\n        INNER JOIN ${schema}.observations obs ON obs.dataset_layer_id = dl.id`,
+        join: `\n        CROSS JOIN LATERAL (SELECT DISTINCT o.procedure_id FROM ${schema}.observations o WHERE o.dataset_layer_id = dl.id) obs`,
         groupBy: ', soil_property.slug, obs.procedure_id',
       }
     : {
@@ -1992,7 +2004,8 @@ const matchingDatasetLayersSql = async (
       -- byFilterLayer: one row per (dataset, layer, soil property, procedure) of the
       -- Observations, with procedure_id NULL for Observations that have none. A DatasetLayer
       -- with no Observation gives no row. There are more rows than in the default, so the
-      -- joins in base_agg run more often.
+      -- joins in base_agg run more often. The LATERAL DISTINCT collapses the Observations of
+      -- each DatasetLayer to its procedures before the GROUP BY, so far fewer rows reach it.
       , per_layer AS (
         SELECT
           dl.dataset_id,
@@ -2148,8 +2161,9 @@ const layersInAoiGroupsSql = (schema: string, candidateIdsSql: string): string =
         WHERE m.layer_group_id IN (SELECT layer_group_id FROM aoi_groups)
           AND m.raster_layer_id IN (${candidateIdsSql})`;
 
-const selectGeometryPiecesByIds = (): string => {
+/** The subdivision pieces of a filter's geometries, whose ids are bound at `geometryIds`. */
+export const selectGeometryPiecesByIds = (geometryIds: string = ':geometryIds'): string => {
   const schema = process.env.POSTGRES_SCHEMA;
   return `SELECT ugs.geom
-          FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY(:geometryIds::uuid[])`;
+          FROM ${schema}.user_geometry_subdivisions ugs WHERE ugs.user_geometry_id = ANY(${geometryIds}::uuid[])`;
 };

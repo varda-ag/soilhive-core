@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import useConfig from './useConfig';
+import useConfig, { isConfigSaveRefusal } from './useConfig';
 
 const CONFIG_ID = 'ingestion-status';
 
@@ -15,6 +15,18 @@ export function useIngestionStatus() {
   const configRef = useRef(config);
   configRef.current = config;
 
+  // Progress is best effort: a user who can't write it, or a config that didn't load, still goes on
+  const save = useCallback(
+    async (newConfig: IngestionStatusConfig) => {
+      try {
+        await saveConfig(newConfig);
+      } catch (error) {
+        if (!isConfigSaveRefusal(error)) throw error;
+      }
+    },
+    [saveConfig],
+  );
+
   const getFurthestStep = useCallback(
     (slug: string): IngestionStepPath => {
       return config?.[slug]?.furthestStep ?? 'general-info';
@@ -28,9 +40,9 @@ export function useIngestionStatus() {
       const currentIndex = current !== undefined ? STEP_ORDER.indexOf(current) : -1;
       const newIndex = STEP_ORDER.indexOf(step);
       if (newIndex <= currentIndex) return;
-      await saveConfig({ ...configRef.current, [slug]: { furthestStep: step } });
+      await save({ ...configRef.current, [slug]: { furthestStep: step } });
     },
-    [saveConfig],
+    [save],
   );
 
   const clearDatasetStatus = useCallback(
@@ -38,9 +50,9 @@ export function useIngestionStatus() {
       const current = configRef.current ?? {};
       if (!(slug in current)) return;
       const { [slug]: _removed, ...rest } = current;
-      await saveConfig(rest);
+      await save(rest);
     },
-    [saveConfig],
+    [save],
   );
 
   return { isLoading, getFurthestStep, updateFurthestStep, clearDatasetStatus };

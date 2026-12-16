@@ -11,6 +11,8 @@ jest.mock('@module-federation/enhanced/runtime', () => ({
 }));
 
 import {
+  checkRemote,
+  getLoadedPlugin,
   isNewTabModule,
   isSinglePageModule,
   loadRemotes,
@@ -129,7 +131,7 @@ describe('partitionDuplicatePluginIds', () => {
 });
 
 describe('loadRemotes', () => {
-  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false, enableACL: false, acl: [] });
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false });
 
   beforeEach(() => {
     loadRemote.mockReset();
@@ -299,5 +301,115 @@ describe('loadRemotes', () => {
 
     expect(result).toEqual({ loaded: [], failed: [] });
     expect(loadRemote).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkRemote', () => {
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false });
+  const registerRemotes = mf.registerRemotes as jest.Mock;
+
+  beforeEach(() => {
+    loadRemote.mockReset();
+    registerRemotes.mockClear();
+  });
+
+  it('answers with the plugin when it loads with every required field', async () => {
+    const url = 'https://check-ok.example/mf-manifest.json';
+    loadRemote.mockResolvedValue(singlePage);
+
+    await expect(checkRemote(url)).resolves.toEqual({ status: 'loaded', plugin: { ...singlePage, requiresAuth: false, remoteUrl: url } });
+  });
+
+  it('answers failed when the remote does not load', async () => {
+    loadRemote.mockRejectedValue(new Error('network error'));
+
+    await expect(checkRemote('https://check-down.example/mf-manifest.json')).resolves.toEqual({ status: 'failed' });
+  });
+
+  it('answers invalid with the fields the module is missing', async () => {
+    loadRemote.mockResolvedValue({ ...singlePage, pluginId: '', route: undefined });
+
+    await expect(checkRemote('https://check-invalid.example/mf-manifest.json')).resolves.toEqual({
+      status: 'invalid',
+      missingFields: ['pluginId', 'route'],
+    });
+  });
+
+  // The runtime keeps a failed entry load: without force, a retry would get that failure back unfetched
+  it('registers a remote that has not loaded in this tab again on every check', async () => {
+    const url = 'https://check-retry.example/mf-manifest.json';
+    loadRemote.mockRejectedValueOnce(new Error('network error')).mockResolvedValueOnce(singlePage);
+
+    await expect(checkRemote(url)).resolves.toEqual({ status: 'failed' });
+    await expect(checkRemote(url)).resolves.toMatchObject({ status: 'loaded' });
+
+    const forced = registerRemotes.mock.calls.filter(([, options]) => options?.force);
+    expect(forced).toEqual([
+      [[{ name: url, entry: url }], { force: true }],
+      [[{ name: url, entry: url }], { force: true }],
+    ]);
+  });
+
+  it('never registers a remote that already loaded in this tab again, as its code is in use', async () => {
+    const url = 'https://check-loaded.example/mf-manifest.json';
+    loadRemote.mockResolvedValue(singlePage);
+    await loadRemotes([toConfig(url)]);
+    registerRemotes.mockClear();
+
+    await expect(checkRemote(url)).resolves.toMatchObject({ status: 'loaded' });
+
+    expect(registerRemotes.mock.calls.some(([, options]) => options?.force)).toBe(false);
+  });
+});
+
+describe('getLoadedPlugin', () => {
+  const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false });
+  const flags = { hasMapInfoCard: false, requiresAuth: false };
+  const firstRecord = { pluginId: 'single', name: 'single', type: PluginType.SINGLE_PAGE, ...flags };
+  const tabRecord = { pluginId: 'tab', name: 'tab', type: PluginType.NEW_TAB, ...flags };
+
+  beforeEach(() => {
+    loadRemote.mockReset();
+  });
+
+  // The ones the app drops after loading still hold their id: missing fields, a taken id, or sign-in on a deployment without it
+  it('knows every module that loaded in this tab, by absolute url, whatever happens to it after', async () => {
+    loadRemote.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('first') ? singlePage : { ...singlePage, name: 'Second', route: undefined }),
+    );
+
+    await loadRemotes([toConfig('/record/first/mf-manifest.json'), toConfig('https://record-second.example/mf-manifest.json')]);
+
+    expect(getLoadedPlugin(`${window.location.origin}/record/first/mf-manifest.json`)).toEqual(firstRecord);
+    expect(getLoadedPlugin('/record/first/mf-manifest.json')).toEqual(firstRecord);
+    expect(getLoadedPlugin('https://record-second.example/mf-manifest.json')).toEqual({ ...firstRecord, name: 'Second' });
+  });
+
+  it('knows a module checked by checkRemote, and none that failed or has no id', async () => {
+    loadRemote.mockImplementation((url: string) =>
+      url.includes('down')
+        ? Promise.reject(new Error('network error'))
+        : Promise.resolve(url.includes('noid') ? { ...newTab, pluginId: '' } : newTab),
+    );
+
+    await checkRemote('https://record-checked.example/mf-manifest.json');
+    await checkRemote('https://record-down.example/mf-manifest.json');
+    await checkRemote('https://record-noid.example/mf-manifest.json');
+
+    expect(getLoadedPlugin('https://record-checked.example/mf-manifest.json')).toEqual(tabRecord);
+    expect(getLoadedPlugin('https://record-down.example/mf-manifest.json')).toBeUndefined();
+    expect(getLoadedPlugin('https://record-noid.example/mf-manifest.json')).toBeUndefined();
+  });
+
+  it("keeps the module's own flags, as booleans", async () => {
+    loadRemote.mockResolvedValue({ ...flaggedPage, requiresAuth: 'yes' });
+
+    await checkRemote('https://record-flags.example/mf-manifest.json');
+
+    expect(getLoadedPlugin('https://record-flags.example/mf-manifest.json')).toEqual({
+      ...firstRecord,
+      hasMapInfoCard: true,
+      requiresAuth: true,
+    });
   });
 });

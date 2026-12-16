@@ -15,6 +15,9 @@ import {
   pluginTokenScope,
   signPluginToken,
 } from '../utils/plugin-token-key';
+import PluginAccessService from './PluginAccessService';
+
+const pluginAccessService = new PluginAccessService();
 
 export const MINTS_PER_WINDOW = 30;
 export const MINTS_PER_SUBJECT_PER_WINDOW = 120;
@@ -55,8 +58,9 @@ export default class PluginTokenService {
   /**
    * A Plugin token for the caller and one plugin (see docs/adr/0065): signed with the plugin key,
    * `aud` names the plugin, `sub` is the caller's Subject, and it never outlives the caller's token.
+   * Never for a Restricted Plugin to a caller it does not admit (docs/adr/0092).
    */
-  mint = (requestData: RequestData, pluginId: string): TokenResponse => {
+  mint = async (requestData: RequestData, pluginId: string): Promise<TokenResponse> => {
     const token = requestData.token;
     if (!token) {
       throw new ErrorResponse('A signed-in user is required', StatusCodes.UNAUTHORIZED);
@@ -71,6 +75,7 @@ export default class PluginTokenService {
     }
     const subject = getSubject(requestData);
     this.countMint(subject, pluginId);
+    await pluginAccessService.assertAllowed(requestData, pluginId);
 
     const now = Math.floor(Date.now() / 1000);
     const exp = Math.min(now + PLUGIN_TOKEN_TTL_SECONDS, token.exp ?? Infinity);

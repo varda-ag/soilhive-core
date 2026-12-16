@@ -11,11 +11,6 @@ exports[`Header component renders built-in and plugin entries in the mobile menu
       Logo component
     </div>
     <div
-      class="BetaPill"
-    >
-      Beta
-    </div>
-    <div
       class="Menu"
     >
       <div
@@ -100,11 +95,6 @@ exports[`Header component renders component correctly on desktop 1`] = `
       data-testid="sh-header-logo"
     >
       Logo component
-    </div>
-    <div
-      class="BetaPill"
-    >
-      Beta version
     </div>
     <div
       class="Menu"
@@ -225,11 +215,6 @@ exports[`Header component renders component correctly on mobile and tablets for 
       data-testid="sh-header-logo"
     >
       Logo component
-    </div>
-    <div
-      class="BetaPill"
-    >
-      Beta
     </div>
     <div
       class="Menu"

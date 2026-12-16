@@ -47,7 +47,7 @@
     flex: 1;
 
     &.CalendarWrapperError {
-      :global(.p-inputtext) {
+      :global(.p-inputwrapper) {
         border-color: var(--color-accent-danger-1000);
       }
     }

@@ -13,6 +13,7 @@ import {
   INVITE_MAX_DAYS,
   type InviteCreateBody,
   type InviteCreated,
+  type InviteScope,
   type InviteStatus,
   type InviteView,
 } from '../types/Invites';
@@ -25,7 +26,7 @@ const entitlementService = new EntitlementService();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const SCOPES = Object.values(EntitlementScope);
+const SCOPES = Object.keys(INVITE_CAPABILITIES) as InviteScope[];
 
 /** Null-prototype, as in EntitlementService: a key can be "__proto__". */
 const grantsMap = (): CapabilityGrants => Object.create(null);

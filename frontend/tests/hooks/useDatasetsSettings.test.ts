@@ -93,7 +93,7 @@ describe('useDatasetsSettings', () => {
     setupMocks({ entitlements: { 'a@example.com': ['preview'], 'b@example.com': ['download'] } });
     const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
     await waitFor(() =>
-      expect(result.current.accessEmails).toEqual([
+      expect(result.current.access.accessEmails).toEqual([
         { email: 'a@example.com', capabilities: ['preview'] },
         { email: 'b@example.com', capabilities: ['download'] },
       ]),
@@ -114,120 +114,120 @@ describe('useDatasetsSettings', () => {
 
   it('initialises with empty email state and no dialogs open', () => {
     const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-    expect(result.current.emailInput).toBe('');
-    expect(result.current.emailToDelete).toBeNull();
+    expect(result.current.access.emailInput).toBe('');
+    expect(result.current.access.emailToDelete).toBeNull();
     expect(result.current.isPublishWarningVisible).toBe(false);
   });
 
   describe('handleEmailChange', () => {
     it('updates emailInput value', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('test@example.com'));
-      expect(result.current.emailInput).toBe('test@example.com');
+      act(() => result.current.access.handleEmailChange('test@example.com'));
+      expect(result.current.access.emailInput).toBe('test@example.com');
     });
 
     it('clears an existing emailError', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
       act(() => {
-        result.current.handleEmailChange('not-valid');
-        result.current.handleEmailBlur();
-        result.current.handleEmailChange('anything');
+        result.current.access.handleEmailChange('not-valid');
+        result.current.access.handleEmailBlur();
+        result.current.access.handleEmailChange('anything');
       });
-      expect(result.current.emailError).toBe('');
+      expect(result.current.access.emailError).toBe('');
     });
   });
 
   describe('handleEmailBlur', () => {
     it('sets error when input contains an invalid email', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('not-an-email'));
-      act(() => result.current.handleEmailBlur());
-      expect(result.current.emailError).toBeTruthy();
+      act(() => result.current.access.handleEmailChange('not-an-email'));
+      act(() => result.current.access.handleEmailBlur());
+      expect(result.current.access.emailError).toBeTruthy();
     });
 
     it('does not set error when input is blank', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailBlur());
-      expect(result.current.emailError).toBe('');
+      act(() => result.current.access.handleEmailBlur());
+      expect(result.current.access.emailError).toBe('');
     });
   });
 
   describe('handleAddEmail', () => {
     it('appends a valid email and clears the input', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
-      expect(result.current.accessEmails).toEqual([{ email: 'user@example.com', capabilities: ['preview', 'download'] }]);
-      expect(result.current.emailInput).toBe('');
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      expect(result.current.access.accessEmails).toEqual([{ email: 'user@example.com', capabilities: ['preview', 'download'] }]);
+      expect(result.current.access.emailInput).toBe('');
     });
 
     it('sets error and does not add an invalid email', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('bad-email'));
-      act(() => result.current.handleAddEmail());
-      expect(result.current.accessEmails).toHaveLength(0);
-      expect(result.current.emailError).toBeTruthy();
+      act(() => result.current.access.handleEmailChange('bad-email'));
+      act(() => result.current.access.handleAddEmail());
+      expect(result.current.access.accessEmails).toHaveLength(0);
+      expect(result.current.access.emailError).toBeTruthy();
     });
 
     it('does not add a duplicate email', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
-      expect(result.current.accessEmails).toHaveLength(1);
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      expect(result.current.access.accessEmails).toHaveLength(1);
     });
 
     it('sets error when a duplicate email is added', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
-      expect(result.current.emailError).toBeTruthy();
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      expect(result.current.access.emailError).toBeTruthy();
     });
   });
 
   describe('handleRequestRemoveEmail', () => {
     it('sets emailToDelete to the given address', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleRequestRemoveEmail('user@example.com'));
-      expect(result.current.emailToDelete).toBe('user@example.com');
+      act(() => result.current.access.handleRequestRemoveEmail('user@example.com'));
+      expect(result.current.access.emailToDelete).toBe('user@example.com');
     });
   });
 
   describe('handleConfirmRemoveEmail', () => {
     it('removes the email from the list and clears emailToDelete', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
-      act(() => result.current.handleRequestRemoveEmail('user@example.com'));
-      act(() => result.current.handleConfirmRemoveEmail());
-      expect(result.current.accessEmails).toEqual([]);
-      expect(result.current.emailToDelete).toBeNull();
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      act(() => result.current.access.handleRequestRemoveEmail('user@example.com'));
+      act(() => result.current.access.handleConfirmRemoveEmail());
+      expect(result.current.access.accessEmails).toEqual([]);
+      expect(result.current.access.emailToDelete).toBeNull();
     });
 
     it('does not affect other emails in the list', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('a@example.com'));
-      act(() => result.current.handleAddEmail());
-      act(() => result.current.handleEmailChange('b@example.com'));
-      act(() => result.current.handleAddEmail());
-      act(() => result.current.handleRequestRemoveEmail('a@example.com'));
-      act(() => result.current.handleConfirmRemoveEmail());
-      expect(result.current.accessEmails).toEqual([{ email: 'b@example.com', capabilities: ['preview', 'download'] }]);
+      act(() => result.current.access.handleEmailChange('a@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      act(() => result.current.access.handleEmailChange('b@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      act(() => result.current.access.handleRequestRemoveEmail('a@example.com'));
+      act(() => result.current.access.handleConfirmRemoveEmail());
+      expect(result.current.access.accessEmails).toEqual([{ email: 'b@example.com', capabilities: ['preview', 'download'] }]);
     });
   });
 
   describe('handleCancelRemoveEmail', () => {
     it('clears emailToDelete without removing the email', () => {
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
-      act(() => result.current.handleRequestRemoveEmail('user@example.com'));
-      act(() => result.current.handleCancelRemoveEmail());
-      expect(result.current.emailToDelete).toBeNull();
-      expect(result.current.accessEmails).toHaveLength(1);
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
+      act(() => result.current.access.handleRequestRemoveEmail('user@example.com'));
+      act(() => result.current.access.handleCancelRemoveEmail());
+      expect(result.current.access.emailToDelete).toBeNull();
+      expect(result.current.access.accessEmails).toHaveLength(1);
     });
   });
 
@@ -304,8 +304,8 @@ describe('useDatasetsSettings', () => {
       setupMocks({ dataset: { visibility: 'private', publication_date: '2026-07-09' } });
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
       await waitFor(() => expect(result.current.visibility).toBe('private'));
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
       await act(() => result.current.handlePublishProceed());
       expect(mockMutateAsync).toHaveBeenCalledWith({ visibility: 'private', status: 'PUBLISHED', allow_access_requests: false });
       expect(mockMutateAsync).toHaveBeenCalledWith({ 'user@example.com': ['preview', 'download'] });
@@ -326,7 +326,7 @@ describe('useDatasetsSettings', () => {
         entitlements: { 'a@example.com': ['preview', 'obfuscate_as_points'] },
       });
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      await waitFor(() => expect(result.current.accessEmails).toHaveLength(1));
+      await waitFor(() => expect(result.current.access.accessEmails).toHaveLength(1));
       await act(() => result.current.handlePublishProceed());
       expect(mockMutateAsync).toHaveBeenCalledWith({ 'a@example.com': ['preview', 'obfuscate_as_points'] });
     });
@@ -347,8 +347,8 @@ describe('useDatasetsSettings', () => {
     it('does not update entitlements when public', async () => {
       setupMocks({ dataset: { visibility: 'public', publication_date: '2026-07-09' } });
       const { result } = renderHook(() => useDatasetsSettings('dataset-123'), { wrapper: queryClientWrapper });
-      act(() => result.current.handleEmailChange('user@example.com'));
-      act(() => result.current.handleAddEmail());
+      act(() => result.current.access.handleEmailChange('user@example.com'));
+      act(() => result.current.access.handleAddEmail());
       await act(() => result.current.handlePublishProceed());
       expect(mockMutateAsync).toHaveBeenCalledTimes(1);
       expect(mockMutateAsync).toHaveBeenCalledWith({ visibility: 'public', status: 'PUBLISHED', allow_access_requests: false });

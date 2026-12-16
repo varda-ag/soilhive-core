@@ -4,8 +4,11 @@ import { Capability } from './enums';
 export const INVITE_DEFAULT_DAYS = 7;
 export const INVITE_MAX_DAYS = 30;
 
+/** The scopes an Invite may grant in. Not `plugins`, which only a Privileged caller grants (docs/adr/0092). */
+export type InviteScope = EntitlementScope.DATASETS | EntitlementScope.CONFIGS;
+
 /** What an Invite may grant, per scope (docs/adr/0082). */
-export const INVITE_CAPABILITIES: Record<EntitlementScope, readonly Capability[]> = {
+export const INVITE_CAPABILITIES: Record<InviteScope, readonly Capability[]> = {
   [EntitlementScope.DATASETS]: [Capability.PREVIEW, Capability.DOWNLOAD],
   [EntitlementScope.CONFIGS]: [Capability.READ, Capability.WRITE],
 };
