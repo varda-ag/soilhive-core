@@ -190,6 +190,41 @@ export class GdalCLI {
   }
 
   /**
+   * Writes one band computed by `gdal_calc.py` from one band of `filePath`, read as `A`. `calc` is a
+   * numpy expression (see utils/conversionFormula numpyCalcExpression). gdal_calc writes `noData`
+   * wherever `A` is no data, provided the input declares a no-data value.
+   */
+  static async calc(
+    filePath: string,
+    outFilePath: string,
+    {
+      band,
+      calc,
+      noData,
+      type = 'Float32',
+      creationOptions = [],
+    }: { band: number; calc: string; noData: number; type?: string; creationOptions?: string[] },
+  ): Promise<void> {
+    await GdalCLI.run('gdal_calc.py', [
+      '-A',
+      filePath,
+      `--A_band=${band}`,
+      `--calc=${calc}`,
+      `--type=${type}`,
+      `--NoDataValue=${noData}`,
+      `--outfile=${outFilePath}`,
+      ...creationOptions.flatMap(option => [`--co=${option}`]),
+      '--overwrite',
+      '--quiet',
+    ]);
+  }
+
+  /** Builds a VRT; with `-separate`, each source becomes one band, in the order given. */
+  static async buildVrt(dst: string, sources: string[], args: string[]): Promise<void> {
+    await GdalCLI.run('gdalbuildvrt', [...args, dst, ...sources]);
+  }
+
+  /**
    * Transforms points from `srcSrs` to `dstSrs` (each an EPSG code like `EPSG:3857`, or a WKT
    * string as returned by gdalinfo's `coordinateSystem.wkt`) in one process rather than one per
    * point — the caller batches everything it needs transformed into a single call. `dstSrs`

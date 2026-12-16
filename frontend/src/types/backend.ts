@@ -645,6 +645,7 @@ export enum CellDeleteReason {
   OOB = 'out_of_bounds',
   BELOW_LOD = 'below_lod',
   UNKNOWN_CLASS = 'unknown_class',
+  NOT_CONVERTIBLE = 'not_convertible',
 }
 export enum CellModifyReason {
   DEPTH_ROUNDED = 'depth_rounded',

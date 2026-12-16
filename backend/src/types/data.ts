@@ -49,4 +49,5 @@ export enum UnitConversionType {
   SIMPLE = 'SIMPLE',
   CONDITIONAL = 'CONDITIONAL',
   CATEGORY_MAPPING = 'CATEGORY_MAPPING',
+  COMPLEX = 'COMPLEX',
 }

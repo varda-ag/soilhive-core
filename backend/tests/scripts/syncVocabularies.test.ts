@@ -183,6 +183,84 @@ describe('syncVocabularies - data safety', () => {
   });
 });
 
+describe('syncVocabularies - unit conversion formulas', () => {
+  const CONVERSIONS_HEADER =
+    'property_name,subproperty_code,original_unit,original_unit_QUDT_URI,standard_unit_QUDT_URI,conversion_type,formula,notes\n';
+
+  const getConversion = async (propertyId: string, unit: string) => {
+    const dataSource = await getDataSource();
+    return dataSource.getRepository(UnitConversionEntity).findOneBy({ property_id: propertyId, original_unit_of_measurement: unit });
+  };
+
+  const getStoredHashes = async () => {
+    const dataSource = await getDataSource();
+    const row = await dataSource.getRepository(JsonStorage).findOneBy({ id: 'vocabulary-csv-hashes' });
+    return (row?.data ?? {}) as Record<string, string>;
+  };
+
+  it('writes rows whose formula is valid, with references to known soil properties and allowed names', async () => {
+    const category = await addCategory('Existing Category');
+    const property = await addSoilProperty('Calexc', category.id);
+    await addSoilProperty('BulDfine', category.id);
+
+    useVocabDataDir({
+      '5b-conversion-rules-table.csv':
+        CONVERSIONS_HEADER +
+        'Calcium,Calexc,cmolc/dm3,,,CONDITIONAL,x / {soil_properties:BulDfine},\n' +
+        'Calcium,Calexc,mg/L,,,CONDITIONAL,x * {procedure:extraction_ratio},\n' +
+        'Calcium,Calexc,log,,,COMPLEX,10^x * 0.5,\n' +
+        'Calcium,Calexc,mmolc/kg,,,SIMPLE,x * 0.1,\n' +
+        'Calcium,Calexc,n/core,,,CONDITIONAL,,\n',
+    });
+    await syncVocabularies();
+
+    expect((await getConversion(property.id, 'cmolc/dm3'))?.conversion_formula).toBe('x / {soil_properties:BulDfine}');
+    expect((await getConversion(property.id, 'mg/L'))?.conversion_formula).toBe('x * {procedure:extraction_ratio}');
+    expect((await getConversion(property.id, 'log'))?.conversion_formula).toBe('10^x * 0.5');
+    expect((await getConversion(property.id, 'mmolc/kg'))?.conversion_formula).toBe('x * 0.1');
+    expect((await getConversion(property.id, 'n/core'))?.conversion_formula).toBeNull();
+    expect((await getStoredHashes())['unit_converisons']).toBeDefined();
+  });
+
+  it.each([
+    ['text outside the grammar', 'CONDITIONAL,x / BD', 'Unknown name'],
+    ['an unknown soil property', 'CONDITIONAL,x / {soil_properties:BulDwhole}', "unknown soil property 'BulDwhole'"],
+    ['an unknown metadata name', 'CONDITIONAL,x / {metadata:thickness}', "unknown metadata 'thickness'"],
+    ['a type the formula does not imply', 'SIMPLE,x / 10', 'conversion_type is SIMPLE but the formula is COMPLEX'],
+    ['an IDENTITY row with no formula', 'IDENTITY,', 'IDENTITY needs a formula'],
+  ])('skips a row with %s, logs it, and does not store the hash', async (_, typeAndFormula, problem) => {
+    const category = await addCategory('Existing Category');
+    const property = await addSoilProperty('Calexc', category.id);
+    const error = jest.spyOn(log, 'error');
+
+    useVocabDataDir({
+      '5b-conversion-rules-table.csv': `${CONVERSIONS_HEADER}Calcium,Calexc,odd,,,${typeAndFormula},\nCalcium,Calexc,%,,,IDENTITY,x,\n`,
+    });
+    try {
+      await syncVocabularies();
+
+      expect(await getConversion(property.id, 'odd')).toBeNull();
+      expect((await getConversion(property.id, '%'))?.conversion_formula).toBe('x');
+      expect((await getStoredHashes())['unit_converisons']).toBeUndefined();
+      const logged = error.mock.calls.find(([message]) => String(message).includes('Unit conversions not synced'));
+      expect(JSON.stringify(logged?.[1])).toContain(problem);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('does not check CATEGORY_MAPPING rows', async () => {
+    const category = await addCategory('Existing Category');
+    const property = await addSoilProperty('texture', category.id);
+
+    useVocabDataDir({ '5b-conversion-rules-table.csv': `${CONVERSIONS_HEADER}Texture,texture,code 1-12,,,CATEGORY_MAPPING,x,\n` });
+    await syncVocabularies();
+
+    expect((await getConversion(property.id, 'code 1-12'))?.type).toBe('CATEGORY_MAPPING');
+    expect((await getStoredHashes())['unit_converisons']).toBeDefined();
+  });
+});
+
 describe('syncVocabularies - soil property classes', () => {
   const CLASSES_HEADER = 'property_code,code,label,aliases\n';
 

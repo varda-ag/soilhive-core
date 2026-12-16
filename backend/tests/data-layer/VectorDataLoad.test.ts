@@ -15,6 +15,7 @@ import ObservationEntity from '../../src/entities/Observation';
 import { SoilRecord } from '../../src/interfaces/Record';
 import { DataCleaningConfig } from '../../src/interfaces/DataMapping';
 import { CellModifyReason, RowDeleteReason, CellDeleteReason } from '../../src/interfaces/CleaningReport';
+import { UnitConversionType } from '../../src/types/data';
 
 describe('VectorDataLoad class', () => {
   it('Data preview and stats should be generated based on parsed data mapping', async () => {
@@ -318,6 +319,71 @@ describe('VectorDataLoad class', () => {
       const negativeDeletion = stats.cell_deletions.find(d => d.reason === CellDeleteReason.NEGATIVE_VALUE && d.property === 'bdfi33');
       expect(negativeDeletion).toBeDefined();
       expect(negativeDeletion!.count).toBe(2);
+    });
+    describe('conversion formulas', () => {
+      const withBdfi33Formula = (conversion_formula: string): DataCleaningConfig => ({
+        ...dataMappingConfig!,
+        property_cols: {
+          ...dataMappingConfig!.property_cols,
+          // Relaxed for the same reason as above, so rows survive on bdfiod and bdfi33's reasons show
+          bdfiod: { ...dataMappingConfig!.property_cols.bdfiod, conversion_formula: 'x', min_val: 0 },
+          bdfi33: { ...dataMappingConfig!.property_cols.bdfi33, conversion_formula, min_val: 0 },
+        },
+      });
+
+      it('checks the sign of the converted value, so negative log values with a positive conversion are kept', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        // Ksat from log10(cm/day): -2 and -3 (rows 10088, 10089) convert to small positive cm/h values
+        const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('10^x * 0.041667'), fileId!);
+        expect(stats.cell_deletions.find(d => d.reason === CellDeleteReason.NEGATIVE_VALUE && d.property === 'bdfi33')).toBeUndefined();
+        expect(stats.cell_deletions.find(d => d.reason === CellDeleteReason.BELOW_LOD && d.property === 'bdfi33')!.count).toBe(2);
+      });
+
+      it('reports values the formula cannot compute as not convertible, without failing the query', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const results = await vdl.getDataPreview(entityManager, withBdfi33Formula('x / (x - x)'), fileId!);
+        expect(results.map(r => r.bdfi33).filter(v => v !== null)).toEqual([]);
+
+        const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('x / (x - x)'), fileId!);
+        const notConvertible = stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33');
+        expect(notConvertible!.count).toBeGreaterThan(0);
+        // The outside-LOD marker is still recognised on the raw value, before any conversion
+        expect(stats.cell_deletions.find(d => d.reason === CellDeleteReason.BELOW_LOD && d.property === 'bdfi33')!.count).toBe(2);
+      });
+
+      it('reports a stored formula outside the grammar as not convertible rather than failing', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('x / BD'), fileId!);
+        expect(
+          stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+        ).toBeGreaterThan(0);
+      });
+
+      it('gives a formula that needs a reference no value yet, so its cells are not convertible', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('x / {soil_properties:BulDfine}'), fileId!);
+        expect(
+          stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+        ).toBeGreaterThan(0);
+      });
+
+      it('reports the cells of a COMPLEX conversion saved with no formula as not convertible, not as raw values', async () => {
+        // A mapping saved before postDataMapping refused such conversions
+        const config = withBdfi33Formula('');
+        config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, conversion_type: UnitConversionType.COMPLEX };
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const results = await vdl.getDataPreview(entityManager, config, fileId!);
+        expect(results.map(r => r.bdfi33).filter(v => v !== null)).toEqual([]);
+        const stats = await vdl.getDataPreviewStats(entityManager, config, fileId!);
+        expect(
+          stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+        ).toBeGreaterThan(0);
+      });
     });
     describe('categorical properties', () => {
       const classes = {

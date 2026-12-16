@@ -5686,7 +5686,7 @@ components:
       properties:
         reason:
           type: string
-          enum: [non_numeric, negative_value, zero_value, out_of_bounds, below_lod, unknown_class]
+          enum: [non_numeric, negative_value, zero_value, out_of_bounds, below_lod, unknown_class, not_convertible]
         count:
           type: number
         property:

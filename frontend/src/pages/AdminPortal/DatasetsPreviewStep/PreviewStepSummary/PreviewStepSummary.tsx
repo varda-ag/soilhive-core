@@ -118,6 +118,7 @@ export function PreviewStepSummary({ removedByUser, soilDataSummary, isLoading }
               { label: t('datasets.preview.summary.reasons.out_of_bounds'), value: soilDataSummary.cell_deletions.out_of_bounds },
               { label: t('datasets.preview.summary.reasons.below_lod'), value: soilDataSummary.cell_deletions.below_lod },
               { label: t('datasets.preview.summary.reasons.unknown_class'), value: soilDataSummary.cell_deletions.unknown_class },
+              { label: t('datasets.preview.summary.reasons.not_convertible'), value: soilDataSummary.cell_deletions.not_convertible },
             ],
           }}
         />

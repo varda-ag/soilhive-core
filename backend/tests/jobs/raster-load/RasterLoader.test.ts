@@ -679,6 +679,61 @@ describe('RasterLoader', () => {
       expect(await maxOfBand1(afterRetry.file_path)).toBeCloseTo(77 * 10, 0);
     });
 
+    it('converts one band by formula and another by factor in the same file, undefined results becoming no data', async () => {
+      const storageDir = useScratchStorage(MULTIBAND_FILE);
+      const { dataset, file } = await setUpRasterLoad(
+        uniqueName('per-band-formula'),
+        (slug, _conversionSlug, conversionSlugs) => ({
+          '1': { property_id: slug, conversion_id: conversionSlugs![0], min_depth: 0, max_depth: 5 },
+          '2': { property_id: slug, conversion_id: conversionSlugs![1], min_depth: 5, max_depth: 15 },
+        }),
+        {
+          fileName: MULTIBAND_FILE,
+          unitConversions: [
+            { originalUnit: 'log10(cg/kg)', formula: 'log10(x) * 2' },
+            { originalUnit: 'cg/kg', formula: 'x*10' },
+          ],
+        },
+      );
+      const dataSource = await getDataSource();
+
+      const calc = jest.spyOn(GdalCLI, 'calc');
+      try {
+        await processRasterLoad(getJob(dataset.slug));
+        // Both converted bands go through gdal_calc once a file needs a formula
+        expect(calc.mock.calls.map(([, , options]) => options.band).sort()).toEqual([1, 2]);
+      } finally {
+        calc.mockRestore();
+      }
+
+      const converted = (await dataSource.getRepository(FileEntity).findOneByOrFail({ id: file.id })).file_path;
+      const info = await GdalCLI.gdalinfo(path.join(storageDir, converted));
+      const tiff = await fromFile(path.join(storageDir, converted));
+      const image = await tiff.getImage(0);
+      const [band1, band2] = (await image.readRasters({ samples: [0, 1] })) as unknown as ArrayLike<number>[];
+      const noData1 = info.bands![0]!.noDataValue!;
+      const values = (data: ArrayLike<number>, noData: number): number[] => Array.from(data).filter(v => v !== noData);
+
+      expect(noData1).toBeDefined();
+      // Source maxima are 77 (band 1) and 240 (band 2)
+      expect(Math.max(...values(band1!, noData1))).toBeCloseTo(Math.log10(77) * 2, 4);
+      expect(Math.max(...values(band2!, info.bands![1]!.noDataValue ?? NaN))).toBeCloseTo(240 * 10, 0);
+      // log10 of a value ≤ 0 is undefined: written as no data, never as NaN or -Inf
+      expect(Array.from(band1!).some(v => !Number.isFinite(v))).toBe(false);
+    });
+
+    it('RL_UNIT_NOT_CONVERTIBLE for a formula that needs an input a Raster Load cannot supply yet', async () => {
+      useScratchStorage(MULTIBAND_FILE);
+      const { dataset, file } = await setUpRasterLoad(
+        uniqueName('formula-reference'),
+        (slug, conversionSlug) => ({ '1': { property_id: slug, conversion_id: conversionSlug, min_depth: 0, max_depth: 5 } }),
+        { bandCount: 1, fileName: MULTIBAND_FILE, unitConversion: { originalUnit: 'mg/dm3', formula: 'x / {soil_properties:BulDfine}' } },
+      );
+
+      await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({ name: 'JobError', code: 'RL_UNIT_NOT_CONVERTIBLE' });
+      expect(await getLayers(file.id)).toHaveLength(0);
+    });
+
     it('leaves a conforming raster untouched', async () => {
       const { dataset, file } = await setUpRasterLoad(uniqueName('no-convert'), slug => ({ '1': bandEntry(slug, 0, 5) }));
 
@@ -1141,22 +1196,6 @@ describe('RasterLoader', () => {
       expect(reloaded.status).toBe(IngestionStatus.PENDING);
       const reloadedFile = await dataSource.getRepository(FileEntity).findOneByOrFail({ id: file.id });
       expect(reloadedFile.status).toBe(IngestionStatus.PENDING);
-    });
-
-    it('RL_UNIT_NOT_CONVERTIBLE when the unit conversion is not a single multiplication', async () => {
-      // 'x / 10' cannot be expressed as --conversion_factor, so it cannot be applied automatically.
-      const { dataset, file } = await setUpRasterLoad(
-        uniqueName('nonlinear-unit'),
-        (slug, conversionSlug) => ({ '1': bandEntry(slug, 0, 5, conversionSlug ?? null) }),
-        { unitConversion: { originalUnit: 'g/kg', formula: 'x / 10' } },
-      );
-
-      await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({
-        name: 'JobError',
-        code: 'RL_UNIT_NOT_CONVERTIBLE',
-      });
-
-      expect(await getLayers(file.id)).toHaveLength(0);
     });
 
     it('puts a file back to PENDING when the load fails after marking it LOADED, so the retry finds it', async () => {

@@ -1,4 +1,5 @@
 import { SoilPropertyClasses } from './SoilProperty';
+import { UnitConversionType } from '../types/data';
 
 export interface PropertyMapping {
   property_id: string;
@@ -10,6 +11,8 @@ export interface PropertyMapping {
 
 export interface PropertyCleaningConfig extends PropertyMapping {
   conversion_formula?: string;
+  /** The mapped conversion's type: a COMPLEX or CONDITIONAL one with no formula cannot convert. */
+  conversion_type?: UnitConversionType;
   standard_unit?: string;
   original_unit?: string;
   classes?: SoilPropertyClasses | null;

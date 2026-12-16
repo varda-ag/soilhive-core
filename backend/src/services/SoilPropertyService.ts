@@ -68,9 +68,12 @@ export default class SoilPropertyService {
     const { soil_property_category, unit_conversions, ...rest } = input;
     rest.category_id = soil_property_category.slug;
     const original_units_of_measurement = {};
-    let filtered_unit_conversions: UnitConversionEntity[] = unit_conversions;
+    // A COMPLEX or CONDITIONAL conversion with no formula cannot be applied, so it is never offered.
+    let filtered_unit_conversions: UnitConversionEntity[] = unit_conversions.filter(
+      uc => !([UnitConversionType.COMPLEX, UnitConversionType.CONDITIONAL].includes(uc.type) && !uc.conversion_formula?.trim()),
+    );
     if (!includeConditionalConversions) {
-      filtered_unit_conversions = unit_conversions.filter(uc => uc.type !== UnitConversionType.CONDITIONAL);
+      filtered_unit_conversions = filtered_unit_conversions.filter(uc => uc.type !== UnitConversionType.CONDITIONAL);
     }
     for (const uc of filtered_unit_conversions) {
       original_units_of_measurement[uc.slug] = uc.original_unit_of_measurement;

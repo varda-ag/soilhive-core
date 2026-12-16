@@ -16,6 +16,9 @@ export enum CellDeleteReason {
   OOB = 'out_of_bounds',
   BELOW_LOD = 'below_lod',
   UNKNOWN_CLASS = 'unknown_class',
+  // The unit conversion could not be computed for this value: division by zero, a log of a value
+  // ≤ 0, an input the formula needs that has no value, or a formula that cannot be read.
+  NOT_CONVERTIBLE = 'not_convertible',
 }
 
 export enum CellModifyReason {

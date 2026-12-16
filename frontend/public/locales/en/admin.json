@@ -465,6 +465,7 @@
                     "out_of_bounds": "Out-of-bounds value",
                     "below_lod": "Below limit of detection",
                     "unknown_class": "Not a class of the categorical property",
+                    "not_convertible": "Could not be converted to the standard unit",
                     "total": "Total"
                 }
             }

@@ -1,10 +1,12 @@
 import { describe, it, expect } from '@jest/globals';
-import DataMappingService from '../../src/services/DataMappingService';
+import { StatusCodes } from 'http-status-codes';
+import DataMappingService, { mappedConversionSlugs } from '../../src/services/DataMappingService';
 import { getEntityManager } from '../../src/utils/data-source';
 import { RequestData } from '../../src/interfaces/RequestData';
 import { Token } from '../../src/interfaces/Token';
 import DataMappingEntity from '../../src/entities/DataMapping';
-import { addCategory, addSoilProperty } from '../../src/utils/mock';
+import { UnitConversionType } from '../../src/types/data';
+import { addCategory, addSoilProperty, addUnitConversion } from '../../src/utils/mock';
 
 const mockToken: Token = {
   sub: 'test-user-id',
@@ -54,6 +56,52 @@ describe('DataMappingService', () => {
 
       expect(secondResult.id).toBe(originalId);
       expect(secondResult.data_mapping).toEqual(firstResult.data_mapping);
+    });
+
+    describe('conversions with no formula', () => {
+      const setUp = async (suffix: string, type: UnitConversionType) => {
+        const entityManager = await getEntityManager();
+        const requestData: RequestData = { entityManager, token: mockToken, entitlements: {} };
+        const category = await addCategory(`category-empty-formula-${suffix}`);
+        const property = await addSoilProperty(`property-empty-formula-${suffix}`, category.id);
+        const conversion = await addUnitConversion(property.id, 'n/core', '', type);
+        return { requestData, property, conversion };
+      };
+
+      it.each([UnitConversionType.COMPLEX, UnitConversionType.CONDITIONAL])(
+        'refuses a column mapped with a %s conversion that has no formula yet',
+        async type => {
+          const { requestData, property, conversion } = await setUp(`column-${type}`, type);
+          await expect(
+            new DataMappingService().postDataMapping(requestData, {
+              worms: { property_id: property.slug, conversion_id: conversion.slug },
+            }),
+          ).rejects.toMatchObject({ status: StatusCodes.BAD_REQUEST, message: expect.stringContaining('has no formula yet') });
+        },
+      );
+
+      it('refuses a long File whose Measurement Type names one', async () => {
+        const { requestData, property, conversion } = await setUp('long', UnitConversionType.COMPLEX);
+        const mapping = {
+          long_format: {
+            property_col: 'property',
+            value_col: 'value',
+            measurement_types: [{ match: { property: 'worms' }, property_id: property.slug, conversion_id: conversion.slug }],
+          },
+        };
+        expect(mappedConversionSlugs(mapping as never)).toEqual([conversion.slug]);
+        await expect(new DataMappingService().postDataMapping(requestData, mapping as never)).rejects.toMatchObject({
+          status: StatusCodes.BAD_REQUEST,
+        });
+      });
+
+      it('accepts a category mapping, which converts nothing and needs no formula', async () => {
+        const { requestData, property, conversion } = await setUp('category', UnitConversionType.CATEGORY_MAPPING);
+        const result = await new DataMappingService().postDataMapping(requestData, {
+          texture: { property_id: property.slug, conversion_id: conversion.slug },
+        });
+        expect(result.id).toBeDefined();
+      });
     });
   });
 

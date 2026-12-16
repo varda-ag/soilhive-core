@@ -16,6 +16,14 @@ import { StorageModes } from '../types/enums';
 import { GdalCLI, type GdalProgressCallback } from '../utils/GdalCLI';
 import { JobError } from '../errors/JobError';
 import type { RasterFileMetadata } from '../interfaces/File';
+import {
+  formulaReferences,
+  hasReferences,
+  linearFactor,
+  numpyCalcExpression,
+  parseFormula,
+  type FormulaNode,
+} from '../utils/conversionFormula';
 
 const SUBDIVIDE_MAX_VERTICES = 1000;
 
@@ -51,7 +59,16 @@ interface FormatDeviations {
   notCog: boolean;
   /** One factor per band of the file, in band order; 1 leaves a band untouched. */
   unitFactors: number[] | null;
+  /**
+   * One formula per band of the file, in band order, for bands a single factor cannot convert
+   * (COMPLEX conversions such as `10^x * 0.041667`); null for every other band. Null when no band
+   * needs one. When set, every converted band — formula or factor — is computed by gdal_calc.
+   */
+  unitFormulas: (FormulaNode | null)[] | null;
 }
+
+/** Written where a formula band's input declares no no-data value, and where its formula is undefined. */
+const FORMULA_DEFAULT_NODATA = -9999;
 
 export type RasterConversionProgressCallback = (percentage: number, description: string) => Promise<void>;
 
@@ -89,17 +106,24 @@ export interface RasterFormatCheckResult {
 }
 
 /**
- * A unit conversion is only expressible to gdal_edit.py as a single multiplier applied to
- * every pixel, so only identity and plain multiplications can be honoured. Returns null when no
- * scaling is needed, or a number to pass as --conversion_factor.
+ * How one band's unit conversion is applied: 'none' when the formula leaves the values as they are
+ * (`x`, `x * 1`, `x / 1`), so the band is not converted at all; a single multiplier where the
+ * formula is one (`x * k`, `x / k`) — the fast gdal_edit.py scale path; else the formula itself,
+ * through gdal_calc. Null when the formula cannot be applied to a raster: it does not parse, or it
+ * needs an input a Raster Load cannot supply yet (Reference values, sample facts, procedure fields).
  */
-function parseConversionFactor(formula: string): number | null {
-  const normalized = formula.replace(/\s+/g, '');
-  if (normalized === 'x') return null;
-  const match = /^(?:x\*([0-9.eE+-]+)|([0-9.eE+-]+)\*x)$/.exec(normalized);
-  const factor = Number(match?.[1] ?? match?.[2]);
-  if (!match || !Number.isFinite(factor) || factor === 0) return NaN;
-  return factor === 1 ? null : factor;
+function bandConversion(formula: string): 'none' | { factor: number } | { formula: FormulaNode } | null {
+  let tree: FormulaNode;
+  try {
+    tree = parseFormula(formula);
+  } catch {
+    return null;
+  }
+  if (hasReferences(formulaReferences(tree))) return null;
+  const factor = linearFactor(tree);
+  if (factor === 1) return 'none';
+  if (factor !== null) return Number.isFinite(factor) && factor !== 0 ? { factor } : null;
+  return { formula: tree };
 }
 
 /**
@@ -134,14 +158,16 @@ export async function checkFileFormat(opts: RasterFormatCheckOptions): Promise<R
   // pass through untouched — the factor list must be complete because a partial one would be
   // broadcast across every band.
   const unitFactors = new Array<number>(bandCount).fill(1);
+  const unitFormulas = new Array<FormulaNode | null>(bandCount).fill(null);
   let anyScaling = false;
+  let anyFormula = false;
   for (const bandUnit of opts.bands) {
     const { standardUnit, originalUnit, conversionFormula, band } = bandUnit;
     if (!standardUnit || !originalUnit || originalUnit === standardUnit) continue;
 
-    const factor = conversionFormula ? parseConversionFactor(conversionFormula) : NaN;
-    if (Number.isNaN(factor)) {
-      // Not expressible as a single multiplication; converting anyway would silently produce
+    const conversion = conversionFormula ? bandConversion(conversionFormula) : null;
+    if (!conversion) {
+      // No formula, or one a raster cannot apply yet; converting anyway would silently produce
       // wrong values, so this stays a hard failure.
       throw new JobError('RL_UNIT_NOT_CONVERTIBLE', {
         band,
@@ -152,15 +178,23 @@ export async function checkFileFormat(opts: RasterFormatCheckOptions): Promise<R
         formula: conversionFormula ?? 'none',
       });
     }
-    if (factor !== null && band >= 1 && band <= bandCount) {
-      unitFactors[band - 1] = factor;
+    // A factor of 1 converts nothing: the band is left out of the conversion entirely, so a file
+    // whose bands are all like it is not rewritten for units.
+    if (conversion === 'none' || band < 1 || band > bandCount) continue;
+    if ('formula' in conversion) {
+      unitFormulas[band - 1] = conversion.formula;
+      anyFormula = true;
+    } else {
+      unitFactors[band - 1] = conversion.factor;
       anyScaling = true;
     }
   }
 
+  const convertUnits = (anyScaling || anyFormula) && !alreadyUnitConverted;
   const deviations: FormatDeviations = {
     notCog: !isCog,
-    unitFactors: anyScaling && !alreadyUnitConverted ? unitFactors : null,
+    unitFactors: convertUnits ? unitFactors : null,
+    unitFormulas: convertUnits && anyFormula ? unitFormulas : null,
   };
   if (!deviations.notCog && deviations.unitFactors === null) {
     return { filePath, converted: false };
@@ -189,7 +223,11 @@ async function convertRasterFile(
 ): Promise<string> {
   const reasons = [
     deviations.notCog ? 'not a COG' : null,
-    deviations.unitFactors !== null ? `unit conversion x${deviations.unitFactors.join('/x')}` : null,
+    deviations.unitFormulas !== null
+      ? 'unit conversion by formula'
+      : deviations.unitFactors !== null
+        ? `unit conversion x${deviations.unitFactors.join('/x')}`
+        : null,
   ].filter(Boolean);
   log.info('Normalizing raster before ingest', { filePath, bands: opts.bands.map(b => b.band), reasons });
 
@@ -284,6 +322,85 @@ function stepProgress(
   return percent => onProgress(start + (percent / 100) * (end - start), description);
 }
 
+/**
+ * Converts the bands of a file whose conversion needs at least one formula, and returns a VRT that
+ * stacks every band of the file, in order, as Float32 (the same type the scale path writes):
+ *
+ * - a band with a formula, or with a factor other than 1, is computed by gdal_calc into its own
+ *   GeoTIFF; the formula's undefined results (NaN, ±Inf) and the input's no data become the band's
+ *   no-data value (its own, or FORMULA_DEFAULT_NODATA when it declares none);
+ * - any other band is passed through as a one-band VRT, so its pixels are not copied.
+ *
+ * gdalbuildvrt keeps the descriptions of the pass-through bands but not of the computed ones, which
+ * are written back into the stacked VRT, so band names survive the conversion.
+ */
+async function applyUnitFormulas(
+  inPath: string,
+  tmpPrefix: string,
+  unitFactors: number[],
+  unitFormulas: (FormulaNode | null)[],
+  cleanup: string[],
+): Promise<string> {
+  const info = await GdalCLI.gdalinfo(inPath);
+  const bands = info.bands ?? [];
+  if (unitFormulas.length !== bands.length || unitFactors.length !== bands.length) {
+    throw new Error(
+      `expected one conversion per band, got ${unitFormulas.length} formula(s) and ${unitFactors.length} factor(s) for a raster reporting ${bands.length} band(s)`,
+    );
+  }
+
+  const sources: string[] = [];
+  const computedDescriptions = new Map<number, string>();
+  for (let index = 0; index < bands.length; index++) {
+    const band = index + 1;
+    const formula: FormulaNode | null =
+      unitFormulas[index] ??
+      (unitFactors[index] !== 1 ? { kind: 'bin', op: '*', left: { kind: 'x' }, right: { kind: 'num', value: unitFactors[index]! } } : null);
+
+    if (formula) {
+      const noData = bands[index]?.noDataValue ?? FORMULA_DEFAULT_NODATA;
+      const bandPath = `${tmpPrefix}_band${band}.tif`;
+      await GdalCLI.calc(inPath, bandPath, {
+        band,
+        calc: numpyCalcExpression(formula, () => 'A.astype(numpy.float64)', noData),
+        noData,
+        creationOptions: ['TILED=YES', 'COMPRESS=ZSTD', 'BIGTIFF=IF_SAFER'],
+      });
+      cleanup.push(bandPath);
+      sources.push(bandPath);
+      const description = bands[index]?.description;
+      if (description) computedDescriptions.set(band, description);
+    } else {
+      const bandPath = `${tmpPrefix}_band${band}.vrt`;
+      await GdalCLI.translate(inPath, bandPath, ['-of', 'VRT', '-b', String(band), '-ot', 'Float32']);
+      cleanup.push(bandPath);
+      sources.push(bandPath);
+    }
+  }
+
+  const stackedPath = `${tmpPrefix}_stacked.vrt`;
+  await GdalCLI.buildVrt(stackedPath, sources, ['-separate']);
+  cleanup.push(stackedPath);
+  if (computedDescriptions.size > 0) {
+    await writeBandDescriptions(stackedPath, computedDescriptions);
+  }
+  return stackedPath;
+}
+
+const escapeXml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+/** Sets `<Description>` on the given bands of a VRT gdalbuildvrt wrote, replacing any it has. */
+async function writeBandDescriptions(vrtPath: string, descriptions: Map<number, string>): Promise<void> {
+  let xml = await fs.readFile(vrtPath, 'utf8');
+  for (const [band, description] of descriptions) {
+    const opening = new RegExp(`(<VRTRasterBand\\b[^>]*\\bband="${band}"[^>]*>)(\\s*<Description>[^<]*</Description>)?`);
+    if (!opening.test(xml)) throw new Error(`band ${band} not found in ${path.basename(vrtPath)}`);
+    xml = xml.replace(opening, `$1\n    <Description>${escapeXml(description)}</Description>`);
+  }
+  await fs.writeFile(vrtPath, xml);
+}
+
 async function convertRaster(
   inPath: string,
   outPath: string,
@@ -297,7 +414,9 @@ async function convertRaster(
   try {
     let translateSrc = inPath;
     const unscaleArgs: string[] = [];
-    if (deviations.unitFactors) {
+    if (deviations.unitFormulas && deviations.unitFactors) {
+      translateSrc = await applyUnitFormulas(inPath, tmpPrefix, deviations.unitFactors, deviations.unitFormulas, cleanup);
+    } else if (deviations.unitFactors) {
       // gdal_edit.py broadcasts a lone -scale across every band, so a factor list shorter than the
       // band count would silently rescale bands nobody asked about — wrong pixel values rather than
       // a failure. checkFileFormat builds one factor per band; this asserts they still line up with

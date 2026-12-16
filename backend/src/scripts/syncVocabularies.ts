@@ -7,7 +7,15 @@ import { getDataSource } from '../utils/data-source';
 import { log } from '../utils/logger';
 import { JsonStorage } from '../entities/JsonStorage';
 import ConfigService from '../services/ConfigService';
-import { VocabularyType } from '../types/data';
+import { UnitConversionType, VocabularyType } from '../types/data';
+import {
+  FormulaError,
+  formulaReferences,
+  formulaType,
+  parseFormula,
+  validateReferences,
+  type FormulaNode,
+} from '../utils/conversionFormula';
 import { CSV_HASHES_CONFIG_ID } from '../constants/constants';
 import { RequestData } from '../interfaces/RequestData';
 import { SoilPropertyClasses } from '../interfaces/SoilProperty';
@@ -50,6 +58,8 @@ interface SyncResult {
 
 interface FileSyncResult extends SyncResult {
   hash: string;
+  /** Some rows were not written because they were invalid: the hash must not be stored, so they are retried. */
+  invalidRows?: boolean;
 }
 
 // Read live rather than cached at module load, same as LOCAL_STORAGE_ROOT_FOLDER elsewhere — lets
@@ -425,6 +435,7 @@ async function syncUnitConversions(manager: EntityManager, dryRun: boolean, stor
   const rows = parseCsv<ConversionRow>(raw);
   const seen = new Set<string>();
   const missingAcronyms = new Set<string>();
+  const invalidRows: { acronym: string; originalUnit: string; problems: string[] }[] = [];
   let inserted = 0;
   let updated = 0;
 
@@ -442,6 +453,14 @@ async function syncUnitConversions(manager: EntityManager, dryRun: boolean, stor
       continue;
     }
     seen.add(`${propertyId}::${originalUnit}`);
+
+    // A row whose formula is not valid, or whose type disagrees with it, is left as it is in the DB
+    // (or absent) rather than written, and keeps the hash from being stored so the next run retries.
+    const problems = conversionRowProblems(row, code => propertyIdByAcronym.has(code));
+    if (problems.length > 0) {
+      invalidRows.push({ acronym, originalUnit, problems });
+      continue;
+    }
 
     try {
       if (dryRun) {
@@ -481,6 +500,9 @@ async function syncUnitConversions(manager: EntityManager, dryRun: boolean, stor
   if (missingAcronyms.size > 0) {
     log.warn('Unit conversion sync: no soil_properties row for these acronyms', { acronyms: [...missingAcronyms] });
   }
+  if (invalidRows.length > 0) {
+    log.error('Unit conversions not synced — fix the CSV rows', { rows: invalidRows });
+  }
 
   const existing: { property_id: string; original_unit_of_measurement: string; property_acronym: string }[] = await manager.query(
     `SELECT uc.property_id, uc.original_unit_of_measurement, sp.property_acronym
@@ -490,7 +512,38 @@ async function syncUnitConversions(manager: EntityManager, dryRun: boolean, stor
     .filter(row => !seen.has(`${row.property_id}::${row.original_unit_of_measurement}`))
     .map(row => `${row.property_acronym} / ${row.original_unit_of_measurement}`);
 
-  return { inserted, updated, orphaned, skipped: false, hash };
+  return { inserted, updated, orphaned, skipped: false, hash, invalidRows: invalidRows.length > 0 };
+}
+
+/**
+ * What is wrong with one conversion row's formula: text outside the formula grammar, references to
+ * unknown names, or a conversion_type the formula does not imply.
+ * CATEGORY_MAPPING rows are not checked. A CONDITIONAL or COMPLEX row may have no formula yet (not yet
+ * supported): it is synced with none, and never offered for mapping until one
+ * is written. An IDENTITY or SIMPLE row always needs one: its formula is trivial, so a missing one is
+ * a mistake in the CSV.
+ */
+export function conversionRowProblems(
+  row: Pick<ConversionRow, 'conversion_type' | 'formula'>,
+  knownSoilProperty: (code: string) => boolean,
+): string[] {
+  const type = row.conversion_type?.trim();
+  const formula = row.formula?.trim();
+  if (type === UnitConversionType.CATEGORY_MAPPING) return [];
+  if (!formula) {
+    return type === UnitConversionType.CONDITIONAL || type === UnitConversionType.COMPLEX ? [] : [`${type} needs a formula`];
+  }
+
+  let tree: FormulaNode;
+  try {
+    tree = parseFormula(formula);
+  } catch (error) {
+    return [error instanceof FormulaError ? error.message : String(error)];
+  }
+  const problems = validateReferences(formulaReferences(tree), knownSoilProperty);
+  const implied = formulaType(tree);
+  if (implied !== type) problems.push(`conversion_type is ${type} but the formula is ${implied}`);
+  return problems;
 }
 
 interface SoilPropertyClassRow {
@@ -715,7 +768,9 @@ async function runSync(manager: EntityManager, dryRun: boolean): Promise<void> {
     if (unitConversions.orphaned.length > 0) {
       log.warn('Unit conversions in the DB but no longer in the CSV — left untouched', { entries: unitConversions.orphaned });
     }
-    await persistHash('unit_converisons', unitConversions.hash);
+    if (!unitConversions.invalidRows) {
+      await persistHash('unit_converisons', unitConversions.hash);
+    }
   }
 
   const classes = await syncSoilPropertyClasses(manager, dryRun, storedHashes.soil_property_classes);

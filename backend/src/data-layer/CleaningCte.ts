@@ -1,7 +1,9 @@
 import { DataCleaningConfig } from '../interfaces/DataMapping';
 import { RowDeleteReason, CellDeleteReason, CellModifyReason } from '../interfaces/CleaningReport';
 import { DetectableFields } from '../types/DataMapping';
-import { GISDataType } from '../types/data';
+import { GISDataType, UnitConversionType } from '../types/data';
+import { formulaToSql, formulaType, parseFormula, type FormulaBinding, type FormulaNode } from '../utils/conversionFormula';
+import { log } from '../utils/logger';
 import { getRawTableName } from '../utils/utils';
 import { OUTSIDE_LOD_VALUE } from '../constants/constants';
 import { buildClassLookup, hasClasses } from '../utils/soilPropertyClasses';
@@ -23,6 +25,39 @@ interface CleaningCteBundle {
 }
 
 const NUMERIC_RE = `'^-?[0-9]+(\\.[0-9]+)?$'`;
+
+/**
+ * The column's conversion formula as a tree: null when there is none (the value is kept as it is),
+ * 'unparsable' when the stored text is outside the formula grammar or the conversion is COMPLEX or CONDITIONAL
+ *  with no formula yet. The vocabulary sync never writes
+ * such a formula, so one here is a stale row: its cells are reported as not convertible rather than
+ * failing the whole query.
+ */
+function parseCleaningFormula(
+  text: string | null | undefined,
+  type: UnitConversionType | undefined,
+  prop: string,
+): FormulaNode | 'unparsable' | null {
+  const trimmed = text?.trim();
+  if (!trimmed) {
+    if (type !== UnitConversionType.COMPLEX && type !== UnitConversionType.CONDITIONAL) return null;
+    log.error('Unit conversion has no formula yet — its values are reported as not convertible', {
+      column: prop,
+      conversion_type: type,
+    });
+    return 'unparsable';
+  }
+  try {
+    return parseFormula(trimmed);
+  } catch (error) {
+    log.error('Unit conversion formula could not be parsed — its values are reported as not convertible', {
+      column: prop,
+      formula: trimmed,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return 'unparsable';
+  }
+}
 
 export function buildCleaningCte(config: DataCleaningConfig, fileId: string): CleaningCteBundle {
   const schema = process.env.POSTGRES_SCHEMA;
@@ -140,8 +175,15 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
       continue;
     }
 
-    const formula = cfg.conversion_formula?.replace(/"/g, '').trim() ?? null;
-    const converted = formula ? formula.replace(/x/g, rawNum) : rawNum;
+    const formula = parseCleaningFormula(cfg.conversion_formula, cfg.conversion_type, prop);
+    // Phase 0 binds only x: a reference has no value yet, so a formula that needs one gives NULL and
+    // its cells are not convertible (such conversions are not offered for mapping anyway).
+    const bindFor =
+      (x: string): FormulaBinding =>
+      input =>
+        input.kind === 'x' ? x : 'NULL::numeric';
+    const converted = formula === 'unparsable' ? 'NULL::numeric' : formula ? formulaToSql(formula, bindFor(rawNum)) : rawNum;
+    const isConverting = formula === 'unparsable' || (formula !== null && formulaType(formula) !== UnitConversionType.IDENTITY);
 
     const minVal = cfg.min_val ?? 0;
     let maxExpr: string | undefined;
@@ -150,45 +192,55 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
     } else if (isPercentUnit(cfg.standard_unit)) {
       maxExpr = p(100);
     } else if (isPercentUnit(cfg.original_unit)) {
-      maxExpr = formula ? formula.replace(/x/g, '100.0') : p(100);
+      maxExpr = formula === 'unparsable' ? 'NULL::numeric' : formula ? formulaToSql(formula, bindFor('100.0::numeric')) : p(100);
     }
 
     const inRange = maxExpr ? `(${converted}) BETWEEN ${p(minVal)} AND ${maxExpr}` : `(${converted}) >= ${p(minVal)}`;
 
     // Rejection flags (evaluated in CASE order — earlier wins).
-    // Non-numeric must be first so the numeric cast in later conditions is safe.
+    // Non-numeric must be first so the numeric cast in later conditions is safe. Only the checks on
+    // the text (null, non-numeric, the outside-LOD marker) look at the raw value; the rest look at the
+    // converted value, in the standard unit the limits are given in — so a log value below 0 (Ksat in
+    // log10(cm/day)) is kept when its conversion is positive.
     const isNull = `raw.${prop} IS NULL`;
     const isNonNum = `${rawText} !~ ${NUMERIC_RE}`;
     const isSentinel = `${rawNum} = ${OUTSIDE_LOD_VALUE}`;
-    const isNeg = `${rawNum} < 0`;
+    const isNotConvertible = `(${converted}) IS NULL`;
+    const isNeg = `(${converted}) < 0`;
     const isZero = `(${converted}) = 0`;
     const isOob = `NOT (${inRange})`;
 
     c1.push(`
       CASE
-        WHEN ${isNull}     THEN NULL
-        WHEN ${isNonNum}   THEN NULL
-        WHEN ${isSentinel} THEN NULL
-        WHEN ${isNeg}      THEN NULL
-        WHEN ${isZero}     THEN NULL
-        WHEN ${isOob}      THEN NULL
+        WHEN ${isNull}           THEN NULL
+        WHEN ${isNonNum}         THEN NULL
+        WHEN ${isSentinel}       THEN NULL
+        WHEN ${isNotConvertible} THEN NULL
+        WHEN ${isNeg}            THEN NULL
+        WHEN ${isZero}           THEN NULL
+        WHEN ${isOob}            THEN NULL
         ELSE ROUND((${converted}), 3)
       END AS ${prop}_cleaned`);
 
     c1.push(`
       CASE
-        WHEN ${isNull}     THEN NULL
-        WHEN ${isNonNum}   THEN '${CellDeleteReason.NON_NUMERIC}'
-        WHEN ${isSentinel} THEN '${CellDeleteReason.BELOW_LOD}'
-        WHEN ${isNeg}      THEN '${CellDeleteReason.NEGATIVE_VALUE}'
-        WHEN ${isZero}     THEN '${CellDeleteReason.ZERO_VALUE}'
-        WHEN ${isOob}     THEN '${CellDeleteReason.OOB}'
+        WHEN ${isNull}           THEN NULL
+        WHEN ${isNonNum}         THEN '${CellDeleteReason.NON_NUMERIC}'
+        WHEN ${isSentinel}       THEN '${CellDeleteReason.BELOW_LOD}'
+        WHEN ${isNotConvertible} THEN '${CellDeleteReason.NOT_CONVERTIBLE}'
+        WHEN ${isNeg}            THEN '${CellDeleteReason.NEGATIVE_VALUE}'
+        WHEN ${isZero}           THEN '${CellDeleteReason.ZERO_VALUE}'
+        WHEN ${isOob}            THEN '${CellDeleteReason.OOB}'
         ELSE NULL
       END AS ${prop}_cell_reason`);
 
-    // Modification flags — only set when the value actually survives all checks.
-    const isValid = `NOT ${isNull} AND NOT (${isNonNum}) AND NOT ${isSentinel} AND NOT ${isNeg} AND NOT ${isZero} AND NOT ${isOob}`;
-    c1.push(formula && formula !== 'x' ? `(${isValid}) AS ${prop}_unit_converted` : `FALSE AS ${prop}_unit_converted`);
+    // Modification flags — only set when the value actually survives all checks. A CASE rather than
+    // an AND chain, so the numeric cast only runs once the text is known to be numeric.
+    const isValid = `CASE
+        WHEN ${isNull} OR ${isNonNum} OR ${isSentinel} THEN FALSE
+        ELSE COALESCE(NOT (${isNotConvertible} OR ${isNeg} OR ${isZero} OR ${isOob}), FALSE)
+      END`;
+    c1.push(isConverting ? `(${isValid}) AS ${prop}_unit_converted` : `FALSE AS ${prop}_unit_converted`);
 
     c1.push(`((${isValid}) AND (${converted}) != ROUND((${converted}), 3)) AS ${prop}_value_rounded`);
     c1.push(`FALSE AS ${prop}_label_resolved`);
