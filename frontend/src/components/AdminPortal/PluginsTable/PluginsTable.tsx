@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import LockIcon from 'assets/icons/lock-icon.svg?react';
 import TrashIcon from 'assets/icons/trash-icon.svg?react';
+import WorldIcon from 'assets/icons/world-icon.svg?react';
 import { Table } from 'components/Table/Table';
 import { Button, ToggleButton } from 'components/UI';
 import type { PluginConnectionRow } from 'hooks/usePluginConnections';
@@ -104,12 +106,21 @@ export function PluginsTable({ connections, accessLists, isBusy, onSetEnabled, o
           const { pluginId, name } = row.loaded;
           return (
             <div className={styles.Access}>
-              <span>
-                {list ? (list.restricted ? t('plugins.access.restricted', { count: list.emails.length }) : t('plugins.access.open')) : '—'}
-              </span>
+              {list ? (
+                <span className={styles.AccessStatus}>
+                  {list.restricted ? (
+                    <LockIcon className={styles.AccessIcon} aria-hidden />
+                  ) : (
+                    <WorldIcon className={styles.AccessIcon} aria-hidden />
+                  )}
+                  <span>{list.restricted ? t('plugins.access.restricted', { count: list.emails.length }) : t('plugins.access.open')}</span>
+                </span>
+              ) : (
+                <span>—</span>
+              )}
               <Button
-                type="tertiary"
-                size="small"
+                type="secondary"
+                size="tiny"
                 isDisabled={isBusy}
                 ariaLabel={t('plugins.access.manage_aria', { name: name || pluginId })}
                 onClick={() => onManageAccess(pluginId)}
