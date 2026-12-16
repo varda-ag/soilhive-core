@@ -28,8 +28,9 @@ const tileOf = ([lon, lat]: [number, number], z: number): TileAddress => {
  * What GDAL reads at each point, as the oracle: null for nodata or outside the raster. One process
  * reads every point from stdin; one process per point made each test take over a minute.
  */
-const gdalValuesAt = (file: string, points: [number, number][]): (number | null)[] => {
-  const out = execFileSync('gdallocationinfo', ['-valonly', '-wgs84', file], {
+const gdalValuesAt = (file: string, points: [number, number][], band: number, overview?: number): (number | null)[] => {
+  const overviewArgs = overview ? ['-overview', String(overview)] : [];
+  const out = execFileSync('gdallocationinfo', ['-valonly', '-wgs84', '-b', String(band), ...overviewArgs, file], {
     input: points.map(([lon, lat]) => `${lon} ${lat}`).join('\n') + '\n',
   }).toString();
   // One line per point, empty outside the raster
@@ -47,11 +48,11 @@ const source = (filePath: string, bbox: [number, number, number, number], wkt: s
   bbox,
 });
 
-/** Every cell's value against GDAL's at the cell centre. */
-const expectGdalValues = async (file: string, tileSource: RasterTileSource, tile: TileAddress) => {
+/** Every cell's value against GDAL's at the cell centre, in the full image or the given overview (1 = first). */
+const expectGdalValues = async (file: string, tileSource: RasterTileSource, tile: TileAddress, overview?: number) => {
   const sample = await sampleRasterTile(tileSource, tile);
   const centres = cellCentres(tile);
-  const expected = gdalValuesAt(file, centres);
+  const expected = gdalValuesAt(file, centres, tileSource.band, overview);
   expect(centres.map((_, i) => sample?.[i] ?? null)).toEqual(expected);
   expect(expected.filter(value => value !== null).length).toBeGreaterThan(10);
 };
@@ -132,6 +133,38 @@ describe('sampleRasterTile', () => {
 
     it('reads an EPSG:3035 raster at the cell centres, as GDAL does', async () => {
       await expectGdalValues(projected, source(projected, bbox, wkt), tileOf(ON_DATA, 13));
+    });
+  });
+
+  describe('a COG with an internal mask', () => {
+    let masked: string;
+    let twoBands: string;
+
+    beforeAll(() => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'raster-tiles-'));
+      masked = path.join(dir, 'ph_masked.tif');
+      execFileSync('gdal_translate', ['-q', '-of', 'COG', '-mask', '1', GEOGRAPHIC, masked]);
+      // Band 1 is half the pH values, so a read of the wrong band shows
+      const halved = path.join(dir, 'ph_halved.tif');
+      execFileSync('gdal_translate', ['-q', '-scale', '0', '255', '0', '127', GEOGRAPHIC, halved]);
+      const stacked = path.join(dir, 'ph_stacked.vrt');
+      execFileSync('gdalbuildvrt', ['-q', '-separate', stacked, halved, GEOGRAPHIC]);
+      twoBands = path.join(dir, 'ph_two_bands.tif');
+      execFileSync('gdal_translate', ['-q', '-of', 'COG', '-a_nodata', '255', '-mask', '1', stacked, twoBands]);
+    });
+
+    it('reads the band, not the mask, from an overview', async () => {
+      // 64 cells across a z=10 tile are coarser than the first overview, finer than the second
+      await expectGdalValues(masked, source(masked, GEOGRAPHIC_BBOX), tileOf(ON_DATA, 10), 1);
+    });
+
+    it('reads the band, not the mask, from the full image', async () => {
+      // 64 cells across a z=11 tile are coarser than the full image, finer than every overview
+      await expectGdalValues(masked, source(masked, GEOGRAPHIC_BBOX), tileOf(ON_DATA, 11));
+    });
+
+    it('reads band 2 of a 2-band COG', async () => {
+      await expectGdalValues(twoBands, { ...source(twoBands, GEOGRAPHIC_BBOX), band: 2 }, tileOf(ON_DATA, 11));
     });
   });
 });

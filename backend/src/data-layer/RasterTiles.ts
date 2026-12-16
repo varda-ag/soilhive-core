@@ -55,14 +55,18 @@ const opened = new LRUCache<string, Promise<OpenedRaster>>({
   },
 });
 
+// NewSubfileType bit 4 marks a transparency mask (TIFF 6.0); a missing tag is 0
+const isMask = (image: GeoTIFFImage): boolean => ((image.fileDirectory.getValue('NewSubfileType') ?? 0) & 4) !== 0;
+
 const openRaster = (filePath: string, wkt: string | null): Promise<OpenedRaster> => {
   let raster = opened.get(filePath);
   if (!raster) {
     raster = (async () => {
       const tiff = await openTiff(filePath, URL_LIFETIME_S);
       const count = await tiff.getImageCount();
-      const images = await Promise.all(Array.from({ length: count }, (_, i) => tiff.getImage(i)));
-      // Masks are images too; an overview is as wide as the full image's own ratio says, so sort by width
+      const all = await Promise.all(Array.from({ length: count }, (_, i) => tiff.getImage(i)));
+      const images = all.filter(image => !isMask(image));
+      // An overview keeps the full image's ratio, so width alone orders them
       images.sort((a, b) => b.getWidth() - a.getWidth());
       return { tiff, images, grid: gridFromImage(images[0]!), toNative: toCrs(await resolveCrs(filePath, wkt, images[0]!)) };
     })();
