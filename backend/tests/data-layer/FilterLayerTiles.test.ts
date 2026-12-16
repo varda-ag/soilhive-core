@@ -279,6 +279,20 @@ describe('renderVectorTile', () => {
     expect(await render(filter, { z: 1, x: 1, y: 0 })).toBeNull();
   });
 
+  it("draws a polygon whole in each raw tile it crosses, when it meets the filter's geometries only in one", async () => {
+    // At z=10 a tile edge is at lon 10.547; the filter is deep in the west tile, past the render buffer
+    const [polygon] = await addFeatures(GISDataType.POLYGONAL, [getPolygonFromBbox([10.3, 45.4, 10.7, 45.6]).coordinates]);
+    const soilLayer = await layerOf(licenseIds[0], '2020-05-01', [0, 10]);
+    const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, polygon.id, soilPropertyId);
+    await addObservations([5], procedureId, datasetLayer.id);
+    const filter = await postFilter({}, [getPolygonFromBbox([10.3, 45.3, 10.4, 45.7])]);
+    const west = tileOf([10.35, 45.5], DETAIL_ZOOM);
+
+    const drawn = [await render(filter, west), await render(filter, { ...west, x: west.x + 1 })];
+
+    expect(drawn.map(features => features?.map(feature => feature.properties['feature_id']))).toEqual([[polygon.id], [polygon.id]]);
+  });
+
   describe('with raster filters', () => {
     // The land_cover fixture is 200 everywhere over lon -82.1..-80, lat -35..-31.9
     const IN_RASTER = getPolygonFromBbox([-80.82, -33.8, -80.76, -33.73]);
@@ -332,6 +346,17 @@ describe('renderVectorTile', () => {
       expect(cells).toHaveLength(1);
       expect(cells![0]!.properties).toMatchObject({ value: 5, count: 1 });
       expect(await render(filter, east)).toBeNull();
+    });
+
+    it("draws a polygon whole in each raw tile it crosses, when it meets the filter's geometries only in one", async () => {
+      // At z=10 a tile edge is at lon -80.859; the filter is deep in the west tile, past the render buffer
+      await addPolygon([-81.0, -33.8, -80.7, -33.7], 5);
+      const filter = await postFilter(LAND_COVER, [getPolygonFromBbox([-81.0, -34, -80.95, -33.5])]);
+      const west = tileOf([-80.95, -33.75], DETAIL_ZOOM);
+
+      const drawn = [await render(filter, west), await render(filter, { ...west, x: west.x + 1 })];
+
+      expect(drawn.map(features => features?.map(feature => feature.properties['value']))).toEqual([[5], [5]]);
     });
 
     it.each([
