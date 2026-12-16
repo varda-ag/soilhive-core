@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import useConfig from 'hooks/useConfig';
+import useConfig, { ConfigNotLoadedError } from 'hooks/useConfig';
 import { useEntitlements } from 'hooks/useEntitlementsHook';
 import { useRequest } from '../../src/api-client';
 import { queryClientWrapper } from '../queryClientWrapper';
@@ -45,17 +45,25 @@ describe('useConfig with two observers of the same config', () => {
     expect(request.mock.calls.filter(([{ method }]) => method === 'GET')).toHaveLength(1);
   });
 
-  it('keeps the saved config when a GET that started before the PUT finishes after it', async () => {
+  it('keeps the saved config when a refetch that started before the PUT finishes after it', async () => {
     stored = { title: 'before' };
-    // The GET reads the server before the PUT, but its response arrives after the save.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useConfig<{ title: string }>('plugin:acme:slow'), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.config).toEqual({ title: 'before' }));
+
+    // The refetch reads the server before the PUT, but its response arrives after the save.
     let releaseGet: () => void = () => {};
     request.mockImplementationOnce(async () => {
       const readBeforePut = stored;
       await new Promise<void>(resolve => (releaseGet = resolve));
       return readBeforePut;
     });
-    const { result } = renderHook(() => useConfig<{ title: string }>('plugin:acme:slow'), { wrapper: queryClientWrapper });
-    await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: 'GET' })));
+    act(() => void client.refetchQueries({ queryKey: ['/configs/plugin:acme:slow'] }));
+    await waitFor(() =>
+      expect(request.mock.calls.filter(([{ method, url }]) => method === 'GET' && url === `${CONFIG_URL}slow`)).toHaveLength(2),
+    );
 
     await act(() => result.current.saveConfig({ title: 'after' }));
     await act(async () => releaseGet());
@@ -63,6 +71,20 @@ describe('useConfig with two observers of the same config', () => {
     await act(() => new Promise(resolve => setTimeout(resolve, 0)));
 
     expect(result.current.config).toEqual({ title: 'after' });
+  });
+
+  it('refuses a save made before the first GET has answered, with no PUT', async () => {
+    let releaseGet: () => void = () => {};
+    request.mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => (releaseGet = resolve));
+      return { title: 'stored' };
+    });
+    const { result } = renderHook(() => useConfig<{ title: string }>('plugin:acme:first-load'), { wrapper: queryClientWrapper });
+    await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: 'GET', url: `${CONFIG_URL}first-load` })));
+
+    await expect(result.current.saveConfig({ title: 'over' })).rejects.toBeInstanceOf(ConfigNotLoadedError);
+    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ method: 'PUT', url: `${CONFIG_URL}first-load` }));
+    await act(async () => releaseGet());
   });
 });
 

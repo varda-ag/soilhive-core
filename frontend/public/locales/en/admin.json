@@ -5,6 +5,7 @@
         "notification_banner": "SoilHive - Notification Banner",
         "map_settings": "SoilHive - Map settings",
         "look_and_feel": "SoilHive - Look & Feel",
+        "plugins": "SoilHive - Plugins",
         "datasets": "SoilHive - Datasets publication",
         "filters": "SoilHive - Map-based filters",
         "export_settings": "SoilHive - Export settings",
@@ -12,9 +13,12 @@
     },
     "sidebar": {
         "logout": "Logout",
+        "with_pending_count": "{{title}}, {{count}} pending",
         "sections": {
             "user_interface": "User interface",
-            "data": "Data"
+            "data": "Data",
+            "users": "Users",
+            "legal": "Legal"
         },
         "menu": {
             "terms_and_conditions": "Terms of use",
@@ -22,6 +26,7 @@
             "notification_banner": "Notification Banner",
             "map_settings": "Map settings",
             "look_and_feel": "Look & Feel",
+            "plugins": "Plugins",
             "datasets": "Datasets publication",
             "filters": "Map-based filters",
             "export_settings": "Export settings",
@@ -207,6 +212,20 @@
                     "label": "Secondary bg"
                 }
             }
+        }
+    },
+    "access_list": {
+        "email_label": "Enter email/s",
+        "email_placeholder": "member@company.com",
+        "add_button": "Add",
+        "table_column_email": "Email",
+        "email_invalid": "Please enter a valid email address",
+        "email_duplicate": "This email has already been added",
+        "email_unavailable_warning": "This platform's authentication method cannot identify individual users. As a result, access cannot be granted to specific individuals, even if emails are listed below. Contact your platform administrator if per-user access is required.",
+        "remove_aria": "Remove {{email}}",
+        "remove_dialog": {
+            "cancel": "Cancel",
+            "confirm": "Remove"
         }
     },
     "datasets": {
@@ -495,22 +514,13 @@
             },
             "access": {
                 "title": "Who can access this dataset",
-                "email_label": "Enter email/s",
-                "email_placeholder": "member@company.com",
-                "add_button": "Add",
-                "table_column_email": "Email",
-                "email_invalid": "Please enter a valid email address",
-                "email_duplicate": "This email has already been added",
-                "email_unavailable_warning": "This platform's authentication method cannot identify individual users. As a result, access cannot be granted to specific individuals, even if emails are listed below. Contact your platform administrator if per-user access is required.",
                 "allow_requests": {
                     "title": "Allow access requests",
                     "description": "Users can request access to this dataset by filling in a form"
                 },
                 "remove_dialog": {
                     "title": "Delete a data administrator",
-                    "message": "Do you really want to delete this admin?",
-                    "cancel": "Cancel",
-                    "confirm": "Remove"
+                    "message": "Do you really want to delete this admin?"
                 }
             },
             "publish_warning": {
@@ -660,6 +670,84 @@
                 "title": "Error",
                 "message": "Failed to save metadata. Please try again."
             }
+        }
+    },
+    "plugins": {
+        "title": "Plugins",
+        "description": "Connect external plugins to SoilHive and control who can use them. <a>How plugins work</a>.",
+        "reload_note": "Changes reach visitors the next time they load SoilHive.",
+        "add_button": "Add plugin",
+        "columns": {
+            "url": "URL",
+            "type": "Type",
+            "enabled": "Enabled",
+            "login_required": "Login required"
+        },
+        "type": {
+            "single_page": "Page",
+            "new_tab": "New tab",
+            "map_info_card": "Map info card",
+            "page_with_card": "Page + info card",
+            "enable_first": "Enable to see its type",
+            "not_loaded": "Didn't load on this page"
+        },
+        "login_locked": {
+            "plugin": "Required by the plugin"
+        },
+        "enabled_aria": "Enabled: {{url}}",
+        "login_required_aria": "Login required: {{url}}",
+        "remove_aria": "Remove {{url}}",
+        "empty": {
+            "title": "No plugins yet",
+            "message": "Click “Add plugin” to connect your first one."
+        },
+        "load_error": {
+            "title": "Plugins couldn't be loaded",
+            "message": "Reload the page to try again."
+        },
+        "add_dialog": {
+            "title": "Add plugin",
+            "url_label": "URL",
+            "url_placeholder": "https://plugins.example.com/my-plugin/mf-manifest.json",
+            "url_hint": "The address of the plugin's mf-manifest.json.",
+            "enabled_label": "Enable",
+            "enabled_description": "Make this plugin available on the platform.",
+            "login_required_label": "Login required",
+            "login_required_description": "Only logged-in users can open this plugin. Plugins that need login themselves always require it.",
+            "trust_warning": "When Enable is on, Save runs this URL's code in your browser straight away, signed in as you. Once enabled, it runs for every visitor too. Only add URLs you trust.",
+            "cancel": "Cancel",
+            "save": "Save"
+        },
+        "remove_dialog": {
+            "title": "Remove plugin",
+            "message": "Remove the plugin at <strong>{{url}}</strong>?",
+            "detail": "It will no longer load for anyone. Its saved data stays, and comes back if you add the same plugin again.",
+            "cancel": "Cancel",
+            "confirm": "Remove"
+        },
+        "refusal": {
+            "duplicate_url": "This URL is already in the list.",
+            "load_failed": "No plugin could be loaded from this URL. Check that it points to the plugin's mf-manifest.json and that the plugin's server is running.",
+            "invalid": "This isn't a SoilHive plugin: it is missing {{missingFields}}.",
+            "duplicate_id": "Plugin id \"{{pluginId}}\" is already used by \"{{name}}\"."
+        },
+        "notification": {
+            "added": "Plugin added",
+            "updated": "Plugin updated",
+            "removed": "Plugin removed",
+            "reload": "Reload the page to see the change here.",
+            "not_enabled": "Plugin not enabled",
+            "unexpected": "Something went wrong"
+        }
+    },
+    "settings_save": {
+        "not_writable": {
+            "title": "Not saved",
+            "message": "Your account can't change this deployment's settings."
+        },
+        "not_loaded": {
+            "title": "Not saved",
+            "message": "Settings haven't loaded. Reload the page and try again."
         }
     },
     "user_requests": {

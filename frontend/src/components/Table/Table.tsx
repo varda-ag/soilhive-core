@@ -39,6 +39,9 @@ interface Props<T extends object> {
   // The rows shown expanded, keyed by their `dataKey` value, with what each one shows below it
   expandedRows?: Record<string, boolean>;
   rowExpansionTemplate?: (row: T) => ReactNode;
+  // False re-renders every cell on each render. By default a cell re-renders only when its row changes,
+  // so its template keeps the handlers it was first given
+  cellMemo?: boolean;
 }
 
 export function Table<T extends object>({
@@ -64,6 +67,7 @@ export function Table<T extends object>({
   tableRef,
   expandedRows,
   rowExpansionTemplate,
+  cellMemo,
 }: Props<T>) {
   const internalRef = useRef<DataTable<T[]>>(null);
 
@@ -128,6 +132,7 @@ export function Table<T extends object>({
       onSort={onSort ? (e: DataTableSortEvent) => onSort(e.sortField, e.sortOrder) : undefined}
       expandedRows={expandedRows}
       rowExpansionTemplate={rowExpansionTemplate}
+      cellMemo={cellMemo}
     >
       {columns.map(
         ({ name, value: field, sortable, reorderable, headerTooltip, bodyTemplate, bodyClassName, sortFunction, frozen, alignFrozen }) => (

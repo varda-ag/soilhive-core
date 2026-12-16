@@ -1,0 +1,52 @@
+@import 'styles/variables/breakpoints';
+
+.AddPluginDialog {
+  width: 40rem;
+  min-height: auto;
+
+  @media (max-width: $bp-mobile-max) {
+    width: auto;
+  }
+}
+
+.Content {
+  gap: 1.5rem;
+  padding: 1.5rem;
+}
+
+.Switches {
+  display: flex;
+  flex-direction: column;
+}
+
+.SwitchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--color-neutral-dark-100);
+
+  &:last-child {
+    border-bottom: 1px solid var(--color-neutral-dark-100);
+  }
+}
+
+.SwitchText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.SwitchLabel {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-black);
+}
+
+.SwitchDescription {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-neutral-black);
+}

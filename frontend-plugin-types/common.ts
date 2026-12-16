@@ -29,6 +29,7 @@ export interface PluginConfigResult<T> {
   isError: boolean;
   // Set on a failed read, except a 404, which reads as the default config.
   error?: PluginConfigError | undefined;
+  // Rejects, without a request, until the GET has answered (a 404 counts)
   saveConfig: (config: T) => Promise<void>;
 }
 
