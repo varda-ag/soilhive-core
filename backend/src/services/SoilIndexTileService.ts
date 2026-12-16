@@ -1,4 +1,3 @@
-import pLimit from 'p-limit';
 import { StatusCodes } from 'http-status-codes';
 import { TILE_MAX_ZOOM } from '../data-layer/SoilIndex';
 import {
@@ -6,19 +5,17 @@ import {
   forgetSoilIndexTiling,
   getSoilIndexScore,
   getSoilIndexTiling,
-  gzipTile,
   isUndefinedTable,
   renderTile,
   SoilIndexScore,
   TILE_LAYER,
-  TileAddress,
-  tileTouchesBounds,
   TILING_VERSION,
 } from '../data-layer/SoilIndexTiles';
+import { gzipTile, TileAddress, tileExists, tileTouchesBounds } from '../data-layer/MapTiles';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { getEntityManager } from '../utils/data-source';
 import { ErrorResponse } from '../utils/error';
-import { getTilesConcurrency } from '../utils/utils';
+import { tileLimit } from '../utils/tile-limit';
 
 /**
  * TileJSON 3.0.0, except that `tiles` holds paths relative to the API base: the backend does not
@@ -33,17 +30,13 @@ export interface SoilIndexTileJson {
   vector_layers: { id: string; minzoom: number; maxzoom: number; fields: Record<string, string> }[];
 }
 
-// Every tile query on this node shares it: a fast pan fires dozens of tile requests at once, which
-// would otherwise take that many connections from the pool the rest of the API draws on.
-const limit = pLimit(getTilesConcurrency());
-
 const notFound = (run: string) => new ErrorResponse(`Soil index run '${run}' not found`, StatusCodes.NOT_FOUND);
 
 export default class SoilIndexTileService {
   /** 404 for an unknown Run, and for one still running. */
   getTileJson = async (run: string): Promise<SoilIndexTileJson> => {
     const entityManager = await getEntityManager();
-    const tiling = await limit(() => getSoilIndexTiling(entityManager, run));
+    const tiling = await tileLimit(() => getSoilIndexTiling(entityManager, run));
     if (!tiling) {
       throw notFound(run);
     }
@@ -71,12 +64,12 @@ export default class SoilIndexTileService {
     if (version !== TILING_VERSION) {
       throw new ErrorResponse(`Unknown tiling version ${version}`, StatusCodes.NOT_FOUND);
     }
-    if (tile.x >= 2 ** tile.z || tile.y >= 2 ** tile.z) {
+    if (!tileExists(tile)) {
       throw new ErrorResponse(`No tile ${tile.x}/${tile.y} at zoom ${tile.z}`, StatusCodes.BAD_REQUEST);
     }
     const entityManager = await getEntityManager();
 
-    return limit(async () => {
+    return tileLimit(async () => {
       // Panned away from while queued: nobody is waiting for it.
       if (signal?.aborted) {
         return null;
@@ -114,7 +107,7 @@ export default class SoilIndexTileService {
 
   getScore = async (run: string, id: number): Promise<SoilIndexScore> => {
     const entityManager = await getEntityManager();
-    const score = await limit(() => getSoilIndexScore(entityManager, run, id));
+    const score = await tileLimit(() => getSoilIndexScore(entityManager, run, id));
     if (!score) {
       throw new ErrorResponse(`Score ${id} of soil index run '${run}' not found`, StatusCodes.NOT_FOUND);
     }

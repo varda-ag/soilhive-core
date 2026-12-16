@@ -12,6 +12,7 @@ import { addRasterFilterData, addRasterFilterMappings, getDataAdminToken, getSup
 import { StatusCodes } from 'http-status-codes';
 import { GISDataType, IngestionStatus } from '../../src/types/data';
 import * as computeRasterFootprints from '../../src/scripts/computeRasterFootprints';
+import { decodeLayer as decodeMvt } from '../mvt';
 
 // addRasterData ingests through the real pipeline — at the production MIN_TILES=256 floor that's 60s+ per call even for
 // these tiny fixtures.
@@ -1190,6 +1191,231 @@ describe('Testing /data-filters routes', () => {
       expect(res.body.total).toBe(0);
       expect(res.body.features).toEqual([]);
       expect(res.body.next_cursor).toBeNull();
+    });
+  });
+
+  describe('GET /data-filters/{filterId}/layers/{layerId}/tiles/{z}/{x}/{y}', () => {
+    // Around the synthetic Dataset's Features
+    const aoi = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-82, -35],
+          [-82, -33],
+          [-80, -33],
+          [-80, -35],
+          [-82, -35],
+        ],
+      ],
+    };
+    const postFilter = async (parameters: object = {}) =>
+      (
+        await request(app)
+          .post('/data-filters')
+          .send({ parameters, geometries: [aoi] })
+      ).body.id as string;
+    // A public point Dataset in the AOI, and the id of its one vector Filter Layer
+    const addPointLayer = async (id: number) => {
+      const { dataset, procedure } = await addSyntheticData({ ...syntheticDataOptions, id, spatial_extent: [-81.5, -34.5, -81, -34] });
+      return `${dataset.slug}:${syntheticDataOptions.soilPropertyNames[0]}:${procedure!.slug}`;
+    };
+    const tilePath = (filterId: string, layerId: string, z: number, x: number, y: number) =>
+      `/data-filters/${filterId}/layers/${encodeURIComponent(layerId)}/tiles/${z}/${x}/${y}`;
+
+    it('is 404 for an unknown filter', async () => {
+      const layerId = await addPointLayer(140);
+
+      await request(app)
+        .get(tilePath('00000000-0000-4000-8000-000000000000', layerId, 0, 0, 0))
+        .expect(StatusCodes.NOT_FOUND);
+    });
+
+    it('is 404 for a layer the filter does not list', async () => {
+      await addPointLayer(141);
+      const filterId = await postFilter();
+
+      await request(app)
+        .get(tilePath(filterId, 'test_dataset_141:ph:unknown_procedure', 0, 0, 0))
+        .expect(StatusCodes.NOT_FOUND);
+    });
+
+    it('is 400 for a tile that does not exist at its zoom, or a zoom above the maximum', async () => {
+      const layerId = await addPointLayer(142);
+      const filterId = await postFilter();
+
+      await request(app)
+        .get(tilePath(filterId, layerId, 2, 4, 0))
+        .expect(StatusCodes.BAD_REQUEST);
+      await request(app)
+        .get(tilePath(filterId, layerId, 2, 0, 4))
+        .expect(StatusCodes.BAD_REQUEST);
+      await request(app)
+        .get(tilePath(filterId, layerId, 23, 0, 0))
+        .expect(StatusCodes.BAD_REQUEST);
+    });
+
+    it('is 204 for a tile with nothing of the layer, cached privately for a short time', async () => {
+      const layerId = await addPointLayer(143);
+      const filterId = await postFilter();
+
+      // Far north of the AOI
+      const res = await request(app)
+        .get(tilePath(filterId, layerId, 2, 0, 0))
+        .expect(StatusCodes.NO_CONTENT);
+
+      expect(res.headers['cache-control']).toBe('private, max-age=300');
+    });
+
+    describe('which layer it draws, and for whom', () => {
+      const FAR_NORTH: [number, number, number] = [2, 0, 0];
+      const getTile = (filterId: string, layerId: string, headers: Record<string, string> = {}) =>
+        request(app)
+          .get(tilePath(filterId, layerId, ...FAR_NORTH))
+          .set(headers);
+      const setDataset = async (slug: string, assignments: string) =>
+        (await getDataSource()).query(`UPDATE ${process.env.POSTGRES_SCHEMA}.datasets SET ${assignments} WHERE slug = $1`, [slug]);
+      const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+      it('draws a public layer for a caller without a token', async () => {
+        const layerId = await addPointLayer(150);
+
+        await getTile(await postFilter(), layerId).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it('is 403 for a private Dataset without preview, and draws it with preview', async () => {
+        const layerId = await addPointLayer(151);
+        await setDataset('test_dataset_151', `visibility = 'private'`);
+        const filterId = await postFilter();
+        const reader = bearer(getUserToken('tile-reader', 'tile-reader@example.com'));
+
+        await getTile(filterId, layerId).expect(StatusCodes.FORBIDDEN);
+        await getTile(filterId, layerId, reader).expect(StatusCodes.FORBIDDEN);
+        await request(app)
+          .put('/datasets/test_dataset_151/entitlements')
+          .set(bearer(await getSuperAdminToken()))
+          .send({ 'tile-reader@example.com': ['preview'] })
+          .expect(StatusCodes.OK);
+        await getTile(filterId, layerId, reader).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it('is 404 for a LOADED Dataset, but draws it for an admin', async () => {
+        const layerId = await addPointLayer(152);
+        await setDataset('test_dataset_152', `status = '${IngestionStatus.LOADED}'`);
+        const filterId = await postFilter();
+
+        await getTile(filterId, layerId).expect(StatusCodes.NOT_FOUND);
+        await getTile(filterId, layerId, bearer(await getDataAdminToken())).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it.each(['test_dataset_153:ph:test_procedure_153:extra', 'test_dataset_153::test_procedure_153', ':ph', 'test_dataset_153'])(
+        'is 404 for the malformed layer id %s',
+        async layerId => {
+          await addPointLayer(153);
+
+          await getTile(await postFilter(), layerId).expect(StatusCodes.NOT_FOUND);
+        },
+      );
+
+      it('draws a layer named by old slugs of its renamed Dataset, Soil Property and procedure', async () => {
+        const currentLayerId = await addPointLayer(154);
+        const dataSource = await getDataSource();
+        const schema = process.env.POSTGRES_SCHEMA;
+        await dataSource.query(`UPDATE ${schema}.datasets SET name = name || ' renamed' WHERE slug = 'test_dataset_154'`);
+        await dataSource.query(`UPDATE ${schema}.soil_properties SET property_name = property_name || ' renamed' WHERE slug = 'ph'`);
+        // A procedure's slug follows its vocabulary, so its rename is recorded directly
+        const procedureSlug = currentLayerId.split(':')[2];
+        await dataSource.query(
+          `INSERT INTO ${schema}.slug_history (entity_id, entity_type, slug)
+           SELECT id, 'procedures', 'old_procedure_154' FROM ${schema}.procedures WHERE slug = $1`,
+          [procedureSlug],
+        );
+        const filterId = await postFilter();
+        const [current] = (await request(app).get(`/data-filters/${filterId}/layers`)).body;
+        expect(current.id).toBe(`test_dataset_154-renamed:ph-renamed:${procedureSlug}`);
+
+        await getTile(filterId, 'test_dataset_154:ph:old_procedure_154').expect(StatusCodes.NO_CONTENT);
+        await getTile(filterId, current.id).expect(StatusCodes.NO_CONTENT);
+      });
+
+      it('draws a Raster Layer the filter lists, and is 404 for one it does not', async () => {
+        const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+        const filterId = await postFilter();
+        const elsewhere = (
+          await request(app)
+            .post('/data-filters')
+            .send({ parameters: {}, geometries: [filteringPolygon] })
+        ).body.id;
+
+        await getTile(filterId, layer.id).expect(StatusCodes.NO_CONTENT);
+        await getTile(elsewhere, layer.id).expect(StatusCodes.NOT_FOUND);
+        await getTile(filterId, '00000000-0000-4000-8000-000000000000').expect(StatusCodes.NOT_FOUND);
+      });
+    });
+
+    describe('what it draws', () => {
+      /** The tile holding a point at a zoom. */
+      const tileOf = ([lon, lat]: number[], z: number): [number, number, number] => {
+        const tiles = 2 ** z;
+        const latitude = (lat! * Math.PI) / 180;
+        return [z, Math.floor(((lon! + 180) / 360) * tiles), Math.floor(((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2) * tiles)];
+      };
+      // supertest has already unzipped the body
+      const decodeLayer = (mvt: Buffer) => decodeMvt(mvt, 'values');
+      // supertest leaves an MVT body unparsed
+      const getMvt = (path: string) =>
+        request(app)
+          .get(path)
+          .set('Accept-Encoding', 'gzip')
+          .buffer(true)
+          .parse((res, callback) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () => callback(null, Buffer.concat(chunks)));
+          });
+
+      it('draws a vector layer as gzipped MVT: Features from the detail zoom up, cells below it', async () => {
+        const { dataset, procedure, features } = await addSyntheticData({
+          ...syntheticDataOptions,
+          id: 160,
+          featureCount: 2,
+          spatial_extent: [-81.5, -34.5, -81, -34],
+        });
+        const filterId = await postFilter();
+        const layerId = `${dataset.slug}:${syntheticDataOptions.soilPropertyNames[0]}:${procedure!.slug}`;
+        const [first] = await (
+          await getDataSource()
+        ).query(`SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat FROM ${process.env.POSTGRES_SCHEMA}.features WHERE id = $1`, [
+          features[0]!.id,
+        ]);
+
+        const detail = await getMvt(tilePath(filterId, layerId, ...tileOf([first.lon, first.lat], 18))).expect(StatusCodes.OK);
+        const world = await getMvt(tilePath(filterId, layerId, 0, 0, 0)).expect(StatusCodes.OK);
+
+        expect(detail.headers['content-type']).toContain('application/vnd.mapbox-vector-tile');
+        expect(detail.headers['content-encoding']).toBe('gzip');
+        expect(detail.headers['cache-control']).toBe('private, max-age=300');
+        const [feature] = decodeLayer(detail.body);
+        expect(feature!.properties).toMatchObject({ feature_id: first.id, count: 1, value: expect.any(Number) });
+        const cells = decodeLayer(world.body);
+        expect(cells).toHaveLength(1);
+        expect(cells[0]!.properties).toMatchObject({ count: 2, value: expect.any(Number) });
+      });
+
+      it('draws a Raster Layer as gzipped MVT squares with a value, and nothing outside the AOI', async () => {
+        const layer = await addRasterData(undefined, { dataset_status: IngestionStatus.PUBLISHED, visibility: 'public' });
+        const filterId = await postFilter();
+        // In the default fixture's one patch of data
+        const onData = tileOf([-80.79, -33.77], 12);
+
+        const res = await getMvt(tilePath(filterId, layer.id, ...onData)).expect(StatusCodes.OK);
+
+        const squares = decodeLayer(res.body);
+        expect(squares.length).toBeGreaterThan(0);
+        expect(squares.every(square => square.type === 'Polygon' && typeof square.properties['value'] === 'number')).toBe(true);
+        await request(app)
+          .get(tilePath(filterId, layer.id, ...tileOf([-79.5, -33.77], 12)))
+          .expect(StatusCodes.NO_CONTENT);
+      });
     });
   });
 });
