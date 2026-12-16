@@ -64,8 +64,7 @@ const openRaster = (filePath: string, wkt: string | null): Promise<OpenedRaster>
     raster = (async () => {
       const tiff = await openTiff(filePath, URL_LIFETIME_S);
       const count = await tiff.getImageCount();
-      const all = await Promise.all(Array.from({ length: count }, (_, i) => tiff.getImage(i)));
-      const images = all.filter(image => !isMask(image));
+      const images = (await Promise.all(Array.from({ length: count }, (_, i) => tiff.getImage(i)))).filter(image => !isMask(image));
       // An overview keeps the full image's ratio, so width alone orders them
       images.sort((a, b) => b.getWidth() - a.getWidth());
       return { tiff, images, grid: gridFromImage(images[0]!), toNative: toCrs(await resolveCrs(filePath, wkt, images[0]!)) };

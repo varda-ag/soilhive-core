@@ -123,6 +123,15 @@ describe('renderVectorTile', () => {
     return feature.id;
   };
 
+  /** A polygonal Feature of the tile layer with one Observation; returns its id. */
+  const addPolygon = async (bbox: [number, number, number, number], value: number): Promise<string> => {
+    const [polygon] = await addFeatures(GISDataType.POLYGONAL, [getPolygonFromBbox(bbox).coordinates]);
+    const soilLayer = await layerOf(licenseIds[0], '2020-05-01', [0, 10]);
+    const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, polygon.id, soilPropertyId);
+    await addObservations([value], procedureId, datasetLayer.id);
+    return polygon.id;
+  };
+
   const render = async (filter: DataFilter, tile: TileAddress, tileLayer: VectorTileLayer = layer) => {
     const mvt = await renderVectorTile(await getEntityManager(), filter, tileLayer, tile, DETAIL_ZOOM);
     return mvt ? decodeLayer(mvt, 'values') : null;
@@ -281,16 +290,13 @@ describe('renderVectorTile', () => {
 
   it("draws a polygon whole in each raw tile it crosses, when it meets the filter's geometries only in one", async () => {
     // At z=10 a tile edge is at lon 10.547; the filter is deep in the west tile, past the render buffer
-    const [polygon] = await addFeatures(GISDataType.POLYGONAL, [getPolygonFromBbox([10.3, 45.4, 10.7, 45.6]).coordinates]);
-    const soilLayer = await layerOf(licenseIds[0], '2020-05-01', [0, 10]);
-    const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, polygon.id, soilPropertyId);
-    await addObservations([5], procedureId, datasetLayer.id);
+    const polygon = await addPolygon([10.3, 45.4, 10.7, 45.6], 5);
     const filter = await postFilter({}, [getPolygonFromBbox([10.3, 45.3, 10.4, 45.7])]);
     const west = tileOf([10.35, 45.5], DETAIL_ZOOM);
 
     const drawn = [await render(filter, west), await render(filter, { ...west, x: west.x + 1 })];
 
-    expect(drawn.map(features => features?.map(feature => feature.properties['feature_id']))).toEqual([[polygon.id], [polygon.id]]);
+    expect(drawn.map(features => features?.map(feature => feature.properties['feature_id']))).toEqual([[polygon], [polygon]]);
   });
 
   describe('with raster filters', () => {
@@ -309,14 +315,6 @@ describe('renderVectorTile', () => {
     afterEach(() => {
       jest.restoreAllMocks();
     });
-
-    /** A polygonal Feature of the tile layer with one Observation. */
-    const addPolygon = async (bbox: [number, number, number, number], value: number) => {
-      const [polygon] = await addFeatures(GISDataType.POLYGONAL, [getPolygonFromBbox(bbox).coordinates]);
-      const soilLayer = await layerOf(licenseIds[0], '2020-05-01', [0, 10]);
-      const datasetLayer = await addDatasetLayer(datasetId, soilLayer.id, polygon.id, soilPropertyId);
-      await addObservations([value], procedureId, datasetLayer.id);
-    };
 
     it.each([
       ['a point', () => addFeature(POINT, [{ values: [5] }])],
