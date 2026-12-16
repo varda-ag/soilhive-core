@@ -2,8 +2,16 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { AdminSidebar } from 'components/AdminPortal/AdminSidebar/AdminSidebar';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
-import { ADMIN_PORTAL_DATA_MENU, ADMIN_PORTAL_UI_MENU, useEntitlements } from 'hooks/useEntitlementsHook';
+import {
+  ADMIN_PORTAL_DATA_MENU,
+  ADMIN_PORTAL_LEGAL_MENU,
+  ADMIN_PORTAL_UI_MENU,
+  ADMIN_PORTAL_USERS_MENU,
+  MAP_BASED_FILTERS,
+  useEntitlements,
+} from 'hooks/useEntitlementsHook';
 import useTheme from 'hooks/useTheme';
+import { useAdminPendingRequestsCount } from 'hooks/useAdminPendingRequestsCount';
 import { ADMIN_ROOT } from '../../../src/configuration/admin';
 
 const navigateMock = jest.fn();
@@ -23,10 +31,30 @@ jest.mock('hooks/useEntitlementsHook', () => ({
   __esModule: true,
   ADMIN_PORTAL_DATA_MENU: 0,
   ADMIN_PORTAL_UI_MENU: 1,
+  ADMIN_PORTAL_LEGAL_MENU: 2,
+  ADMIN_PORTAL_USERS_MENU: 3,
+  MAP_BASED_FILTERS: 4,
   useEntitlements: jest.fn(),
 }));
 
 jest.mock('hooks/useTheme', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('hooks/useAdminPendingRequestsCount', () => ({ useAdminPendingRequestsCount: jest.fn() }));
+
+const ALL_PERMISSIONS = [ADMIN_PORTAL_DATA_MENU, ADMIN_PORTAL_UI_MENU, ADMIN_PORTAL_USERS_MENU, ADMIN_PORTAL_LEGAL_MENU, MAP_BASED_FILTERS];
+// Mirrors what the 'data-admin' role is granted in ENTITLEMENT_MATRIX.
+const DATA_ADMIN_PERMISSIONS = [ADMIN_PORTAL_DATA_MENU, ADMIN_PORTAL_USERS_MENU, MAP_BASED_FILTERS];
+
+function mockPermissions(permissions: number[]) {
+  (useEntitlements as jest.Mock).mockReturnValue({
+    can: (permission: number) => permissions.includes(permission),
+  });
+}
+
+function getLinkTitles(section: string) {
+  return Array.from(
+    screen.getByTestId(`sh-admin-sidebarlinks-${section}`).querySelectorAll('[data-testid="sh-admin-sidebarlink"] .LinkTitle'),
+  ).map(link => link.textContent);
+}
 
 function renderSidebar(initialPath = `${ADMIN_ROOT}/terms-and-conditions`) {
   return render(
@@ -40,13 +68,8 @@ describe('AdminSidebar', () => {
   const logoutMock = jest.fn();
 
   beforeEach(() => {
-    (useEntitlements as jest.Mock).mockReturnValue({
-      can: (permission: number) => {
-        if (permission === ADMIN_PORTAL_UI_MENU) return true;
-        if (permission === ADMIN_PORTAL_DATA_MENU) return true;
-        return false;
-      },
-    });
+    mockPermissions(ALL_PERMISSIONS);
+    (useAdminPendingRequestsCount as jest.Mock).mockReturnValue(0);
 
     (useAuthContext as jest.Mock).mockReturnValue({
       logout: logoutMock,
@@ -69,34 +92,52 @@ describe('AdminSidebar', () => {
     expect(container).toMatchSnapshot();
   });
 
-  it('renders sidebar for user with only ADMIN_PORTAL_DATA_MENU permission and matches snapshot', async () => {
-    (useEntitlements as jest.Mock).mockReturnValue({
-      can: (permission: number) => {
-        if (permission === ADMIN_PORTAL_UI_MENU) return false;
-        if (permission === ADMIN_PORTAL_DATA_MENU) return true;
-        return false;
-      },
-    });
+  it('renders the four sections in order: data, user interface, users, legal', () => {
+    renderSidebar();
+
+    expect(screen.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+      'Data',
+      'User interface',
+      'Users',
+      'Legal',
+    ]);
+    expect(getLinkTitles('data')).toEqual(['Datasets publication', 'Export settings']);
+    expect(getLinkTitles('user_interface')).toEqual(['Map settings', 'Map-based filters', 'Look & Feel', 'Notification Banner', 'Plugins']);
+    expect(getLinkTitles('users')).toEqual(['User requests']);
+    expect(getLinkTitles('legal')).toEqual(['Terms of use', 'Privacy policy']);
+  });
+
+  it('renders sidebar for data-admin permissions and matches snapshot', () => {
+    mockPermissions(DATA_ADMIN_PERMISSIONS);
     const { container } = renderSidebar(`${ADMIN_ROOT}/datasets`);
 
-    expect(screen.getByTestId('sh-admin-sidebar')).toBeInTheDocument();
     expect(screen.getAllByTestId('sh-admin-sidebarlink')).toHaveLength(4);
+    expect(screen.queryByTestId('sh-admin-sidebarlinks-legal')).not.toBeInTheDocument();
     expect(container).toMatchSnapshot();
   });
 
-  it('renders sidebar for user with only ADMIN_PORTAL_UI_MENU permission and matches snapshot', async () => {
-    (useEntitlements as jest.Mock).mockReturnValue({
-      can: (permission: number) => {
-        if (permission === ADMIN_PORTAL_UI_MENU) return true;
-        if (permission === ADMIN_PORTAL_DATA_MENU) return false;
-        return false;
-      },
-    });
-    const { container } = renderSidebar();
+  it('shows only map-based filters in the user interface section for data-admin', () => {
+    mockPermissions(DATA_ADMIN_PERMISSIONS);
+    renderSidebar(`${ADMIN_ROOT}/datasets`);
 
-    expect(screen.getByTestId('sh-admin-sidebar')).toBeInTheDocument();
-    expect(screen.getAllByTestId('sh-admin-sidebarlink')).toHaveLength(6);
-    expect(container).toMatchSnapshot();
+    expect(getLinkTitles('user_interface')).toEqual(['Map-based filters']);
+  });
+
+  it('hides map-based filters when the user has the UI menu permission but not MAP_BASED_FILTERS', () => {
+    mockPermissions([ADMIN_PORTAL_UI_MENU]);
+    renderSidebar();
+
+    expect(getLinkTitles('user_interface')).toEqual(['Map settings', 'Look & Feel', 'Notification Banner', 'Plugins']);
+  });
+
+  it('hides a section when the user can see none of its items', () => {
+    mockPermissions([ADMIN_PORTAL_LEGAL_MENU]);
+    renderSidebar();
+
+    expect(screen.getByTestId('sh-admin-sidebarlinks-legal')).toBeInTheDocument();
+    expect(screen.queryByTestId('sh-admin-sidebarlinks-data')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sh-admin-sidebarlinks-user_interface')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sh-admin-sidebarlinks-users')).not.toBeInTheDocument();
   });
 
   it('renders translated link titles and logout title when expanded', () => {
@@ -190,5 +231,54 @@ describe('AdminSidebar', () => {
     renderSidebar();
     const privacyLink = screen.getByText('Privacy policy').closest('[data-testid="sh-admin-sidebarlink"]');
     expect(privacyLink).not.toHaveClass('Marked');
+  });
+
+  describe('pending requests badge', () => {
+    const userRequestsLink = () => screen.getByText('User requests').closest('[data-testid="sh-admin-sidebarlink"]') as HTMLElement;
+
+    it('reads the count only when the user may see the Users section', () => {
+      renderSidebar();
+      expect(useAdminPendingRequestsCount).toHaveBeenLastCalledWith(true);
+
+      mockPermissions([ADMIN_PORTAL_LEGAL_MENU]);
+      renderSidebar();
+      expect(useAdminPendingRequestsCount).toHaveBeenLastCalledWith(false);
+    });
+
+    it('shows the count after the User requests title, and names the link by it', () => {
+      (useAdminPendingRequestsCount as jest.Mock).mockReturnValue(3);
+      renderSidebar();
+
+      const badge = screen.getByTestId('sh-admin-sidebarlink-badge');
+      expect(badge).toHaveTextContent('3');
+      expect(userRequestsLink()).toContainElement(badge);
+      expect(userRequestsLink()).toHaveAttribute('aria-label', '{{title}}, {{count}} pending');
+      expect(screen.getAllByTestId('sh-admin-sidebarlink-badge')).toHaveLength(1);
+    });
+
+    it('shows no badge when nothing is pending', () => {
+      renderSidebar();
+
+      expect(screen.queryByTestId('sh-admin-sidebarlink-badge')).not.toBeInTheDocument();
+      expect(userRequestsLink()).not.toHaveAttribute('aria-label');
+      expect(userRequestsLink()).not.toHaveClass('HasBadge');
+    });
+
+    it('shows 99+ above 99', () => {
+      (useAdminPendingRequestsCount as jest.Mock).mockReturnValue(120);
+      renderSidebar();
+
+      expect(screen.getByTestId('sh-admin-sidebarlink-badge')).toHaveTextContent('99+');
+    });
+
+    it('hides the badge when collapsed, leaving a dot on the icon', () => {
+      (useAdminPendingRequestsCount as jest.Mock).mockReturnValue(3);
+      const { container } = renderSidebar();
+
+      fireEvent.click(container.querySelector('.Collapser') as Element);
+
+      expect(screen.queryByTestId('sh-admin-sidebarlink-badge')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '{{title}}, {{count}} pending' })).toHaveClass('HasBadge');
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { AccessRequestAdminView, AccessRequestItemStatus } from 'types/backend';
 import { useApiQuery } from './useApiQuery';
+import { useRefreshPendingRequestsCount } from './useAdminPendingRequestsCount';
 
 export const ADMIN_ACCESS_REQUESTS_QUERY_KEY = ['access-requests', 'admin'];
 
@@ -61,7 +62,7 @@ const rowsOf = (request: AccessRequestAdminView): AccessRequestRow[] =>
 // The Access Requests for the admins' queue, one row per Dataset: the pending ones first, newest
 // first in each group. `status=all` has every pending request, however old, and the latest 200.
 export function useAdminAccessRequests() {
-  const { data, isLoading, isError } = useApiQuery<AccessRequestAdminView[]>({
+  const { data, dataUpdatedAt, isLoading, isError } = useApiQuery<AccessRequestAdminView[]>({
     endpoint: '/user-requests',
     method: 'GET',
     parameters: [
@@ -73,6 +74,8 @@ export function useAdminAccessRequests() {
     // Another admin may have decided meanwhile
     disableCache: true,
   });
+
+  useRefreshPendingRequestsCount(dataUpdatedAt);
 
   const rows = useMemo(() => (data ?? []).flatMap(rowsOf).sort(pendingFirstThenNewest), [data]);
 

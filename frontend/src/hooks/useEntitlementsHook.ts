@@ -23,8 +23,10 @@ export const ADMIN_PORTAL_ACCESS = 5;
 export const ADMIN_PORTAL_UI_MENU = 6;
 export const ADMIN_PORTAL_DATA_MENU = 7;
 export const DELETE_DATASET = 8;
+export const ADMIN_PORTAL_LEGAL_MENU = 9;
+export const ADMIN_PORTAL_USERS_MENU = 10;
 
-type Action =
+export type Action =
   | typeof TERMS_AND_CONDITIONS
   | typeof MAP_SETTINGS
   | typeof LOOK_AND_FEEL
@@ -33,7 +35,9 @@ type Action =
   | typeof ADMIN_PORTAL_ACCESS
   | typeof ADMIN_PORTAL_UI_MENU
   | typeof ADMIN_PORTAL_DATA_MENU
-  | typeof DELETE_DATASET;
+  | typeof DELETE_DATASET
+  | typeof ADMIN_PORTAL_LEGAL_MENU
+  | typeof ADMIN_PORTAL_USERS_MENU;
 
 // Checked against the fetched entitlements map (by entityId), not the role matrix — the action
 // itself is the capability to look up, so no separate action-to-capability mapping is needed.
@@ -44,6 +48,8 @@ const ENTITLEMENT_MATRIX: Record<Action, AllRoles[]> = {
   [MAP_SETTINGS]: [],
   [LOOK_AND_FEEL]: [],
   [ADMIN_PORTAL_UI_MENU]: [],
+  [ADMIN_PORTAL_LEGAL_MENU]: [],
+  [ADMIN_PORTAL_USERS_MENU]: ['data-admin'],
   [DATASET_PUBLICATIONS]: ['data-admin'],
   [MAP_BASED_FILTERS]: ['data-admin'],
   [ADMIN_PORTAL_ACCESS]: ['data-admin'],
