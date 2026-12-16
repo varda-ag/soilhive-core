@@ -87,15 +87,18 @@ describe('Testing /soil-properties routes', () => {
     expect(phProperty.original_units_of_measurement).toMatchObject({ 'ph-mg-kg': 'mg/kg', 'ph-g-kg': 'g/kg' });
   });
 
-  it('GET /soil-properties/:soilPropertyId returns original_units_of_measurement (but not CONDITIONAL type ones)', async () => {
+  it('GET /soil-properties/:soilPropertyId lists CONDITIONAL conversions, Reference values included, but not ones that cannot be applied', async () => {
     const dataSource = await getDataSource();
     const repo = dataSource.getRepository(SoilPropertyEntity);
     const ph = await repo.findOneOrFail({ where: { slug: 'ph' } });
     await addUnitConversion(ph.id, 'cmol/kg', undefined, UnitConversionType.IDENTITY);
-    await addUnitConversion(ph.id, 'mg/dm3', 'x / BD', UnitConversionType.CONDITIONAL);
+    await addUnitConversion(ph.id, 'mg/dm3', 'x / {soil_properties:BulDfine}', UnitConversionType.CONDITIONAL);
+    // Outside the formula grammar, and no formula at all
+    await addUnitConversion(ph.id, 'mg/l', 'x / BD', UnitConversionType.CONDITIONAL);
+    await addUnitConversion(ph.id, 'g/l', '', UnitConversionType.COMPLEX);
 
     const res = await request(app).get('/soil-properties/ph');
     expect(res.statusCode).toBe(200);
-    expect(res.body.original_units_of_measurement).toEqual({ 'ph-cmol-kg': 'cmol/kg' });
+    expect(res.body.original_units_of_measurement).toEqual({ 'ph-cmol-kg': 'cmol/kg', 'ph-mg-dm3': 'mg/dm3' });
   });
 });

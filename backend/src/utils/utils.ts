@@ -360,6 +360,14 @@ export const getLongTableName = (fileId: string): string => {
   return `file_${sanitizeField(fileId)}_long`;
 };
 
+/**
+ * The Reference values file-to-db sampled from maps for a File's rows (docs/adr/0092). Lives as long
+ * as the raw table: created again by every file-to-db run, dropped wherever the raw table is.
+ */
+export const getReferenceTableName = (fileId: string): string => {
+  return `file_${sanitizeField(fileId)}_ref`;
+};
+
 const INTERNAL_REQUEST_TOKEN_EXPIRATION_SECONDS = 5 * 60;
 
 // The only token signed with SELF_SIGNING_SECRET itself, so it takes no payload: any other kind

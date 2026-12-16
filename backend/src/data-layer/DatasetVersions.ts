@@ -5,6 +5,7 @@ import { GISDataType, IngestionStatus } from '../types/data';
 import { hasRasterFileToLoad } from './DatasetJobs';
 import { ErrorResponse } from '../utils/error';
 import { getRawTableName } from '../utils/utils';
+import { dropReferenceTable } from './ReferenceTable';
 import { deleteDatasetLayers, deleteRasterLayers } from './DatasetRows';
 import { toGisDatatype } from '../utils/geometry';
 
@@ -228,6 +229,7 @@ export async function resetVersionRows(manager: EntityManager, version: DatasetE
   // A STAGED File's raw table is recreated by its next file-to-db
   for (const fileId of fileIds) {
     await manager.query(`DROP TABLE IF EXISTS "${process.env.POSTGRES_SCHEMA}"."${getRawTableName(fileId)}"`);
+    await dropReferenceTable(manager, fileId);
   }
 
   // The rollup the loads write (UpdateDatasetMetadata); the descriptive metadata copied from v1 stays

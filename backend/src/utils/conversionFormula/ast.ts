@@ -1,5 +1,5 @@
 /**
- * The tree a unit conversion formula parses into (docs/backend/conversion-formulas-plan.md).
+ * The tree a unit conversion formula parses into .
  *
  * `x` is the value being converted, in the original unit. A reference names another input the
  * formula needs: a Reference value (`soil_properties`), a fact about the sample (`metadata`) or a

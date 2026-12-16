@@ -11,7 +11,14 @@ import { sanitizeField } from '../utils/utils';
 import { LayerFields } from '../types/DataMapping';
 import { createCursor, decodeCursor, encodeCursor } from '../utils/cursor';
 import { buildCleaningCte } from './CleaningCte';
-import { CleaningReport, RowDeleteReason, CellDeleteReason, CellModifyReason, LongFormatStats } from '../interfaces/CleaningReport';
+import {
+  CleaningReport,
+  RowDeleteReason,
+  CellDeleteReason,
+  CellModifyReason,
+  LongFormatStats,
+  ReferenceSourceCount,
+} from '../interfaces/CleaningReport';
 import { hasClasses, isStorableClassValue } from '../utils/soilPropertyClasses';
 
 export default class VectorDataLoad {
@@ -100,7 +107,9 @@ export default class VectorDataLoad {
     dataMappingConfig: DataCleaningConfig,
     fileId: string,
   ): Promise<CleaningReport> => {
-    const { cte, values } = buildCleaningCte(dataMappingConfig, fileId);
+    const { cte, values, hasReferenceSources } = buildCleaningCte(dataMappingConfig, fileId);
+    const schema = process.env.POSTGRES_SCHEMA;
+    // Unit conversions are counted per column, so each can carry where its Reference values came from
     const query = `${cte},
       row_stats AS (
         SELECT final_row_delete_reason AS reason, COUNT(*)::int AS count
@@ -115,15 +124,28 @@ export default class VectorDataLoad {
         GROUP BY val, key
       ),
       cell_modify_stats AS (
-        SELECT reason, COUNT(*)::int AS count
+        SELECT reason, property, COUNT(*)::int AS count
         FROM (
-          SELECT jsonb_array_elements_text(arr) AS reason
+          SELECT r.reason, CASE WHEN r.reason = '${CellModifyReason.UNIT_CONVERTED}' THEN t.prop END AS property
           FROM cleaning_result,
-              jsonb_each(cell_modify_reasons) AS t(prop, arr)
+              jsonb_each(cell_modify_reasons) AS t(prop, arr),
+              jsonb_array_elements_text(t.arr) AS r(reason)
           WHERE cell_modify_reasons IS NOT NULL AND final_row_delete_reason IS NULL
         ) sub
-        GROUP BY reason
-      )
+        GROUP BY reason, property
+      )${
+        hasReferenceSources
+          ? `,
+      reference_stats AS (
+        SELECT t.prop AS column_name, s.code AS property, s.source, COUNT(*)::int AS count
+        FROM cleaning_result,
+            jsonb_each(reference_sources) AS t(prop, refs),
+            jsonb_each_text(t.refs) AS s(code, source)
+        WHERE reference_sources IS NOT NULL AND final_row_delete_reason IS NULL
+        GROUP BY t.prop, s.code, s.source
+      )`
+          : ''
+      }
     SELECT
       (SELECT COUNT(*)::int FROM cleaning_result WHERE final_row_delete_reason IS NOT NULL) AS rows_deleted,
       (SELECT COALESCE(SUM(count),0)::int FROM cell_delete_stats)  AS cells_deleted,
@@ -131,7 +153,19 @@ export default class VectorDataLoad {
       (SELECT data_type FROM dominant_data_type)                   AS gis_datatype,
       (SELECT json_agg(row_stats)         FROM row_stats)           AS row_deletions,
       (SELECT json_agg(cell_delete_stats) FROM cell_delete_stats)   AS cell_deletions,
-      (SELECT json_agg(cell_modify_stats) FROM cell_modify_stats)   AS modifications`;
+      (SELECT json_agg(cell_modify_stats) FROM cell_modify_stats)   AS modifications${
+        hasReferenceSources
+          ? `,
+      (SELECT json_agg(json_build_object(
+          'column_name', rs.column_name, 'property', rs.property, 'source', rs.source, 'count', rs.count,
+          'dataset', d.slug, 'dataset_name', d.name
+        ) ORDER BY rs.column_name, rs.property, rs.count DESC)
+       FROM reference_stats rs
+       -- Compared as text: 'file' is no uuid, and the join may test it before the source check
+       LEFT JOIN ${schema}.raster_layers rl ON rs.source <> 'file' AND rl.id::text = rs.source
+       LEFT JOIN ${schema}.datasets d ON d.id = rl.dataset_id)  AS reference_sources`
+          : ''
+      }`;
     // Workaround using raw query to be able to use dynamic table name without entity
     const [row] = await entityManager.query(query, values);
     // What the pivot of a long File left out before the cleaning saw it (docs/adr/0081)
@@ -139,6 +173,19 @@ export default class VectorDataLoad {
       `SELECT metadata -> 'long_format_stats' AS long_format FROM files WHERE id = $1`,
       [fileId],
     );
+
+    const referencesByColumn = new Map<string, ReferenceSourceCount[]>();
+    for (const r of (row.reference_sources ?? []) as any[]) {
+      const counts = referencesByColumn.get(r.column_name) ?? [];
+      counts.push({
+        property: r.property,
+        source:
+          r.source === 'file' ? 'file' : { raster_layer_id: r.source, dataset: r.dataset ?? null, dataset_name: r.dataset_name ?? null },
+        count: r.count,
+      });
+      referencesByColumn.set(r.column_name, counts);
+    }
+
     return {
       summary: {
         rows_deleted: row.rows_deleted,
@@ -152,7 +199,15 @@ export default class VectorDataLoad {
         property: r.property,
         count: r.count,
       })),
-      modifications: (row.modifications ?? []).map((r: any) => ({ reason: r.reason as CellModifyReason, count: r.count })),
+      modifications: (row.modifications ?? []).map((r: any) => {
+        const references = r.property ? referencesByColumn.get(r.property) : undefined;
+        return {
+          reason: r.reason as CellModifyReason,
+          count: r.count,
+          ...(r.property && { property: r.property }),
+          ...(references && { references }),
+        };
+      }),
       ...(file?.long_format && { long_format: file.long_format }),
     };
   };

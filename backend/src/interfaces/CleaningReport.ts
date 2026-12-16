@@ -41,10 +41,36 @@ export interface LongFormatStats {
   repeated_values_removed: number; // Same location, depth, Measurement Type and value more than once
 }
 
+/**
+ * How many converted values of one column took a Reference value from one source (docs/adr/0092).
+ * A column whose conversion uses several Reference values has one set of counts per value, each
+ * summing to the column's converted count.
+ */
+export interface ReferenceSourceCount {
+  /** The Reference value's subproperty code, e.g. BulDfine. */
+  property: string;
+  /**
+   * 'file': the File's own column for that property. Otherwise the map it was sampled from: its
+   * Dataset's slug and name are kept as well as the layer's id, so a saved report still reads
+   * correctly if the map is removed later. Both are null when the layer was already gone.
+   */
+  source: 'file' | { raster_layer_id: string; dataset: string | null; dataset_name: string | null };
+  count: number;
+}
+
+export interface CleaningModification {
+  reason: CellModifyReason;
+  count: number;
+  /** The column, for unit_converted: those are counted per column. */
+  property?: string;
+  /** For unit_converted, when the column's conversion used Reference values: where they came from. */
+  references?: ReferenceSourceCount[];
+}
+
 export interface CleaningReport {
   summary: { values_modified: number; rows_deleted: number; cells_deleted: number };
   gis_datatype: GISDataType | null;
-  modifications: Array<{ reason: CellModifyReason; count: number }>;
+  modifications: CleaningModification[];
   row_deletions: Array<{ reason: RowDeleteReason; count: number }>;
   cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string }>;
   long_format?: LongFormatStats; // Only for a long File

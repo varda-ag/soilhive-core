@@ -8,6 +8,7 @@ import styles from './PreviewSummaryAccordion.module.scss';
 interface PreviewSummaryAccordionItem {
   label: string;
   value: number;
+  indented?: boolean;
 }
 
 interface PreviewSummaryAccordionConfig {
@@ -41,7 +42,7 @@ export function PreviewSummaryAccordion({ config, isLast }: Props) {
     >
       <div className={styles.AccordionChildren}>
         {config.items.map(item => (
-          <div key={item.label} className={styles.AccordionChildrenItem}>
+          <div key={item.label} className={classnames(styles.AccordionChildrenItem, { [styles.Indented]: item.indented })}>
             <p>{item.label}</p>
             <p>{item.value}</p>
           </div>

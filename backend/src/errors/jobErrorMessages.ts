@@ -67,6 +67,10 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: "'{file_name}' can't be staged while its dataset is loading.",
     actions: ['Wait for the data load to finish, then retry file staging.'],
   },
+  FTD_REFERENCE_SAMPLING_FAILED: {
+    message: "The reference values that the unit conversions of '{file_name}' need couldn't be read from the public maps.",
+    actions: ['Retry file staging. If it keeps failing, contact support.'],
+  },
   FTD_STALE_STAGING_TABLE: {
     message: 'A previous import attempt left behind incomplete staging data.',
     actions: ['Wait a few minutes for automatic cleanup, then try again. If it persists, contact support.'],
@@ -128,6 +132,13 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: "One or more files haven't been staged yet and can't be loaded.",
     actions: [
       'Go to Files, check the status of each file in this dataset. Re-run file staging for any files showing an error, then retry data loading.',
+    ],
+  },
+  BL_REFERENCE_SOURCE_UNAVAILABLE: {
+    message:
+      "Some unit conversions of '{file_name}' use reference values taken from {source}, which is no longer a published public dataset.",
+    actions: [
+      "Go back to the mapping step and continue: '{file_name}' is staged again, with reference values from the maps available now. Then retry data loading.",
     ],
   },
   BL_MISSING_COLUMN_MAPPING: {

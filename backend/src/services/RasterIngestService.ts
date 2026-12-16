@@ -132,7 +132,7 @@ const NOT_CONVERTIBLE_EXPLANATIONS: Record<NotConvertibleReason, string> = {
  *
  * The band's depth and its Procedure's extraction ratio are the same for every pixel, so they are
  * put into the formula as numbers first. `{ problem }` when the formula cannot be applied: it does
- * not parse, it needs a Reference value (phase 3) or an area, or the depth or ratio it needs is missing.
+ * not parse, it needs a Reference value or an area, or the depth or ratio it needs is missing.
  */
 function bandConversion(
   formula: string,

@@ -654,9 +654,22 @@ export enum CellModifyReason {
   LABEL_RESOLVED = 'label_resolved',
 }
 
+export interface ReferenceSourceCount {
+  property: string;
+  source: 'file' | { raster_layer_id: string; dataset: string | null; dataset_name: string | null };
+  count: number;
+}
+
+export interface CleaningModification {
+  reason: CellModifyReason;
+  count: number;
+  property?: string;
+  references?: ReferenceSourceCount[];
+}
+
 export interface CleaningReport {
   summary: { values_modified: number; rows_deleted: number; cells_deleted: number };
-  modifications: Array<{ reason: CellModifyReason; count: number }>;
+  modifications: CleaningModification[];
   row_deletions: Array<{ reason: RowDeleteReason; count: number }>;
   cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string }>;
   gis_datatype: string;

@@ -6,6 +6,7 @@ import RasterFilterEntity from '../../entities/RasterFilter';
 import FileService from '../../services/FileService';
 import { IngestionStatus } from '../../types/data';
 import { getRawTableName } from '../../utils/utils';
+import { dropReferenceTable } from '../../data-layer/ReferenceTable';
 import { log } from '../../utils/logger';
 import { getErrorMessage } from '../../utils/error';
 import { PG_BOSS_SCHEMA } from '../../services/PgBoss';
@@ -97,6 +98,7 @@ async function processOrphanStagingTableCleanup(entityManager: Awaited<ReturnTyp
     try {
       const tableName = getRawTableName(file.id);
       await entityManager.query(`DROP TABLE IF EXISTS "${process.env.POSTGRES_SCHEMA}"."${tableName}"`);
+      await dropReferenceTable(entityManager, file.id);
       dropped++;
     } catch (error) {
       errors++;

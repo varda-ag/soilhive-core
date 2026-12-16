@@ -2,9 +2,11 @@ import { DataCleaningConfig } from '../interfaces/DataMapping';
 import { RowDeleteReason, CellDeleteReason, CellModifyReason } from '../interfaces/CleaningReport';
 import { DetectableFields } from '../types/DataMapping';
 import { GISDataType, UnitConversionType } from '../types/data';
-import { formulaToSql, formulaType, parseFormula, type FormulaBinding, type FormulaNode } from '../utils/conversionFormula';
+import { PropertyCleaningConfig } from '../interfaces/PropertyMapping';
+import { formulaReferences, formulaToSql, formulaType, type FormulaBinding, type FormulaNode } from '../utils/conversionFormula';
+import { columnFormula, referenceValueNeeds } from '../utils/referenceValues';
 import { log } from '../utils/logger';
-import { getRawTableName } from '../utils/utils';
+import { getRawTableName, getReferenceTableName } from '../utils/utils';
 import { OUTSIDE_LOD_VALUE } from '../constants/constants';
 import { buildClassLookup, hasClasses } from '../utils/soilPropertyClasses';
 
@@ -18,45 +20,189 @@ interface CleaningCteBundle {
    *   cell_modify_reasons (jsonb|null)        — {"prop": ["unit_converted"|"value_rounded"|"label_resolved", ...], "depth": ["depth_rounded"]}; null when empty
    *   row_delete_reason (text|null)           — from row-level checks; null on surviving rows
    *   final_row_delete_reason (text|null)     — null = row survives; string = deletion reason
+   *   reference_sources (jsonb|null)          — only when hasReferenceSources: for each converted cell
+   *                                             that used Reference values, where each came from:
+   *                                             {"prop": {"<subproperty code>": "file" | "<raster_layer_id>"}}
    */
   cte: string;
   values: unknown[];
   propertyCols: string[];
+  /** Whether `cleaning_result` has a `reference_sources` column: the File's conversions need Reference values. */
+  hasReferenceSources: boolean;
 }
 
 const NUMERIC_RE = `'^-?[0-9]+(\\.[0-9]+)?$'`;
 
+const isPercentUnit = (u: string | null | undefined) => !!u && ['%', '%v', '%w'].includes(u);
+
 /**
- * The column's conversion formula as a tree: null when there is none (the value is kept as it is),
- * 'unparsable' when the stored text is outside the formula grammar or the conversion is COMPLEX or CONDITIONAL
- *  with no formula yet. The vocabulary sync never writes
- * such a formula, so one here is a stale row: its cells are reported as not convertible rather than
+ * The column's conversion formula as a tree (see columnFormula), logging an 'unparsable' one. The
+ * vocabulary sync never writes such a formula and saving a mapping to a conversion with no formula
+ * is refused, so one here is a stale row: its cells are reported as not convertible rather than
  * failing the whole query.
  */
-function parseCleaningFormula(
-  text: string | null | undefined,
-  type: UnitConversionType | undefined,
-  prop: string,
-): FormulaNode | 'unparsable' | null {
-  const trimmed = text?.trim();
-  if (!trimmed) {
-    if (type !== UnitConversionType.COMPLEX && type !== UnitConversionType.CONDITIONAL) return null;
-    log.error('Unit conversion has no formula yet — its values are reported as not convertible', {
+function parseCleaningFormula(cfg: PropertyCleaningConfig, prop: string): FormulaNode | 'unparsable' | null {
+  const formula = columnFormula(cfg);
+  if (formula === 'unparsable') {
+    log.error('Unit conversion formula is missing or could not be parsed — its values are reported as not convertible', {
       column: prop,
-      conversion_type: type,
+      formula: cfg.conversion_formula ?? null,
+      conversion_type: cfg.conversion_type ?? null,
     });
-    return 'unparsable';
   }
-  try {
-    return parseFormula(trimmed);
-  } catch (error) {
-    log.error('Unit conversion formula could not be parsed — its values are reported as not convertible', {
-      column: prop,
-      formula: trimmed,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return 'unparsable';
+  return formula;
+}
+
+/** The min and max depth of a raw row (`raw.<column>`), before cleaning: from separate columns or a "min-max" one. */
+function rawDepthsSql(config: DataCleaningConfig): { min: string; max: string } {
+  const meta = config.metadata_cols;
+  const depthCol = meta[DetectableFields.DEPTH] ?? null;
+  const minDepthCol = meta[DetectableFields.MIN_DEPTH] ?? null;
+  const maxDepthCol = meta[DetectableFields.MAX_DEPTH] ?? null;
+  const splitDepth = (part: 1 | 2, srcCol: string) =>
+    `NULLIF(regexp_replace(split_part(raw.${srcCol}::text, '-', ${part}), '[^0-9.]', '', 'g'), '')::numeric`;
+  return {
+    min: minDepthCol ? `(raw.${minDepthCol})::numeric` : depthCol ? splitDepth(1, depthCol) : 'NULL::numeric',
+    max: maxDepthCol ? `(raw.${maxDepthCol})::numeric` : depthCol ? splitDepth(2, depthCol) : 'NULL::numeric',
+  };
+}
+
+const cleanDepth = (raw: string) =>
+  `CASE
+      WHEN (${raw}) IS NULL                THEN NULL
+      WHEN (${raw}) = ${OUTSIDE_LOD_VALUE} THEN NULL
+      WHEN (${raw}) < 0                    THEN NULL
+      ELSE ROUND(${raw})::integer
+    END`;
+
+/**
+ * The cleaned min and max depth of a raw row (`raw.<column>`), as the `min_depth` and `max_depth`
+ * columns of `cleaning_result` hold them. Shared with the Reference value sampling, so a row is
+ * matched to maps by the depth it is loaded with.
+ */
+export function cleanedDepthsSql(config: DataCleaningConfig): { minDepth: string; maxDepth: string } {
+  const { min, max } = rawDepthsSql(config);
+  return { minDepth: cleanDepth(min), maxDepth: cleanDepth(max) };
+}
+
+/** The sampling date of a raw row (`raw.<column>`) as text, as `cleaning_result.sampling_date` holds it. */
+export function samplingDateSql(config: DataCleaningConfig): string {
+  const sdCol = config.metadata_cols[DetectableFields.SAMPLING_DATE] ?? null;
+  return sdCol ? `raw.${sdCol}::text` : 'NULL::text';
+}
+
+/** What a numeric column's formula can refer to, as SQL over the raw row `raw`. */
+interface CellBindings {
+  /** Adds a query parameter and returns its placeholder. */
+  p: (val: unknown) => string;
+  /** `{metadata:depth}` */
+  layerThickness: string;
+  /** `{metadata:area}` */
+  polygonArea: string;
+  /** `{soil_properties:<code>}`: the row's Reference value, NULL::numeric when the File has none. */
+  referenceValue: (code: string) => string;
+}
+
+interface NumericCellSql {
+  /** The value after every cell rule, rounded to 3 decimals; NULL when the cell is deleted. */
+  cleaned: string;
+  /** The CellDeleteReason, or NULL. */
+  reason: string;
+  /** Whether the value survives and was converted. */
+  unitConverted: string;
+  /** Whether the value survives and was rounded. */
+  valueRounded: string;
+}
+
+/**
+ * The cell rules of a numeric column: conversion, then the checks. Used for every numeric column of
+ * `cell_cleaned`, and again for a column that supplies a Reference value, whose cleaned value must
+ * be known before the columns that use it are converted.
+ */
+function numericCellSql(prop: string, cfg: PropertyCleaningConfig, b: CellBindings): NumericCellSql {
+  const rawText = `raw.${prop}::text`;
+  const rawNum = `(raw.${prop})::numeric`;
+
+  const formula = parseCleaningFormula(cfg, prop);
+  // The Procedure's ratio is the same for every row of the column, so it goes in as a parameter.
+  const extractionRatio = cfg.extraction_ratio != null ? `${b.p(cfg.extraction_ratio)}::numeric` : 'NULL::numeric';
+  // A reference with no value (no depth, a point's area, no usable ratio, no Reference value from the
+  // File or a map) binds to NULL, so the cell is not convertible.
+  const bindFor =
+    (x: string): FormulaBinding =>
+    input => {
+      if (input.kind === 'x') return x;
+      if (input.namespace === 'metadata' && input.name === 'depth') return b.layerThickness;
+      if (input.namespace === 'metadata' && input.name === 'area') return b.polygonArea;
+      if (input.namespace === 'procedure' && input.name === 'extraction_ratio') return extractionRatio;
+      if (input.namespace === 'soil_properties') return b.referenceValue(input.name);
+      return 'NULL::numeric';
+    };
+  const converted = formula === 'unparsable' ? 'NULL::numeric' : formula ? formulaToSql(formula, bindFor(rawNum)) : rawNum;
+  const isConverting = formula === 'unparsable' || (formula !== null && formulaType(formula) !== UnitConversionType.IDENTITY);
+
+  const minVal = cfg.min_val ?? 0;
+  let maxExpr: string | undefined;
+  if (cfg.max_val != null) {
+    maxExpr = b.p(cfg.max_val);
+  } else if (isPercentUnit(cfg.standard_unit)) {
+    maxExpr = b.p(100);
+  } else if (isPercentUnit(cfg.original_unit)) {
+    maxExpr = formula === 'unparsable' ? 'NULL::numeric' : formula ? formulaToSql(formula, bindFor('100.0::numeric')) : b.p(100);
   }
+
+  const inRange = maxExpr ? `(${converted}) BETWEEN ${b.p(minVal)} AND ${maxExpr}` : `(${converted}) >= ${b.p(minVal)}`;
+
+  // Rejection flags (evaluated in CASE order — earlier wins).
+  // Non-numeric must be first so the numeric cast in later conditions is safe. Only the checks on
+  // the text (null, non-numeric, the outside-LOD marker) look at the raw value; the rest look at the
+  // converted value, in the standard unit the limits are given in — so a log value below 0 (Ksat in
+  // log10(cm/day)) is kept when its conversion is positive.
+  const isNull = `raw.${prop} IS NULL`;
+  const isNonNum = `${rawText} !~ ${NUMERIC_RE}`;
+  const isSentinel = `${rawNum} = ${OUTSIDE_LOD_VALUE}`;
+  const isNotConvertible = `(${converted}) IS NULL`;
+  const isNeg = `(${converted}) < 0`;
+  const isZero = `(${converted}) = 0`;
+  const isOob = `NOT (${inRange})`;
+
+  const cleaned = `
+      CASE
+        WHEN ${isNull}           THEN NULL
+        WHEN ${isNonNum}         THEN NULL
+        WHEN ${isSentinel}       THEN NULL
+        WHEN ${isNotConvertible} THEN NULL
+        WHEN ${isNeg}            THEN NULL
+        WHEN ${isZero}           THEN NULL
+        WHEN ${isOob}            THEN NULL
+        ELSE ROUND((${converted}), 3)
+      END`;
+
+  const reason = `
+      CASE
+        WHEN ${isNull}           THEN NULL
+        WHEN ${isNonNum}         THEN '${CellDeleteReason.NON_NUMERIC}'
+        WHEN ${isSentinel}       THEN '${CellDeleteReason.BELOW_LOD}'
+        WHEN ${isNotConvertible} THEN '${CellDeleteReason.NOT_CONVERTIBLE}'
+        WHEN ${isNeg}            THEN '${CellDeleteReason.NEGATIVE_VALUE}'
+        WHEN ${isZero}           THEN '${CellDeleteReason.ZERO_VALUE}'
+        WHEN ${isOob}            THEN '${CellDeleteReason.OOB}'
+        ELSE NULL
+      END`;
+
+  // Modification flags — only set when the value actually survives all checks. A CASE rather than
+  // an AND chain, so the numeric cast only runs once the text is known to be numeric.
+  const isValid = `CASE
+        WHEN ${isNull} OR ${isNonNum} OR ${isSentinel} THEN FALSE
+        ELSE COALESCE(NOT (${isNotConvertible} OR ${isNeg} OR ${isZero} OR ${isOob}), FALSE)
+      END`;
+
+  return {
+    cleaned,
+    reason,
+    unitConverted: isConverting ? `(${isValid})` : 'FALSE',
+    valueRounded: `((${isValid}) AND (${converted}) != ROUND((${converted}), 3))`,
+  };
 }
 
 export function buildCleaningCte(config: DataCleaningConfig, fileId: string): CleaningCteBundle {
@@ -73,23 +219,7 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
   const metaCol = (field: DetectableFields): string | null => meta[field] ?? null;
 
   const depthCol = metaCol(DetectableFields.DEPTH);
-  const minDepthCol = metaCol(DetectableFields.MIN_DEPTH);
-  const maxDepthCol = metaCol(DetectableFields.MAX_DEPTH);
-
-  const splitDepth = (part: 1 | 2, srcCol: string) =>
-    `NULLIF(regexp_replace(split_part(raw.${srcCol}::text, '-', ${part}), '[^0-9.]', '', 'g'), '')::numeric`;
-
-  const minDepthRaw = minDepthCol ? `(raw.${minDepthCol})::numeric` : depthCol ? splitDepth(1, depthCol) : 'NULL::numeric';
-
-  const maxDepthRaw = maxDepthCol ? `(raw.${maxDepthCol})::numeric` : depthCol ? splitDepth(2, depthCol) : 'NULL::numeric';
-
-  const cleanDepth = (raw: string) =>
-    `CASE
-      WHEN (${raw}) IS NULL                THEN NULL
-      WHEN (${raw}) = ${OUTSIDE_LOD_VALUE} THEN NULL
-      WHEN (${raw}) < 0                    THEN NULL
-      ELSE ROUND(${raw})::integer
-    END`;
+  const { min: minDepthRaw, max: maxDepthRaw } = rawDepthsSql(config);
 
   const depthWasRounded = (raw: string) =>
     `((${raw}) IS NOT NULL AND (${raw}) != ${OUTSIDE_LOD_VALUE} AND (${raw}) >= 0 AND (${raw}) != ROUND(${raw}))`;
@@ -108,7 +238,7 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
   const c1: string[] = ['raw.record_id', 'raw.geometry AS geom', `${dataTypeExpr} AS _data_type`];
 
   const sdCol = metaCol(DetectableFields.SAMPLING_DATE);
-  c1.push(sdCol ? `raw.${sdCol}::text AS sampling_date` : 'NULL::text AS sampling_date');
+  c1.push(`${samplingDateSql(config)} AS sampling_date`);
 
   const hzCol = metaCol(DetectableFields.HORIZON);
   c1.push(hzCol ? `raw.${hzCol}::text AS horizon` : 'NULL::text AS horizon');
@@ -128,8 +258,6 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
       : 'FALSE AS depth_format_invalid',
   );
 
-  const isPercentUnit = (u: string | null | undefined) => !!u && ['%', '%v', '%w'].includes(u);
-
   // `{metadata:depth}`: the Layer's thickness in cm, from the cleaned depths. NULL when either is
   // missing or the interval is not valid (that row is deleted as invalid_depth_interval anyway).
   const layerThickness = `(CASE
@@ -146,9 +274,56 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
       THEN ST_Area(raw.geometry::geography)::numeric
     END)`;
 
+  // Reference values (docs/adr/0092). Each needed one is the cleaned value of the File's own column
+  // for that property when it has one that passes the cell rules, else the value sampled from a map
+  // by file-to-db (the reference table), else NULL. Worked out once per row in `reference_values`,
+  // before `cell_cleaned` converts the columns that use them. Indexed by position in `codes`, as a
+  // subproperty code may hold characters an SQL name can't.
+  const { codes: referenceCodes, suppliers } = referenceValueNeeds(config);
+  const refIndex = new Map(referenceCodes.map((code, i) => [code, i]));
+  const bindings: CellBindings = {
+    p,
+    layerThickness,
+    polygonArea,
+    referenceValue: code => (refIndex.has(code) ? `ref.ref_${refIndex.get(code)}` : 'NULL::numeric'),
+  };
+
+  let cteReference: string | null = null;
+  if (referenceCodes.length > 0) {
+    const refTable = `${schema}.${getReferenceTableName(fileId)}`;
+    const fromFile = referenceCodes.map((code, i) => {
+      const supplier = suppliers[code];
+      // A supplier's own conversion needs no Reference value (referenceValueNeeds), so none is bound
+      const expr = supplier
+        ? numericCellSql(supplier, config.property_cols[supplier]!, { ...bindings, referenceValue: () => 'NULL::numeric' }).cleaned
+        : 'NULL::numeric';
+      return `${expr} AS file_${i}`;
+    });
+    const cols = referenceCodes.flatMap((_, i) => [
+      `COALESCE(src.file_${i}, map_${i}.value) AS ref_${i}`,
+      `CASE WHEN src.file_${i} IS NOT NULL THEN 'file' ELSE map_${i}.raster_layer_id::text END AS ref_${i}_source`,
+    ]);
+    const joins = referenceCodes.map(
+      (code, i) => `LEFT JOIN ${refTable} map_${i} ON map_${i}.record_id = src.record_id AND map_${i}.property = ${p(code)}`,
+    );
+    cteReference = `reference_values AS MATERIALIZED (
+  SELECT
+    src.record_id,
+    ${cols.join(',\n    ')}
+  FROM (
+    SELECT raw.record_id, ${fromFile.join(', ')}
+    FROM ${table} raw
+  ) src
+  ${joins.join('\n  ')}
+)`;
+    referenceCodes.forEach((_, i) => c1.push(`ref.ref_${i}_source`));
+  }
+
+  // For each numeric column whose conversion uses Reference values, the ones it uses
+  const referencesByProp = new Map<string, string[]>();
+
   for (const [prop, cfg] of props) {
     const rawText = `raw.${prop}::text`;
-    const rawNum = `(raw.${prop})::numeric`;
 
     // Categorical property: the value must resolve to one of the property's classes, given as a
     // code ("8", "8.000") or a label or alias ("Silty Loam"), matched case- and spacing-
@@ -191,82 +366,16 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
       continue;
     }
 
-    const formula = parseCleaningFormula(cfg.conversion_formula, cfg.conversion_type, prop);
-    // The Procedure's ratio is the same for every row of the column, so it goes in as a parameter.
-    const extractionRatio = cfg.extraction_ratio != null ? `${p(cfg.extraction_ratio)}::numeric` : 'NULL::numeric';
-    // A reference with no value (no depth, a point's area, no usable ratio, and Reference values until
-    // they are sampled) binds to NULL, so the cell is not convertible.
-    const bindFor =
-      (x: string): FormulaBinding =>
-      input => {
-        if (input.kind === 'x') return x;
-        if (input.namespace === 'metadata' && input.name === 'depth') return layerThickness;
-        if (input.namespace === 'metadata' && input.name === 'area') return polygonArea;
-        if (input.namespace === 'procedure' && input.name === 'extraction_ratio') return extractionRatio;
-        return 'NULL::numeric';
-      };
-    const converted = formula === 'unparsable' ? 'NULL::numeric' : formula ? formulaToSql(formula, bindFor(rawNum)) : rawNum;
-    const isConverting = formula === 'unparsable' || (formula !== null && formulaType(formula) !== UnitConversionType.IDENTITY);
-
-    const minVal = cfg.min_val ?? 0;
-    let maxExpr: string | undefined;
-    if (cfg.max_val != null) {
-      maxExpr = p(cfg.max_val);
-    } else if (isPercentUnit(cfg.standard_unit)) {
-      maxExpr = p(100);
-    } else if (isPercentUnit(cfg.original_unit)) {
-      maxExpr = formula === 'unparsable' ? 'NULL::numeric' : formula ? formulaToSql(formula, bindFor('100.0::numeric')) : p(100);
-    }
-
-    const inRange = maxExpr ? `(${converted}) BETWEEN ${p(minVal)} AND ${maxExpr}` : `(${converted}) >= ${p(minVal)}`;
-
-    // Rejection flags (evaluated in CASE order — earlier wins).
-    // Non-numeric must be first so the numeric cast in later conditions is safe. Only the checks on
-    // the text (null, non-numeric, the outside-LOD marker) look at the raw value; the rest look at the
-    // converted value, in the standard unit the limits are given in — so a log value below 0 (Ksat in
-    // log10(cm/day)) is kept when its conversion is positive.
-    const isNull = `raw.${prop} IS NULL`;
-    const isNonNum = `${rawText} !~ ${NUMERIC_RE}`;
-    const isSentinel = `${rawNum} = ${OUTSIDE_LOD_VALUE}`;
-    const isNotConvertible = `(${converted}) IS NULL`;
-    const isNeg = `(${converted}) < 0`;
-    const isZero = `(${converted}) = 0`;
-    const isOob = `NOT (${inRange})`;
-
-    c1.push(`
-      CASE
-        WHEN ${isNull}           THEN NULL
-        WHEN ${isNonNum}         THEN NULL
-        WHEN ${isSentinel}       THEN NULL
-        WHEN ${isNotConvertible} THEN NULL
-        WHEN ${isNeg}            THEN NULL
-        WHEN ${isZero}           THEN NULL
-        WHEN ${isOob}            THEN NULL
-        ELSE ROUND((${converted}), 3)
-      END AS ${prop}_cleaned`);
-
-    c1.push(`
-      CASE
-        WHEN ${isNull}           THEN NULL
-        WHEN ${isNonNum}         THEN '${CellDeleteReason.NON_NUMERIC}'
-        WHEN ${isSentinel}       THEN '${CellDeleteReason.BELOW_LOD}'
-        WHEN ${isNotConvertible} THEN '${CellDeleteReason.NOT_CONVERTIBLE}'
-        WHEN ${isNeg}            THEN '${CellDeleteReason.NEGATIVE_VALUE}'
-        WHEN ${isZero}           THEN '${CellDeleteReason.ZERO_VALUE}'
-        WHEN ${isOob}            THEN '${CellDeleteReason.OOB}'
-        ELSE NULL
-      END AS ${prop}_cell_reason`);
-
-    // Modification flags — only set when the value actually survives all checks. A CASE rather than
-    // an AND chain, so the numeric cast only runs once the text is known to be numeric.
-    const isValid = `CASE
-        WHEN ${isNull} OR ${isNonNum} OR ${isSentinel} THEN FALSE
-        ELSE COALESCE(NOT (${isNotConvertible} OR ${isNeg} OR ${isZero} OR ${isOob}), FALSE)
-      END`;
-    c1.push(isConverting ? `(${isValid}) AS ${prop}_unit_converted` : `FALSE AS ${prop}_unit_converted`);
-
-    c1.push(`((${isValid}) AND (${converted}) != ROUND((${converted}), 3)) AS ${prop}_value_rounded`);
+    const cell = numericCellSql(prop, cfg, bindings);
+    c1.push(`${cell.cleaned} AS ${prop}_cleaned`);
+    c1.push(`${cell.reason} AS ${prop}_cell_reason`);
+    c1.push(`${cell.unitConverted} AS ${prop}_unit_converted`);
+    c1.push(`${cell.valueRounded} AS ${prop}_value_rounded`);
     c1.push(`FALSE AS ${prop}_label_resolved`);
+
+    const formula = columnFormula(cfg);
+    const used = formula && formula !== 'unparsable' ? formulaReferences(formula).soilProperties : [];
+    if (used.length > 0) referencesByProp.set(prop, used);
   }
 
   // Full-row duplicate detection on raw (pre-cleaning) values so that an exact
@@ -285,7 +394,7 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
   const cte1 = `cell_cleaned AS MATERIALIZED (
   SELECT
     ${c1.join(',\n    ')}
-  FROM ${table} raw
+  FROM ${table} raw${cteReference ? '\n  LEFT JOIN reference_values ref ON ref.record_id = raw.record_id' : ''}
 )`;
 
   // Dominant data type over raw rows (ADR 0012): the tally deliberately includes
@@ -351,9 +460,30 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
     WHERE v IS NOT NULL
   ) AS cell_modify_reasons`;
 
+  // Where each Reference value of a converted cell came from, for the Cleaning Report. Only cells
+  // that were converted count: a value that failed its checks used none.
+  const hasReferenceSources = referencesByProp.size > 0;
+  const referenceSources = hasReferenceSources
+    ? `(
+    SELECT NULLIF(jsonb_object_agg(k, v), '{}'::jsonb)
+    FROM unnest(
+      ARRAY[${[...referencesByProp.keys()].map(prop => `'${prop}'`).join(', ')}]::text[],
+      ARRAY[${[...referencesByProp.entries()]
+        .map(
+          ([prop, used]) =>
+            `CASE WHEN cc.${prop}_unit_converted THEN jsonb_build_object(${used
+              .map(code => `${p(code)}::text, cc.ref_${refIndex.get(code)}_source`)
+              .join(', ')}) END`,
+        )
+        .join(', ')}]::jsonb[]
+    ) AS t(k, v)
+    WHERE v IS NOT NULL
+  ) AS reference_sources`
+    : null;
+
   const cte2 = `cell_deduped AS MATERIALIZED (
   SELECT
-    ${[...c2Cols, cellDeleteReasons, cellModifyReasons].join(',\n    ')}
+    ${[...c2Cols, cellDeleteReasons, cellModifyReasons, ...(referenceSources ? [referenceSources] : [])].join(',\n    ')}
   FROM cell_cleaned cc
 )`;
 
@@ -394,11 +524,13 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
   FROM cell_deduped cd
 )`;
 
-  const cte = [cte1, cteDominant, cte2, cte3].join(',\n');
+  // A File that needs no Reference value gets no reference_values stage, so its query is unchanged
+  const cte = [...(cteReference ? [cteReference] : []), cte1, cteDominant, cte2, cte3].join(',\n');
 
   return {
     cte: `WITH\n${cte}`,
     values,
     propertyCols: props.map(([prop]) => prop),
+    hasReferenceSources,
   };
 }

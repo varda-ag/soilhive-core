@@ -27,6 +27,8 @@ import { jobRequestData } from '../jobRequestData';
 import { createCursor, encodeCursor } from '../../utils/cursor';
 import { progressReporter } from '../../services/PgBoss';
 import { DataCleaningConfig } from '../../interfaces/DataMapping';
+import { dropReferenceTable, unavailableReferenceSources } from '../../data-layer/ReferenceTable';
+import { referenceValueNeeds } from '../../utils/referenceValues';
 
 // Record loading owns 0..LOAD_PROGRESS_CEILING; the remainder covers dataset metadata.
 const LOAD_PROGRESS_CEILING = 90;
@@ -95,6 +97,8 @@ export async function processBulkLoad(job: Job<BulkLoadJob>): Promise<void> {
     await entityManager.query(`DROP TABLE IF EXISTS "${process.env.POSTGRES_SCHEMA}"."${rawTableName}"`);
     // And the table a long File was staged in before its pivot (docs/adr/0081)
     await entityManager.query(`DROP TABLE IF EXISTS "${process.env.POSTGRES_SCHEMA}"."${getLongTableName(file.id)}"`);
+    // And the Reference values sampled for it (docs/adr/0092)
+    await dropReferenceTable(entityManager, file.id);
     if (data.delete_source_files) {
       // Delete source files
       const storage: FileStorage = FileService.getStorageEngine();
@@ -158,9 +162,29 @@ const prepareStagedFiles = async (
     } catch (error: any) {
       throw parseRawTableError(error);
     }
+    await assertReferenceSourcesAvailable(requestData.entityManager, file, dataMappingConfig);
     stagedFiles.push({ file, datasetFileMapping, dataMappingConfig, recordCount });
   }
   return stagedFiles;
+};
+
+/**
+ * Refuses a File whose sampled Reference values came from a map that may no longer supply them: one
+ * deleted, or whose Dataset was unpublished, made private or deleted after the File was staged
+ * (docs/adr/0092). Run before anything is written, so a refused load writes nothing. The File goes
+ * back to PENDING, so continuing from the mapping step stages it again with the maps available now.
+ */
+const assertReferenceSourcesAvailable = async (entityManager: EntityManager, file: FileEntity, config: DataCleaningConfig) => {
+  if (referenceValueNeeds(config).codes.length === 0) return;
+  const unavailable = await unavailableReferenceSources(entityManager, file.id);
+  if (unavailable.length === 0) return;
+  const named = [...new Set(unavailable.flatMap(source => (source.datasetName ? [source.datasetName] : [])))];
+  const source =
+    named.length > 0
+      ? `${named.map(name => `'${name}'`).join(', ')}${named.length < unavailable.length ? ' and a map that has since been deleted' : ''}`
+      : 'a map that has since been deleted';
+  await entityManager.getRepository(FileEntity).update(file.id, { status: IngestionStatus.PENDING });
+  throw new JobError('BL_REFERENCE_SOURCE_UNAVAILABLE', { file_name: file.name, source });
 };
 
 const parseRawTableError = (error: any): JobError => {

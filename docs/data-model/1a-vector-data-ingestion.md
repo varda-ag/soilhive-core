@@ -108,7 +108,7 @@ For a long file you first say which column holds the value, and which hold the p
 
 A measurement type you leave unmapped is not loaded, as with an unmapped column of a wide file. Two values of the same measurement type at the same location, depth and date are both kept, on separate rows; a value repeated exactly is kept once.
 
-When you press **Continue**, each file is staged for loading: read, parsed against your mapping, and written to a temporary table before the preview opens.
+When you press **Continue**, each file is staged for loading: read, parsed against your mapping, and written to a temporary table before the preview opens. When a unit conversion needs another soil property that the file might not hold, such as bulk density, its values are also read from public SoilHive maps at this point (see [Unit Conversion Reference](5a-unit-conversion-reference.md)), so staging takes longer.
 
 ---
 
@@ -122,7 +122,7 @@ Your data may be subject to modification, and some data may be discarded if it d
 |---|---|
 | Depth values are rounded to the nearest whole number (e.g. 10.4 cm becomes 10 cm) | *Depth rounded to integer* |
 | Soil property values are rounded to a maximum of 3 decimal places | *Value rounded to 3 decimal places* |
-| Soil property values are converted to SoilHive's standard unit, based on the original unit you specified in Field Mapping | *Converted to standard unit of measurement* |
+| Soil property values are converted to SoilHive's standard unit, based on the original unit you specified in Field Mapping. When a conversion uses another soil property, such as bulk density, a line under it says how many values took it from your file and how many from each map | *Converted to standard unit of measurement* |
 | Categorical label or alias converted to its code | *Class name converted to its class code* |
 
 **Discarded rows.** An entire row is removed when:
@@ -146,6 +146,7 @@ Your data may be subject to modification, and some data may be discarded if it d
 | The value is a percentage above 100% | *Out-of-bounds value* |
 | The value is exactly -999, the recognised "below limit of detection" convention | *Below limit of detection* |
 | The categorical value is not found in the stored labels, aliases or values from the class mapping | *Not a class of the categorical property* |
+| The value can't be converted to the standard unit: the formula can't be computed for it (a logarithm of zero, say), or something it needs has no value, such as the depth, or a bulk density in neither your file nor a map | *Could not be converted to the standard unit* |
 
 **Rows left out of a long file.** Before cleaning, the rows of a long file are turned into one row per location, depth and date. The summary counts the rows of the file left out at that step, which are not in the preview table:
 
@@ -165,6 +166,8 @@ You can review exactly which rows and cells were affected directly in the previe
 Once you're satisfied with the preview, confirm to load the data into the SoilHive database. The system applies all field mappings, coordinate reprojection, and unit conversions defined in the previous steps.
 
 When the load finishes the dataset is marked **Loaded** and is ready to publish. See [Publication](1-data-management-portal.md#publication).
+
+If a map that some values were taken from has been removed, unpublished or made private since the file was staged, the load stops before writing anything. Go back to the mapping step and press **Continue** to stage the file again with the maps available now.
 
 A load doesn't change the dataset's status while it runs: the dataset list shows it as **Loading**. If the load fails, the dataset keeps the status it had. Records written before the failure stay in it, and a retry doesn't write them twice. A published dataset is never loaded into, so a failed load never touches published data.
 

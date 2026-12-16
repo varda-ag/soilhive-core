@@ -22,6 +22,19 @@ const COLORS = {
 export function PreviewStepSummary({ removedByUser, soilDataSummary, isLoading }: Props) {
   const { t } = useTranslation('admin');
 
+  const referenceItems = soilDataSummary.conversion_references.flatMap(({ column, references }) =>
+    references.map(({ property, source, count }) => ({
+      label:
+        source === 'file'
+          ? t('datasets.preview.summary.reasons.reference_from_file', { column, reference: property })
+          : source.dataset_name
+            ? t('datasets.preview.summary.reasons.reference_from_map', { column, reference: property, dataset: source.dataset_name })
+            : t('datasets.preview.summary.reasons.reference_from_missing_map', { column, reference: property }),
+      value: count,
+      indented: true,
+    })),
+  );
+
   return (
     <div className={styles.PreviewStepSummary}>
       <div className={styles.PreviewStepSummaryCards}>
@@ -74,6 +87,7 @@ export function PreviewStepSummary({ removedByUser, soilDataSummary, isLoading }
               { label: t('datasets.preview.summary.reasons.depth_rounded'), value: soilDataSummary.modifications.depth_rounded },
               { label: t('datasets.preview.summary.reasons.value_rounded'), value: soilDataSummary.modifications.value_rounded },
               { label: t('datasets.preview.summary.reasons.unit_converted'), value: soilDataSummary.modifications.unit_converted },
+              ...referenceItems,
               { label: t('datasets.preview.summary.reasons.label_resolved'), value: soilDataSummary.modifications.label_resolved },
             ],
           }}

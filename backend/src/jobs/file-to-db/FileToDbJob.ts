@@ -10,6 +10,7 @@ import { EntityType } from '../../types/data';
 import { JobQueues } from '../../types/enums';
 import { getActiveJob } from '../../data-layer/DatasetJobs';
 import { JobError } from '../../errors/JobError';
+import { progressReporter } from '../../services/PgBoss';
 
 export async function processFileToDb(job: Job<FileToDbJob>): Promise<void> {
   const { data } = job;
@@ -20,7 +21,7 @@ export async function processFileToDb(job: Job<FileToDbJob>): Promise<void> {
   const requestData = { entityManager, entitlements: {} };
   await assertNoBulkLoad(requestData.entityManager, await getEntity(requestData, FileEntity, EntityType.FILE, data.file_id));
   const fileService = new FileService();
-  await fileService.fileToDB(requestData, data.file_id);
+  await fileService.fileToDB(requestData, data.file_id, progressReporter(job.id));
 }
 
 /**

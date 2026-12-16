@@ -616,25 +616,31 @@ export const resolveCrs = async (filePath: string, wkt: string | null, image: Ge
 };
 
 /**
- * Reprojects EPSG:4326 polygons into `crs` in one gdaltransform run. A vertex PROJ can't place (in a
- * gap of an interrupted projection) is dropped; a ring left with fewer than three vertices is dropped
- * with it, and a polygon whose exterior is dropped loses its holes too.
+ * Reprojects sets of EPSG:4326 polygons into `crs` in one gdaltransform run, keeping each set apart.
+ * A vertex PROJ can't place (in a gap of an interrupted projection) is dropped; a ring left with
+ * fewer than three vertices is dropped with it, and a polygon whose exterior is dropped loses its
+ * holes too, so a set can come back empty.
  */
-const reprojectPolygons = async (polygons: PolygonRings[], crs: string): Promise<PolygonRings[]> => {
-  const points = polygons.flatMap(polygon => polygon.flatMap(ring => ring.map(([x, y]): [number, number] => [x!, y!])));
+const reprojectPolygonSets = async (sets: PolygonRings[][], crs: string): Promise<PolygonRings[][]> => {
+  const points = sets.flatMap(polygons =>
+    polygons.flatMap(polygon => polygon.flatMap(ring => ring.map(([x, y]): [number, number] => [x!, y!]))),
+  );
   const transformed = await GdalCLI.transformPoints(WGS84, points, crs);
   let next = 0;
   let dropped = 0;
-  const out: PolygonRings[] = [];
-  for (const polygon of polygons) {
-    const rings: Position[][] = [];
-    polygon.forEach((ring, ringIndex) => {
-      const kept = ring.map(() => transformed[next++]!).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
-      dropped += ring.length - kept.length;
-      if (kept.length >= 3 && (ringIndex === 0 || rings.length > 0)) rings.push(kept);
-    });
-    if (rings.length > 0) out.push(rings);
-  }
+  const out = sets.map(polygons => {
+    const kept: PolygonRings[] = [];
+    for (const polygon of polygons) {
+      const rings: Position[][] = [];
+      polygon.forEach((ring, ringIndex) => {
+        const ringKept = ring.map(() => transformed[next++]!).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+        dropped += ring.length - ringKept.length;
+        if (ringKept.length >= 3 && (ringIndex === 0 || rings.length > 0)) rings.push(ringKept);
+      });
+      if (rings.length > 0) kept.push(rings);
+    }
+    return kept;
+  });
   if (dropped > 0) {
     log.warn('AOI vertices could not be reprojected into the raster CRS and were dropped', { dropped });
   }
@@ -646,8 +652,20 @@ const reprojectPolygons = async (polygons: PolygonRings[], crs: string): Promise
  * projection; returned as they are for EPSG:4326. Shared by /soil-data and the raster export, so both
  * sweep the same polygon.
  */
-export const polygonsInCrs = (polygons: PolygonRings[], crs: string): Promise<PolygonRings[]> =>
-  isWgs84(crs) ? Promise.resolve(polygons) : reprojectPolygons(densify(polygons, DENSIFY_STEP_DEG), crs);
+export const polygonsInCrs = async (polygons: PolygonRings[], crs: string): Promise<PolygonRings[]> =>
+  (await polygonSetsInCrs([polygons], crs))[0]!;
+
+/**
+ * polygonsInCrs for many sets of polygons at once (one per sampled row, say), in a single
+ * gdaltransform run; the result is in the same order as `sets`.
+ */
+export const polygonSetsInCrs = (sets: PolygonRings[][], crs: string): Promise<PolygonRings[][]> =>
+  isWgs84(crs)
+    ? Promise.resolve(sets)
+    : reprojectPolygonSets(
+        sets.map(polygons => densify(polygons, DENSIFY_STEP_DEG)),
+        crs,
+      );
 
 /**
  * The EPSG:4326 geometry of each pixel, batched into one gdaltransform run per projected CRS. Corners
