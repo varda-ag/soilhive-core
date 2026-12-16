@@ -1,0 +1,145 @@
+// Between the card and the panel or the icon, as FILTER_INFO_GAP in placeFilterInfo.ts leaves room for it
+$pointer-depth: 0.4375rem;
+$pointer-width: 0.875rem;
+
+.InfoButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 0.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-neutral-dark-600);
+  cursor: pointer;
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  &:hover,
+  &.Active {
+    color: var(--color-neutral-black);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-cta-default-solid);
+    outline-offset: 1px;
+  }
+}
+
+.Card {
+  position: fixed;
+  // Above PrimeReact's dialogs, whose masks start at 1100, like the Dropdown's menu
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  box-sizing: border-box;
+  width: min(20.6875rem, calc(100vw - 1rem));
+  max-height: 22.5rem;
+  padding: 1rem 1.5rem;
+  border-radius: 0.5rem;
+  background-color: var(--color-neutral-white);
+  // On the pointer too, which a box-shadow would leave out
+  filter: drop-shadow(0 0.25rem 0.25rem rgba(0, 0, 0, 0.25));
+
+  &::before {
+    content: '';
+    position: absolute;
+    background-color: var(--color-neutral-white);
+  }
+
+  // Beside the panel: the pointer on the card's left edge
+  &.Right::before {
+    top: var(--pointer-offset);
+    left: -$pointer-depth;
+    width: $pointer-depth;
+    height: $pointer-width;
+    transform: translateY(-50%);
+    clip-path: polygon(100% 0, 0 50%, 100% 100%);
+  }
+
+  // Under the icon: the pointer on the card's top edge
+  &.Bottom::before {
+    top: -$pointer-depth;
+    left: var(--pointer-offset);
+    width: $pointer-width;
+    height: $pointer-depth;
+    transform: translateX(-50%);
+    clip-path: polygon(0 100%, 50% 0, 100% 100%);
+  }
+
+  // Over the icon: the pointer on the card's bottom edge
+  &.Top::before {
+    bottom: -$pointer-depth;
+    left: var(--pointer-offset);
+    width: $pointer-width;
+    height: $pointer-depth;
+    transform: translateX(-50%);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+}
+
+.Header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.Title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--color-neutral-black);
+  overflow-wrap: anywhere;
+}
+
+.CloseButton {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-neutral-dark-400);
+  cursor: pointer;
+
+  svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+
+  &:hover {
+    color: var(--color-neutral-black);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-cta-default-solid);
+    border-radius: 0.25rem;
+  }
+}
+
+// Only the description scrolls: the title and the close button stay in view
+.Description {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-neutral-dark-600);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+}

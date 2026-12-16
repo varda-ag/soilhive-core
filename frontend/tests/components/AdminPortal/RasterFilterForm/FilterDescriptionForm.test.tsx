@@ -31,7 +31,10 @@ describe('FilterDescriptionForm', () => {
     renderForm();
 
     expect(nameInput()).toHaveAttribute('placeholder', 'This name will appear in the filter panel');
-    expect(descriptionInput()).toHaveAttribute('placeholder', 'Describe the filter usage');
+    expect(descriptionInput()).toHaveAttribute(
+      'placeholder',
+      'Describe the filter usage, this description will appear next to the filter name as a legend',
+    );
   });
 
   it('renders the values of the form', () => {
