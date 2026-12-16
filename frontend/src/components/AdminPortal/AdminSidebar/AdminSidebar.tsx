@@ -12,7 +12,7 @@ import ImageIcon from 'assets/icons/image-icon.svg?react';
 import PlugIcon from 'assets/icons/plug-icon.svg?react';
 import ServerIcon from 'assets/icons/server-icon.svg?react';
 import FilterIcon from 'assets/icons/filter2-icon.svg?react';
-import DownloadIcon from 'assets/icons/download-icon.svg?react';
+import ExportIcon from 'assets/icons/export-icon.svg?react';
 import UserIcon from 'assets/icons/user-icon.svg?react';
 import { ADMIN_PATHS } from '../../../configuration/admin';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
@@ -76,7 +76,7 @@ export function AdminSidebar() {
           Icon: ServerIcon,
           disabled: false,
         },
-        { url: ADMIN_PATHS.EXPORT_SETTINGS, title: 'export_settings', Icon: DownloadIcon, disabled: false },
+        { url: ADMIN_PATHS.EXPORT_SETTINGS, title: 'export_settings', Icon: ExportIcon, disabled: false },
       ],
     };
   }, []);
