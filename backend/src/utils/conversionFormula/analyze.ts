@@ -1,5 +1,6 @@
 import { UnitConversionType } from '../../types/data';
 import { METADATA_NAMES, PROCEDURE_NAMES, type FormulaNode } from './ast';
+import { evaluateFormula } from './emit';
 
 export interface FormulaReferences {
   /** subproperty codes of the Reference values the formula needs. */
@@ -58,18 +59,76 @@ export function formulaType(tree: FormulaNode): UnitConversionType {
 }
 
 /**
- * The single multiplier the formula applies, for `x`, `x * k`, `k * x` and `x / k`; null for
- * anything else. The raster path uses it to keep the fast scale-factor conversion where it can.
+ * The single multiplier the formula applies, for `x` and any chain of multiplications and divisions
+ * of it by numbers (`x * k`, `k * x`, `x / k`, `x * 5 * 0.1`); null for anything else. The raster
+ * path uses it to keep the fast scale-factor conversion where it can.
  */
 export function linearFactor(tree: FormulaNode): number | null {
   if (isX(tree)) return 1;
   if (tree.kind !== 'bin') return null;
   const left = numberOf(tree.left);
   const right = numberOf(tree.right);
-  if (tree.op === '*' && isX(tree.left) && right !== null) return right;
-  if (tree.op === '*' && left !== null && isX(tree.right)) return left;
-  if (tree.op === '/' && isX(tree.left) && right !== null && right !== 0) return 1 / right;
+  if (tree.op === '*' && right !== null) {
+    const inner = linearFactor(tree.left);
+    return inner === null ? null : inner * right;
+  }
+  if (tree.op === '*' && left !== null) {
+    const inner = linearFactor(tree.right);
+    return inner === null ? null : left * inner;
+  }
+  if (tree.op === '/' && right !== null && right !== 0) {
+    const inner = linearFactor(tree.left);
+    return inner === null ? null : inner / right;
+  }
   return null;
+}
+
+/**
+ * The formula with each reference replaced by the number `value` gives for it, and every part that
+ * no longer depends on `x` worked out, so `x / ({metadata:depth} * 10)` with a depth of 5 becomes
+ * `x / 50`. Null when a reference has no value, or a part works out to nothing (`x / (depth - 5)`
+ * with a depth of 5): every value would then be undefined.
+ */
+export function bindConstants(tree: FormulaNode, value: (ref: Extract<FormulaNode, { kind: 'ref' }>) => number | null): FormulaNode | null {
+  let undefinedPart = false;
+  const hasX = (node: FormulaNode): boolean => {
+    switch (node.kind) {
+      case 'x':
+        return true;
+      case 'neg':
+      case 'call':
+        return hasX(node.arg);
+      case 'bin':
+        return hasX(node.left) || hasX(node.right);
+      default:
+        return false;
+    }
+  };
+  const fold = (node: FormulaNode): FormulaNode => {
+    if (!hasX(node)) {
+      const result = evaluateFormula(node, input => (input.kind === 'ref' ? value(input) : null));
+      if (result === null || !Number.isFinite(result)) {
+        undefinedPart = true;
+        return node;
+      }
+      return { kind: 'num', value: result };
+    }
+    switch (node.kind) {
+      case 'neg':
+      case 'call':
+        return { ...node, arg: fold(node.arg) };
+      case 'bin': {
+        const folded = { ...node, left: fold(node.left), right: fold(node.right) };
+        // A divisor that works out to 0 leaves the division, and so the formula, with no result for any x
+        if (folded.op === '/' && folded.right.kind === 'num' && folded.right.value === 0) undefinedPart = true;
+        return folded;
+      }
+      default:
+        return node;
+    }
+  };
+  const folded = fold(tree);
+  return undefinedPart ? null : folded;
 }
 
 /**

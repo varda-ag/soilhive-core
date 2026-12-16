@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { parse as parseCsv } from 'csv-parse/sync';
 import {
+  bindConstants,
   evaluateFormula,
   FormulaError,
   formulaReferences,
@@ -111,8 +112,36 @@ describe('conversionFormula', () => {
       ['x / 0', null],
       ['x * 2 + 1', null],
       ['10^x', null],
+      ['x * 5 * 0.5', 2.5],
+      ['x / 5 / 2', 0.1],
+      ['2 * (x * 3)', 6],
+      ['x * x', null],
+      ['x * {metadata:depth}', null],
     ])('gives %s the factor %s', (formula, factor) => {
       expect(linearFactor(parseFormula(formula))).toBe(factor);
+    });
+  });
+
+  describe('bindConstants', () => {
+    const bind = (formula: string, values: Record<string, number | null>) =>
+      bindConstants(parseFormula(formula), ref => values[`${ref.namespace}:${ref.name}`] ?? null);
+
+    it('works out the parts that no longer depend on x', () => {
+      expect(linearFactor(bind('x / ({metadata:depth} * 10)', { 'metadata:depth': 5 })!)).toBe(0.02);
+      expect(linearFactor(bind('x * {metadata:depth} * 0.1', { 'metadata:depth': 30 })!)).toBeCloseTo(3, 12);
+      expect(linearFactor(bind('x * {procedure:extraction_ratio}', { 'procedure:extraction_ratio': 2.5 })!)).toBe(2.5);
+    });
+
+    it('keeps the parts that depend on x', () => {
+      const bound = bind('10^x * {metadata:depth}', { 'metadata:depth': 2 })!;
+      expect(linearFactor(bound)).toBeNull();
+      expect(evaluateFormula(bound, () => 1)).toBe(20);
+    });
+
+    it('gives null when a reference has no value or a part is undefined', () => {
+      expect(bind('x / {metadata:depth}', {})).toBeNull();
+      expect(bind('x / ({metadata:depth} - 5)', { 'metadata:depth': 5 })).toBeNull();
+      expect(bind('x * log10({metadata:depth})', { 'metadata:depth': 0 })).toBeNull();
     });
   });
 

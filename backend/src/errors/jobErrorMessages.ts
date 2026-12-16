@@ -213,10 +213,10 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
   },
   RL_UNIT_NOT_CONVERTIBLE: {
     message:
-      "Band {band} of '{file_name}' is in '{original_unit}' but '{soil_property}' is stored in '{standard_unit}', and the conversion '{formula}' cannot be applied automatically.",
+      "Band {band} of '{file_name}' is in '{original_unit}' but '{soil_property}' is stored in '{standard_unit}', and the conversion '{formula}' cannot be applied: {explanation}.",
     actions: [
-      'Only a single multiplication of every pixel can be applied during loading.',
-      'Re-scale the raster yourself so its values are already in {standard_unit}, then re-upload the file.',
+      'If the conversion needs a depth or an extraction ratio, give the band a depth, or map it to an extraction ratio (expressed as "1:n").',
+      'Or convert the raster yourself so its values are already in {standard_unit}, then re-upload the file.',
       `What the load does to pixel values: ${RASTER_DOCS_URL}#what-the-load-does-to-your-raster`,
     ],
   },

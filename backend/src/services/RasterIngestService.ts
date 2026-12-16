@@ -17,6 +17,7 @@ import { GdalCLI, type GdalProgressCallback } from '../utils/GdalCLI';
 import { JobError } from '../errors/JobError';
 import type { RasterFileMetadata } from '../interfaces/File';
 import {
+  bindConstants,
   formulaReferences,
   hasReferences,
   linearFactor,
@@ -79,6 +80,13 @@ export interface RasterBandUnit {
   standardUnit?: string | null | undefined;
   originalUnit?: string | null | undefined;
   conversionFormula?: string | null | undefined;
+  /** The band's depths in cm, for `{metadata:depth}` (their difference). */
+  minDepth?: number | null | undefined;
+  maxDepth?: number | null | undefined;
+  /** Litres of solution per kg of soil from the band's Procedure, for `{procedure:extraction_ratio}`. */
+  extractionRatio?: number | null | undefined;
+  /** The Procedure's extraction ratio term as written (`1:2.5`, `saturated paste`), to name it in errors. */
+  extractionRatioName?: string | null | undefined;
   /**
    * Whether the band's values are class codes. Required, like the depths on an ingest: defaulting
    * it would silently pick AVERAGE resampling and interpolate classes into meaningless
@@ -105,25 +113,56 @@ export interface RasterFormatCheckResult {
   converted: boolean;
 }
 
+/** Why a band's conversion cannot be applied, as the `reason` of RL_UNIT_NOT_CONVERTIBLE. */
+type NotConvertibleReason = 'formula' | 'reference_value' | 'area' | 'depth' | 'extraction_ratio';
+
+const NOT_CONVERTIBLE_EXPLANATIONS: Record<NotConvertibleReason, string> = {
+  formula: 'the conversion has no formula that can be applied',
+  reference_value: 'it needs values of another soil property, which a raster load cannot supply yet',
+  area: 'it needs the area of each sample, which a raster band does not have',
+  depth: 'it needs the layer thickness, and the band has no depth or its depth works out to nothing',
+  extraction_ratio: "it needs the procedure's extraction ratio, and the band's procedure has none that can be used",
+};
+
 /**
  * How one band's unit conversion is applied: 'none' when the formula leaves the values as they are
  * (`x`, `x * 1`, `x / 1`), so the band is not converted at all; a single multiplier where the
- * formula is one (`x * k`, `x / k`) — the fast gdal_edit.py scale path; else the formula itself,
- * through gdal_calc. Null when the formula cannot be applied to a raster: it does not parse, or it
- * needs an input a Raster Load cannot supply yet (Reference values, sample facts, procedure fields).
+ * formula is one (`x * k`, `x / k`, `x * {metadata:depth} * 0.1` once the depth is known) — the fast
+ * gdal_edit.py scale path; else the formula itself, through gdal_calc.
+ *
+ * The band's depth and its Procedure's extraction ratio are the same for every pixel, so they are
+ * put into the formula as numbers first. `{ problem }` when the formula cannot be applied: it does
+ * not parse, it needs a Reference value (phase 3) or an area, or the depth or ratio it needs is missing.
  */
-function bandConversion(formula: string): 'none' | { factor: number } | { formula: FormulaNode } | null {
+function bandConversion(
+  formula: string,
+  bandUnit: Pick<RasterBandUnit, 'minDepth' | 'maxDepth' | 'extractionRatio'>,
+): 'none' | { factor: number } | { formula: FormulaNode } | { problem: NotConvertibleReason } {
   let tree: FormulaNode;
   try {
     tree = parseFormula(formula);
   } catch {
-    return null;
+    return { problem: 'formula' };
   }
-  if (hasReferences(formulaReferences(tree))) return null;
-  const factor = linearFactor(tree);
+  const refs = formulaReferences(tree);
+  if (refs.soilProperties.length > 0) return { problem: 'reference_value' };
+  if (refs.metadata.includes('area')) return { problem: 'area' };
+
+  const { minDepth, maxDepth, extractionRatio } = bandUnit;
+  const depth = minDepth != null && maxDepth != null && maxDepth > minDepth ? maxDepth - minDepth : null;
+  if (refs.metadata.includes('depth') && depth === null) return { problem: 'depth' };
+  if (refs.procedure.includes('extraction_ratio') && extractionRatio == null) return { problem: 'extraction_ratio' };
+
+  const bound = hasReferences(refs)
+    ? bindConstants(tree, ref => (ref.namespace === 'metadata' ? depth : ref.namespace === 'procedure' ? (extractionRatio ?? null) : null))
+    : tree;
+  // A part that works out to nothing for these values (a division by zero) would leave every pixel undefined
+  if (!bound) return { problem: refs.procedure.length > 0 ? 'extraction_ratio' : 'depth' };
+
+  const factor = linearFactor(bound);
   if (factor === 1) return 'none';
-  if (factor !== null) return Number.isFinite(factor) && factor !== 0 ? { factor } : null;
-  return { formula: tree };
+  if (factor !== null) return Number.isFinite(factor) && factor !== 0 ? { factor } : { problem: 'formula' };
+  return { formula: bound };
 }
 
 /**
@@ -165,17 +204,22 @@ export async function checkFileFormat(opts: RasterFormatCheckOptions): Promise<R
     const { standardUnit, originalUnit, conversionFormula, band } = bandUnit;
     if (!standardUnit || !originalUnit || originalUnit === standardUnit) continue;
 
-    const conversion = conversionFormula ? bandConversion(conversionFormula) : null;
-    if (!conversion) {
-      // No formula, or one a raster cannot apply yet; converting anyway would silently produce
-      // wrong values, so this stays a hard failure.
+    const conversion: ReturnType<typeof bandConversion> = conversionFormula?.trim()
+      ? bandConversion(conversionFormula, bandUnit)
+      : { problem: 'formula' };
+    if (typeof conversion === 'object' && 'problem' in conversion) {
+      // No formula, or one a raster cannot apply to this band; converting anyway would silently
+      // produce wrong values, so this stays a hard failure, raised before any conversion starts.
       throw new JobError('RL_UNIT_NOT_CONVERTIBLE', {
         band,
         file_name: file.name,
         soil_property: bandUnit.soilPropertySlug,
         original_unit: originalUnit,
         standard_unit: standardUnit,
-        formula: conversionFormula ?? 'none',
+        formula: conversionFormula?.trim() || 'none',
+        reason: conversion.problem,
+        explanation: NOT_CONVERTIBLE_EXPLANATIONS[conversion.problem],
+        ...(conversion.problem === 'extraction_ratio' && { extraction_ratio: bandUnit.extractionRatioName ?? 'none' }),
       });
     }
     // A factor of 1 converts nothing: the band is left out of the conversion entirely, so a file

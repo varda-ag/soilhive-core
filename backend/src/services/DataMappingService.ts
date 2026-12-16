@@ -17,6 +17,7 @@ import ProcedureService from './ProcedureService';
 import { sanitizeField } from '../utils/utils';
 import { hasClasses } from '../utils/soilPropertyClasses';
 import { isLongMapping, longFormatProblem } from '../utils/longFormat';
+import { parseExtractionRatio } from '../utils/extractionRatio';
 
 // The mapping keys that are not source columns
 const RESERVED_KEYS = ['drop_records', 'long_format'];
@@ -246,6 +247,7 @@ export default class DataMappingService {
         if (pInfo) {
           propsProcessed.procedure_id = pInfo.id;
         }
+        propsProcessed.extraction_ratio = pInfo ? parseExtractionRatio(pInfo.extraction_ratio?.name, pInfo.extraction_base?.name) : null;
         result.property_cols[sanitizedField] = propsProcessed;
       }
     }
@@ -307,6 +309,7 @@ export default class DataMappingService {
       const conversion = bandMapping.conversion_id ? conversionBySlug.get(bandMapping.conversion_id) : undefined;
       // Presence, not resolvability: an unknown procedure slug already threw in getProceduresBySlug.
       const procedureSlug = bandMapping.procedure_id && procedureBySlug.has(bandMapping.procedure_id) ? bandMapping.procedure_id : null;
+      const procedure = procedureSlug ? procedureBySlug.get(procedureSlug) : undefined;
 
       return {
         band: Number(key),
@@ -319,6 +322,8 @@ export default class DataMappingService {
         standardUnit: property?.standard_unit ?? null,
         originalUnit: conversion?.original_unit_of_measurement ?? null,
         conversionFormula: conversion?.conversion_formula ?? null,
+        extractionRatio: procedure ? parseExtractionRatio(procedure.extraction_ratio?.name, procedure.extraction_base?.name) : null,
+        extractionRatioName: procedure?.extraction_ratio?.name ?? null,
         isCategorical: hasClasses(property?.classes),
         layerDescription: bandMapping.layer_description ?? null,
         additionalResources: Array.isArray(bandMapping.additional_resources) ? bandMapping.additional_resources : [],

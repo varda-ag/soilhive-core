@@ -104,7 +104,8 @@ The load validates everything before it writes anything, so a mistake in one ban
 
 **2. Each file is normalised once.** If the file is not already a Cloud Optimized GeoTIFF, or if its pixel values need converting to the property's standard unit, it is rewritten:
 
-- The unit conversion is applied as a single multiplication of every pixel. That is the only form that can be applied to a whole raster, so a conversion that is not a plain multiplication fails the load instead of being approximated.
+- The unit conversion is applied to every pixel. A plain multiplication is applied as a scale factor; any other formula (`10^x * 0.041667` for Ksat in log10(cm/day), for instance) is computed pixel by pixel, and a pixel where the formula has no result (the log of 0) becomes nodata.
+- A conversion that uses the layer thickness (`{metadata:depth}`) takes it from the band's depths, and one that uses the extraction ratio (`{procedure:extraction_ratio}`) takes it from the band's procedure, which must give the ratio as `1:n` (soil to solution). The load fails if the band has no depth, or no procedure with a usable ratio (a `saturated paste` has none). A conversion that needs the area of each sample, or values of another soil property, can't be applied to a raster yet and fails the load.
 - Overviews are built by averaging. If any mapped band of the file holds class codes rather than measurements (soil texture classes, for instance), nearest-neighbour is used for the whole file instead, so no overview invents a class that is the average of two others. Whether a band is categorical comes from the soil property you mapped it to, not from anything you set.
 - The result is written beside the original file with a `_cog` suffix, and the dataset points at it from then on. Your uploaded file is never deleted or modified.
 
@@ -165,7 +166,7 @@ These are the conditions a load enforces, and where each one is stated:
 | A depth is not a whole number of centimetres from 0 to 5000, or the minimum is not below the maximum | [The mapping table](#the-mapping-table) |
 | A reference period is not a real date in `YYYY`, `YYYY-MM` or `YYYY-MM-DD` | [Per-band details](#per-band-details-optional) |
 | An additional resource names no uploaded file, or names a URL | [Per-band details](#per-band-details-optional) |
-| A band's unit conversion is not a single multiplication of every pixel | [What the load does](#what-the-load-does-to-your-raster) |
+| A band's unit conversion has no formula, needs a depth or extraction ratio the band doesn't have, or needs an area or another soil property's values | [What the load does](#what-the-load-does-to-your-raster) |
 | A file cannot be normalised to a Cloud Optimized GeoTIFF | [What the load does](#what-the-load-does-to-your-raster) |
 | A retry needs a converted file's original upload, but it can no longer be found. This only affects files converted before original uploads were tracked; re-upload the file | [Loading again](#loading-again-new-files-and-correcting-a-loaded-file) |
 

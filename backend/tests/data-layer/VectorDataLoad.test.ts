@@ -371,6 +371,59 @@ describe('VectorDataLoad class', () => {
         ).toBeGreaterThan(0);
       });
 
+      it("binds {metadata:depth} to the row's layer thickness in cm", async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const raw = await vdl.getDataPreview(entityManager, withBdfi33Formula('x'), fileId!);
+        const perDepth = await vdl.getDataPreview(entityManager, withBdfi33Formula('x / {metadata:depth}'), fileId!);
+        const rawById = new Map(raw.map(r => [r.record_id, r]));
+
+        let compared = 0;
+        for (const row of perDepth) {
+          const before = rawById.get(row.record_id);
+          if (row.bdfi33 == null || before?.bdfi33 == null) continue;
+          const thickness = row.max_depth! - row.min_depth!;
+          // Both previews round to 3 decimals, so they can differ in the third
+          expect(Number(row.bdfi33)).toBeCloseTo(Number(before.bdfi33) / thickness, 2);
+          compared++;
+        }
+        expect(compared).toBeGreaterThan(0);
+      });
+
+      it('binds {procedure:extraction_ratio} to the ratio of the mapped Procedure', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const withRatio = (extraction_ratio: number | null): DataCleaningConfig => {
+          const config = withBdfi33Formula('x * {procedure:extraction_ratio}');
+          config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, extraction_ratio };
+          return config;
+        };
+        const bdfi33 = (rows: SoilRecord[]) => rows.map(r => [r.record_id, r.bdfi33]);
+
+        // Relaxed limits so the larger values are not deleted as out of range
+        const relaxed = (config: DataCleaningConfig): DataCleaningConfig => {
+          config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, max_val: 1e6 };
+          return config;
+        };
+        const byRatio = await vdl.getDataPreview(entityManager, relaxed(withRatio(2.5)), fileId!);
+        const byNumber = await vdl.getDataPreview(entityManager, relaxed(withBdfi33Formula('x * 2.5')), fileId!);
+        expect(bdfi33(byRatio)).toEqual(bdfi33(byNumber));
+        expect(byRatio.some(r => r.bdfi33 != null)).toBe(true);
+
+        // No usable ratio: every value is not convertible
+        const stats = await vdl.getDataPreviewStats(entityManager, withRatio(null), fileId!);
+        expect(
+          stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+        ).toBeGreaterThan(0);
+      });
+
+      it('gives a point no {metadata:area}, so its cells are not convertible', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const results = await vdl.getDataPreview(entityManager, withBdfi33Formula('x / {metadata:area}'), fileId!);
+        expect(results.map(r => r.bdfi33).filter(v => v != null)).toEqual([]);
+      });
+
       it('reports the cells of a COMPLEX conversion saved with no formula as not convertible, not as raw values', async () => {
         // A mapping saved before postDataMapping refused such conversions
         const config = withBdfi33Formula('');

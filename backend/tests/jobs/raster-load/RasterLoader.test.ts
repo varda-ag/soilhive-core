@@ -730,7 +730,68 @@ describe('RasterLoader', () => {
         { bandCount: 1, fileName: MULTIBAND_FILE, unitConversion: { originalUnit: 'mg/dm3', formula: 'x / {soil_properties:BulDfine}' } },
       );
 
-      await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({ name: 'JobError', code: 'RL_UNIT_NOT_CONVERTIBLE' });
+      await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({
+        name: 'JobError',
+        code: 'RL_UNIT_NOT_CONVERTIBLE',
+        params: expect.objectContaining({ reason: 'reference_value' }),
+      });
+      expect(await getLayers(file.id)).toHaveLength(0);
+    });
+
+    it("puts the band's thickness into a depth formula and keeps the scale-factor path", async () => {
+      const storageDir = useScratchStorage(MULTIBAND_FILE);
+      const { dataset, file } = await setUpRasterLoad(
+        uniqueName('formula-depth'),
+        (slug, conversionSlug) => ({ '1': { property_id: slug, conversion_id: conversionSlug, min_depth: 0, max_depth: 5 } }),
+        // Carorgstock from kg/m3: x * depth * 0.1, so 0.5 for a 0-5 cm band
+        { bandCount: 1, fileName: MULTIBAND_FILE, unitConversion: { originalUnit: 'kg/m3', formula: 'x * {metadata:depth} * 0.1' } },
+      );
+
+      const calc = jest.spyOn(GdalCLI, 'calc');
+      try {
+        await processRasterLoad(getJob(dataset.slug));
+        expect(calc).not.toHaveBeenCalled();
+      } finally {
+        calc.mockRestore();
+      }
+
+      const dataSource = await getDataSource();
+      const converted = (await dataSource.getRepository(FileEntity).findOneByOrFail({ id: file.id })).file_path;
+      const tiff = await fromFile(path.join(storageDir, converted));
+      const image = await tiff.getImage(0);
+      const [band1] = (await image.readRasters({ samples: [0] })) as unknown as ArrayLike<number>[];
+      // geotiff.js returns nodata pixels as they are stored. The scale path leaves the declared nodata
+      // value as it was, so it would outrank the converted values (max 38.5) unless left out.
+      const noData = image.getGDALNoData();
+      expect(noData).not.toBeNull();
+      const valid = Array.from(band1!).filter(v => v !== noData);
+      // Source max is 77
+      expect(Math.max(...valid)).toBeCloseTo(77 * 0.5, 3);
+    });
+
+    it.each([
+      ['a procedure field the band has no Procedure for', 'x * {procedure:extraction_ratio}', 'extraction_ratio', 0, 5],
+      ['a depth the band does not have', 'x / {metadata:depth}', 'depth', null, null],
+      ['an area, which a raster band never has', 'x / {metadata:area}', 'area', 0, 5],
+    ])('RL_UNIT_NOT_CONVERTIBLE for %s, before any conversion', async (_, formula, reason, minDepth, maxDepth) => {
+      useScratchStorage(MULTIBAND_FILE);
+      const { dataset, file } = await setUpRasterLoad(
+        uniqueName(`formula-${reason}`),
+        (slug, conversionSlug) => ({ '1': { property_id: slug, conversion_id: conversionSlug, min_depth: minDepth, max_depth: maxDepth } }),
+        { bandCount: 1, fileName: MULTIBAND_FILE, unitConversion: { originalUnit: 'mg/L', formula } },
+      );
+
+      const calc = jest.spyOn(GdalCLI, 'calc');
+      try {
+        await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({
+          name: 'JobError',
+          code: 'RL_UNIT_NOT_CONVERTIBLE',
+          params: expect.objectContaining({ reason }),
+        });
+        expect(calc).not.toHaveBeenCalled();
+      } finally {
+        calc.mockRestore();
+      }
       expect(await getLayers(file.id)).toHaveLength(0);
     });
 

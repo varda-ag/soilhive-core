@@ -5,6 +5,25 @@ import { getEntity, getEntities, idToSlug } from '../utils/slugs';
 import { EntityType, UnitConversionType } from '../types/data';
 import UnitConversionEntity from '../entities/UnitConversion';
 import { CACHE_TTL_REFERENCE_MS } from '../utils/query-cache';
+import { formulaReferences, parseFormula } from '../utils/conversionFormula';
+
+// By formula text. Conversions are reference data (one per row of the conversion table), so the
+// cache stays small and each formula is parsed once per process.
+const referenceValueNeeds = new Map<string, boolean>();
+
+/** Whether the formula needs a Reference value (`{soil_properties:…}`). A formula that does not parse counts as needing one, so it is never offered. */
+const needsReferenceValues = (formula: string): boolean => {
+  let needs = referenceValueNeeds.get(formula);
+  if (needs === undefined) {
+    try {
+      needs = formulaReferences(parseFormula(formula)).soilProperties.length > 0;
+    } catch {
+      needs = true;
+    }
+    referenceValueNeeds.set(formula, needs);
+  }
+  return needs;
+};
 
 export default class SoilPropertyService {
   getSoilProperties = async (requestData: RequestData): Promise<SoilPropertyEntity[]> => {
@@ -24,7 +43,7 @@ export default class SoilPropertyService {
    *
    * @param requestData Mandatory request information
    * @param input Single soil property or array. Note: when using an array, all properties must be included in the input (i.e., no missing parent properties).
-   * @param includeConditionalConversions Boolean. Include 'CONDITIONAL' type unit conversions (pedotransfer functions). Note: Not supported yet, excluded by default.
+   * @param includeConditionalConversions Boolean. Include every 'CONDITIONAL' unit conversion. By default only those that need no Reference value (pedotransfer functions such as `x / {soil_properties:BulDfine}`) are included.
    * @returns Replaces soil property IDs and category IDs with slugs and transforms SoilPropertyEntity into SoilProperty
    */
   idsToSlugs = async (
@@ -73,7 +92,11 @@ export default class SoilPropertyService {
       uc => !([UnitConversionType.COMPLEX, UnitConversionType.CONDITIONAL].includes(uc.type) && !uc.conversion_formula?.trim()),
     );
     if (!includeConditionalConversions) {
-      filtered_unit_conversions = filtered_unit_conversions.filter(uc => uc.type !== UnitConversionType.CONDITIONAL);
+      // Depth, area and the extraction ratio are filled from the File and its Procedure; Reference
+      // values (`{soil_properties:…}`) are not available yet, so those conversions stay hidden.
+      filtered_unit_conversions = filtered_unit_conversions.filter(
+        uc => uc.type !== UnitConversionType.CONDITIONAL || !needsReferenceValues(uc.conversion_formula!),
+      );
     }
     for (const uc of filtered_unit_conversions) {
       original_units_of_measurement[uc.slug] = uc.original_unit_of_measurement;

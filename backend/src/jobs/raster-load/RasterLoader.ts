@@ -458,6 +458,10 @@ const normalizeFiles = async (
         standardUnit: bandMapping.standardUnit,
         originalUnit: bandMapping.originalUnit,
         conversionFormula: bandMapping.conversionFormula,
+        minDepth: bandMapping.minDepth,
+        maxDepth: bandMapping.maxDepth,
+        extractionRatio: bandMapping.extractionRatio,
+        extractionRatioName: bandMapping.extractionRatioName,
         isCategorical: bandMapping.isCategorical,
       })),
       onProgress: async (percentage, description) => {

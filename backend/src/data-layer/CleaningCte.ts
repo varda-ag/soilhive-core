@@ -130,6 +130,22 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
 
   const isPercentUnit = (u: string | null | undefined) => !!u && ['%', '%v', '%w'].includes(u);
 
+  // `{metadata:depth}`: the Layer's thickness in cm, from the cleaned depths. NULL when either is
+  // missing or the interval is not valid (that row is deleted as invalid_depth_interval anyway).
+  const layerThickness = `(CASE
+      WHEN (${cleanDepth(maxDepthRaw)}) > (${cleanDepth(minDepthRaw)})
+      THEN ((${cleanDepth(maxDepthRaw)}) - (${cleanDepth(minDepthRaw)}))::numeric
+    END)`;
+  // `{metadata:area}`: a polygon's area in m², measured on the sphere. NULL for points, and for a
+  // polygon outside lon/lat bounds, whose cast to geography would raise (that row is deleted as
+  // invalid_coordinates anyway).
+  const polygonArea = `(CASE
+      WHEN ST_GeometryType(raw.geometry) IN ('ST_Polygon', 'ST_MultiPolygon')
+       AND ST_XMin(raw.geometry) >= -180 AND ST_XMax(raw.geometry) <= 180
+       AND ST_YMin(raw.geometry) >= -90 AND ST_YMax(raw.geometry) <= 90
+      THEN ST_Area(raw.geometry::geography)::numeric
+    END)`;
+
   for (const [prop, cfg] of props) {
     const rawText = `raw.${prop}::text`;
     const rawNum = `(raw.${prop})::numeric`;
@@ -176,12 +192,19 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
     }
 
     const formula = parseCleaningFormula(cfg.conversion_formula, cfg.conversion_type, prop);
-    // Phase 0 binds only x: a reference has no value yet, so a formula that needs one gives NULL and
-    // its cells are not convertible (such conversions are not offered for mapping anyway).
+    // The Procedure's ratio is the same for every row of the column, so it goes in as a parameter.
+    const extractionRatio = cfg.extraction_ratio != null ? `${p(cfg.extraction_ratio)}::numeric` : 'NULL::numeric';
+    // A reference with no value (no depth, a point's area, no usable ratio, and Reference values until
+    // they are sampled) binds to NULL, so the cell is not convertible.
     const bindFor =
       (x: string): FormulaBinding =>
-      input =>
-        input.kind === 'x' ? x : 'NULL::numeric';
+      input => {
+        if (input.kind === 'x') return x;
+        if (input.namespace === 'metadata' && input.name === 'depth') return layerThickness;
+        if (input.namespace === 'metadata' && input.name === 'area') return polygonArea;
+        if (input.namespace === 'procedure' && input.name === 'extraction_ratio') return extractionRatio;
+        return 'NULL::numeric';
+      };
     const converted = formula === 'unparsable' ? 'NULL::numeric' : formula ? formulaToSql(formula, bindFor(rawNum)) : rawNum;
     const isConverting = formula === 'unparsable' || (formula !== null && formulaType(formula) !== UnitConversionType.IDENTITY);
 
