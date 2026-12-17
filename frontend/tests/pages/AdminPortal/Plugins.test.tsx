@@ -635,6 +635,56 @@ describe('Plugins', () => {
     );
   });
 
+  describe('turning Login required off for an enabled plugin that did not load on this page', () => {
+    beforeEach(() => {
+      mockLoadedIds.clear();
+      mockTheme([connection(DASHBOARDS, { mustBeLoggedIn: true })]);
+    });
+
+    it('saves nothing and says why when it still does not load', async () => {
+      mockChecks({});
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(loginSwitch(DASHBOARDS)));
+
+      expect(checkRemote).toHaveBeenCalledWith(DASHBOARDS);
+      expect(savePlugins).not.toHaveBeenCalled();
+      expect(loginSwitch(DASHBOARDS)).toBeChecked();
+      expect(showNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Plugin not updated', message: ACCESS_UNKNOWN, type: 'error' }),
+      );
+    });
+
+    it('saves nothing when it loads now and is Restricted', async () => {
+      mockAccessLists = { dashboards: { restricted: true, emails: ['alice@x.com'] } };
+      mockChecks({ [DASHBOARDS]: { status: 'loaded', plugin: remote('dashboards', 'Dashboards', DASHBOARDS) } });
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(loginSwitch(DASHBOARDS)));
+
+      expect(savePlugins).not.toHaveBeenCalled();
+      expect(loginSwitch(DASHBOARDS)).toBeChecked();
+    });
+
+    it('saves it when it loads now and is open', async () => {
+      mockChecks({ [DASHBOARDS]: { status: 'loaded', plugin: remote('dashboards', 'Dashboards', DASHBOARDS) } });
+      render(<Plugins />);
+
+      await act(async () => fireEvent.click(loginSwitch(DASHBOARDS)));
+
+      expect(savePlugins).toHaveBeenCalledWith([connection(DASHBOARDS)]);
+    });
+  });
+
+  it('turns Login required off for a disabled plugin without loading it, as enabling checks it', async () => {
+    render(<Plugins />);
+
+    await act(async () => fireEvent.click(loginSwitch(ZONES)));
+
+    expect(checkRemote).not.toHaveBeenCalled();
+    expect(savePlugins).toHaveBeenCalledWith([connection(DASHBOARDS), connection(ZONES, { enabled: false })]);
+  });
+
   describe('removing a plugin', () => {
     it('asks first, naming its URL, then saves the list without it', async () => {
       render(<Plugins />);

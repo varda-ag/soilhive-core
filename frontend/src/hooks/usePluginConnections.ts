@@ -189,10 +189,13 @@ export function usePluginConnections() {
           }
           if (checked.restricted) changes = { ...changes, mustBeLoggedIn: true };
         }
-        // Login stays required while the Plugin is Restricted
-        const pluginId = getLoadedPlugin(url)?.pluginId;
-        if (field === 'mustBeLoggedIn' && !value && pluginId) {
-          const restricted = await readRestricted(pluginId);
+        // Login stays required while the Plugin is Restricted, which needs its id: an enabled one not loaded in this
+        // tab is loaded now, as it runs on every page load anyway. A disabled one is checked when it is enabled.
+        if (field === 'mustBeLoggedIn' && !value) {
+          const enabled = stored.some(connection => connection.url === url && connection.enabled);
+          if (enabled && !getLoadedPlugin(url)) await checkRemote(url).catch(() => undefined);
+          const pluginId = getLoadedPlugin(url)?.pluginId;
+          const restricted = pluginId ? await readRestricted(pluginId) : enabled ? null : false;
           if (restricted === null) {
             showNotification({
               id: `pluginNotUpdated-${url}`,
