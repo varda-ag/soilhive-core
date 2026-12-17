@@ -7,6 +7,41 @@
     max-width: 60%;
   }
 
+  > .DescriptionField {
+    position: relative;
+    container-type: inline-size;
+
+    // Styled as the mappings' hint, at the right end of the label's row: TextArea draws the label and has no room for it.
+    // Taller than that 21px row, it ends where the row ends, as far from the box as the label is.
+    > .Hint {
+      position: absolute;
+      top: 1.3125rem;
+      right: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.25rem;
+      background-color: var(--color-bg-admin);
+      font-size: var(--font-size-sm);
+      transform: translateY(-100%);
+
+      > svg {
+        flex-shrink: 0;
+      }
+    }
+
+    // Too narrow for the hint beside the label (the field is about 36rem in a 1024px window with the menu open): it goes under the box
+    @container (max-width: 37rem) {
+      > .Hint {
+        position: static;
+        width: fit-content;
+        margin: 0.5rem 0 0 auto;
+        transform: none;
+      }
+    }
+  }
+
   // Matches TextInput (small): only the border width changes, so its focus and error colours still apply
   .DescriptionTextArea {
     border-width: 0.125rem;

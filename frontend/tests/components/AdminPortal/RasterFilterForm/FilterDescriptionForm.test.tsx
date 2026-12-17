@@ -27,6 +27,15 @@ describe('FilterDescriptionForm', () => {
     expect(screen.getAllByTestId('sh-ui-label')).toHaveLength(2);
   });
 
+  it('explains, beside the description, that bold tags work in it', () => {
+    renderForm();
+
+    const hint = screen.getByText('Text between <b></b> or <strong></strong> tags shows in bold');
+
+    expect(hint.parentElement).toContainElement(descriptionInput());
+    expect(hint.parentElement).toHaveTextContent(/^Description\*/);
+  });
+
   it('renders the placeholders', () => {
     renderForm();
 
