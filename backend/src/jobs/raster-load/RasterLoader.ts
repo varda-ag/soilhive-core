@@ -10,14 +10,15 @@ import { RasterFileMetadata } from '../../interfaces/File';
 import DataMappingService from '../../services/DataMappingService';
 import DatasetFileMappingService from '../../services/DatasetFileMappingService';
 import DatasetService from '../../services/DatasetService';
-import { EntityType, IngestionStatus } from '../../types/data';
+import { EntityType, GISDataType, IngestionStatus } from '../../types/data';
 import { getEntityManager } from '../../utils/data-source';
 import { getEntity } from '../../utils/slugs';
 import { ErrorResponse, getErrorMessage } from '../../utils/error';
 import { log } from '../../utils/logger';
 import { JobError } from '../../errors/JobError';
 import ErrorService from '../../services/ErrorService';
-import { checkFileFormat, ingestRaster } from '../../services/RasterIngestService';
+import { checkFileFormat, ingestRaster, type BandReferenceReport } from '../../services/RasterIngestService';
+import { CellDeleteReason, CellModifyReason, type CleaningReport } from '../../interfaces/CleaningReport';
 import FileService from '../../services/FileService';
 import { updateRasterDatasetMetadata } from './UpdateDatasetMetadata';
 import { StagedLayerAssets, syncRasterLayerAssets } from './LoadLayerAssets';
@@ -111,7 +112,7 @@ export async function processRasterLoad(job: Job<RasterLoadJob>): Promise<void> 
     // a unit conversion it would redo it wrongly, since a second pass rescales already-scaled
     // pixels. The loader is therefore the only place a file is normalized; ingestRaster reads
     // whatever files.file_path points at by then.
-    const anyConverted = await normalizeFiles(ingestPlans, reportProgress);
+    const { anyConverted, cleaningReports } = await normalizeFiles(ingestPlans, reportProgress);
     const bandFloor = anyConverted ? CONVERSION_PROGRESS_CEILING : 0;
 
     const ingestBands = ingestPlans.flatMap(plan => plan.bands);
@@ -171,6 +172,7 @@ export async function processRasterLoad(job: Job<RasterLoadJob>): Promise<void> 
     await recordWideFileBboxes(entityManager, dataset.id, new Set(ingestPlans.map(plan => plan.file.id)));
     const updatedBy = data.created_by ? getSubject(requestData) : null;
     await updateRasterDatasetMetadata(entityManager, dataset.id, statusAfterLoad(previousStatus), updatedBy);
+    await saveCleaningReports(entityManager, dataset.id, cleaningReports);
     // Removing layers from a PUBLISHED Dataset changes the data its readers get
     if (previousStatus === IngestionStatus.PUBLISHED && removedLayers > 0) {
       await entityManager.query(`UPDATE datasets SET data_updated_at = now() WHERE id = $1`, [dataset.id]);
@@ -437,7 +439,8 @@ const bandPercentage = (bandsProcessed: number, totalBands: number, floor: numbe
 /**
  * Normalizes every distinct file whose format deviates from what a raster layer requires, and
  * reports it across 0..CONVERSION_PROGRESS_CEILING. Returns whether anything was converted, which
- * decides where band progress starts.
+ * decides where band progress starts, and by File slug the Cleaning Report of each file that had
+ * bands converted with Reference values.
  *
  * All of a file's mapped bands are passed together because scaling is applied to the file as a
  * whole: converting one band at a time would rewrite the file once per band, and a factor list
@@ -446,11 +449,12 @@ const bandPercentage = (bandsProcessed: number, totalBands: number, floor: numbe
 const normalizeFiles = async (
   candidates: FilePlan[],
   reportProgress: (percentage: number, description: string) => Promise<void>,
-): Promise<boolean> => {
+): Promise<{ anyConverted: boolean; cleaningReports: Record<string, CleaningReport> }> => {
   let anyConverted = false;
+  const cleaningReports: Record<string, CleaningReport> = {};
 
   for (const [index, { file, bands }] of candidates.entries()) {
-    const { converted } = await checkFileFormat({
+    const { converted, referenceReports } = await checkFileFormat({
       fileId: file.id,
       bands: bands.map(({ bandMapping }) => ({
         band: bandMapping.band,
@@ -462,6 +466,8 @@ const normalizeFiles = async (
         maxDepth: bandMapping.maxDepth,
         extractionRatio: bandMapping.extractionRatio,
         extractionRatioName: bandMapping.extractionRatioName,
+        referencePeriodStart: bandMapping.referencePeriodStart,
+        referencePeriodStop: bandMapping.referencePeriodStop,
         isCategorical: bandMapping.isCategorical,
       })),
       onProgress: async (percentage, description) => {
@@ -471,9 +477,70 @@ const normalizeFiles = async (
       },
     });
     anyConverted = anyConverted || converted;
+    if (referenceReports.length > 0) {
+      cleaningReports[file.slug] = rasterCleaningReport(referenceReports);
+    }
   }
 
-  return anyConverted;
+  return { anyConverted, cleaningReports };
+};
+
+/**
+ * The Cleaning Report of a raster File whose bands were converted with Reference values (docs/adr/0093),
+ * in the shape a vector File's takes, with a Band (`band 2`) where a vector File has a column. For each
+ * such band: its converted pixels, with the map each Reference value came from, and the pixels that lost
+ * their value because a chosen map had none there or the formula gave no result. Every count is an
+ * estimate (see BandReferenceReport).
+ */
+export const rasterCleaningReport = (reports: BandReferenceReport[]): CleaningReport => {
+  const bandName = (band: number) => `band ${band}`;
+  const lost = (report: BandReferenceReport) => Math.max(0, report.validBefore - report.validAfter);
+  return {
+    summary: {
+      values_modified: reports.reduce((sum, report) => sum + report.validAfter, 0),
+      rows_deleted: 0,
+      cells_deleted: reports.reduce((sum, report) => sum + lost(report), 0),
+    },
+    gis_datatype: GISDataType.RASTER,
+    modifications: reports.map(report => ({
+      reason: CellModifyReason.UNIT_CONVERTED,
+      count: report.validAfter,
+      property: bandName(report.band),
+      estimate: true,
+      references: report.references.map(({ property, candidate }) => ({
+        property,
+        source: { raster_layer_id: candidate.rasterLayerId, dataset: candidate.datasetSlug, dataset_name: candidate.datasetName },
+        count: report.validAfter,
+      })),
+    })),
+    row_deletions: [],
+    cell_deletions: reports
+      .filter(report => lost(report) > 0)
+      .map(report => ({ reason: CellDeleteReason.NOT_CONVERTIBLE, count: lost(report), property: bandName(report.band), estimate: true })),
+  };
+};
+
+/**
+ * Adds the Cleaning Reports of this load's raster Files to the Dataset's processing_steps, by File slug,
+ * as a Bulk Load does for vector Files; a version publish merges them the same way.
+ */
+const saveCleaningReports = async (
+  entityManager: EntityManager,
+  datasetId: string,
+  reports: Record<string, CleaningReport>,
+): Promise<void> => {
+  if (Object.keys(reports).length === 0) return;
+  await entityManager.query(
+    `UPDATE datasets
+     SET processing_steps = jsonb_set(
+           COALESCE(processing_steps, '{}'::jsonb),
+           '{cleaning_steps}',
+           COALESCE(processing_steps->'cleaning_steps', '{}'::jsonb) || $2::jsonb
+         ),
+         updated_at = now()
+     WHERE id = $1`,
+    [datasetId, JSON.stringify(reports)],
+  );
 };
 
 /**

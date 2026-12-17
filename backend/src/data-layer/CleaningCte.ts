@@ -274,7 +274,7 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
       THEN ST_Area(raw.geometry::geography)::numeric
     END)`;
 
-  // Reference values (docs/adr/0092). Each needed one is the cleaned value of the File's own column
+  // Reference values (docs/adr/0093). Each needed one is the cleaned value of the File's own column
   // for that property when it has one that passes the cell rules, else the value sampled from a map
   // by file-to-db (the reference table), else NULL. Worked out once per row in `reference_values`,
   // before `cell_cleaned` converts the columns that use them. Indexed by position in `codes`, as a

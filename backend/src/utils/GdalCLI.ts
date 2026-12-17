@@ -190,9 +190,10 @@ export class GdalCLI {
   }
 
   /**
-   * Writes one band computed by `gdal_calc.py` from one band of `filePath`, read as `A`. `calc` is a
+   * Writes one band computed by `gdal_calc.py` from one band of `filePath`, read as `A`, and from the
+   * `inputs` after it, read as `B`, `C` and so on (each the same size as `filePath`). `calc` is a
    * numpy expression (see utils/conversionFormula numpyCalcExpression). gdal_calc writes `noData`
-   * wherever `A` is no data, provided the input declares a no-data value.
+   * wherever any input is no data, for the inputs that declare a no-data value.
    */
   static async calc(
     filePath: string,
@@ -203,12 +204,26 @@ export class GdalCLI {
       noData,
       type = 'Float32',
       creationOptions = [],
-    }: { band: number; calc: string; noData: number; type?: string; creationOptions?: string[] },
+      inputs = [],
+    }: {
+      band: number;
+      calc: string;
+      noData: number;
+      type?: string;
+      creationOptions?: string[];
+      inputs?: Array<{ path: string; band: number }>;
+    },
   ): Promise<void> {
+    if (inputs.length > 25) throw new Error(`gdal_calc takes at most 26 inputs, got ${inputs.length + 1}`);
+    const inputArgs = inputs.flatMap(({ path, band: inputBand }, index) => {
+      const letter = GdalCLI.calcInputLetter(index + 1);
+      return [`-${letter}`, path, `--${letter}_band=${inputBand}`];
+    });
     await GdalCLI.run('gdal_calc.py', [
       '-A',
       filePath,
       `--A_band=${band}`,
+      ...inputArgs,
       `--calc=${calc}`,
       `--type=${type}`,
       `--NoDataValue=${noData}`,
@@ -217,6 +232,10 @@ export class GdalCLI {
       '--overwrite',
       '--quiet',
     ]);
+  }
+
+  static calcInputLetter(index: number): string {
+    return String.fromCharCode('A'.charCodeAt(0) + index);
   }
 
   /** Builds a VRT; with `-separate`, each source becomes one band, in the order given. */

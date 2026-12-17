@@ -84,10 +84,13 @@ export function linearFactor(tree: FormulaNode): number | null {
 }
 
 /**
- * The formula with each reference replaced by the number `value` gives for it, and every part that
- * no longer depends on `x` worked out, so `x / ({metadata:depth} * 10)` with a depth of 5 becomes
- * `x / 50`. Null when a reference has no value, or a part works out to nothing (`x / (depth - 5)`
- * with a depth of 5): every value would then be undefined.
+ * The formula with each `metadata` and `procedure` reference replaced by the number `value` gives
+ * for it, and every part that no longer depends on `x` worked out, so `x / ({metadata:depth} * 10)`
+ * with a depth of 5 becomes `x / 50`. Null when a reference has no value, or a part works out to
+ * nothing (`x / (depth - 5)` with a depth of 5): every value would then be undefined.
+ *
+ * A soil property Reference value (`{soil_properties:…}`) differs from one value to the next, like `x`, so it is
+ * kept as it is, and so is every part that depends on it: `value` is never asked for one.
  */
 export function bindConstants(tree: FormulaNode, value: (ref: Extract<FormulaNode, { kind: 'ref' }>) => number | null): FormulaNode | null {
   let undefinedPart = false;
@@ -95,6 +98,8 @@ export function bindConstants(tree: FormulaNode, value: (ref: Extract<FormulaNod
     switch (node.kind) {
       case 'x':
         return true;
+      case 'ref':
+        return node.namespace === 'soil_properties';
       case 'neg':
       case 'call':
         return hasX(node.arg);

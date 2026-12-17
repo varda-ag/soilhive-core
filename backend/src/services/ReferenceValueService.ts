@@ -31,7 +31,7 @@ import { standardDepthRangeOf } from '../utils/standardDepthRange';
 import { getRawTableName } from '../utils/utils';
 
 /**
- * Sampling Reference values from public maps for a vector File (docs/adr/0092), run by file-to-db
+ * Sampling Reference values from public maps for a vector File (docs/adr/0093), run by file-to-db
  * once the File's raw table is built. What is sampled is written to the File's reference table,
  * which the cleaning query reads: no map is read while a request waits.
  */

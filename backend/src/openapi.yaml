@@ -5881,7 +5881,12 @@ components:
           type: number
         property:
           type: string
-          description: The column, for unit_converted, which is counted per column. Absent for the other reasons.
+          description: >
+            The column, for unit_converted, which is counted per column. Absent for the other reasons.
+            For a raster File, the Band (`band 2`).
+        estimate:
+          type: boolean
+          description: True when the count is an estimate (as for a raster File).
         references:
           type: array
           description: >
@@ -5939,6 +5944,10 @@ components:
         property:
           type: string
           nullable: true
+          description: The column; for a raster File, the Band (`band 2`).
+        estimate:
+          type: boolean
+          description: True when the count is an estimate, as for a raster File, counted from GDAL's rounded statistics.
 
     CleaningReport:
       type: object

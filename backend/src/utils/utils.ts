@@ -361,7 +361,7 @@ export const getLongTableName = (fileId: string): string => {
 };
 
 /**
- * The Reference values file-to-db sampled from maps for a File's rows (docs/adr/0092). Lives as long
+ * The Reference values file-to-db sampled from maps for a File's rows (docs/adr/0093). Lives as long
  * as the raw table: created again by every file-to-db run, dropped wherever the raw table is.
  */
 export const getReferenceTableName = (fileId: string): string => {

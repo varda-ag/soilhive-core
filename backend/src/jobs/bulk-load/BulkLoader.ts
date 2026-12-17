@@ -97,7 +97,7 @@ export async function processBulkLoad(job: Job<BulkLoadJob>): Promise<void> {
     await entityManager.query(`DROP TABLE IF EXISTS "${process.env.POSTGRES_SCHEMA}"."${rawTableName}"`);
     // And the table a long File was staged in before its pivot (docs/adr/0081)
     await entityManager.query(`DROP TABLE IF EXISTS "${process.env.POSTGRES_SCHEMA}"."${getLongTableName(file.id)}"`);
-    // And the Reference values sampled for it (docs/adr/0092)
+    // And the Reference values sampled for it (docs/adr/0093)
     await dropReferenceTable(entityManager, file.id);
     if (data.delete_source_files) {
       // Delete source files
@@ -171,7 +171,7 @@ const prepareStagedFiles = async (
 /**
  * Refuses a File whose sampled Reference values came from a map that may no longer supply them: one
  * deleted, or whose Dataset was unpublished, made private or deleted after the File was staged
- * (docs/adr/0092). Run before anything is written, so a refused load writes nothing. The File goes
+ * (docs/adr/0093). Run before anything is written, so a refused load writes nothing. The File goes
  * back to PENDING, so continuing from the mapping step stages it again with the maps available now.
  */
 const assertReferenceSourcesAvailable = async (entityManager: EntityManager, file: FileEntity, config: DataCleaningConfig) => {

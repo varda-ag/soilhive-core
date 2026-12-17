@@ -665,12 +665,14 @@ export interface CleaningModification {
   count: number;
   property?: string;
   references?: ReferenceSourceCount[];
+  /** Set when the count is an estimate (a raster Band) */
+  estimate?: boolean;
 }
 
 export interface CleaningReport {
   summary: { values_modified: number; rows_deleted: number; cells_deleted: number };
   modifications: CleaningModification[];
   row_deletions: Array<{ reason: RowDeleteReason; count: number }>;
-  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string }>;
+  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string; estimate?: boolean }>;
   gis_datatype: string;
 }

@@ -3,7 +3,7 @@ import { getReferenceTableName } from '../utils/utils';
 import { referenceSourceDatasetSql } from './ReferenceLayers';
 
 /**
- * The per-File reference table (docs/adr/0092): for each row of the File's raw table and each
+ * The per-File reference table (docs/adr/0093): for each row of the File's raw table and each
  * Reference value its conversions need, the value file-to-db sampled from a map, and the Raster
  * Layer it came from. A row no map has a value for is simply absent. The cleaning query reads it;
  * nothing is sampled while a request waits.

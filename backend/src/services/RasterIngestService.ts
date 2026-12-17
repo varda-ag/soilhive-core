@@ -5,7 +5,7 @@ import path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { streamRasterFootprints, type FootprintProgressCallback } from '../scripts/computeRasterFootprints';
-import { analyzeRasterMeta } from '../utils/raster';
+import { analyzeRasterMeta, nativeExtent, wgs84Envelope } from '../utils/raster';
 import { getDataSource, getEntityManager } from '../utils/data-source';
 import { log, timed } from '../utils/logger';
 import { multiPolygonToWkb } from '../utils/wkb';
@@ -23,8 +23,21 @@ import {
   linearFactor,
   numpyCalcExpression,
   parseFormula,
+  type FormulaInput,
   type FormulaNode,
 } from '../utils/conversionFormula';
+import { findRasterReferenceCandidates, referenceOverlapRatios, type RasterReferenceCandidate } from '../data-layer/ReferenceLayers';
+import { standardDepthRangeOf } from '../utils/standardDepthRange';
+import { WGS84 } from '../data-layer/RasterPixels';
+import { periodSpan, type DateSpan } from './ReferenceValueService';
+import {
+  chooseRasterReference,
+  maskedValidPixels,
+  validPixelCount,
+  type BandGrid,
+  type ChosenReference,
+  type OverlapRatios,
+} from './RasterReferenceService';
 
 const SUBDIVIDE_MAX_VERTICES = 1000;
 
@@ -66,6 +79,37 @@ interface FormatDeviations {
    * needs one. When set, every converted band — formula or factor — is computed by gdal_calc.
    */
   unitFormulas: (FormulaNode | null)[] | null;
+  /**
+   * For each band whose formula needs Reference values, by band number, the maps it may take them
+   * from. Null when no band needs one. Set only along with unitFormulas.
+   */
+  references: Map<number, BandReferencePlan> | null;
+  /** The file's grid, which the maps are put onto; set along with references. */
+  grid: BandGrid | null;
+}
+
+/** The maps one band may take its Reference values from, found before any conversion starts. */
+interface BandReferencePlan {
+  /** By subproperty code: the candidates of that property at the band's Standard Depth Range. Never empty. */
+  candidates: Map<string, RasterReferenceCandidate[]>;
+  /** The band's reference period, which breaks ties between maps (see rankRasterReferences). */
+  period: DateSpan | null;
+  /** The error raised when no candidate of `property` has a value over the band. */
+  notConvertible: (property: string) => JobError;
+  /** How much of each of these maps' footprints lies within the file's extent (see referenceOverlapRatios). */
+  overlapRatios: (rasterLayerIds: string[]) => Promise<OverlapRatios>;
+}
+
+/**
+ * Where one band converted with Reference values took them from, and how many of its pixels had a
+ * value before and after: the pixels the chosen maps had no value for, or where the formula gave
+ * no result, lost theirs. Both counts come from GDAL's rounded statistics, so they are estimates.
+ */
+export interface BandReferenceReport {
+  band: number;
+  validBefore: number;
+  validAfter: number;
+  references: Array<{ property: string; candidate: RasterReferenceCandidate }>;
 }
 
 /** Written where a formula band's input declares no no-data value, and where its formula is undefined. */
@@ -87,6 +131,9 @@ export interface RasterBandUnit {
   extractionRatio?: number | null | undefined;
   /** The Procedure's extraction ratio term as written (`1:2.5`, `saturated paste`), to name it in errors. */
   extractionRatioName?: string | null | undefined;
+  /** The band's reference period, to choose between maps of a Reference value it needs. */
+  referencePeriodStart?: string | null | undefined;
+  referencePeriodStop?: string | null | undefined;
   /**
    * Whether the band's values are class codes. Required, like the depths on an ingest: defaulting
    * it would silently pick AVERAGE resampling and interpolate classes into meaningless
@@ -111,14 +158,17 @@ export interface RasterFormatCheckResult {
   /** The storage key to ingest from: the original when it conformed, else the converted file. */
   filePath: string;
   converted: boolean;
+  /** One per band converted with Reference values; empty when there was none. */
+  referenceReports: BandReferenceReport[];
 }
 
 /** Why a band's conversion cannot be applied, as the `reason` of RL_UNIT_NOT_CONVERTIBLE. */
-type NotConvertibleReason = 'formula' | 'reference_value' | 'area' | 'depth' | 'extraction_ratio';
+type NotConvertibleReason = 'formula' | 'no_reference_layer' | 'area' | 'depth' | 'extraction_ratio';
 
 const NOT_CONVERTIBLE_EXPLANATIONS: Record<NotConvertibleReason, string> = {
   formula: 'the conversion has no formula that can be applied',
-  reference_value: 'it needs values of another soil property, which a raster load cannot supply yet',
+  no_reference_layer:
+    "it needs values of another soil property, and no published public map of it at the band's depth has values over the band",
   area: 'it needs the area of each sample, which a raster band does not have',
   depth: 'it needs the layer thickness, and the band has no depth or its depth works out to nothing',
   extraction_ratio: "it needs the procedure's extraction ratio, and the band's procedure has none that can be used",
@@ -128,16 +178,17 @@ const NOT_CONVERTIBLE_EXPLANATIONS: Record<NotConvertibleReason, string> = {
  * How one band's unit conversion is applied: 'none' when the formula leaves the values as they are
  * (`x`, `x * 1`, `x / 1`), so the band is not converted at all; a single multiplier where the
  * formula is one (`x * k`, `x / k`, `x * {metadata:depth} * 0.1` once the depth is known) — the fast
- * gdal_edit.py scale path; else the formula itself, through gdal_calc.
+ * gdal_edit.py scale path; else the formula itself, through gdal_calc, with `references` the
+ * Reference values it needs, if any (read from maps, see checkFileFormat).
  *
  * The band's depth and its Procedure's extraction ratio are the same for every pixel, so they are
  * put into the formula as numbers first. `{ problem }` when the formula cannot be applied: it does
- * not parse, it needs a Reference value or an area, or the depth or ratio it needs is missing.
+ * not parse, it needs an area, or the depth or ratio it needs is missing.
  */
 function bandConversion(
   formula: string,
   bandUnit: Pick<RasterBandUnit, 'minDepth' | 'maxDepth' | 'extractionRatio'>,
-): 'none' | { factor: number } | { formula: FormulaNode } | { problem: NotConvertibleReason } {
+): 'none' | { factor: number } | { formula: FormulaNode; references: string[] } | { problem: NotConvertibleReason } {
   let tree: FormulaNode;
   try {
     tree = parseFormula(formula);
@@ -145,7 +196,6 @@ function bandConversion(
     return { problem: 'formula' };
   }
   const refs = formulaReferences(tree);
-  if (refs.soilProperties.length > 0) return { problem: 'reference_value' };
   if (refs.metadata.includes('area')) return { problem: 'area' };
 
   const { minDepth, maxDepth, extractionRatio } = bandUnit;
@@ -158,11 +208,13 @@ function bandConversion(
     : tree;
   // A part that works out to nothing for these values (a division by zero) would leave every pixel undefined
   if (!bound) return { problem: refs.procedure.length > 0 ? 'extraction_ratio' : 'depth' };
+  // A Reference value differs from pixel to pixel, so no single factor can stand for it
+  if (refs.soilProperties.length > 0) return { formula: bound, references: refs.soilProperties };
 
   const factor = linearFactor(bound);
   if (factor === 1) return 'none';
   if (factor !== null) return Number.isFinite(factor) && factor !== 0 ? { factor } : { problem: 'formula' };
-  return { formula: bound };
+  return { formula: bound, references: [] };
 }
 
 /**
@@ -198,6 +250,7 @@ export async function checkFileFormat(opts: RasterFormatCheckOptions): Promise<R
   // broadcast across every band.
   const unitFactors = new Array<number>(bandCount).fill(1);
   const unitFormulas = new Array<FormulaNode | null>(bandCount).fill(null);
+  const referenceBands: Array<{ bandUnit: RasterBandUnit; codes: string[] }> = [];
   let anyScaling = false;
   let anyFormula = false;
   for (const bandUnit of opts.bands) {
@@ -210,17 +263,7 @@ export async function checkFileFormat(opts: RasterFormatCheckOptions): Promise<R
     if (typeof conversion === 'object' && 'problem' in conversion) {
       // No formula, or one a raster cannot apply to this band; converting anyway would silently
       // produce wrong values, so this stays a hard failure, raised before any conversion starts.
-      throw new JobError('RL_UNIT_NOT_CONVERTIBLE', {
-        band,
-        file_name: file.name,
-        soil_property: bandUnit.soilPropertySlug,
-        original_unit: originalUnit,
-        standard_unit: standardUnit,
-        formula: conversionFormula?.trim() || 'none',
-        reason: conversion.problem,
-        explanation: NOT_CONVERTIBLE_EXPLANATIONS[conversion.problem],
-        ...(conversion.problem === 'extraction_ratio' && { extraction_ratio: bandUnit.extractionRatioName ?? 'none' }),
-      });
+      throw notConvertible(file.name, bandUnit, conversion.problem);
     }
     // A factor of 1 converts nothing: the band is left out of the conversion entirely, so a file
     // whose bands are all like it is not rewritten for units.
@@ -228,6 +271,7 @@ export async function checkFileFormat(opts: RasterFormatCheckOptions): Promise<R
     if ('formula' in conversion) {
       unitFormulas[band - 1] = conversion.formula;
       anyFormula = true;
+      if (conversion.references.length > 0) referenceBands.push({ bandUnit, codes: conversion.references });
     } else {
       unitFactors[band - 1] = conversion.factor;
       anyScaling = true;
@@ -235,19 +279,92 @@ export async function checkFileFormat(opts: RasterFormatCheckOptions): Promise<R
   }
 
   const convertUnits = (anyScaling || anyFormula) && !alreadyUnitConverted;
+  // Found before anything is downloaded or written, so a band no map can serve fails the load early
+  const referencePlans =
+    convertUnits && referenceBands.length > 0 ? await planReferences(em, file.name, filePath, info, referenceBands) : null;
   const deviations: FormatDeviations = {
     notCog: !isCog,
     unitFactors: convertUnits ? unitFactors : null,
     unitFormulas: convertUnits && anyFormula ? unitFormulas : null,
+    references: referencePlans?.plans ?? null,
+    grid: referencePlans?.grid ?? null,
   };
   if (!deviations.notCog && deviations.unitFactors === null) {
-    return { filePath, converted: false };
+    return { filePath, converted: false, referenceReports: [] };
   }
 
-  return {
-    filePath: await convertRasterFile(em, opts, filePath, file.name, deviations),
-    converted: true,
+  const converted = await convertRasterFile(em, opts, filePath, file.name, deviations);
+  return { filePath: converted.filePath, converted: true, referenceReports: converted.referenceReports };
+}
+
+/** RL_UNIT_NOT_CONVERTIBLE for one band: why its conversion can't be applied, in `reason` and `explanation`. */
+function notConvertible(fileName: string, bandUnit: RasterBandUnit, reason: NotConvertibleReason, referenceProperty?: string): JobError {
+  return new JobError('RL_UNIT_NOT_CONVERTIBLE', {
+    band: bandUnit.band,
+    file_name: fileName,
+    soil_property: bandUnit.soilPropertySlug,
+    original_unit: bandUnit.originalUnit ?? 'none',
+    standard_unit: bandUnit.standardUnit ?? 'none',
+    formula: bandUnit.conversionFormula?.trim() || 'none',
+    reason,
+    explanation: referenceProperty
+      ? `it needs values of ${referenceProperty}, and no published public map of ${referenceProperty} at the band's depth has values over the band`
+      : NOT_CONVERTIBLE_EXPLANATIONS[reason],
+    ...(reason === 'extraction_ratio' && { extraction_ratio: bandUnit.extractionRatioName ?? 'none' }),
+    ...(referenceProperty && { reference_property: referenceProperty }),
+  });
+}
+
+/**
+ * The maps each band whose formula needs Reference values may take them from (docs/adr/0093), and
+ * the file's grid they will be put onto. A map qualifies when findRasterReferenceCandidates finds it
+ * over the file's extent and its Standard Depth Range is the band's (a band with no depth takes
+ * only maps with no depth). Which one is used is decided during the conversion, where the pixels
+ * can be counted (see RasterReferenceService). A band with no candidate for one of its properties
+ * fails the load here.
+ */
+async function planReferences(
+  em: Awaited<ReturnType<typeof import('../utils/data-source').getEntityManager>>,
+  fileName: string,
+  filePath: string,
+  info: Awaited<ReturnType<typeof GdalCLI.gdalinfo>>,
+  referenceBands: Array<{ bandUnit: RasterBandUnit; codes: string[] }>,
+): Promise<{ plans: Map<number, BandReferencePlan>; grid: BandGrid }> {
+  const extent = nativeExtent(info);
+  const [width, height] = info.size ?? [0, 0];
+  const crs = info.coordinateSystem?.wkt;
+  if (!crs) log.warn('Raster has no CRS; reading the maps of its Reference values as EPSG:4326', { filePath });
+  const grid: BandGrid = {
+    crs: crs || WGS84,
+    extent,
+    width,
+    height,
+    // Every band of a file has the same resolution
+    resolutionM: (await analyzeRasterMeta(filePath, 1)).resolution,
   };
+
+  const codes = [...new Set(referenceBands.flatMap(({ codes }) => codes))].sort();
+  const envelope = await wgs84Envelope(info, ...extent);
+  const candidates = await findRasterReferenceCandidates(em, envelope, codes);
+  const overlapRatios = (rasterLayerIds: string[]) => referenceOverlapRatios(em, envelope, rasterLayerIds);
+
+  const plans = new Map<number, BandReferencePlan>();
+  for (const { bandUnit, codes: bandCodes } of referenceBands) {
+    const depthRange = standardDepthRangeOf(bandUnit.minDepth ?? null, bandUnit.maxDepth ?? null);
+    const byProperty = new Map<string, RasterReferenceCandidate[]>();
+    for (const code of bandCodes) {
+      const matching = candidates.filter(c => c.soilPropertyCode === code && c.depthRange === depthRange);
+      if (matching.length === 0) throw notConvertible(fileName, bandUnit, 'no_reference_layer', code);
+      byProperty.set(code, matching);
+    }
+    plans.set(bandUnit.band, {
+      candidates: byProperty,
+      period: periodSpan(bandUnit.referencePeriodStart ?? null, bandUnit.referencePeriodStop ?? null),
+      notConvertible: code => notConvertible(fileName, bandUnit, 'no_reference_layer', code),
+      overlapRatios,
+    });
+  }
+  return { plans, grid };
 }
 
 /**
@@ -264,7 +381,7 @@ async function convertRasterFile(
   filePath: string,
   fileName: string,
   deviations: FormatDeviations,
-): Promise<string> {
+): Promise<{ filePath: string; referenceReports: BandReferenceReport[] }> {
   const reasons = [
     deviations.notCog ? 'not a COG' : null,
     deviations.unitFormulas !== null
@@ -298,7 +415,9 @@ async function convertRasterFile(
     // (e.g. soil texture classes), NEAREST is used for all of them rather than averaging classes
     // in the rest into meaningless intermediate values.
     const resampling = opts.bands.some(b => b.isCategorical) ? 'NEAREST' : 'AVERAGE';
-    const producedPath = await timed('convertRaster', () => convertRaster(inputPath, outputPath, deviations, resampling, opts.onProgress));
+    const { path: producedPath, referenceReports } = await timed('convertRaster', () =>
+      convertRaster(inputPath, outputPath, deviations, resampling, opts.onProgress),
+    );
 
     // Deterministic so re-running a failed load overwrites its own output instead of piling up.
     const convertedKey = filePath.replace(/(\.tif)?$/i, '_cog.tif');
@@ -322,8 +441,10 @@ async function convertRasterFile(
     log.info('Raster normalized', { from: filePath, to: convertedKey, bands: opts.bands.map(b => b.band), reasons });
     await opts.onProgress?.(100, `Normalized '${fileName}'`);
 
-    return convertedKey;
+    return { filePath: convertedKey, referenceReports };
   } catch (error: any) {
+    // Already says what went wrong, such as a band no map has Reference values for
+    if (error instanceof JobError) throw error;
     throw new JobError('RL_CONVERSION_FAILED', { file_name: fileName, reasons: reasons.join(', ') }, error?.message);
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
@@ -375,6 +496,11 @@ function stepProgress(
  *   no-data value (its own, or FORMULA_DEFAULT_NODATA when it declares none);
  * - any other band is passed through as a one-band VRT, so its pixels are not copied.
  *
+ * A band whose formula needs Reference values first gets, for each of them, the map it reads them
+ * from (chooseRasterReference), put onto the file's grid and read by gdal_calc as B, C and so on.
+ * Where a chosen map has no value, the band gets none. Its valid pixels are counted before and
+ * after for the Cleaning Report.
+ *
  * gdalbuildvrt keeps the descriptions of the pass-through bands but not of the computed ones, which
  * are written back into the stacked VRT, so band names survive the conversion.
  */
@@ -383,8 +509,9 @@ async function applyUnitFormulas(
   tmpPrefix: string,
   unitFactors: number[],
   unitFormulas: (FormulaNode | null)[],
+  references: { plans: Map<number, BandReferencePlan>; grid: BandGrid } | null,
   cleanup: string[],
-): Promise<string> {
+): Promise<{ path: string; referenceReports: BandReferenceReport[] }> {
   const info = await GdalCLI.gdalinfo(inPath);
   const bands = info.bands ?? [];
   if (unitFormulas.length !== bands.length || unitFactors.length !== bands.length) {
@@ -395,6 +522,7 @@ async function applyUnitFormulas(
 
   const sources: string[] = [];
   const computedDescriptions = new Map<number, string>();
+  const referenceReports: BandReferenceReport[] = [];
   for (let index = 0; index < bands.length; index++) {
     const band = index + 1;
     const formula: FormulaNode | null =
@@ -404,14 +532,34 @@ async function applyUnitFormulas(
     if (formula) {
       const noData = bands[index]?.noDataValue ?? FORMULA_DEFAULT_NODATA;
       const bandPath = `${tmpPrefix}_band${band}.tif`;
+      const plan = references?.plans.get(band);
+      const chosen = plan && references ? await chooseReferences(inPath, band, plan, references.grid, tmpPrefix, cleanup) : [];
+      const letters = new Map(chosen.map(({ property }, i) => [property, GdalCLI.calcInputLetter(i + 1)]));
+      const bind = (input: FormulaInput): string => {
+        const letter = input.kind === 'x' ? 'A' : input.namespace === 'soil_properties' ? letters.get(input.name) : undefined;
+        if (!letter) throw new Error(`no input for ${input.kind === 'ref' ? `{${input.namespace}:${input.name}}` : 'x'} in band ${band}`);
+        return `${letter}.astype(numpy.float64)`;
+      };
+      const validBefore =
+        plan && references ? await maskedValidPixels(inPath, band, [], references.grid, `${tmpPrefix}_band${band}_mask.tif`) : 0;
+
+      cleanup.push(bandPath);
       await GdalCLI.calc(inPath, bandPath, {
         band,
-        calc: numpyCalcExpression(formula, () => 'A.astype(numpy.float64)', noData),
+        calc: numpyCalcExpression(formula, bind, noData),
         noData,
         creationOptions: ['TILED=YES', 'COMPRESS=ZSTD', 'BIGTIFF=IF_SAFER'],
+        inputs: chosen.map(({ path }) => ({ path, band: 1 })),
       });
-      cleanup.push(bandPath);
       sources.push(bandPath);
+      if (plan && references) {
+        referenceReports.push({
+          band,
+          validBefore,
+          validAfter: await validPixelCount(bandPath, references.grid.width, references.grid.height),
+          references: chosen.map(({ property, candidate }) => ({ property, candidate })),
+        });
+      }
       const description = bands[index]?.description;
       if (description) computedDescriptions.set(band, description);
     } else {
@@ -428,7 +576,36 @@ async function applyUnitFormulas(
   if (computedDescriptions.size > 0) {
     await writeBandDescriptions(stackedPath, computedDescriptions);
   }
-  return stackedPath;
+  return { path: stackedPath, referenceReports };
+}
+
+/** For each Reference value a band needs, the map it reads it from; fails the load when one has none. */
+async function chooseReferences(
+  inPath: string,
+  band: number,
+  plan: BandReferencePlan,
+  grid: BandGrid,
+  tmpPrefix: string,
+  cleanup: string[],
+): Promise<ChosenReference[]> {
+  const chosen: ChosenReference[] = [];
+  for (const [property, candidates] of plan.candidates) {
+    const choice = await chooseRasterReference(
+      inPath,
+      band,
+      property,
+      candidates,
+      plan.period,
+      grid,
+      plan.overlapRatios,
+      tmpPrefix,
+      cleanup,
+    );
+    if (!choice) throw plan.notConvertible(property);
+    log.info('Reference value map chosen', { band, property, raster_layer_id: choice.candidate.rasterLayerId });
+    chosen.push(choice);
+  }
+  return chosen;
 }
 
 const escapeXml = (text: string): string =>
@@ -451,15 +628,24 @@ async function convertRaster(
   deviations: FormatDeviations,
   resampling: 'NEAREST' | 'AVERAGE',
   onProgress?: RasterConversionProgressCallback | undefined,
-): Promise<string> {
+): Promise<{ path: string; referenceReports: BandReferenceReport[] }> {
   const tmpPrefix = outPath.replace(/\.tif$/i, '');
   const cleanup: string[] = [];
 
   try {
     let translateSrc = inPath;
+    let referenceReports: BandReferenceReport[] = [];
     const unscaleArgs: string[] = [];
     if (deviations.unitFormulas && deviations.unitFactors) {
-      translateSrc = await applyUnitFormulas(inPath, tmpPrefix, deviations.unitFactors, deviations.unitFormulas, cleanup);
+      const references = deviations.references && deviations.grid ? { plans: deviations.references, grid: deviations.grid } : null;
+      ({ path: translateSrc, referenceReports } = await applyUnitFormulas(
+        inPath,
+        tmpPrefix,
+        deviations.unitFactors,
+        deviations.unitFormulas,
+        references,
+        cleanup,
+      ));
     } else if (deviations.unitFactors) {
       // gdal_edit.py broadcasts a lone -scale across every band, so a factor list shorter than the
       // band count would silently rescale bands nobody asked about — wrong pixel values rather than
@@ -515,7 +701,7 @@ async function convertRaster(
       stepProgress(onProgress, 20, 85, 'Converting to Cloud Optimized GeoTIFF...'),
     );
 
-    return outPath;
+    return { path: outPath, referenceReports };
   } finally {
     await Promise.all(cleanup.map(f => fs.rm(f, { force: true }).catch(() => {})));
   }

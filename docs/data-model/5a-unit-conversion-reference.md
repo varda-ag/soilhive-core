@@ -42,7 +42,15 @@ The conversion needs more than the measured value. The platform fills in what it
 
 When something the formula needs has no value, the cell is discarded as *Could not be converted to the standard unit*. The preview summary says, for each converted column, how many values took their Reference value from your file and how many from each map.
 
-> **Current limitation:** raster files can use depth and the extraction ratio, but not area or Reference values yet. A raster band whose conversion needs one fails to load with a message that says which.
+**In a raster file**, a band takes each Reference value from **one** public map, chosen for the whole band:
+
+1. Only maps of that property whose depth range is the band's, and that have a value over at least part of the band, are considered.
+2. A map that has values for less than 95% as many of the band's pixels as the best map is dropped, so a finer map never wins by leaving more of the band empty.
+3. Of the rest: the finest resolution; then the map that lies most within the band's extent (a national map over a national band beats a global one); then the one whose period is closest to the band's (the latest when the band has none); then the oldest.
+
+Where the chosen map has no value, the pixel becomes no data: no second map fills it. The load records, for the file, how many pixels were converted, which map each Reference value came from, and about how many pixels lost their value. If no map is found for the band, the load fails with a message that names the property.
+
+> **Current limitation:** raster files can't use area (`{metadata:area}`): a raster band whose conversion needs it fails to load.
 
 ### Writing a formula
 
@@ -87,7 +95,7 @@ Every name you can use:
 
 | Reference | Value | Unit | Has no value when |
 |---|---|---|---|
-| `{soil_properties:<code>}`, e.g. `{soil_properties:BulDfine}` | that soil property at the row's location and depth | the **standard unit** of that property (BulDfine: g/cm³; CECpot and ECEC: cmolc/kg; cfvo: %v) | neither the file nor a map has a value for the row |
+| `{soil_properties:<code>}`, e.g. `{soil_properties:BulDfine}` | that soil property at the row's location and depth | the **standard unit** of that property (BulDfine: g/cm³; CECpot and ECEC: cmolc/kg; cfvo: %v) | neither the file nor a map has a value for the row. Raster files: the map chosen for the band has no value at the pixel |
 | `{metadata:depth}` | the layer's thickness: lower depth minus upper depth | cm | a depth is missing, or the lower depth is not below the upper one |
 | `{metadata:area}` | the polygon's area, measured on the sphere | m² | the row is a point. Raster files: always, for now |
 | `{procedure:extraction_ratio}` | the soil-to-solution ratio of the extraction | L of solution per kg of soil | the column has no methodology, or its ratio is not usable (see below) |
@@ -123,7 +131,7 @@ In a vector file, a formula never stops the file from loading. When it can't giv
 - it raises a negative number to a fractional power (`(-8)^0.5`);
 - the result is too large to hold (`exp(1000)`).
 
-In a raster file, such a pixel becomes no data. But a reference with no value for the whole band (no depth, no usable extraction ratio, or an area or Reference value, which rasters can't use yet) fails the band's load before anything is converted.
+In a raster file, such a pixel becomes no data. But a reference with no value for the whole band (no depth, no usable extraction ratio, an area, which rasters can't use yet, or a Reference value no map has for the band) fails the band's load before anything is converted.
 
 The other checks (negative, zero, out of range) look at the converted value, in the standard unit. So a value that is negative in its original unit is kept when its conversion is positive: a `log10` value of `-2` becomes `10^-2 * 0.041667`.
 

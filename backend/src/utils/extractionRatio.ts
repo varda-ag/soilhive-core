@@ -1,6 +1,6 @@
 /**
  * The soil-to-solution ratio of a Procedure as litres of solution per kg of soil, the value
- * `{procedure:extraction_ratio}` stands for in a unit conversion formula (docs/adr/0092).
+ * `{procedure:extraction_ratio}` stands for in a unit conversion formula (docs/adr/0093).
  *
  * `ratioName` is the `extraction_ratio` vocabulary term, written `1:<n>` (soil first): `1:2.5`
  * gives 2.5. Anything else is not usable and gives null: `saturated paste` has no fixed ratio, and

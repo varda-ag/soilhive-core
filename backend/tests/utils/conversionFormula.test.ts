@@ -138,6 +138,12 @@ describe('conversionFormula', () => {
       expect(evaluateFormula(bound, () => 1)).toBe(20);
     });
 
+    it('keeps Reference values, and the parts that depend on them, as they are', () => {
+      const bound = bind('x / ({soil_properties:BulDfine} * {metadata:depth})', { 'metadata:depth': 5 })!;
+      expect(formulaReferences(bound)).toEqual({ soilProperties: ['BulDfine'], metadata: [], procedure: [] });
+      expect(evaluateFormula(bound, input => (input.kind === 'x' ? 10 : 2))).toBe(1);
+    });
+
     it('gives null when a reference has no value or a part is undefined', () => {
       expect(bind('x / {metadata:depth}', {})).toBeNull();
       expect(bind('x / ({metadata:depth} - 5)', { 'metadata:depth': 5 })).toBeNull();

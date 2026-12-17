@@ -42,7 +42,7 @@ export interface LongFormatStats {
 }
 
 /**
- * How many converted values of one column took a Reference value from one source (docs/adr/0092).
+ * How many converted values of one column took a Reference value from one source (docs/adr/0093).
  * A column whose conversion uses several Reference values has one set of counts per value, each
  * summing to the column's converted count.
  */
@@ -65,6 +65,8 @@ export interface CleaningModification {
   property?: string;
   /** For unit_converted, when the column's conversion used Reference values: where they came from. */
   references?: ReferenceSourceCount[];
+  /** Set when the count is an estimate, as for a raster Band, counted from GDAL's rounded statistics. */
+  estimate?: boolean;
 }
 
 export interface CleaningReport {
@@ -72,6 +74,7 @@ export interface CleaningReport {
   gis_datatype: GISDataType | null;
   modifications: CleaningModification[];
   row_deletions: Array<{ reason: RowDeleteReason; count: number }>;
-  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string }>;
+  /** For a raster File, `property` names the Band (`band 2`) and every count is an estimate. */
+  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string; estimate?: boolean }>;
   long_format?: LongFormatStats; // Only for a long File
 }
