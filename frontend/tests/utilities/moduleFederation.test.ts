@@ -364,7 +364,7 @@ describe('checkRemote', () => {
 
 describe('getLoadedPlugin', () => {
   const toConfig = (url: string): Plugin => ({ url, enabled: true, mustBeLoggedIn: false });
-  const flags = { hasMapInfoCard: false, requiresAuth: false };
+  const flags = { hasMapInfoCard: false, requiresAuth: false, checksAccess: false };
   const firstRecord = { pluginId: 'single', name: 'single', type: PluginType.SINGLE_PAGE, ...flags };
   const tabRecord = { pluginId: 'tab', name: 'tab', type: PluginType.NEW_TAB, ...flags };
 
@@ -402,7 +402,7 @@ describe('getLoadedPlugin', () => {
   });
 
   it("keeps the module's own flags, as booleans", async () => {
-    loadRemote.mockResolvedValue({ ...flaggedPage, requiresAuth: 'yes' });
+    loadRemote.mockResolvedValue({ ...flaggedPage, requiresAuth: true, checksAccess: 'yes' });
 
     await checkRemote('https://record-flags.example/mf-manifest.json');
 
@@ -410,6 +410,7 @@ describe('getLoadedPlugin', () => {
       ...firstRecord,
       hasMapInfoCard: true,
       requiresAuth: true,
+      checksAccess: true,
     });
   });
 });

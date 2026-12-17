@@ -166,6 +166,34 @@ describe('getPluginToken', () => {
     });
   });
 
+  describe('after a 403, a user a Restricted plugin does not admit', () => {
+    it('fails at once, without asking the core, for 10 s', async () => {
+      httpClientMock.mockRejectedValueOnce({ status: 403, message: "You are not on this plugin's access list" });
+      await expect(getPluginToken('zones')).rejects.toMatchObject({ status: 403 });
+
+      jest.advanceTimersByTime(9_000);
+      await expect(getPluginToken('zones')).rejects.toMatchObject({ status: 403 });
+      await expect(renewPluginToken('zones', 'pt-0')).rejects.toMatchObject({ status: 403 });
+      expect(httpClientMock).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(1_000);
+      minted('pt-1');
+      expect(await getPluginToken('zones')).toBe('pt-1');
+    });
+
+    it("holds off that plugin only, and not another user's mints", async () => {
+      httpClientMock.mockRejectedValueOnce({ status: 403, message: "You are not on this plugin's access list" });
+      await expect(getPluginToken('zones')).rejects.toMatchObject({ status: 403 });
+
+      minted('other-1');
+      expect(await getPluginToken('other')).toBe('other-1');
+
+      getTokenMock.mockReturnValue('user-b');
+      minted('pt-b');
+      expect(await getPluginToken('zones')).toBe('pt-b');
+    });
+  });
+
   it('lets one caller stop waiting without cancelling the mint for the others', async () => {
     const mint = deferredMint();
     const controller = new AbortController();

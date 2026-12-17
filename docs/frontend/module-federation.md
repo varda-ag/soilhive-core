@@ -48,9 +48,9 @@ Admins edit the list on the Admin console's **Plugins** page (`/admin/plugins`):
 |---|---|
 | `url` | The remote's manifest URL (`mf-manifest.json`) — also used as the remote's registration name, and its folder is where the plugin's `usePluginApi` calls go unless the plugin passes a `baseUrl` |
 | `enabled` | Whether the host should load this remote at all |
-| `mustBeLoggedIn` | Restricts the plugin to signed-in users, on top of the plugin's own `requiresAuth` |
+| `mustBeLoggedIn` | Restricts the plugin to signed-in users, on top of the plugin's own `requiresAuth`. Forced on while the plugin is Restricted |
 
-The Plugins page saves only these fields, so older entries lose the unused `enableACL` and `acl`.
+The Plugins page saves only these fields, so older entries lose the unused `enableACL` and `acl`. A plugin's access list is stored as Entitlements on its `pluginId` instead (see [Restricted plugins](#restricted-plugins)).
 
 The default theme config ships with `plugins: []` — no remotes registered — so a fresh environment shows no plugin pages until one is added. Nothing seeds a plugin entry automatically: running `frontend-plugin-example` locally (`module_example`, served at `http://localhost:3333/mf-manifest.json`) only makes the remote reachable — to actually see it in the host, a dev still has to add it on the Plugins page.
 
@@ -115,6 +115,10 @@ A `requiresAuth` plugin can also export `LoginPage`, a component the host shows 
 `pluginId` is authored by the plugin, not derived from its config `url`, so it stays stable if the plugin is re-hosted at a different URL. It's also the id you pass to `context.usePluginConfig` (see [PluginContext](#plugincontext)) to namespace your plugin's own persisted settings. If two enabled plugins resolve to the same `pluginId`, the host keeps whichever loaded first, drops the rest, and shows an error notification — it does not crash the app.
 
 `Page` receives a `context: PluginContext` prop (from `frontend-plugin-types`) giving access to host data and hooks — theme, soil data queries, map selection, the logged-in user, and its own persisted config. See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example, and `docs/frontend/plugin-development.md` for the complete contract.
+
+#### Restricted plugins
+
+Export `checksAccess = true` once the plugin checks `context.usePluginAccess(pluginId)` before showing anything. Only then can an admin restrict it to a list of emails, on the plugin's access page under **Plugins**. The host still lists the plugin and shows its `Page` to everyone, and the plugin decides what to show. The core also refuses a Plugin token to a user the plugin doesn't admit. A `new-tab` plugin can't be restricted. See [ADR 0092](../adr/0092-a-restricted-plugin-is-enforced-by-the-plugin-from-entitlements-on-its-plugin-id.md) and [Plugin development](./plugin-development.md#checking-who-may-use-your-plugin).
 
 ### 3. Register the remote with the host
 
