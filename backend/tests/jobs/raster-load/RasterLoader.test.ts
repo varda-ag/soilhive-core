@@ -37,7 +37,7 @@ import * as computeRasterFootprints from '../../../src/scripts/computeRasterFoot
 import { writableAssets } from '../../assets';
 
 // ingestRaster runs the real pipeline — at the production MIN_TILES=256 floor that's 60s+ per call even for these tiny fixtures.
-(computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 16;
+(computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 1;
 
 const rasterAssetsPath = writableAssets('raster');
 // Two bands whose valid data occupies opposite halves of the raster: band 1 the west
@@ -1039,6 +1039,10 @@ describe('RasterLoader', () => {
       await processRasterLoad(getJob(loaded.dataset.slug));
       return loaded;
     };
+
+    beforeEach(() => {
+      (computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 16;
+    });
 
     it("records a raster's true edges when its layers are stored as the whole band of longitude", async () => {
       useScratchStorage(ALASKA_FILE);

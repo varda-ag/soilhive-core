@@ -72,6 +72,8 @@ describe('unavailableReferenceSources', () => {
     expect(await unavailableReferenceSources(em, fileId)).toEqual([{ rasterLayerId: layer.id, datasetName: layer.dataset.name }]);
 
     const gone = randomUUID();
-    expect(await unavailableReferenceSources(em, await fileWithValueFrom(gone, 'samples_2.csv'))).toEqual([{ rasterLayerId: gone, datasetName: null }]);
+    expect(await unavailableReferenceSources(em, await fileWithValueFrom(gone, 'samples_2.csv'))).toEqual([
+      { rasterLayerId: gone, datasetName: null },
+    ]);
   });
 });

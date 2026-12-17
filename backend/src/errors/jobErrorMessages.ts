@@ -227,7 +227,7 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
       "Band {band} of '{file_name}' is in '{original_unit}' but '{soil_property}' is stored in '{standard_unit}', and the conversion '{formula}' cannot be applied: {explanation}.",
     actions: [
       'If the conversion needs a depth or an extraction ratio, give the band a depth, or map it to an extraction ratio (expressed as "1:n").',
-      "If it needs values of another soil property, add more raster maps to the platform of that soil property for that depth.",
+      'If it needs values of another soil property, add more raster maps to the platform of that soil property for that depth.',
       'Convert the raster yourself so its values are already in {standard_unit}, then re-upload the file.',
       `What the load does to pixel values: ${RASTER_DOCS_URL}#what-the-load-does-to-your-raster`,
     ],
