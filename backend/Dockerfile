@@ -82,8 +82,10 @@ FROM public.ecr.aws/docker/library/node:${NODE_VERSION}
 WORKDIR /app
 
 # Create non-root user for security
+# /app/storage: LOCAL_STORAGE_ROOT_FOLDER for a named volume, which takes this owner on first mount
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001 -G nodejs && \
+    mkdir -p /app/storage && \
     chown -R nodejs:nodejs /app
 
 # Set optimized environment variables

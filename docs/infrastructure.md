@@ -6,7 +6,7 @@ SoilHive Open Source is a Node.js and React based application connected to a Pos
 
 The recommended deployment model is a Docker based deployment running the SoilHive **backend and frontend containers** alongside a PostgreSQL/PostGIS database.
 
-For **pilot** and **small production** environments, the **application containers** and PostgreSQL database can run on the same server, simplifying deployment and operations.
+For **pilot** and **small production** environments, the **application containers** and PostgreSQL database can run on the same server, simplifying deployment and operations. [Production install with Docker](production-install.md) sets up such a server.
 
 For **medium** and **large production** environments, PostgreSQL/PostGIS should run on a dedicated server, as the database is the primary performance sensitive component of the system and is responsible for geospatial queries, indexing, ingestion, and export workloads.
 
@@ -169,7 +169,7 @@ For deployments planning to support user-loaded raster data, allocate raster sto
 | Operating System | Ubuntu Server LTS or RHEL compatible Linux |
 | Application Runtime | Docker (two application containers: backend and frontend) |
 | Database | PostgreSQL 18 + PostGIS |
-| Reverse Proxy | Nginx or equivalent |
+| Reverse Proxy | Caddy (as in [Production install with Docker](production-install.md)), Nginx or equivalent |
 | Authentication | Optional Keycloak or compatible OIDC provider |
 | Storage | Local SSD, NAS, or object storage depending on deployment size |
 | Monitoring | Depends on target infrastructure |

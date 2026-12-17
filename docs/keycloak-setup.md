@@ -1,18 +1,20 @@
 # Keycloak Setup Example
 
-This example uses the Keycloak instance included in the SoilHiveCore docker-compose setup.
+These steps set up a realm and client for SoilHive in Keycloak, either the one in the [production install](production-install.md) or your own.
 
-> For local development, a `soilhive` realm with a preconfigured client, roles, and test users is imported automatically on first boot, see [Quickstart](quickstart.md#demo-user-accounts). The manual steps below are useful if you want to understand how it was built, or need to set up your own realm/client from scratch (e.g., against an external Keycloak instance).
+> The [stack from a clone](docker-compose-from-a-clone.md) imports a ready `soilhive` realm, with demo users, on first boot. The steps below show how it was built.
 
-## 1. Start Keycloak
-Run `docker-compose up`. Keycloak will be available at `http://localhost:8080`.
+## 1. Open the admin console
+- [Production install](production-install.md#3-set-up-keycloak): through the SSH tunnel, at `http://localhost:8080/auth/admin/`.
+- [Stack from a clone](docker-compose-from-a-clone.md#keycloak-admin-console): `http://localhost:8080/admin/`.
+- Your own Keycloak: its admin console address.
 
 ## 2. Login to Keycloak
-Use the default credentials found in the `docker-compose.yaml` file. This is the `master` realm admin: it manages Keycloak but can't log in to the application.
+Sign in as an admin of the `master` realm: it manages Keycloak but can't log in to the application.
 
 ## 3. Create a Realm
 1. In the menu select "Manage Realms"
-2. Click "Create realm", give it a name and save
+2. Click "Create realm", give it a name (the production install expects `soilhive`) and save
 3. Select the newly created realm
 
 ## 4. Create a Test User
@@ -25,10 +27,10 @@ Check your realm, not `master`, is selected: users of other realms can't log in 
 1. In the menu select "Clients"
 2. Click "Create Client"
 3. Select **OpenID Connect** as the client type
-4. Set its **Client ID** (take note of this, since it will be used to setup the application authentication configuration)
+4. Set its **Client ID** (the production install expects `soilhive`; note it down, because the backend's `OIDC_CLIENT_ID` uses it)
 5. In the **Capability config**, enable "Standard flow"
 6. In the **Access settings**, configure:
-   - **Valid Redirect URIs**: `http://<BASE_APP_URL>/*`
+   - **Valid Redirect URIs**: `<APP_URL>/*`, for example `https://soilhive.example.org/*`
    - **Valid post logout redirect URIs**: `+`
    - **Web origins**: `+`
 
@@ -67,18 +69,21 @@ This is the last step that really makes a user a super-admin (or a data-admin)
 4. Search for the super-admin (or data-admin) and assign it
 
 ## 11. Configure Application Environment Variables
-Set the following environment variables in the backend of your application:
+The [production install](production-install.md) already sets these. Otherwise, set them in the backend of your application:
 
 ```bash
-OIDC_AUTHORITY=http://localhost:8080/realms/<your-realm-name>
+OIDC_AUTHORITY=<KEYCLOAK_URL>/realms/<your-realm-name>
+OIDC_JWKS_URL=<KEYCLOAK_URL>/realms/<your-realm-name>/protocol/openid-connect/certs
 OIDC_CLIENT_ID=<your-client-id>
-OIDC_REDIRECT_URI=http://<BASE_APP_URL>
-OIDC_POST_LOGOUT_REDIRECT_URI=http://<BASE_APP_URL>
-OIDC_SILENT_REDIRECT_URI=http://<BASE_APP_URL>
+OIDC_REDIRECT_URI=<APP_URL>
+OIDC_POST_LOGOUT_REDIRECT_URI=<APP_URL>
+OIDC_SILENT_REDIRECT_URI=<APP_URL>
 OIDC_SCOPE=openid
 ```
 
-If the frontend is served under a path (`APP_BASE_PATH`, e.g. `/app`), add it to the three redirect URIs: `http://<BASE_APP_URL>/app`. Outside that path the app answers 404. The **Valid Redirect URIs** pattern `http://<BASE_APP_URL>/*` from step 5 already covers it.
+`<KEYCLOAK_URL>` is Keycloak's address as the browser reaches it, for example `http://localhost:8080`, or `https://soilhive.example.org/auth` when Keycloak is served under `/auth`. `OIDC_JWKS_URL` is fetched by the backend itself, so it may use an internal address instead, such as `http://keycloak:8080` inside Docker.
+
+If the frontend is served under a path (`APP_BASE_PATH`, e.g. `/app`), add it to the three redirect URIs: `<APP_URL>/app`. Outside that path the app answers 404. The **Valid Redirect URIs** pattern `<APP_URL>/*` from step 5 already covers it.
 
 Optional, and left off on SoilHive's own deployments for now: to have tokens issued to other clients of the realm refused, give access tokens an audience, then set `OIDC_AUDIENCE=<your-client-id>`. Open the client, then "Client scopes", the `<your-client-id>-dedicated` scope, "Add mapper", "By configuration", **Audience**: set "Included Client Audience" to your client, and turn on "Add to access token". Clients of Machine callers that call this API need the same mapper. Without the mapper, Keycloak doesn't put your client in `aud`, so set `OIDC_AUDIENCE` only after a real access token shows it, or every sign-in is refused. See [Authentication](authentication.md#issuer-and-audience).
 
@@ -86,10 +91,4 @@ Optional, and left off on SoilHive's own deployments for now: to have tokens iss
 Open the admin page while logged out and click **Log in**. You should be redirected to Keycloak, and back to the admin page after logging in.
 
 ## Important: HTTP/HTTPS Considerations
-⚠️ **In this configuration, Keycloak runs on HTTP (not HTTPS).**
-
-For redirects to work properly:
-- If Keycloak is served over HTTP, your application must also be served over HTTP
-- If your application is served over HTTPS, Keycloak must also be served over HTTPS
-
-Ensure both services use the same protocol to avoid redirect issues.
+Keycloak and the application must use the same protocol, or redirects fail: both HTTP (as in the [stack from a clone](docker-compose-from-a-clone.md)), or both HTTPS (as in the [production install](production-install.md), which serves both from one hostname).

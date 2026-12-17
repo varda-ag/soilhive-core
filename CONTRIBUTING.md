@@ -122,7 +122,7 @@ New code should come with tests, written in the same style and using the same to
 | `frontend/` | React frontend (pnpm) |
 | `backend/` | Node.js backend (npm) |
 | `docs/` | Project documentation |
-| `docker-compose.yml` | Production stack |
+| `docker-compose.yml` | Stack built from this clone, with Keycloak (see [docs](docs/docker-compose-from-a-clone.md)) |
 | `docker-compose-dev.yml` | Development stack |
 
 See the [docs](docs/) folder for deeper guides on each area.
