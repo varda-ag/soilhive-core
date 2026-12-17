@@ -19,7 +19,9 @@
         "no_filter_available": "No filter is available",
         "search_placeholder": "Search",
         "search_license": "Search license",
-        "open_license": "Open {{name}} in a new tab"
+        "open_license": "Open {{name}} in a new tab",
+        "info_open": "About {{name}}",
+        "info_close": "Close"
     },
     "datasets_sidebar": {
         "header": "Available Datasets",

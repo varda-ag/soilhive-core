@@ -594,7 +594,8 @@
             "name": "Filter name",
             "name_placeholder": "This name will appear in the filter panel",
             "description": "Description",
-            "description_placeholder": "Describe the filter usage"
+            "description_placeholder": "Describe the filter usage, this description will appear next to the filter name as a legend",
+            "bold_hint": "Text between <b></b> or <strong></strong> tags shows in bold"
         },
         "install": "Install filter",
         "install_failed": {

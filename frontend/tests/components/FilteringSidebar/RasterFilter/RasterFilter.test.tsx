@@ -17,9 +17,10 @@ jest.mock('hooks/useAvailability', () => ({
 
 // Minimal mocks that render just enough for us to assert on
 jest.mock('components/UI', () => ({
-  Accordion: ({ title, children, pillsSlot }: any) => (
+  Accordion: ({ title, children, pillsSlot, headerLeftContent }: any) => (
     <div data-testid="mock-accordion">
       <span data-testid="accordion-title">{title}</span>
+      <span data-testid="accordion-header-left">{headerLeftContent}</span>
       {pillsSlot}
       {children}
     </div>
@@ -94,6 +95,16 @@ describe('RasterFilter', () => {
     render(<RasterFilter categoryId="soil_groups" />);
 
     expect(screen.getByTestId('accordion-title')).toHaveTextContent('Soil Groups');
+  });
+
+  it('puts the info button with the description beside the accordion arrow', () => {
+    useRasterFiltersMock.mockReturnValue(buildHookMock() as any);
+
+    render(<RasterFilter categoryId="soil_groups" />);
+    fireEvent.click(screen.getByTestId('sh-filter-info-button'));
+
+    expect(screen.getByTestId('accordion-header-left')).toContainElement(screen.getByTestId('sh-filter-info-button'));
+    expect(screen.getByRole('dialog', { name: 'Soil Groups' })).toHaveTextContent('World Reference Base for Soil Resources');
   });
 
   it('renders a checkbox for each available option', () => {
