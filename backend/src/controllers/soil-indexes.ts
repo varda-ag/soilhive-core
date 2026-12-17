@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import StatusCodes from 'http-status-codes';
 import SoilIndexTileService from '../services/SoilIndexTileService';
 import SoilIndexRunService from '../services/SoilIndexRunService';
-import { gunzipTile } from '../data-layer/SoilIndexTiles';
+import { sendTile } from '../utils/tile-response';
 
 const soilIndexTileService = new SoilIndexTileService();
 const soilIndexRunService = new SoilIndexRunService();
@@ -40,17 +40,7 @@ export const getSoilIndexTile = async (req: Request, res: Response) => {
     req.customData.signal,
   );
   res.set('Cache-Control', IMMUTABLE);
-  if (!data) {
-    res.sendStatus(StatusCodes.NO_CONTENT);
-    return;
-  }
-  res.type('application/vnd.mapbox-vector-tile').vary('Accept-Encoding');
-  // Tiles are kept gzipped; every browser accepts that as is.
-  if (req.acceptsEncodings('gzip')) {
-    res.set('Content-Encoding', 'gzip').send(data);
-  } else {
-    res.send(await gunzipTile(data));
-  }
+  await sendTile(req, res, data);
 };
 
 export const getSoilIndexScore = async (req: Request, res: Response) => {

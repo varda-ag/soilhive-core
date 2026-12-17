@@ -221,7 +221,7 @@ export const toAbsoluteUrl = (url: string): string | undefined => {
 const MAP_INFO_CARD_EXPOSE = 'mapInfoCard';
 
 // What a module said about itself. requiresAuth is the module's own flag, without the connection's mustBeLoggedIn.
-export type LoadedPlugin = Pick<RemotePlugin, 'pluginId' | 'name' | 'type' | 'hasMapInfoCard' | 'requiresAuth'>;
+export type LoadedPlugin = Pick<RemotePlugin, 'pluginId' | 'name' | 'type' | 'hasMapInfoCard' | 'requiresAuth' | 'checksAccess'>;
 
 // Every module that loaded in this tab, by absolute url, kept or not after the checks that follow loading
 const loadedPlugins = new Map<string, LoadedPlugin>();
@@ -288,6 +288,7 @@ async function loadRemotes(configs: Plugin[]): Promise<{ loaded: RemotePlugin[];
         type: module.type,
         hasMapInfoCard: !!module.hasMapInfoCard,
         requiresAuth: !!module.requiresAuth,
+        checksAccess: !!module.checksAccess,
       });
     }
     // Copied rather than mutated: a loaded module is an ES module namespace,

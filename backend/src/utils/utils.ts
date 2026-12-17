@@ -309,6 +309,11 @@ export const getTilesConcurrency = (): number => {
   return Number(process.env['TILES_CONCURRENCY']) || 10;
 };
 
+/** First zoom at which a vector Filter Layer tile draws Features rather than cells (docs/adr/0090). */
+export const getFilterTilesDetailZoom = (): number => {
+  return Number(process.env['FILTER_TILES_DETAIL_ZOOM']) || 10;
+};
+
 /** `descriptive` size limit, in rows; exceeding it fails the Run (docs/adr/0040). */
 export const getDataRequestsMaxCells = (): number => {
   return Number(process.env['DATA_REQUESTS_MAX_CELLS']) || 200_000;

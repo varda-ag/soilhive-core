@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
 import PlusIcon from 'assets/icons/small-plus-icon.svg?react';
 import PlugIcon from 'assets/icons/plug-icon.svg?react';
@@ -7,7 +8,10 @@ import { Button, Loader } from 'components/UI';
 import { AddPluginDialog } from 'components/AdminPortal/AddPluginDialog/AddPluginDialog';
 import { PluginsTable } from 'components/AdminPortal/PluginsTable/PluginsTable';
 import { RemovePluginDialog } from 'components/AdminPortal/RemovePluginDialog/RemovePluginDialog';
+import { pluginAccessPath } from 'configuration/admin';
 import { usePluginConnections } from 'hooks/usePluginConnections';
+import { usePluginAccessLists } from 'hooks/usePluginAccessList';
+import { canHaveAccessList } from 'utilities/pluginAccess';
 
 import styles from './Plugins.module.scss';
 
@@ -20,6 +24,14 @@ export function Plugins() {
     usePluginConnections();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [urlToRemove, setUrlToRemove] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  // Only a loaded Plugin's id is known (CONTEXT.md, Restricted)
+  const pluginIds = useMemo(
+    () => [...new Set(connections.flatMap(({ loaded }) => (loaded && canHaveAccessList(loaded.pluginId) ? [loaded.pluginId] : [])))],
+    [connections],
+  );
+  const accessLists = usePluginAccessLists(pluginIds);
 
   const onRemoveConfirm = async () => {
     if (!urlToRemove) return;
@@ -63,9 +75,11 @@ export function Plugins() {
         ) : connections.length > 0 ? (
           <PluginsTable
             connections={connections}
+            accessLists={accessLists}
             isBusy={isBusy}
             onSetEnabled={(url, enabled) => void setEnabled(url, enabled)}
             onSetLoginRequired={(url, required) => void setLoginRequired(url, required)}
+            onManageAccess={pluginId => navigate(pluginAccessPath(pluginId))}
             onRemove={setUrlToRemove}
           />
         ) : (

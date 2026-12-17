@@ -17,6 +17,9 @@ const RENEW_MARGIN_MS = 30_000;
 const MIN_AGE_TO_RENEW_MS = 10_000;
 // How long a 429 without a usable Retry-After holds off the next mint
 const DEFAULT_RETRY_AFTER_MS = 10_000;
+// How long a 403, a user a Restricted plugin doesn't admit (docs/adr/0092), holds off the next mint.
+// Short, since an admin may add them to the list at any time
+const NOT_ADMITTED_WAIT_MS = 10_000;
 
 interface MintedToken {
   token: string;
@@ -67,16 +70,27 @@ const currentOwner = (): string | null => {
   return userOwner;
 };
 
-// A 429 holds off every mint for the plugin until its Retry-After: asking sooner only gets another
-// one, and a plugin that keeps calling its backend would otherwise ask on every call
-const rememberRefusal = (pluginId: string, error: unknown): void => {
-  const { status, retryAfter } = (error ?? {}) as { status?: number; retryAfter?: string | null };
+const refusalWait = (status?: number, retryAfter?: string | null): number | null => {
+  if (status === 403) {
+    return NOT_ADMITTED_WAIT_MS;
+  }
   if (status !== 429) {
-    return;
+    return null;
   }
   const seconds = Number(retryAfter);
-  const wait = retryAfter && seconds > 0 ? seconds * 1000 : DEFAULT_RETRY_AFTER_MS;
-  refusals.set(pluginId, { error, until: Date.now() + wait });
+  return retryAfter && seconds > 0 ? seconds * 1000 : DEFAULT_RETRY_AFTER_MS;
+};
+
+// A 429 holds off every mint for the plugin until its Retry-After, and a 403 for a short while:
+// asking sooner only gets the same answer, and a plugin that keeps calling its backend would
+// otherwise ask on every call. A 403 asked again would spend the mint limit too, as the core counts
+// a mint before it checks the list
+const rememberRefusal = (pluginId: string, error: unknown): void => {
+  const { status, retryAfter } = (error ?? {}) as { status?: number; retryAfter?: string | null };
+  const wait = refusalWait(status, retryAfter);
+  if (wait !== null) {
+    refusals.set(pluginId, { error, until: Date.now() + wait });
+  }
 };
 
 // The core never mints past the user token's expiry, so a nearly expired one would give a token
@@ -154,8 +168,8 @@ const mintFor = async (pluginId: string, mintOwner: string, signal?: AbortSignal
 
 /**
  * The Plugin token to send to pluginId's backend, or null for an anonymous visitor, who never
- * reaches the core for one. Rejects with the mint call's error, and with a 429 again, without
- * asking, until its Retry-After has passed.
+ * reaches the core for one. Rejects with the mint call's error, and with a 429 or 403 again,
+ * without asking, until the 429's Retry-After or 10 s after the 403 has passed.
  */
 export const getPluginToken = async (pluginId: string, signal?: AbortSignal): Promise<string | null> => {
   if (typeof window === 'undefined') {
