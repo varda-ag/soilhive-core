@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.12.0 (2026-12-18)
+
+## What's Changed
+* fix: conversion vocab filename broken references by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1072
+* fix(fe): sp-6178 keep closed accordion content out of the tab order by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1075
+* feat(fe): sp-6149 name the map's area and describe its Filter by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1074
+* feat: sp-6147 saved searches CRUD endpoints by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1071
+
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.11.0...v1.12.0
+
 ## 1.11.0 (2026-12-18)
 
 ## What's Changed
