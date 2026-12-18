@@ -28,6 +28,7 @@ exports[`Accordion component renders with title and is closed by default 1`] = `
     </div>
     <div
       class="Content"
+      inert=""
     >
       <div
         class="ContentInner"

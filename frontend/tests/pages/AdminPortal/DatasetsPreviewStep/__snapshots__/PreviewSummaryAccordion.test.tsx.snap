@@ -41,6 +41,7 @@ exports[`PreviewSummaryAccordion matches snapshot 1`] = `
     </div>
     <div
       class="Content"
+      inert=""
     >
       <div
         class="ContentInner"
@@ -136,6 +137,7 @@ exports[`PreviewSummaryAccordion matches snapshot with isLast 1`] = `
     </div>
     <div
       class="Content"
+      inert=""
     >
       <div
         class="ContentInner"
