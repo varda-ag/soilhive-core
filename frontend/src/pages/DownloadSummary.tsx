@@ -22,6 +22,8 @@ import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { useOnceDefined } from 'hooks/useOnceDefined';
 import { useGoBack } from 'hooks/useGoBack';
 import { useMapLinkPath } from 'hooks/useMapLink';
+import { useAreaName } from 'hooks/useMapDescription';
+import { parseSelectionType } from '../domain';
 import { useRestoredPageState } from '../auth/signinPageState';
 import Skeleton from 'react-loading-skeleton';
 import { GISDataType } from '../types/backend';
@@ -86,8 +88,10 @@ function DownloadSummary() {
 
   const [searchParams] = useSearchParams();
   const comingFromDataExplorer = searchParams.get('source') === 'explore';
-  const selectionType = searchParams.get('selectionType') ?? undefined;
+  // No selectionType when nothing was selected on the map
+  const selectionType = parseSelectionType(searchParams.get('selectionType'));
   const locationName = searchParams.get('locationName') ?? undefined;
+  const areaName = useAreaName(selectionType, locationName);
   const filterId = searchParams.get('filterId') ?? null;
   const datasetsParam = searchParams.get('datasets') ?? undefined;
   const datasetsIds = datasetsParam ? datasetsParam.split(',') : [];
@@ -200,7 +204,7 @@ function DownloadSummary() {
   };
 
   const loaderCell = () => <Skeleton count={1} height={12} width="100%" />;
-  const { datasets, geometryFeature, datasetsSummary, soilProperties, depthRange, appliedFilterCount, isLoading } = useDownloadSummary({
+  const { datasets, geometryFeature, datasetsSummary, filterDescription, depthRange, appliedFilterCount, isLoading } = useDownloadSummary({
     filterId,
     datasetsIds,
   });
@@ -235,11 +239,11 @@ function DownloadSummary() {
             responsive={false}
             selectionType={selectionType}
             geometryFeature={geometryFeature}
-            locationName={locationName}
+            areaName={areaName}
             dataPoints={datasetsSummary.dataPoints}
             rasterLayers={datasetsSummary.layers}
             depthRange={depthRange}
-            soilProperties={soilProperties}
+            filterDescription={filterDescription}
             expanded={summaryExpanded}
             onExpandClicked={newExpanded => setSummaryExpanded(newExpanded)}
           />

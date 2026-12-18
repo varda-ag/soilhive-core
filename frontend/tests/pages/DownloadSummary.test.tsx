@@ -286,10 +286,10 @@ describe('DownloadSummary', () => {
   describe('usage analytics', () => {
     const searchParams: Record<string, string> = { filterId: 'test-filter', source: 'explore', selectionType: 'country' };
 
-    const clickDownload = async (startDownload: jest.Mock) => {
+    const clickDownload = async (startDownload: jest.Mock, params: Record<string, string> = searchParams) => {
       (useDownloads as jest.Mock).mockReturnValue({ startDownload, setIsOpened: jest.fn() });
       (useDownloadSummary as jest.Mock).mockReturnValue({ datasets: [vectorDataset], datasetsSummary: {}, appliedFilterCount: 2 });
-      mockSearchParamsGet.mockImplementation((key: string) => searchParams[key] ?? null);
+      mockSearchParamsGet.mockImplementation((key: string) => params[key] ?? null);
       render(<DownloadSummary />);
       fireEvent.click(screen.getByRole('checkbox'));
       await act(async () => fireEvent.click(screen.getByRole('button', { name: /download data/i })));
@@ -308,6 +308,12 @@ describe('DownloadSummary', () => {
         filters_applied: 'yes',
         filter_count: 2,
       });
+    });
+
+    it('sends no selection type for the map view, whose link has none', async () => {
+      await clickDownload(jest.fn().mockResolvedValue('job-1'), { filterId: 'test-filter', source: 'explore' });
+
+      expect(trackEvent).toHaveBeenCalledWith('download_data_request', expect.objectContaining({ selection_type: undefined }));
     });
 
     it('sends nothing when the export is refused', async () => {

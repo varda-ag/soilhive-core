@@ -4,7 +4,7 @@ import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import { useFilteredDatasetsQuery } from 'hooks/useFilteredDatasetsQuery';
 import { useDownloadSummary } from 'hooks/useDownloadSummary';
 import { computeDatasetSummary } from '../../src/domain';
-import { useSoilProperties } from 'hooks/useSoilProperties';
+import { useFilterDescription } from 'hooks/useFilterDescription';
 
 jest.mock('hooks/useApiQuery', () => ({
   useApiQuery: jest.fn(),
@@ -23,23 +23,23 @@ jest.mock('../../src/domain', () => ({
   computeDatasetSummary: jest.fn(),
 }));
 
-jest.mock('hooks/useSoilProperties', () => ({
-  useSoilProperties: jest.fn(),
+jest.mock('hooks/useFilterDescription', () => ({
+  useFilterDescription: jest.fn(),
 }));
 
 const useApiQueryMock = useApiQuery as jest.MockedFunction<typeof useApiQuery>;
 const useFilteredCoverageQueryMock = useFilteredCoverageQuery as jest.MockedFunction<typeof useFilteredCoverageQuery>;
 const useFilteredDatasetsQueryMock = useFilteredDatasetsQuery as jest.MockedFunction<typeof useFilteredDatasetsQuery>;
 const computeDatasetSummaryMock = computeDatasetSummary as jest.MockedFunction<typeof computeDatasetSummary>;
-const useSoilPropertiesMock = useSoilProperties as jest.MockedFunction<typeof useSoilProperties>;
+const useFilterDescriptionMock = useFilterDescription as jest.MockedFunction<typeof useFilterDescription>;
 
 describe('useDownloadSummary', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    useFilterDescriptionMock.mockReturnValue(undefined);
   });
 
   it('requests are loading', () => {
-    useSoilPropertiesMock.mockReturnValue({ data: undefined, isLoading: true } as any);
     useApiQueryMock
       // Mocks request to endpoint: `/data-filters/${filterId}`
       .mockReturnValueOnce({ data: undefined, isLoading: true } as any)
@@ -53,11 +53,11 @@ describe('useDownloadSummary', () => {
     } = renderHook(() => useDownloadSummary({ filterId: 'test-filter-id', datasetsIds: [] }));
     expect(useApiQueryMock).toHaveBeenCalledTimes(2);
     expect(computeDatasetSummaryMock).toHaveBeenCalledTimes(1);
-    expect(useSoilPropertiesMock).toHaveBeenCalledTimes(1);
+    expect(useFilterDescriptionMock).toHaveBeenCalledWith(undefined);
     expect(resultData).toMatchObject({
       geometryFeature: undefined,
       datasetsSummary: {},
-      soilProperties: undefined,
+      filterDescription: undefined,
       depthRange: undefined,
       datasets: undefined,
       appliedFilterCount: 0,
@@ -65,14 +65,8 @@ describe('useDownloadSummary', () => {
     });
   });
 
-  it('soilProperties, geometryFilters and depthRange are returned with correct values', () => {
-    useSoilPropertiesMock.mockReturnValue({
-      data: [
-        { id: 'prop-1', property_name: 'Prop 1' },
-        { id: 'prop-2', property_name: 'Prop 2' },
-      ],
-      isLoading: false,
-    } as any);
+  it('the Filter description, geometryFilters and depthRange are returned with correct values', () => {
+    useFilterDescriptionMock.mockReturnValue('Prop 1');
     useApiQueryMock
       // Mocks request to endpoint: `/data-filters/${filterId}`
       .mockReturnValueOnce({
@@ -89,11 +83,11 @@ describe('useDownloadSummary', () => {
     } = renderHook(() => useDownloadSummary({ filterId: 'test-filter-id', datasetsIds: [] }));
     expect(useApiQueryMock).toHaveBeenCalledTimes(2);
     expect(computeDatasetSummaryMock).toHaveBeenCalledTimes(1);
-    expect(useSoilPropertiesMock).toHaveBeenCalledTimes(1);
+    expect(useFilterDescriptionMock).toHaveBeenCalledWith({ soil_properties: ['prop-1'], min_depth: 0, max_depth: 50 });
     expect(resultData).toMatchObject({
       geometryFeature: { type: 'FeatureCollection', features: [{ geometry: 'mock-geometry' }] },
       datasetsSummary: {},
-      soilProperties: ['Prop 1'],
+      filterDescription: 'Prop 1',
       depthRange: '0-50cm',
       // The soil property and the depth range
       appliedFilterCount: 2,
@@ -102,7 +96,6 @@ describe('useDownloadSummary', () => {
   });
 
   it('datasets are built from coverageData when available', () => {
-    useSoilPropertiesMock.mockReturnValue({ data: [], isLoading: false } as any);
     useApiQueryMock
       .mockReturnValueOnce({ data: undefined, isLoading: false } as any)
       .mockReturnValueOnce({ data: [{ id: 'license-1', name: 'License 1' }], isLoading: false } as any);
@@ -128,7 +121,6 @@ describe('useDownloadSummary', () => {
   });
 
   it('datasets are built from datasetsData when coverageData is not available', () => {
-    useSoilPropertiesMock.mockReturnValue({ data: [], isLoading: false } as any);
     useApiQueryMock
       .mockReturnValueOnce({ data: undefined, isLoading: false } as any)
       .mockReturnValueOnce({ data: [], isLoading: false } as any);

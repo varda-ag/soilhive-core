@@ -140,4 +140,11 @@ export interface PluginContext {
   // Map info card only. A stored geometry-only Filter of the map selection; undefined while it is
   // saved or when nothing is selected.
   mapSelectionFilterId?: string;
+  // Map info card only, all three undefined until the host has saved the Filter (soilhive-core ADR 0066).
+  // The map's coverage Filter: the selection and every filter-panel criterion but Data type and Data access.
+  mapCoverageFilterId?: string;
+  // What the map calls the area, e.g. 'France' or 'My polygon'.
+  mapAreaName?: string;
+  // What the coverage Filter picks, e.g. 'pH, Trees, 2015-2020'; '' with nothing picked.
+  mapFilterDescription?: string;
 }

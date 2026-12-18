@@ -4,6 +4,7 @@ import { DatasetsSidebar } from 'components/DatasetsSidebar/DatasetsSidebar';
 import useDevice from 'hooks/useDevice';
 import { useNavigate } from 'react-router';
 import { AvailabilityContext } from '../../../src/contexts/AvailabilityContext';
+import { AvailabilityMapContext } from '../../../src/contexts/AvailabilityMapContext';
 import { useEntitlements } from 'hooks/useEntitlementsHook';
 import { Capability, GISDataType } from 'types/backend';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
@@ -71,6 +72,7 @@ jest.mock('../../../src/contexts/AvailabilityMapContext', () => {
     AvailabilityMapContext: React.createContext({
       selectionType: 'mock-selection-type',
       locationName: undefined,
+      selection: { type: 'FeatureCollection', features: [{ type: 'Feature' }] },
     }),
   };
 });
@@ -284,5 +286,21 @@ describe('DatasetsSidebar', () => {
       pathname: '/explore',
       search: '?selectionType=mock-selection-type&filterId=mock-filter-id&datasets=test-dataset',
     });
+  });
+
+  it('leaves the selection type out of the links when nothing is selected, so they show the map view', () => {
+    (useDevice as jest.Mock).mockReturnValue({ isDesktopLayout: true });
+    const navigateMockFn = jest.fn();
+    (useNavigate as jest.Mock).mockReturnValue(navigateMockFn);
+    const mapView = { selectionType: 'drawn-polygon', locationName: undefined, selection: { type: 'FeatureCollection', features: [] } };
+
+    render(
+      <AvailabilityMapContext.Provider value={mapView as any}>
+        <DatasetsSidebar isOpened={true} onClose={() => {}} />
+      </AvailabilityMapContext.Provider>,
+    );
+    screen.getByText('Explore').click();
+
+    expect(navigateMockFn).toHaveBeenCalledWith({ pathname: '/explore', search: '?filterId=mock-filter-id&datasets=test-dataset' });
   });
 });

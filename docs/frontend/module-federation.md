@@ -139,9 +139,10 @@ exposes: {
 },
 ```
 
-`./src/MyCard.tsx` exports `pluginId` (the **same** id as the page module), `name`, `type = 'map-info-card'` and `Page: React.FC<{ context: PluginContext }>`. The host loads the card only because the page module declares it; the config row needs no extra field. The card's `context` adds two fields to the page context:
+`./src/MyCard.tsx` exports `pluginId` (the **same** id as the page module), `name`, `type = 'map-info-card'` and `Page: React.FC<{ context: PluginContext }>`. The host loads the card only because the page module declares it; the config row needs no extra field. The card's `context` adds these fields to the page context:
 
 - `mapSelectionFilterId`: the id of a stored, geometry-only Filter of the selected area. Read it with `context.useFilter`.
+- `mapCoverageFilterId`, `mapAreaName`, `mapFilterDescription`: the map's coverage Filter, the area's name and what that Filter picks, e.g. `'pH, Trees'`. `undefined` until the host has saved the Filter.
 - `navigateToOwnPage(subPath?)`: opens a path relative to the plugin's route, e.g. `navigateToOwnPage('new?filterId=abc')` opens `/my-plugin-page/new?filterId=abc`. The host refuses a path outside the route, such as `'../admin'`.
 
 The host shows a card only while its page plugin is available. A card that throws renders nothing; a declared card that fails to load shows a "Plugin map card unavailable" notification, and the page stays available. See [ADR 0066](../adr/0066-plugin-dual-capability-via-second-mf-expose.md).

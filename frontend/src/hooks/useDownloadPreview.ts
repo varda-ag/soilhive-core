@@ -3,6 +3,7 @@ import { useApiQuery } from './useApiQuery';
 import { useFilteredCoverageQuery } from './useFilteredCoverageQuery';
 import { computeDatasetSummary } from '../domain';
 import { useSoilProperties } from './useSoilProperties';
+import { useFilterDescription } from './useFilterDescription';
 import { useMemo, useState } from 'react';
 
 export function useDownloadPreview({
@@ -24,8 +25,6 @@ export function useDownloadPreview({
     queryKey: ['data-filter', filterId],
     enabled: filterId !== null,
   });
-
-  const availabilitySelectedSoilProperties = availabilityFilters?.filter.parameters.soil_properties ?? [];
 
   const { data: availabilityCoverageData, isLoading: isAvailabilityCoverageDataLoading } = useFilteredCoverageQuery(filterId ?? undefined);
 
@@ -67,17 +66,18 @@ export function useDownloadPreview({
   );
 
   const geometryFilter = useMemo(() => availabilityFilters?.filter.geometries ?? [], [availabilityFilters]);
+  const filterDescription = useFilterDescription(availabilityFilters?.filter.parameters);
 
   return {
     isLoading: areAvailabilityFiltersLoading || isAvailabilityCoverageDataLoading || areSoilPropertiesLoading,
     availableFixedDatasets,
     availabilitySelectedFilters: availabilityFilters,
-    availabilitySelectedSoilProperties,
     availabilityFilteredSoilProperties,
     datasetsSummary,
     selectedDatasets,
     setSelectedDatasets: setUserSelectedDatasets,
     geometryFilter,
+    filterDescription,
     isSelectedDatasetRaster,
   };
 }

@@ -32,16 +32,6 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) 1`] = `
         <div
           class="SectionTitle"
         >
-          Drawn polygon
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
           France
         </div>
       </div>
@@ -128,14 +118,9 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) 1`] = `
           class="Filter"
         >
           <div
-            class="FilterName"
-          >
-            Depth range
-          </div>
-          <div
             class="FilterValue"
           >
-            0-50cm
+            pH, Organic Carbon Content
           </div>
         </div>
         <div
@@ -144,12 +129,12 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) 1`] = `
           <div
             class="FilterName"
           >
-            Soil Properties
+            Depth range
           </div>
           <div
             class="FilterValue"
           >
-            pH, Organic Carbon Content
+            0-50cm
           </div>
         </div>
       </div>
@@ -179,16 +164,6 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) in mobi
         <div
           class="SectionTitle"
         >
-          Drawn polygon
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
           France
         </div>
       </div>
@@ -275,14 +250,9 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) in mobi
           class="Filter"
         >
           <div
-            class="FilterName"
-          >
-            Depth range
-          </div>
-          <div
             class="FilterValue"
           >
-            0-50cm
+            pH, Organic Carbon Content
           </div>
         </div>
         <div
@@ -291,12 +261,12 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) in mobi
           <div
             class="FilterName"
           >
-            Soil Properties
+            Depth range
           </div>
           <div
             class="FilterValue"
           >
-            pH, Organic Carbon Content
+            0-50cm
           </div>
         </div>
       </div>
@@ -337,16 +307,6 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) with re
         <div
           class="SectionTitle"
         >
-          Country selected
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
           France
         </div>
       </div>
@@ -433,160 +393,11 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) with re
           class="Filter"
         >
           <div
-            class="FilterName"
-          >
-            Depth range
-          </div>
-          <div
-            class="FilterValue"
-          >
-            0-50cm
-          </div>
-        </div>
-        <div
-          class="Filter"
-        >
-          <div
-            class="FilterName"
-          >
-            Soil Properties
-          </div>
-          <div
             class="FilterValue"
           >
             pH, Organic Carbon Content
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-</div>
-`;
-
-exports[`DownloadDataSummary renders the download data summary (sidebar) with selectionType=country 1`] = `
-<div>
-  <div
-    class="DownloadDataSummary"
-  >
-    <div
-      class="MapSection"
-    >
-      <div
-        class="Map"
-      >
-        <div>
-          Mock SoilhiveSimpleMap
-        </div>
-        <button
-          class="Button Tertiary Small IconOnly"
-          data-testid="expand-download-data-summary-button"
-          type="button"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-        </button>
-      </div>
-      <div
-        class="SubMap"
-      >
-        <div
-          class="SectionTitle"
-        >
-          Country selected
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-          France
-        </div>
-      </div>
-    </div>
-    <div
-      class="Separator"
-    />
-    <div
-      class="DataSummary"
-    >
-      <div
-        class="SectionTitle"
-      >
-        Data summary
-      </div>
-      <div
-        class="DataSummaryContent"
-      >
-        <div
-          class="DataSummaryRow"
-        >
-          <div
-            class="DataSummaryRowTitle"
-          >
-            <svg
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            Soil Samples
-            <svg
-              class="InfoIcon"
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            <div
-              data-testid="tooltip-soil-samples-tooltip"
-            />
-          </div>
-          <div
-            class="DataSummaryRowData"
-          >
-            7.367
-          </div>
-        </div>
-        <div
-          class="DataSummaryRow"
-        >
-          <div
-            class="DataSummaryRowTitle"
-          >
-            <svg
-              class="LayersIcon"
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            Raster Layers
-          </div>
-          <div
-            class="DataSummaryRowData"
-          >
-            4
-          </div>
-        </div>
-      </div>
-    </div>
-    <div
-      class="Separator"
-    />
-    <div
-      class="AppliedFilters"
-    >
-      <div
-        class="SectionTitle"
-      >
-        Applied Filters
-      </div>
-      <div
-        class="FiltersList"
-      >
         <div
           class="Filter"
         >
@@ -599,336 +410,6 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) with se
             class="FilterValue"
           >
             0-50cm
-          </div>
-        </div>
-        <div
-          class="Filter"
-        >
-          <div
-            class="FilterName"
-          >
-            Soil Properties
-          </div>
-          <div
-            class="FilterValue"
-          >
-            pH, Organic Carbon Content
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-`;
-
-exports[`DownloadDataSummary renders the download data summary (sidebar) with selectionType=drawn-polygon 1`] = `
-<div>
-  <div
-    class="DownloadDataSummary"
-  >
-    <div
-      class="MapSection"
-    >
-      <div
-        class="Map"
-      >
-        <div>
-          Mock SoilhiveSimpleMap
-        </div>
-        <button
-          class="Button Tertiary Small IconOnly"
-          data-testid="expand-download-data-summary-button"
-          type="button"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-        </button>
-      </div>
-      <div
-        class="SubMap"
-      >
-        <div
-          class="SectionTitle"
-        >
-          Drawn polygon
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-          France
-        </div>
-      </div>
-    </div>
-    <div
-      class="Separator"
-    />
-    <div
-      class="DataSummary"
-    >
-      <div
-        class="SectionTitle"
-      >
-        Data summary
-      </div>
-      <div
-        class="DataSummaryContent"
-      >
-        <div
-          class="DataSummaryRow"
-        >
-          <div
-            class="DataSummaryRowTitle"
-          >
-            <svg
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            Soil Samples
-            <svg
-              class="InfoIcon"
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            <div
-              data-testid="tooltip-soil-samples-tooltip"
-            />
-          </div>
-          <div
-            class="DataSummaryRowData"
-          >
-            7.367
-          </div>
-        </div>
-        <div
-          class="DataSummaryRow"
-        >
-          <div
-            class="DataSummaryRowTitle"
-          >
-            <svg
-              class="LayersIcon"
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            Raster Layers
-          </div>
-          <div
-            class="DataSummaryRowData"
-          >
-            4
-          </div>
-        </div>
-      </div>
-    </div>
-    <div
-      class="Separator"
-    />
-    <div
-      class="AppliedFilters"
-    >
-      <div
-        class="SectionTitle"
-      >
-        Applied Filters
-      </div>
-      <div
-        class="FiltersList"
-      >
-        <div
-          class="Filter"
-        >
-          <div
-            class="FilterName"
-          >
-            Depth range
-          </div>
-          <div
-            class="FilterValue"
-          >
-            0-50cm
-          </div>
-        </div>
-        <div
-          class="Filter"
-        >
-          <div
-            class="FilterName"
-          >
-            Soil Properties
-          </div>
-          <div
-            class="FilterValue"
-          >
-            pH, Organic Carbon Content
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-`;
-
-exports[`DownloadDataSummary renders the download data summary (sidebar) with selectionType=h3-cell 1`] = `
-<div>
-  <div
-    class="DownloadDataSummary"
-  >
-    <div
-      class="MapSection"
-    >
-      <div
-        class="Map"
-      >
-        <div>
-          Mock SoilhiveSimpleMap
-        </div>
-        <button
-          class="Button Tertiary Small IconOnly"
-          data-testid="expand-download-data-summary-button"
-          type="button"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-        </button>
-      </div>
-      <div
-        class="SubMap"
-      >
-        <div
-          class="SectionTitle"
-        >
-          H3cell selected
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-          France
-        </div>
-      </div>
-    </div>
-    <div
-      class="Separator"
-    />
-    <div
-      class="DataSummary"
-    >
-      <div
-        class="SectionTitle"
-      >
-        Data summary
-      </div>
-      <div
-        class="DataSummaryContent"
-      >
-        <div
-          class="DataSummaryRow"
-        >
-          <div
-            class="DataSummaryRowTitle"
-          >
-            <svg
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            Soil Samples
-            <svg
-              class="InfoIcon"
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            <div
-              data-testid="tooltip-soil-samples-tooltip"
-            />
-          </div>
-          <div
-            class="DataSummaryRowData"
-          >
-            7.367
-          </div>
-        </div>
-        <div
-          class="DataSummaryRow"
-        >
-          <div
-            class="DataSummaryRowTitle"
-          >
-            <svg
-              class="LayersIcon"
-              data-testid="svg-icon-mock"
-            >
-              mock-svg
-            </svg>
-            Raster Layers
-          </div>
-          <div
-            class="DataSummaryRowData"
-          >
-            4
-          </div>
-        </div>
-      </div>
-    </div>
-    <div
-      class="Separator"
-    />
-    <div
-      class="AppliedFilters"
-    >
-      <div
-        class="SectionTitle"
-      >
-        Applied Filters
-      </div>
-      <div
-        class="FiltersList"
-      >
-        <div
-          class="Filter"
-        >
-          <div
-            class="FilterName"
-          >
-            Depth range
-          </div>
-          <div
-            class="FilterValue"
-          >
-            0-50cm
-          </div>
-        </div>
-        <div
-          class="Filter"
-        >
-          <div
-            class="FilterName"
-          >
-            Soil Properties
-          </div>
-          <div
-            class="FilterValue"
-          >
-            pH, Organic Carbon Content
           </div>
         </div>
       </div>
@@ -969,16 +450,6 @@ exports[`DownloadDataSummary renders the expanded download data summary (sidebar
         <div
           class="SectionTitle"
         >
-          Drawn polygon
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
           France
         </div>
       </div>
@@ -1065,14 +536,9 @@ exports[`DownloadDataSummary renders the expanded download data summary (sidebar
           class="Filter"
         >
           <div
-            class="FilterName"
-          >
-            Depth range
-          </div>
-          <div
             class="FilterValue"
           >
-            0-50cm
+            pH, Organic Carbon Content
           </div>
         </div>
         <div
@@ -1081,12 +547,12 @@ exports[`DownloadDataSummary renders the expanded download data summary (sidebar
           <div
             class="FilterName"
           >
-            Soil Properties
+            Depth range
           </div>
           <div
             class="FilterValue"
           >
-            pH, Organic Carbon Content
+            0-50cm
           </div>
         </div>
       </div>
@@ -1127,16 +593,6 @@ exports[`DownloadDataSummary renders the reduced download data summary (sidebar)
         <div
           class="SectionTitle"
         >
-          Drawn polygon
-        </div>
-        <div
-          class="Location"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
           France
         </div>
       </div>
@@ -1223,14 +679,9 @@ exports[`DownloadDataSummary renders the reduced download data summary (sidebar)
           class="Filter"
         >
           <div
-            class="FilterName"
-          >
-            Depth range
-          </div>
-          <div
             class="FilterValue"
           >
-            0-50cm
+            pH, Organic Carbon Content
           </div>
         </div>
         <div
@@ -1239,12 +690,12 @@ exports[`DownloadDataSummary renders the reduced download data summary (sidebar)
           <div
             class="FilterName"
           >
-            Soil Properties
+            Depth range
           </div>
           <div
             class="FilterValue"
           >
-            pH, Organic Carbon Content
+            0-50cm
           </div>
         </div>
       </div>

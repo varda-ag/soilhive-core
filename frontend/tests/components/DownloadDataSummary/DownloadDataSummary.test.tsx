@@ -25,16 +25,16 @@ describe('DownloadDataSummary', () => {
   it('renders the download data summary (sidebar)', () => {
     const { container, getByText, queryByTestId } = render(
       <DownloadDataSummary
-        locationName="France"
+        areaName="France"
         depthRange="0-50cm"
         dataPoints={7367}
         rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
+        filterDescription="pH, Organic Carbon Content"
       />,
     );
     expect(container).toMatchSnapshot();
     expect(container.querySelector('.DownloadDataSummary')).not.toBeNull();
-    expect(getByText('Drawn polygon')).not.toBeUndefined();
+    expect(getByText('France')).not.toBeUndefined();
     expect(queryByTestId('tooltip-soil-samples-tooltip')).not.toBeNull();
   });
 
@@ -42,11 +42,11 @@ describe('DownloadDataSummary', () => {
     __setIsDesktopLayout(false);
     const { container, queryByTestId } = render(
       <DownloadDataSummary
-        locationName="France"
+        areaName="France"
         depthRange="0-50cm"
         dataPoints={7367}
         rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
+        filterDescription="pH, Organic Carbon Content"
       />,
     );
     expect(container).toMatchSnapshot();
@@ -58,11 +58,11 @@ describe('DownloadDataSummary', () => {
     const mockOnExpandClicked = jest.fn();
     const { container, getByTestId } = render(
       <DownloadDataSummary
-        locationName="France"
+        areaName="France"
         depthRange="0-50cm"
         dataPoints={7367}
         rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
+        filterDescription="pH, Organic Carbon Content"
         expanded={true}
         onExpandClicked={mockOnExpandClicked}
       />,
@@ -77,11 +77,11 @@ describe('DownloadDataSummary', () => {
     const mockOnExpandClicked = jest.fn();
     const { container, getByTestId } = render(
       <DownloadDataSummary
-        locationName="France"
+        areaName="France"
         depthRange="0-50cm"
         dataPoints={7367}
         rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
+        filterDescription="pH, Organic Carbon Content"
         expanded={false}
         onExpandClicked={mockOnExpandClicked}
       />,
@@ -92,65 +92,35 @@ describe('DownloadDataSummary', () => {
     expect(container).toMatchSnapshot();
   });
 
-  it('renders the download data summary (sidebar) with selectionType=h3-cell', () => {
-    const { container, getByText } = render(
-      <DownloadDataSummary
-        locationName="France"
-        depthRange="0-50cm"
-        dataPoints={7367}
-        rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
-        selectionType="h3-cell"
-      />,
-    );
-    expect(container).toMatchSnapshot();
-    expect(getByText('H3cell selected')).not.toBeUndefined();
+  it('names the area under the map', () => {
+    const { getByText, queryByText } = render(<DownloadDataSummary areaName="Map view" dataPoints={24} rasterLayers={0} />);
+    expect(getByText('Map view')).toBeInTheDocument();
+    expect(queryByText('Applied Filters')).not.toBeInTheDocument();
   });
 
-  it('renders the download data summary (sidebar) with selectionType=drawn-polygon', () => {
-    const { container, getByText } = render(
-      <DownloadDataSummary
-        locationName="France"
-        depthRange="0-50cm"
-        dataPoints={7367}
-        rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
-        selectionType="drawn-polygon"
-      />,
+  it('lists the Filter description in Applied Filters before the depth range', () => {
+    const { getByText } = render(
+      <DownloadDataSummary areaName="My map cell" selectionType="h3-cell" depthRange="0-30cm" filterDescription="pH, Trees, 2015-2020" />,
     );
-    expect(container).toMatchSnapshot();
-    expect(getByText('Drawn polygon')).not.toBeUndefined();
+    const description = getByText('pH, Trees, 2015-2020');
+    expect(description.compareDocumentPosition(getByText('Depth range')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('renders the download data summary (sidebar) with selectionType=country', () => {
-    const { container, getByText } = render(
-      <DownloadDataSummary
-        locationName="France"
-        depthRange="0-50cm"
-        dataPoints={7367}
-        rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
-        selectionType="country"
-      />,
-    );
-    expect(container).toMatchSnapshot();
-    expect(getByText('Country selected')).not.toBeUndefined();
-  });
-
-  it('names a continent picked in the search box as a continent', () => {
-    const { getByText } = render(<DownloadDataSummary locationName="Africa" dataPoints={24} rasterLayers={0} selectionType="continent" />);
-    expect(getByText('Continent selected')).toBeInTheDocument();
+  it('shows Applied Filters with the depth range alone when nothing else is picked', () => {
+    const { getByText } = render(<DownloadDataSummary areaName="France" depthRange="0-30cm" filterDescription="" />);
+    expect(getByText('Applied Filters')).toBeInTheDocument();
+    expect(getByText('0-30cm')).toBeInTheDocument();
   });
 
   it('renders the download data summary (sidebar) with responsiveness turned off', () => {
     const { container } = render(
       <DownloadDataSummary
         responsive={false}
-        locationName="France"
+        areaName="France"
         depthRange="0-50cm"
         dataPoints={7367}
         rasterLayers={4}
-        soilProperties={['pH', 'Organic Carbon Content']}
+        filterDescription="pH, Organic Carbon Content"
         selectionType="country"
       />,
     );

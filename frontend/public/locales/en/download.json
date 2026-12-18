@@ -1,19 +1,11 @@
 {
     "download_data_summary": {
-        "selection": {
-            "default": "Selection",
-            "h3cell_selected": "H3cell selected",
-            "drawn_polygon": "Drawn polygon",
-            "country_selected": "Country selected",
-            "continent_selected": "Continent selected"
-        },
         "data_summary": "Data summary",
         "soil_samples": "Soil Samples",
         "soil_samples_tooltip": "Number of data across the area of interest, spanning space (latitude/longitude), soil profile (depth), and time.",
         "raster_layers": "Raster Layers",
         "applied_filters": "Applied Filters",
-        "depth_range": "Depth range",
-        "soil_properties": "Soil Properties"
+        "depth_range": "Depth range"
     },
     "download_preview": {
         "page_title": "DATA EXPLORER",

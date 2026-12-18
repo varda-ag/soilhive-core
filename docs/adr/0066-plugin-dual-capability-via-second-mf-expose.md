@@ -22,6 +22,12 @@ One plugin needs two entry points in the host at once: its routed page (`single-
 - For a card, `PluginContext` adds two fields, both `undefined` on a routed page:
   - `mapSelectionFilterId?: string`: the id of a stored, geometry-only Filter of the map selection. The plugin reads it with `context.useFilter`, as for any Filter id.
   - `navigateToOwnPage?: (subPath?: string) => void`: opens a path relative to the plugin's own route, e.g. `'new?filterId=…'` → `/dashboards/new?filterId=…`. The host resolves it with `URL` against `/${route}/` and refuses (logs a warning, does not navigate) any result outside that route, such as `'../admin'`, `'/admin'` or `'//evil.com'`. Plugin code is otherwise trusted, but the host, not the plugin, decides where an in-map action can take the whole app.
+- **Amended (SP-6149):** a card also gets three fields that describe the map, so a plugin can name what the visitor was looking at. All three are `undefined` on a routed page and while the host saves the Filter:
+  - `mapCoverageFilterId?: string`: the map's coverage Filter (ADR 0089): the selection with every filter-panel criterion but Data type and Data access.
+  - `mapAreaName?: string`: the **Area name** (`CONTEXT.md`), e.g. "France" or "My polygon".
+  - `mapFilterDescription?: string`: the **Filter description** of that Filter, e.g. "pH, Trees", or `''` with nothing picked.
+
+  They are added beside `mapSelectionFilterId`, not in its place: a plugin reading only its geometry keeps working, and the description comes with the Filter that holds what it names. Rejected: making `mapSelectionFilterId` the coverage Filter (its meaning would change under every plugin), and a `useFilterDescription(filterId)` hook for any page (no plugin needs one yet; the host already describes stored Filters for Explore and Download, so it can come later).
 - Every loaded card renders, in config order. Each card renders inside an error boundary that shows nothing on error, so a plugin bug cannot blank the map page.
 - A declared card that fails to load, or that loads without `type = 'map-info-card'` or without a `Page`, is an error: the host shows a "Plugin map card unavailable" notification, and the plugin page stays available without a card. Both cases share the one notification, since the card module is not a plugin of its own to report as invalid.
 
@@ -58,7 +64,7 @@ const Page: React.FC<{ context: PluginContext }> = ({ context }) => (
 export { pluginId, name, type, Page };
 ```
 
-The card content, including any confirmation popup, belongs to the plugin and uses the vendored `UI/` library. The host provides only the slot, the selection Filter id and the navigation function.
+The card content, including any confirmation popup, belongs to the plugin and uses the vendored `UI/` library. The host provides only the slot, the Filter ids, the map's description (SP-6149) and the navigation function.
 
 ## Considered options
 
