@@ -1,3 +1,6 @@
+/** The placeholder viewportAoiParams binds the Filter's geometry ids to. */
+export const VIEWPORT_GEOMETRY_IDS_PARAM = '$5';
+
 /**
  * The DAI AOI resolved in-DB (ADR 0010): instead of loading a Filter's
  * geometries into Node and clipping them to the viewport with turf, the AOI
@@ -27,7 +30,7 @@ export const viewportAoiSql = (hasGeometries: boolean): string => {
       FROM (
         SELECT ST_CollectionExtract(ST_Intersection(ugs.geom, ${envelope}), 3) AS geom
         FROM ${schema}.user_geometry_subdivisions ugs
-        WHERE ugs.user_geometry_id = ANY($5::uuid[])
+        WHERE ugs.user_geometry_id = ANY(${VIEWPORT_GEOMETRY_IDS_PARAM}::uuid[])
           AND ST_Intersects(ugs.geom, ${envelope})
       ) clipped
       WHERE NOT ST_IsEmpty(clipped.geom)`;

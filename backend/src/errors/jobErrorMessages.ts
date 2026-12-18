@@ -13,9 +13,10 @@ export interface JobErrorMessage {
 //     actions: ["Open the mapping for file '{file_id}' and remove the duplicate."],
 //   },
 
-// The per-data-type ingestion guides. Actions embed these as bare URLs, which the error modal
-// linkifies. The guide states the conditions a load enforces; these messages state the remedies -
-// so a remedy lives here and nowhere else, and the guide links back rather than restating it.
+// The per-data-type ingestion guides. Actions embed these as bare URLs or as [label](url) links,
+// which the frontend renders as links. The guide states the conditions a load enforces; these
+// messages state the remedies - so a remedy lives here and nowhere else, and the guide links back
+// rather than restating it.
 const DOCS_BASE_URL = 'https://github.com/varda-ag/soilhive-core/blob/main/docs/loading-data';
 const VECTOR_DOCS_URL = `${DOCS_BASE_URL}/1a-loading-vector-data.md`;
 const RASTER_DOCS_URL = `${DOCS_BASE_URL}/1b-loading-raster-data.md`;
@@ -55,7 +56,7 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: 'Column mapped to depth did not contain a valid range.',
     actions: [
       'Review your mapping to ensure you have mapped the depth related columns to depth if range, or min depth and max depth if separate values.',
-      `Check your file is compliant with the guidelines in the documentation: ${VECTOR_DOCS_URL}#what-your-file-should-contain`,
+      `Check your file is compliant with the [guidelines](${VECTOR_DOCS_URL}#what-your-file-should-contain).`,
     ],
   },
   FTD_FILE_ALREADY_LOADED: {
@@ -65,6 +66,10 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
   FTD_DATASET_LOADING: {
     message: "'{file_name}' can't be staged while its dataset is loading.",
     actions: ['Wait for the data load to finish, then retry file staging.'],
+  },
+  FTD_REFERENCE_SAMPLING_FAILED: {
+    message: "The reference values that the unit conversions of '{file_name}' need couldn't be read from the public maps.",
+    actions: ['Retry file staging. If it keeps failing, contact support.'],
   },
   FTD_STALE_STAGING_TABLE: {
     message: 'A previous import attempt left behind incomplete staging data.',
@@ -127,6 +132,13 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: "One or more files haven't been staged yet and can't be loaded.",
     actions: [
       'Go to Files, check the status of each file in this dataset. Re-run file staging for any files showing an error, then retry data loading.',
+    ],
+  },
+  BL_REFERENCE_SOURCE_UNAVAILABLE: {
+    message:
+      "Some unit conversions of '{file_name}' use reference values taken from {source}, which is no longer a published public dataset.",
+    actions: [
+      "Go back to the mapping step and continue: '{file_name}' is staged again, with reference values from the maps available now. Then retry data loading.",
     ],
   },
   BL_MISSING_COLUMN_MAPPING: {
@@ -212,10 +224,11 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
   },
   RL_UNIT_NOT_CONVERTIBLE: {
     message:
-      "Band {band} of '{file_name}' is in '{original_unit}' but '{soil_property}' is stored in '{standard_unit}', and the conversion '{formula}' cannot be applied automatically.",
+      "Band {band} of '{file_name}' is in '{original_unit}' but '{soil_property}' is stored in '{standard_unit}', and the conversion '{formula}' cannot be applied: {explanation}.",
     actions: [
-      'Only a single multiplication of every pixel can be applied during loading.',
-      'Re-scale the raster yourself so its values are already in {standard_unit}, then re-upload the file.',
+      'If the conversion needs a depth or an extraction ratio, give the band a depth, or map it to an extraction ratio (expressed as "1:n").',
+      'If it needs values of another soil property, add more raster maps to the platform of that soil property for that depth.',
+      'Convert the raster yourself so its values are already in {standard_unit}, then re-upload the file.',
       `What the load does to pixel values: ${RASTER_DOCS_URL}#what-the-load-does-to-your-raster`,
     ],
   },

@@ -105,7 +105,9 @@ const emptySoilDataSummary: SoilDataSummary = {
     [CellDeleteReason.OOB]: 0,
     [CellDeleteReason.BELOW_LOD]: 0,
     [CellDeleteReason.UNKNOWN_CLASS]: 0,
+    [CellDeleteReason.NOT_CONVERTIBLE]: 0,
   },
+  conversion_references: [],
   gis_datatype: 'point',
 };
 

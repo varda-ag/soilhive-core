@@ -170,6 +170,13 @@ export default class EntitlementService {
     return this.entitiesToEntitlements(entities, scope, slugs);
   };
 
+  /**
+   * Replaces every grant on this entity with `grants`. Writes only `data.{scope}.{slug}` on each
+   * Subject's row, in one `INSERT ... ON CONFLICT DO UPDATE`, never the whole `data`: not `findBy`
+   * + `save`. A row also holds the Subject's other grants, which other transactions change at the
+   * same time (a purge strips a Dataset, an Invite is redeemed, a Restricted Plugin's marker sits on
+   * EVERYONE, docs/adr/0092). A read-modify-write would save back the copy it read and undo them.
+   */
   setEntityEntitlements = async (
     requestData: RequestData,
     scope: EntitlementScope,
@@ -179,27 +186,27 @@ export default class EntitlementService {
     const entitlements = normalizeSubjectKeys(grants);
     // 1. Remove all entitlements
     await this.deleteEntityEntitlements(requestData, scope, slug);
-    // 2. Group user IDs
-    const ids = Object.keys(entitlements);
-    if (ids.length === 0) {
+    if (Object.keys(entitlements).length === 0) {
       return {};
     }
-    // 3. Find existing user entities
-    const repo = requestData.entityManager.getRepository(EntitlementsEntity);
-    const entities = await repo.findBy({ id: In(ids) });
-    // 4. Update existing entities
-    for (const entity of entities) {
-      entity.data[scope] = { ...entity.data[scope], [slug]: entitlements[entity.id]! };
-    }
-    // 5. Create entities for missing user IDs
-    const missingIds = ids.filter(id => !entities.some(e => e.id === id));
-    for (const id of missingIds) {
-      const newEntity = repo.create({ id, data: { ...emptyEntitlements(), [scope]: { [slug]: entitlements[id] } } });
-      entities.push(newEntity);
-    }
-    // 6. Persist the changes
-    await repo.save(entities);
-    return this.entitiesToEntitlements(entities, scope, [slug]);
+    // 2. Write each Subject's grant. A new row starts with the empty scopes, as a new Subject's always has.
+    // Normalized keys are unique, so no row is proposed twice.
+    await requestData.entityManager.query(
+      `
+      INSERT INTO "entitlements" ("id", "data")
+      SELECT grant_row.subject, $1::jsonb || jsonb_build_object($2::text, jsonb_build_object($3::text, grant_row.capabilities))
+      FROM jsonb_each($4::jsonb) AS grant_row(subject, capabilities)
+      ON CONFLICT ("id") DO UPDATE SET
+        "data" = jsonb_set(
+          "entitlements"."data",
+          array[$2::text],
+          COALESCE("entitlements"."data"->$2::text, '{}'::jsonb) || jsonb_build_object($3::text, EXCLUDED."data"->$2::text->$3::text)
+        ),
+        "updated_at" = now()
+      `,
+      [JSON.stringify(emptyEntitlements()), scope, slug, JSON.stringify(entitlements)],
+    );
+    return entitlements;
   };
 
   /**
@@ -222,7 +229,7 @@ export default class EntitlementService {
       // Without this predicate the update rewrites and row-locks the whole table, which a
       // caller running inside a long transaction (the purge) would hold for its duration.
       // Matches the scope's own GIN index (idx_entitlements_data_datasets_gin /
-      // idx_entitlements_data_configs_gin). Unaliased: an UPDATE emits no table alias, so
+      // idx_entitlements_data_configs_gin / idx_entitlements_data_plugins_gin). Unaliased: an UPDATE emits no table alias, so
       // `ent.` would not resolve here.
       .where('data->:scope ?| array[:...slugs]')
       .setParameters({ scope, slugs })
@@ -274,7 +281,8 @@ export default class EntitlementService {
     // Seeded fresh, not with the external result: the merge never writes into an object it was given.
     const merged = emptyEntitlements();
     for (const data of [externalEntitlements, ...rows.map(row => row.data)]) {
-      for (const scope of Object.values(EntitlementScope)) {
+      // Plugin grants stay out of the request's Entitlements: PluginAccessService reads them one Plugin at a time
+      for (const scope of [EntitlementScope.DATASETS, EntitlementScope.CONFIGS]) {
         const target = (merged[scope] ??= grantsMap());
         const scopedData = data[scope] ?? {};
         for (const key in scopedData) {

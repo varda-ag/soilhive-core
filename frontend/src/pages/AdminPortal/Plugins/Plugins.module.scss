@@ -1,0 +1,69 @@
+.Plugins {
+  padding: 1.75rem 3.125rem 3.125rem;
+  color: var(--color-text-primary);
+}
+
+.Section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  background: var(--color-neutral-white);
+  padding: 1.5rem 2rem;
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow-interface-large);
+}
+
+.Header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+
+  > button {
+    flex-shrink: 0;
+  }
+}
+
+.Title {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-lg);
+  margin: 0 0 0.625rem;
+}
+
+.Description {
+  margin: 0;
+  line-height: 135%;
+}
+
+.Loading {
+  position: relative;
+  min-height: 10rem;
+}
+
+.Empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 4rem 1.5rem;
+  border: 1px solid var(--color-neutral-dark-100);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+.EmptyIcon {
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.75rem;
+}
+
+.EmptyTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.EmptyMessage {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}

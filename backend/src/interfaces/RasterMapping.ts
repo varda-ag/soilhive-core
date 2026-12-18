@@ -65,6 +65,12 @@ export interface ResolvedBandMapping {
   originalUnit: string | null;
   conversionFormula: string | null;
   /**
+   * Litres of solution per kg of soil from the band's Procedure (`{procedure:extraction_ratio}`),
+   * null when it has no Procedure or no usable ratio; and the ratio term as written, for errors.
+   */
+  extractionRatio: number | null;
+  extractionRatioName: string | null;
+  /**
    * Whether the band's values are class codes rather than measurements, so nothing may interpolate
    * between them: whether the soil property has classes (see hasClasses). Stored on the layer as
    * `is_categorical`, the record of how its overviews were resampled.

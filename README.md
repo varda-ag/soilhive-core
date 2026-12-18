@@ -21,6 +21,7 @@ Soil data is abundant but siloed: collected by different institutions, at differ
 - [Frontend](docs/frontend.md): Running and developing the frontend
 - [Backend](docs/backend.md): Running and developing the backend
 - [Map based filters](docs/map-based-filters.md): How to install and activate the filters
+- [Plugins](docs/plugins.md): How plugins add features to SoilHive, and how to build and connect one
 - [Dependencies](docs/dependencies.md): List of 3rd party libraries used by the project
 
 ## Platform and data documentation

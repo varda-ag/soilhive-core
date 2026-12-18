@@ -14,6 +14,14 @@
   padding: 12px 8px;
 }
 
+// Lines up with the row's chevron
+.RowErrors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px 12px;
+}
+
 .RowMainWithExtra {
   grid-template-columns: 32px 24px 2fr 1fr 1fr 1.4fr;
 }

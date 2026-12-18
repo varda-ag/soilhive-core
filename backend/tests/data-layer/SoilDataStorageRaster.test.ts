@@ -22,7 +22,7 @@ import { workerOutputDir, writableAsset } from '../assets';
 
 // addRasterData ingests through the real pipeline — at the production MIN_TILES=256 floor that's 60s+ per call even for
 // these tiny fixtures.
-(computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 16;
+(computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 1;
 
 const entitlements = {};
 const sds = new SoilDataStorage();

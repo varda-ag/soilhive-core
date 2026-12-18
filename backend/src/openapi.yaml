@@ -166,7 +166,8 @@ paths:
         `aud` is `plugin:{pluginId}`, `sub` is the caller's Subject, and the token expires within 5
         minutes and never after the caller's token. On the core API it only reads, as its user,
         without admin rights unless the deployment lists the plugin in PLUGIN_TOKEN_ADMIN_PLUGINS.
-        Limited per Subject and plugin, and per Subject overall.
+        Limited per Subject and plugin, and per Subject overall. Refused with 403 for a Restricted
+        plugin whose access list does not admit the caller (docs/adr/0092).
       security:
         - bearerAuth: []
       tags:
@@ -211,6 +212,108 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /plugins/{pluginId}/access:
+    parameters:
+      - name: pluginId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        description: The id the plugin exports as `pluginId`
+    get:
+      x-eov-operation-handler: controllers/plugins
+      x-eov-operation-id: getPluginAccess
+      summary: Whether the caller may use a plugin
+      description: >-
+        A plugin that is not Restricted is open to every caller. A Restricted one admits only the
+        Subjects on its access list, and no one when the list is empty; admins are not exempt
+        (docs/adr/0092). Answers signed-out callers too. A Plugin token may ask only about its own
+        plugin. The plugin enforces the answer itself; the core only refuses Plugin tokens to
+        callers it does not admit.
+      security:
+        - bearerAuth: []
+        - {}
+      tags:
+        - auth
+      responses:
+        '200':
+          description: The caller's access to the plugin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /plugins/{pluginId}/entitlements:
+    parameters:
+      - name: pluginId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        description: The id the plugin exports as `pluginId`
+    get:
+      x-eov-operation-handler: controllers/plugins
+      x-eov-operation-id: getPluginEntitlements
+      x-plugin-token-denied: true
+      summary: Get a plugin's access list
+      description: Privileged callers only (docs/adr/0092).
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      responses:
+        '200':
+          description: Whether the plugin is Restricted, and who is on its list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccessList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      x-eov-operation-handler: controllers/plugins
+      x-eov-operation-id: putPluginEntitlements
+      summary: Restrict a plugin, open it, or replace its access list
+      description: >-
+        Privileged callers only (docs/adr/0092). With `restricted: true`, the list replaces the old
+        one and may be empty, which admits no one. With `restricted: false`, the plugin is opened,
+        which removes its list, so `emails` must be empty. Emails are stored trimmed and in lowercase.
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PluginAccessList'
+      responses:
+        '200':
+          description: What was stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginAccessList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /me:
     get:
@@ -2432,6 +2535,80 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/FilterLayer'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /data-filters/{filterId}/layers/{layerId}/tiles/{z}/{x}/{y}:
+    parameters:
+      - name: filterId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Unique filter identifier
+      - name: layerId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+        description: >-
+          The `id` of a Filter Layer listed by `/data-filters/{filterId}/layers`: a Raster Layer's uuid, or
+          `<dataset>:<soil property>[:<procedure>]` for a vector one. Old slugs of a renamed Dataset, Soil
+          Property or procedure still name it.
+      - name: z
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 22
+      - name: x
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: y
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+    get:
+      x-eov-operation-handler: controllers/data-filters
+      x-eov-operation-id: getDataFilterLayerTile
+      x-entitlements-required: true
+      summary: Get one map tile of a Filter Layer
+      description: >-
+        One Mapbox Vector Tile with a single layer, `values`, cut on request (docs/adr/0090). For a vector
+        Filter Layer, each feature is one Feature of the dataset in the filter's AOI, with `value` (the mean
+        of its matching observations of the soil property and procedure), `min`, `max`, `count`, `year`,
+        `min_depth`, `max_depth`, `licenses` (comma-separated slugs) and `feature_id`; below a fixed zoom,
+        each feature is a point summarising the Features of one year in one grid cell, with the same
+        fields but `feature_id`. For a raster Filter Layer, each feature is a square of a grid of at most
+        64×64 per tile, inside the filter's AOI, with `value` read at its centre. Absent attributes have no
+        value. A private dataset needs the `preview` entitlement. Sent gzipped to clients that accept it.
+      tags:
+        - data-filters
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        '200':
+          description: The tile
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema:
+                type: string
+                format: binary
+        '204':
+          description: Nothing of the layer is drawn in this tile
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -5531,6 +5708,37 @@ components:
             - read
             - write
 
+    PluginAccess:
+      type: object
+      additionalProperties: false
+      required:
+        - allowed
+        - restricted
+      properties:
+        allowed:
+          type: boolean
+          description: Whether the caller may use the plugin
+        restricted:
+          type: boolean
+          description: Whether only the people on the plugin's access list may use it
+
+    PluginAccessList:
+      type: object
+      additionalProperties: false
+      required:
+        - restricted
+        - emails
+      properties:
+        restricted:
+          type: boolean
+        emails:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            format: email
+            maxLength: 320
+
     InviteGrants:
       type: object
       description: >-
@@ -5671,6 +5879,50 @@ components:
           enum: [depth_rounded, value_rounded, unit_converted, label_resolved]
         count:
           type: number
+        property:
+          type: string
+          description: >
+            The column, for unit_converted, which is counted per column. Absent for the other reasons.
+            For a raster File, the Band (`band 2`).
+        estimate:
+          type: boolean
+          description: True when the count is an estimate (as for a raster File).
+        references:
+          type: array
+          description: >
+            For unit_converted, when the column's conversion used Reference values (bulk density, say):
+            how many of its converted values took each one from each source. A conversion that uses
+            several Reference values has one set of counts per value, each summing to the column's count.
+          items:
+            $ref: '#/components/schemas/cleaningReportReferenceSource'
+
+    cleaningReportReferenceSource:
+      type: object
+      properties:
+        property:
+          type: string
+          description: The Reference value's subproperty code, e.g. BulDfine
+        source:
+          description: >
+            'file' when the value came from the file's own column for that property; otherwise the map
+            it was sampled from. The map's Dataset is kept by slug and name, both null when the map was
+            already gone.
+          oneOf:
+            - type: string
+              enum: [file]
+            - type: object
+              properties:
+                raster_layer_id:
+                  type: string
+                  format: uuid
+                dataset:
+                  type: string
+                  nullable: true
+                dataset_name:
+                  type: string
+                  nullable: true
+        count:
+          type: number
 
     cleaningReportRowDeletions:
       type: object
@@ -5686,12 +5938,16 @@ components:
       properties:
         reason:
           type: string
-          enum: [non_numeric, negative_value, zero_value, out_of_bounds, below_lod, unknown_class]
+          enum: [non_numeric, negative_value, zero_value, out_of_bounds, below_lod, unknown_class, not_convertible]
         count:
           type: number
         property:
           type: string
           nullable: true
+          description: The column; for a raster File, the Band (`band 2`).
+        estimate:
+          type: boolean
+          description: True when the count is an estimate, as for a raster File, counted from GDAL's rounded statistics.
 
     CleaningReport:
       type: object

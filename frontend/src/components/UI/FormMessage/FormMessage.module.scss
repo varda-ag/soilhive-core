@@ -10,6 +10,11 @@
     border-radius: 0.25rem;
   }
 
+  a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
   > .FormMessageIcon {
     min-width: 1rem;
     // Centred on the first line: 12px text at 150% makes an 18px line for a 16px icon

@@ -201,5 +201,38 @@ describe('useDatasetIngestionState', () => {
       expect(mockNavigate).not.toHaveBeenCalled();
       expect(result.current.isImportingState).toBe(false);
     });
+
+    describe('jobErrors', () => {
+      function failJobs(jobs: Record<string, unknown>[]) {
+        mockUseApiQuery.mockImplementation(({ endpoint }: { endpoint: string }) => {
+          if (endpoint.includes('/files')) return { data: [{ status: 'PENDING' }], isLoading: false };
+          return { data: undefined, isLoading: false };
+        });
+        (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map((id, i) => ({ data: { id, ...jobs[i] } })));
+        const { result } = renderHook(() => useDatasetIngestionState('42'));
+        act(() => {
+          result.current.setIsImportingState(true);
+          result.current.setActiveJobIds(jobs.map((_, i) => `job-${i}`));
+        });
+        return result;
+      }
+
+      it('keeps the message and column of the failed jobs, once for jobs failing the same way', () => {
+        const depthFailure = {
+          status: 'failed',
+          message: 'Invalid range.',
+          data: { errors: [{ code: 'FTD_INVALID_DEPTH_RANGE', params: { column: 'depth' } }] },
+        };
+        const result = failJobs([depthFailure, depthFailure, { status: 'completed', data: {} }]);
+        expect(result.current.jobErrors).toEqual([{ message: 'Invalid range.', column: 'depth' }]);
+      });
+
+      it('falls back to a generic message when a failed job has none', () => {
+        const result = failJobs([{ status: 'failed', data: {} }]);
+        expect(result.current.jobErrors).toEqual([
+          { message: 'An unexpected error occurred while mapping the fields. Try again. If the problem persists, contact support.' },
+        ]);
+      });
+    });
   });
 });

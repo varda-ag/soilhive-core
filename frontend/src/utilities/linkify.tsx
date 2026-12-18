@@ -1,20 +1,22 @@
 import type { ReactNode } from 'react';
 
-const URL_REGEX = /https?:\/\/\S+/g;
+// A [label](url) link, or a bare URL
+const LINK_REGEX = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/\S+)/g;
 
 export function linkify(text: string): ReactNode {
-  // split() gives the text segments between URLs; match() gives the URLs themselves.
-  // They always interleave: [text, url, text, url, ..., text] (parts.length === urls.length + 1).
-  const parts = text.split(URL_REGEX);
-  const urls = text.match(URL_REGEX) ?? [];
-  return parts.map((part, i) =>
-    urls[i]
-      ? [
-          part,
-          <a key={i} href={urls[i]} target="_blank" rel="noopener noreferrer">
-            {urls[i]}
-          </a>,
-        ]
-      : [part],
-  );
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(LINK_REGEX)) {
+    const [whole, label, labelledUrl, bareUrl] = match;
+    const url = labelledUrl ?? bareUrl;
+    nodes.push(text.slice(last, match.index));
+    nodes.push(
+      <a key={match.index} href={url} target="_blank" rel="noopener noreferrer">
+        {label ?? url}
+      </a>,
+    );
+    last = match.index + whole.length;
+  }
+  nodes.push(text.slice(last));
+  return nodes;
 }

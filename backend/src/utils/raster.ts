@@ -129,7 +129,7 @@ export async function wgs84Envelope(info: GdalInfoOutput, xMin: number, yMin: nu
 }
 
 /** A raster's extent in its own CRS, from its geoTransform: [xMin, yMin, xMax, yMax]. */
-function nativeExtent(info: GdalInfoOutput): [number, number, number, number] {
+export function nativeExtent(info: GdalInfoOutput): [number, number, number, number] {
   const gt = info.geoTransform;
   if (!gt) throw new Error('Raster has no geoTransform');
   const [width, height] = info.size ?? [0, 0];

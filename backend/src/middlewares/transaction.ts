@@ -8,8 +8,12 @@ const skip = ['/health', '/ready', '/docs', '/openapi.json', '/oauth'];
 // A map view fires dozens at once, and each would otherwise hold a connection and a transaction.
 const skipSoilIndexTiles = /^(\/api\/v1)?\/soil-indexes\/[^/]+\/(tiles|scores)(\/|$)/;
 
-// Key sets never read the database; a Plugin token mint reads at most a Sign-in email, through the
-// pool (docs/adr/0065, 0086)
+// Filter Layer tiles too, for the same reason (docs/adr/0090). They still get the pool's default manager:
+// the entitlements check reads the caller's grants before the controller runs.
+const skipFilterLayerTiles = /^(\/api\/v1)?\/data-filters\/[^/]+\/layers\/[^/]+\/tiles(\/|$)/;
+
+// Key sets never read the database; a Plugin token mint reads at most a Sign-in email and the
+// Plugin's access list, through the pool (docs/adr/0065, 0086, 0092)
 const skipTokenRoutes = /^(\/api\/v1)?\/(\.well-known\/|plugins\/[^/]+\/token$)/;
 
 // Multipart uploads stream the file to storage before their first query, and POST /files then probes
@@ -37,7 +41,7 @@ export const transactionMiddleware = async (req: Request, res: Response, next: N
 
   const dataSource = await getDataSource();
 
-  if (req.method === 'POST' && skipUploadRoutes.test(req.path)) {
+  if ((req.method === 'POST' && skipUploadRoutes.test(req.path)) || (req.method === 'GET' && skipFilterLayerTiles.test(req.path))) {
     req.customData = req.customData || ({ entityManager: dataSource.manager, signal } as typeof req.customData);
     return next();
   }

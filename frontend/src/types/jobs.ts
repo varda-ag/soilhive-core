@@ -14,6 +14,8 @@ export type AsyncJob = {
     progress_percentage: number;
     formats: string[];
     dataset_ids?: string[];
+    // A failed job's JobErrors; its message is their copy
+    errors?: { code: string; params?: Record<string, unknown> }[];
   };
   message?: string;
 };

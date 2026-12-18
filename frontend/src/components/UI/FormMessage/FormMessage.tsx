@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import classnames from 'classnames';
 
 import WarningIcon from '../assets/icons/small-warning-icon.svg?react';
@@ -13,7 +13,7 @@ import styles from './FormMessage.module.scss';
 type FormMessageType = 'error' | 'warning' | 'info' | 'success' | 'pending';
 
 interface Props {
-  message: string;
+  message: ReactNode;
   type?: FormMessageType;
   withBackground?: boolean;
   showBorder?: boolean;

@@ -16,6 +16,9 @@ export enum CellDeleteReason {
   OOB = 'out_of_bounds',
   BELOW_LOD = 'below_lod',
   UNKNOWN_CLASS = 'unknown_class',
+  // The unit conversion could not be computed for this value: division by zero, a log of a value
+  // ≤ 0, an input the formula needs that has no value, or a formula that cannot be read.
+  NOT_CONVERTIBLE = 'not_convertible',
 }
 
 export enum CellModifyReason {
@@ -38,11 +41,40 @@ export interface LongFormatStats {
   repeated_values_removed: number; // Same location, depth, Measurement Type and value more than once
 }
 
+/**
+ * How many converted values of one column took a Reference value from one source (docs/adr/0093).
+ * A column whose conversion uses several Reference values has one set of counts per value, each
+ * summing to the column's converted count.
+ */
+export interface ReferenceSourceCount {
+  /** The Reference value's subproperty code, e.g. BulDfine. */
+  property: string;
+  /**
+   * 'file': the File's own column for that property. Otherwise the map it was sampled from: its
+   * Dataset's slug and name are kept as well as the layer's id, so a saved report still reads
+   * correctly if the map is removed later. Both are null when the layer was already gone.
+   */
+  source: 'file' | { raster_layer_id: string; dataset: string | null; dataset_name: string | null };
+  count: number;
+}
+
+export interface CleaningModification {
+  reason: CellModifyReason;
+  count: number;
+  /** The column, for unit_converted: those are counted per column. */
+  property?: string;
+  /** For unit_converted, when the column's conversion used Reference values: where they came from. */
+  references?: ReferenceSourceCount[];
+  /** Set when the count is an estimate, as for a raster Band, counted from GDAL's rounded statistics. */
+  estimate?: boolean;
+}
+
 export interface CleaningReport {
   summary: { values_modified: number; rows_deleted: number; cells_deleted: number };
   gis_datatype: GISDataType | null;
-  modifications: Array<{ reason: CellModifyReason; count: number }>;
+  modifications: CleaningModification[];
   row_deletions: Array<{ reason: RowDeleteReason; count: number }>;
-  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string }>;
+  /** For a raster File, `property` names the Band (`band 2`) and every count is an estimate. */
+  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string; estimate?: boolean }>;
   long_format?: LongFormatStats; // Only for a long File
 }

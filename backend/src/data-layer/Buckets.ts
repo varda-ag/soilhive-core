@@ -2,6 +2,7 @@ import { BucketKeys, STANDARD_DEPTH_RANGES, ValueCount } from '../jobs/data-requ
 import { DepthRanges } from '../types/enums';
 import { TimeAggregation } from '../interfaces/Job';
 import { DepthRange } from '../interfaces/DatasetFilter';
+import { standardDepthRangeSql } from '../utils/standardDepthRange';
 
 /** Year Windows align to multiples of N, so a year always lands in the same one; `none` pools all years. */
 export const yearStartSql = (timeAggregation: TimeAggregation): string => {
@@ -20,14 +21,7 @@ export const depthStartSql = (depthRanges: DepthRanges): string => {
   if (depthRanges === DepthRanges.NONE) {
     return 'NULL::int';
   }
-  const bounded = STANDARD_DEPTH_RANGES.filter(range => range.end !== null);
-  const last = STANDARD_DEPTH_RANGES[STANDARD_DEPTH_RANGES.length - 1]!;
-  const branches = bounded.map(range => `WHEN (o.min_depth + o.max_depth) / 2.0 < ${range.end} THEN ${range.start}`).join('\n        ');
-  return `CASE
-        WHEN o.min_depth IS NULL OR o.max_depth IS NULL THEN NULL
-        ${branches}
-        ELSE ${last.start}
-      END`;
+  return standardDepthRangeSql('o.min_depth', 'o.max_depth');
 };
 
 /**

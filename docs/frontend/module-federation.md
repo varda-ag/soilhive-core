@@ -33,16 +33,26 @@ This used to run at module-evaluation time via top-level await against a hardcod
 
 ## Configuring remotes
 
-Remotes are **not** hardcoded in the frontend source. Each one is an entry in the host's theme configuration — `ThemeConfig.plugins`, typed as `Plugin[]` in `src/types/plugins.ts` — fetched from the backend via `GET /configs/theme`. There is currently no Admin console UI for editing this list (unlike colors, map settings, terms/privacy content, which do have dedicated admin screens) — it has to be set directly, e.g. via `PUT /configs/theme` or the DB:
+Remotes are **not** hardcoded in the frontend source. Each one is a **Plugin Connection**: an entry in the host's theme configuration — `ThemeConfig.plugins`, typed as `Plugin[]` in `src/types/plugins.ts` — fetched from the backend via `GET /configs/theme`.
+
+Admins edit the list on the Admin console's **Plugins** page (`/admin/plugins`):
+
+- A URL is turned on, whether added enabled or switched on later, only if `checkRemote` loads it in the admin's browser at that moment, with every required field and a `pluginId` no other enabled Plugin has. Enabled Plugins not yet loaded in the tab are loaded for the check, and ones that fail are skipped.
+- A URL added disabled is saved without loading it, so none of its code runs.
+- Changes take effect on the next page load: remotes load once, and a loaded remote can't be unloaded.
+- Removing an entry leaves the Plugin's config items in place.
+
+`PUT /configs/theme` still sets the list directly, and checks none of this. The fields:
 
 | Field | Meaning |
 |---|---|
 | `url` | The remote's manifest URL (`mf-manifest.json`) — also used as the remote's registration name, and its folder is where the plugin's `usePluginApi` calls go unless the plugin passes a `baseUrl` |
 | `enabled` | Whether the host should load this remote at all |
-| `mustBeLoggedIn` | Restricts the plugin to signed-in users, on top of the plugin's own `requiresAuth` |
-| `enableACL` / `acl` | Restricts the plugin to users in the listed ACL groups. Not enforced yet |
+| `mustBeLoggedIn` | Restricts the plugin to signed-in users, on top of the plugin's own `requiresAuth`. Forced on while the plugin is Restricted |
 
-The default theme config ships with `plugins: []` — no remotes registered — so a fresh environment shows no plugin pages until one is added. Nothing seeds a plugin entry automatically: running `frontend-plugin-example` locally (`module_example`, served at `http://localhost:3333/mf-manifest.json`) only makes the remote reachable — to actually see it in the host, a dev still has to add a matching entry to `ThemeConfig.plugins` directly (there's no UI for this yet) with `enabled: true`.
+The Plugins page saves only these fields, so older entries lose the unused `enableACL` and `acl`. A plugin's access list is stored as Entitlements on its `pluginId` instead (see [Restricted plugins](#restricted-plugins)).
+
+The default theme config ships with `plugins: []` — no remotes registered — so a fresh environment shows no plugin pages until one is added. Nothing seeds a plugin entry automatically: running `frontend-plugin-example` locally (`module_example`, served at `http://localhost:3333/mf-manifest.json`) only makes the remote reachable — to actually see it in the host, a dev still has to add it on the Plugins page.
 
 ---
 
@@ -106,9 +116,13 @@ A `requiresAuth` plugin can also export `LoginPage`, a component the host shows 
 
 `Page` receives a `context: PluginContext` prop (from `frontend-plugin-types`) giving access to host data and hooks — theme, soil data queries, map selection, the logged-in user, and its own persisted config. See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example, and `docs/frontend/plugin-development.md` for the complete contract.
 
+#### Restricted plugins
+
+Export `checksAccess = true` once the plugin checks `context.usePluginAccess(pluginId)` before showing anything. Only then can an admin restrict it to a list of emails, on the plugin's access page under **Plugins**. The host still lists the plugin and shows its `Page` to everyone, and the plugin decides what to show. The core also refuses a Plugin token to a user the plugin doesn't admit. A `new-tab` plugin can't be restricted. See [ADR 0092](../adr/0092-a-restricted-plugin-is-enforced-by-the-plugin-from-entitlements-on-its-plugin-id.md) and [Plugin development](./plugin-development.md#checking-who-may-use-your-plugin).
+
 ### 3. Register the remote with the host
 
-There's no file in this repo to edit, and (currently) no Admin console UI either. Add an entry to the host's theme configuration (`ThemeConfig.plugins`) directly — e.g. via `PUT /configs/theme` or the DB — pointing `url` at your remote's `mf-manifest.json` and setting `enabled: true` (plus `mustBeLoggedIn` / `enableACL` / `acl` if the plugin should be access-restricted). The host picks this up on next load — no rebuild or redeploy of the host is required.
+There's no file in this repo to edit. Serve the remote, then add its `mf-manifest.json` URL on the Admin console's **Plugins** page (see [Configuring remotes](#configuring-remotes)). The host picks it up on the next page load, with no rebuild or redeploy.
 
 ### 4. Start the remote dev server
 

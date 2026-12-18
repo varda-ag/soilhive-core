@@ -5,75 +5,15 @@
   padding: 2.5rem 3.125rem 0;
 }
 
-.Wrapper {
-  background-color: var(--color-neutral-white);
-  border-radius: 0.5rem 0.5rem 0 0;
-  padding: 1.5rem;
-  flex: 1;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.Header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
+@import '../settingsPage';
 
 .HeaderDocumentationLink {
   margin-left: auto;
 }
 
-.PageTitle {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-neutral-black);
-  margin: 0;
-}
-
-.Separator {
-  width: 1px;
-  height: 1.75rem;
-  background-color: var(--color-neutral-dark-100);
-}
-
 .DatasetName {
   font-size: var(--font-size-md);
   color: var(--color-neutral-dark-600);
-}
-
-.Divider {
-  border: none;
-  border-top: 1px solid var(--color-neutral-dark-200);
-  margin: 0;
-}
-
-.Section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.SectionHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.SectionIcon {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-}
-
-.SectionTitle {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-neutral-black);
-  margin: 0;
 }
 
 .SectionDescription {
@@ -113,133 +53,6 @@
   margin-top: 2px;
 }
 
-.AccessWarning {
-  @extend .MandatoryWarning;
-  margin-bottom: 12px;
-}
-
-.AccessWarningIcon {
-  @extend .MandatoryWarningIcon;
-}
-
-.RadioCards {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.RadioCard {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--color-neutral-dark-100);
-  border-radius: 8px;
-  background-color: var(--color-neutral-white);
-  cursor: pointer;
-  transition: border-color 0.15s;
-
-  &.Selected {
-    border: 2px solid var(--color-brand-light-green-1000);
-  }
-}
-
-.RadioCardIcon {
-  width: 41px;
-  height: 41px;
-  flex-shrink: 0;
-}
-
-.RadioCardContent {
-  flex: 1;
-}
-
-.RadioCardTitle {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-neutral-black);
-  margin: 0 0 4px;
-}
-
-.RadioCardDescription {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-regular);
-  color: var(--color-neutral-black);
-  margin: 0;
-}
-
-.RadioIndicator {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--color-brand-green-1000);
-  background-color: var(--color-neutral-white);
-  flex-shrink: 0;
-  position: relative;
-}
-
-.RadioIndicatorSelected {
-  &::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background-color: var(--color-brand-light-green-1000);
-  }
-}
-
-.AccessSection {
-  background-color: var(--color-bg-admin);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.AccessSectionHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.AccessSectionIcon {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-}
-
-.AccessSectionTitle {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-neutral-black);
-  margin: 0;
-}
-
-.EmailInputRow {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.EmailInput {
-  flex: 1;
-}
-
-.EmailAddButton {
-  margin-top: 1.5rem;
-}
-
-.EmailCell {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-neutral-black);
-}
-
 .AccessRequestsCard {
   display: flex;
   align-items: center;
@@ -270,41 +83,6 @@
   line-height: 18px;
   font-weight: var(--font-weight-regular);
   color: var(--color-neutral-black);
-  margin: 0;
-}
-
-.TrashCell {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.TrashButton {
-  color: var(--color-neutral-black);
-  background-color: var(--color-neutral-white);
-}
-
-.RemoveDialog {
-  min-height: unset !important;
-}
-
-.RemoveDialogContent {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-}
-
-.RemoveDialogIcon {
-  width: 48px;
-  height: 48px;
-}
-
-.RemoveDialogMessage {
-  font-size: var(--font-size-md);
-  color: var(--color-neutral-black);
-  text-align: center;
   margin: 0;
 }
 
@@ -355,13 +133,4 @@
   color: var(--color-neutral-black);
   text-align: center;
   margin: 0;
-}
-
-.Actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 24px;
-  background-color: var(--color-neutral-white);
-  box-shadow: 0 -0.15rem 0.625rem var(--color-shadow-interface);
 }

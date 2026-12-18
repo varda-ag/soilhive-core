@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, jest } from '@jest/globals';
 import { EntityManager } from 'typeorm';
 import { RequestData } from '../../src/interfaces/RequestData';
-import { getEntityManager } from '../../src/utils/data-source';
+import { getDataSource, getEntityManager } from '../../src/utils/data-source';
 import { getSubject } from '../../src/utils/auth';
 import { EVERYONE } from '../../src/constants/constants';
 import { Token } from '../../src/interfaces/Token';
@@ -314,6 +314,70 @@ describe('EntitlementService', () => {
     expect(result).toEqual(payload);
     const entitlements = await service.getEntityEntitlements(requestData, EntitlementScope.DATASETS, slug);
     expect(entitlements).toEqual(payload);
+  });
+
+  // Another transaction changes EVERYONE's row and holds its lock until it commits, while
+  // setEntityEntitlements writes another key on that row. A read-modify-write (findBy + save) read
+  // the row before the other transaction committed, then saved that old copy over its change.
+  describe('setEntityEntitlements while another transaction changes the same row', () => {
+    const waitUntilBlocked = async (pid: number): Promise<void> => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const [{ blocked }] = await entityManager.query(`SELECT cardinality(pg_blocking_pids($1)) > 0 AS blocked`, [pid]);
+        if (blocked) {
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw new Error(`Backend ${pid} never waited on a lock`);
+    };
+
+    it.each([
+      {
+        name: "keeps a Dataset grant stripped meanwhile, when a plugin's list is saved",
+        change: `UPDATE entitlements SET data = jsonb_set(data, '{datasets}', (data->'datasets') - 'dataset-1') WHERE id = 'everyone'`,
+        scope: EntitlementScope.PLUGINS,
+        slug: 'zones',
+        grants: { everyone: [] } as CapabilityGrants,
+        expected: { datasets: {}, plugins: { zones: [] } },
+      },
+      {
+        name: "keeps a Restricted plugin's marker added meanwhile, when a Dataset's grants are saved",
+        change: `UPDATE entitlements SET data = jsonb_set(data, '{plugins}', '{"zones": []}') WHERE id = 'everyone'`,
+        scope: EntitlementScope.DATASETS,
+        slug: 'dataset-2',
+        grants: { everyone: [Capability.PREVIEW] } as CapabilityGrants,
+        expected: { datasets: { 'dataset-1': [Capability.DOWNLOAD], 'dataset-2': [Capability.PREVIEW] }, plugins: { zones: [] } },
+      },
+    ])('$name', async ({ change, scope, slug, grants, expected }) => {
+      const dataSource = await getDataSource();
+      const other = dataSource.createQueryRunner();
+      const writer = dataSource.createQueryRunner();
+      let writing: Promise<unknown> | undefined;
+      try {
+        await other.startTransaction();
+        await other.query(change);
+        await writer.startTransaction();
+        const [{ pid }] = await writer.query('SELECT pg_backend_pid() AS pid');
+        writing = service.setEntityEntitlements({ ...requestData, entityManager: writer.manager }, scope, slug, grants);
+        await waitUntilBlocked(pid);
+        await other.commitTransaction();
+        await writing;
+        await writer.commitTransaction();
+      } finally {
+        if (other.isTransactionActive) {
+          await other.rollbackTransaction();
+        }
+        await other.release();
+        await writing?.catch(() => undefined);
+        if (writer.isTransactionActive) {
+          await writer.rollbackTransaction();
+        }
+        await writer.release();
+      }
+
+      const [row] = await entityManager.query(`SELECT data FROM entitlements WHERE id = 'everyone'`);
+      expect(row.data).toEqual(expected);
+    });
   });
 
   describe('deleteEntityEntitlements', () => {

@@ -18,8 +18,8 @@ Each entry belongs to one of the following categories, corresponding to the meth
 - **`sample_pretreatment`** — physical or chemical preparation applied before analysis
 - **`laboratory_method`** — the named protocol or analytical method used
 - **`extractant_concentration`** — concentration of the extraction solution
-- **`extraction_ratio`** — soil-to-solution ratio used during extraction
-- **`extraction_base`** — basis of the extraction ratio (mass/mass, mass/volume, or volume/volume)
+- **`extraction_ratio`** — soil-to-solution ratio used during extraction, written `1:n` (e.g. `1:2.5`). Unit conversion formulas read it as `{procedure:extraction_ratio}`, in litres of solution per kg of soil (see [Writing a formula](5a-unit-conversion-reference.md#writing-a-formula))
+- **`extraction_base`** — basis of the extraction ratio (mass/mass, mass/volume, or volume/volume). Only a mass/mass or mass/volume base, or none, lets a formula use the ratio
 - **`measurement_procedure`** — instrument or procedure used to determine the value
 - **`limit_of_detection`** — the lowest concentration reliably distinguishable from zero, for the method used
 

@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import classnames from 'classnames';
 import { AutocompleteDropdown } from 'components/AutocompleteDropdown/AutocompleteDropdown';
-import { Dropdown } from 'components/UI';
+import { Dropdown, FormMessage } from 'components/UI';
 import ArrowDownIcon from 'assets/icons/dropdown-arrow-down-icon.svg?react';
 import CheckIconCircle from 'assets/icons/check-icon-circle.svg?react';
 import WarningIcon from 'assets/icons/small-warning-icon.svg?react';
 import type { MenuOption } from 'components/UI/types';
+import { linkify } from 'utilities/linkify';
 import styles from './MappingRow.module.scss';
 
 interface Props {
@@ -25,6 +26,8 @@ interface Props {
   onToggle: (columnName: string) => void;
   onConceptChange: (columnName: string, value: string) => void;
   onUnitChange: (columnName: string, value: string) => void;
+  // Why staging failed on this column
+  errors?: string[];
   // Raster's depth inputs; omitted for the default variant.
   extraCell?: ReactNode;
   // The variant-specific *RowDetails panel, rendered by the caller when isExpanded && isDetailsEnabled.
@@ -46,10 +49,12 @@ export function MappingRow({
   onToggle,
   onConceptChange,
   onUnitChange,
+  errors = [],
   extraCell,
   detailsContent,
 }: Props) {
   const { t } = useTranslation('admin');
+  const hasErrors = errors.length > 0;
 
   return (
     <div className={styles.MappingRow} data-testid="sh-mapping-row">
@@ -84,6 +89,7 @@ export function MappingRow({
             onChange={code => onConceptChange(columnName, code)}
             onClear={isGeometryDetectedField || isReadOnly ? undefined : () => onConceptChange(columnName, '')}
             isDisabled={isGeometryDetectedField || isReadOnly}
+            isError={hasErrors}
           />
         </div>
 
@@ -100,6 +106,14 @@ export function MappingRow({
 
         {extraCell}
       </div>
+
+      {hasErrors && (
+        <div className={styles.RowErrors} data-testid="sh-mapping-row-errors">
+          {errors.map((error, i) => (
+            <FormMessage key={i} type="error" message={linkify(error)} />
+          ))}
+        </div>
+      )}
 
       {isExpanded && isDetailsEnabled && detailsContent}
     </div>

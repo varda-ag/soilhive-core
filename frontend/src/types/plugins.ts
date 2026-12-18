@@ -3,12 +3,17 @@ import type { PluginContext, PluginLoginPageProps } from 'frontend-plugin-types'
 
 export type { PluginContext, PluginLoginPageProps };
 
+// A Plugin Connection: how this deployment loads one Plugin
 export interface Plugin {
   url: string; // Remote URL pointing to mf-manifest.json
   enabled: boolean;
   mustBeLoggedIn: boolean;
-  enableACL: boolean;
-  acl: string[];
+}
+
+// Who may use a Plugin (ADR 0092): everyone when open, only the emails on its list when restricted
+export interface PluginAccessList {
+  restricted: boolean;
+  emails: string[];
 }
 
 export enum PluginType {
@@ -41,6 +46,8 @@ export interface RemotePlugin {
   Page?: React.ComponentType<any>;
   // Set by a page module whose remote also exposes './mapInfoCard' (ADR 0066)
   hasMapInfoCard?: boolean;
+  // Set when the plugin reads usePluginAccess and turns away visitors it does not admit. Only then can it be Restricted (ADR 0092)
+  checksAccess?: boolean;
   // The Page of that './mapInfoCard' module, attached by loadRemotes, never from the module.
   // Missing on a plugin that sets hasMapInfoCard when its card did not load.
   MapInfoCard?: React.ComponentType<{ context: PluginContext }>;

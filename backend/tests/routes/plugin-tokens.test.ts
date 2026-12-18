@@ -3,6 +3,7 @@ import { createPublicKey } from 'crypto';
 import { StatusCodes } from 'http-status-codes';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import request from 'supertest';
+import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 import { v4 as uuidv4 } from 'uuid';
 import { app } from '../../src/app';
 import { getSwaggerDocument } from '../../src/middlewares/openapi';
@@ -197,9 +198,14 @@ describe('Plugin tokens', () => {
     });
   });
 
-  it('opens no database transaction to mint or to publish the key', async () => {
-    const dataSource = jest.spyOn(dataSourceModule, 'getDataSource');
+  it('opens no database transaction to mint, and reads nothing to publish the key', async () => {
+    // A mint reads the Plugin's access list through the pool (docs/adr/0092)
+    const startTransaction = jest.spyOn(PostgresQueryRunner.prototype, 'startTransaction');
     expect((await mint(userToken)).statusCode).toBe(StatusCodes.OK);
+    expect(startTransaction).not.toHaveBeenCalled();
+    startTransaction.mockRestore();
+
+    const dataSource = jest.spyOn(dataSourceModule, 'getDataSource');
     expect((await request(app).get('/api/v1/.well-known/plugin-jwks.json')).statusCode).toBe(StatusCodes.OK);
     expect(dataSource).not.toHaveBeenCalled();
     dataSource.mockRestore();
@@ -405,6 +411,8 @@ describe('Plugin tokens', () => {
       '/model-runner-registrations',
       '/model-runners/{runnerId}/claims/{claimId}/inputs',
       '/model-runners/{runnerId}/claims/{claimId}/units',
+      // Other Subjects' emails, like the entitlements reads above (docs/adr/0092)
+      '/plugins/{pluginId}/entitlements',
     ];
 
     it('denies exactly the reads listed, and nothing else', async () => {
@@ -419,8 +427,9 @@ describe('Plugin tokens', () => {
   });
 });
 
-// Every GET a Plugin token may make, as audited for docs/adr/0065; a new GET changes this count
-const ALLOWED_GET_COUNT = 50;
+// Every GET a Plugin token may make, as audited for docs/adr/0065; a new GET changes this count.
+// 52: Filter Layer tiles, which read what /soil-data and /data-filters/{filterId}/layers already allow (docs/adr/0090).
+const ALLOWED_GET_COUNT = 52;
 
 const getUserTokenExpiringIn = (seconds: number): string => {
   getUserToken('plugin-user-id', 'plugin-user@example.com'); // sets up the env the key comes from

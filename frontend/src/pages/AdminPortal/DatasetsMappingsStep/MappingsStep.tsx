@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, FormMessage } from 'components/UI';
 import { MappingsBanner } from './MappingsBanner';
 import { IngestionStepTitleRow } from 'components/AdminPortal/IngestionStepTitleRow/IngestionStepTitleRow';
+import { linkify } from 'utilities/linkify';
 import styles from './MappingsStep.module.scss';
 
 type MessageType = 'error' | 'warning' | 'info';
@@ -54,7 +55,7 @@ export function MappingsStep({
         {visibleMessages.length > 0 && (
           <div className={styles.Messages}>
             {visibleMessages.map((m, i) => (
-              <FormMessage key={i} type={m.type} message={m.message} withBackground />
+              <FormMessage key={i} type={m.type} message={linkify(m.message)} withBackground />
             ))}
           </div>
         )}

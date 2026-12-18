@@ -9,17 +9,26 @@ import {
   MapBasedFilters,
   MapSettings,
   NotificationBanner,
+  Plugins,
   PrivacyPolicy,
   UserRequests,
 } from '../pages/AdminPortal';
-import { ADMIN_ROOT, ADMIN_ROUTES, FILTERS_ROUTES } from '../configuration/admin';
-import { ADMIN_PORTAL_DATA_MENU, ADMIN_PORTAL_UI_MENU, useEntitlements } from 'hooks/useEntitlementsHook';
+import { ADMIN_ROOT, ADMIN_ROUTES, FILTERS_ROUTES, PLUGIN_ACCESS_ROUTE } from '../configuration/admin';
+import {
+  ADMIN_PORTAL_DATA_MENU,
+  ADMIN_PORTAL_LEGAL_MENU,
+  ADMIN_PORTAL_UI_MENU,
+  ADMIN_PORTAL_USERS_MENU,
+  MAP_BASED_FILTERS,
+  useEntitlements,
+} from 'hooks/useEntitlementsHook';
 import { DatasetsGeneralInfoStep } from '../pages/AdminPortal/DatasetsGeneralInfoStep/DatasetsGeneralInfoStep';
 import { DatasetsPublicationStepsLayout } from '../layouts/DatasetsPublicationStepsLayout/DatasetsPublicationStepsLayout';
 import { DatasetsSoilDataStep } from '../pages/AdminPortal/DatasetsSoilDataStep/DatasetsSoilDataStep';
 import { DatasetsMappingsStep } from '../pages/AdminPortal/DatasetsMappingsStep/DatasetsMappingsStep';
 import { DatasetsPreviewStep } from '../pages/AdminPortal/DatasetsPreviewStep/DatasetsPreviewStep';
 import { DatasetsSettingsPage } from '../pages/AdminPortal/DatasetsSettingsPage/DatasetsSettingsPage';
+import { PluginAccessPage } from '../pages/AdminPortal/PluginAccessPage/PluginAccessPage';
 import { DatasetsEditRedirect } from '../pages/AdminPortal/DatasetsEditRedirect';
 import { IngestionFlowProvider } from '../contexts/IngestionFlowContext';
 import { IngestionFlowGuard } from '../guards/IngestionFlowGuard';
@@ -123,28 +132,10 @@ export function AdminPortalModule() {
       <Routes>
         <Route
           index
-          element={<Navigate to={can(ADMIN_PORTAL_UI_MENU) ? ADMIN_ROUTES.TERMS_AND_CONDITIONS : ADMIN_ROUTES.DATASETS} replace />}
+          element={<Navigate to={can(ADMIN_PORTAL_DATA_MENU) ? ADMIN_ROUTES.DATASETS : ADMIN_ROUTES.TERMS_AND_CONDITIONS} replace />}
         />
         {can(ADMIN_PORTAL_UI_MENU) && (
           <>
-            <Route
-              path={ADMIN_ROUTES.TERMS_AND_CONDITIONS}
-              element={
-                <>
-                  <PageTitle title={t('page_titles.terms_and_conditions')} />
-                  <TermsAndConditions />
-                </>
-              }
-            />
-            <Route
-              path={ADMIN_ROUTES.PRIVACY_POLICY}
-              element={
-                <>
-                  <PageTitle title={t('page_titles.privacy_policy')} />
-                  <PrivacyPolicy />
-                </>
-              }
-            />
             <Route
               path={ADMIN_ROUTES.NOTIFICATION_BANNER}
               element={
@@ -172,6 +163,24 @@ export function AdminPortalModule() {
                 </>
               }
             />
+            <Route
+              path={ADMIN_ROUTES.PLUGINS}
+              element={
+                <>
+                  <PageTitle title={t('page_titles.plugins')} />
+                  <Plugins />
+                </>
+              }
+            />
+            <Route
+              path={PLUGIN_ACCESS_ROUTE}
+              element={
+                <>
+                  <PageTitle title={`${t('page_titles.plugins')} - ${t('plugin_access.title')}`} />
+                  <PluginAccessPage />
+                </>
+              }
+            />
           </>
         )}
 
@@ -180,6 +189,19 @@ export function AdminPortalModule() {
             <Route path={`${ADMIN_ROUTES.DATASETS}/*`}>
               <Route path="*" element={<DatasetsRoutes />} />
             </Route>
+            <Route
+              path={ADMIN_ROUTES.EXPORT_SETTINGS}
+              element={
+                <>
+                  <PageTitle title={t('page_titles.export_settings')} />
+                  <ExportSettings />
+                </>
+              }
+            />
+          </>
+        )}
+        {can(MAP_BASED_FILTERS) && (
+          <>
             <Route
               path={ADMIN_ROUTES.FILTERS}
               element={
@@ -207,21 +229,38 @@ export function AdminPortalModule() {
                 </>
               }
             />
-            <Route
-              path={ADMIN_ROUTES.EXPORT_SETTINGS}
-              element={
-                <>
-                  <PageTitle title={t('page_titles.export_settings')} />
-                  <ExportSettings />
-                </>
-              }
-            />
+          </>
+        )}
+        {can(ADMIN_PORTAL_USERS_MENU) && (
+          <>
             <Route
               path={`${ADMIN_ROUTES.USER_REQUESTS}/*`}
               element={
                 <>
                   <PageTitle title={t('page_titles.user_requests')} />
                   <UserRequests />
+                </>
+              }
+            />
+          </>
+        )}
+        {can(ADMIN_PORTAL_LEGAL_MENU) && (
+          <>
+            <Route
+              path={ADMIN_ROUTES.TERMS_AND_CONDITIONS}
+              element={
+                <>
+                  <PageTitle title={t('page_titles.terms_and_conditions')} />
+                  <TermsAndConditions />
+                </>
+              }
+            />
+            <Route
+              path={ADMIN_ROUTES.PRIVACY_POLICY}
+              element={
+                <>
+                  <PageTitle title={t('page_titles.privacy_policy')} />
+                  <PrivacyPolicy />
                 </>
               }
             />

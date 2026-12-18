@@ -50,7 +50,11 @@ import { getDBPassword } from '../utils/db-credentials';
 import { log } from '../utils/logger';
 import { bumpCacheEpoch } from '../utils/cache-epoch';
 import { CACHE_TTL_REFERENCE_MS } from '../utils/query-cache';
-import DataMappingService from './DataMappingService';
+import DataMappingService, { mappedConversionSlugs } from './DataMappingService';
+import UnitConversionService from './UnitConversionService';
+import { createReferenceTable } from '../data-layer/ReferenceTable';
+import { formulaNeedsReferenceValues } from '../utils/referenceValues';
+import { sampleReferenceValues, type ProgressCallback } from './ReferenceValueService';
 import DatasetFileMappingEntity from '../entities/DatasetFileMapping';
 import SoilPropertyEntity from '../entities/SoilProperty';
 import UnitConversionEntity from '../entities/UnitConversion';
@@ -807,7 +811,12 @@ export default class FileService {
     }
   }
 
-  fileToDB = async (requestData: RequestData, fileId: string) => {
+  /**
+   * Stages a vector File: builds its raw table, then samples from maps the Reference values its
+   * conversions need into its reference table (sampleReferenceValues). `onProgress` reports the
+   * sampling, the only step whose length grows with the maps as well as the File.
+   */
+  fileToDB = async (requestData: RequestData, fileId: string, onProgress?: ProgressCallback) => {
     const fileEntity = await this.getFile(requestData, fileId);
     assert(fileEntity.file_path, `File path not found for file ${fileId}`);
     assert(fileEntity.metadata, `Metadata not found for file ${fileId}`);
@@ -840,6 +849,23 @@ export default class FileService {
     }
 
     const mappingGeomFields = await this.extractGeomFieldsFromMapping(mapping);
+    // Staging reads no more of the mapping than its columns, unless a mapped conversion uses a
+    // Reference value: only then is the whole mapping resolved (soil properties, procedures) to
+    // sample them. The reference table is created either way, as the cleaning query expects it.
+    const sampleReferences = async () => {
+      const slugs = mappedConversionSlugs(mapping);
+      const conversions = slugs.length > 0 ? await new UnitConversionService().getUnitConversionsBySlug(requestData, slugs) : [];
+      if (!conversions.some(conversion => formulaNeedsReferenceValues(conversion.conversion_formula))) {
+        await createReferenceTable(requestData.entityManager, fileEntity.id);
+        return;
+      }
+      const config = await new DataMappingService().parseDataMapping(requestData, datasetFileMapping!.data_mapping!.id);
+      try {
+        await sampleReferenceValues(requestData.entityManager, fileEntity.id, config, onProgress);
+      } catch (error) {
+        throw new JobError('FTD_REFERENCE_SAMPLING_FAILED', { file_name: fileEntity.name }, getErrorMessage(error));
+      }
+    };
 
     let mainFilePath: string;
     let tempZipExtractPath: string | null = null;
@@ -872,6 +898,7 @@ export default class FileService {
     try {
       if (isLongMapping(mapping)) {
         const long_format_stats = await this.pivotLongFile(requestData, fileEntity, mapping);
+        await sampleReferences();
         // Read by the preview stats; the long table may be gone by then
         await repo.update(fileEntity.id, { status: IngestionStatus.STAGED, metadata: { ...fileMetadata, long_format_stats } });
         return;
@@ -906,9 +933,10 @@ export default class FileService {
       if (depthRangeField) {
         const nrows = await this.getValidDepthRangeCount(requestData.entityManager, tableName, depthRangeField);
         if (nrows === 0) {
-          throw new JobError('FTD_INVALID_DEPTH_RANGE');
+          throw new JobError('FTD_INVALID_DEPTH_RANGE', { column: depthRangeField });
         }
       }
+      await sampleReferences();
 
       // A File switched from long to wide keeps neither its long table nor the counts of its pivot
       await requestData.entityManager.query(`DROP TABLE IF EXISTS "${getLongTableName(fileEntity.id)}"`);
@@ -1204,7 +1232,7 @@ export default class FileService {
     if (depthRangeField) {
       const nrows = await this.getValidDepthRangeCount(em, tableName, sanitizeField(depthRangeField));
       if (nrows === 0) {
-        throw new JobError('FTD_INVALID_DEPTH_RANGE');
+        throw new JobError('FTD_INVALID_DEPTH_RANGE', { column: depthRangeField });
       }
     }
 

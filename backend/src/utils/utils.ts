@@ -309,6 +309,11 @@ export const getTilesConcurrency = (): number => {
   return Number(process.env['TILES_CONCURRENCY']) || 10;
 };
 
+/** First zoom at which a vector Filter Layer tile draws Features rather than cells (docs/adr/0090). */
+export const getFilterTilesDetailZoom = (): number => {
+  return Number(process.env['FILTER_TILES_DETAIL_ZOOM']) || 10;
+};
+
 /** `descriptive` size limit, in rows; exceeding it fails the Run (docs/adr/0040). */
 export const getDataRequestsMaxCells = (): number => {
   return Number(process.env['DATA_REQUESTS_MAX_CELLS']) || 200_000;
@@ -353,6 +358,14 @@ export const getRawTableName = (fileId: string): string => {
 /** Where a long File is staged as it is, before file-to-db pivots it into the raw table (docs/adr/0081). */
 export const getLongTableName = (fileId: string): string => {
   return `file_${sanitizeField(fileId)}_long`;
+};
+
+/**
+ * The Reference values file-to-db sampled from maps for a File's rows (docs/adr/0093). Lives as long
+ * as the raw table: created again by every file-to-db run, dropped wherever the raw table is.
+ */
+export const getReferenceTableName = (fileId: string): string => {
+  return `file_${sanitizeField(fileId)}_ref`;
 };
 
 const INTERNAL_REQUEST_TOKEN_EXPIRATION_SECONDS = 5 * 60;

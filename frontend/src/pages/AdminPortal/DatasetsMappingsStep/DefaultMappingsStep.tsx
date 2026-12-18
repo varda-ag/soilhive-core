@@ -26,6 +26,8 @@ export function DefaultMappingsStep({ id }: Props) {
     showLoadingPanel,
     geometryMessage,
     depthConflictMessage,
+    jobErrorsByColumn,
+    bannerJobErrors,
     isSaveEnabled,
     isContinueEnabled,
     columnMappings,
@@ -63,7 +65,7 @@ export function DefaultMappingsStep({ id }: Props) {
       isRaster={false}
       mappedCount={mappedCount}
       unmappedCount={unmappedCount}
-      messages={[geometryMessage, depthConflictMessage]}
+      messages={[...bannerJobErrors, geometryMessage, depthConflictMessage]}
       isSaveEnabled={isSaveEnabled}
       isContinueEnabled={isContinueEnabled}
       onPrevious={handlePrevious}
@@ -99,6 +101,7 @@ export function DefaultMappingsStep({ id }: Props) {
               onToggle={toggleRow}
               onConceptChange={handleConceptChange}
               onUnitChange={handleUnitChange}
+              errors={jobErrorsByColumn[columnName]}
               detailsContent={
                 <DefaultMappingRowDetails
                   columnName={columnName}

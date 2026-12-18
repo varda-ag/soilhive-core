@@ -1,0 +1,63 @@
+.PluginAccessPage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 2.5rem 3.125rem 0;
+}
+
+@import '../settingsPage';
+
+.Loading {
+  position: relative;
+  min-height: 10rem;
+}
+
+.PluginName {
+  font-size: var(--font-size-md);
+  color: var(--color-neutral-dark-600);
+}
+
+.Unavailable {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: var(--font-size-sm);
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: var(--color-brand-green-1000);
+    text-decoration: underline;
+  }
+}
+
+.UnavailableTitle {
+  font-weight: var(--font-weight-bold);
+}
+
+.OpenDialog {
+  min-height: unset !important;
+}
+
+.OpenDialogContent {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.OpenDialogIcon {
+  width: 48px;
+  height: 48px;
+}
+
+.OpenDialogMessage {
+  font-size: var(--font-size-md);
+  color: var(--color-neutral-black);
+  text-align: center;
+  margin: 0;
+}

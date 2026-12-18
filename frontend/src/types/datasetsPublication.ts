@@ -1,4 +1,4 @@
-import type { CellDeleteReason, CellModifyReason, GISDataType, IngestionStatus, RowDeleteReason } from './backend';
+import type { CellDeleteReason, CellModifyReason, GISDataType, IngestionStatus, ReferenceSourceCount, RowDeleteReason } from './backend';
 
 export type DatasetsPublicationListItem = {
   id: string;
@@ -19,5 +19,6 @@ export type SoilDataSummary = {
   modifications: Record<CellModifyReason, number>;
   row_deletions: Record<RowDeleteReason, number>;
   cell_deletions: Record<CellDeleteReason, number>;
+  conversion_references: Array<{ column: string; references: ReferenceSourceCount[] }>;
   gis_datatype: string;
 };

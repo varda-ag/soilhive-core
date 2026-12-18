@@ -29,6 +29,7 @@ export interface PluginConfigResult<T> {
   isError: boolean;
   // Set on a failed read, except a 404, which reads as the default config.
   error?: PluginConfigError | undefined;
+  // Rejects, without a request, until the GET has answered (a 404 counts)
   saveConfig: (config: T) => Promise<void>;
 }
 
@@ -78,3 +79,11 @@ export interface PluginConfigInvite {
 // 'datasets' is excluded: dataset entitlements are keyed by real Dataset entities, never
 // plugin:{pluginId}:... ids, so that scope can never be non-empty for a plugin (see ADR 0036).
 export type PluginEntitlementScope = 'configs' | 'dashboards';
+
+// Whether the visitor may use the plugin (ADR 0092). A plugin that exports `checksAccess: true` reads
+// it and decides what to show when `allowed` is false; the host shows its menu entry and page anyway.
+export interface PluginAccess {
+  allowed: boolean;
+  // Only signed-in people on its access list may use it
+  restricted: boolean;
+}

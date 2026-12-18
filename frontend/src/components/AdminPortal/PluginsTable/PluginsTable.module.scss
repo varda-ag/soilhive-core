@@ -1,0 +1,63 @@
+.PluginsTable {
+  display: flex;
+  flex-direction: column;
+
+  .TableColumn {
+    &:nth-child(2) {
+      width: 10rem;
+      min-width: 10rem;
+    }
+    &:nth-child(3),
+    &:nth-child(4) {
+      width: 9rem;
+      min-width: 9rem;
+    }
+    &:nth-child(5) {
+      width: 13rem;
+      min-width: 13rem;
+    }
+    &:nth-child(6) {
+      width: 5rem;
+      min-width: 5rem;
+    }
+  }
+}
+
+.Url {
+  overflow-wrap: anywhere;
+}
+
+.SwitchCell {
+  text-align: center;
+}
+
+.ActionCell {
+  text-align: right;
+}
+
+// Why a value is missing or a switch is locked
+.Note {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.Access {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.AccessStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.AccessIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}

@@ -221,7 +221,7 @@ For an "upload via a button" flow instead of drag-and-drop, use the `onUploadCli
 
 Your exposed page component receives a `context: PluginContext` prop, typed through `frontend-plugin-types` (synced in as described above). It gives you access to host data and hooks: theme colors, soil data queries, coverage and filter queries, stored filters by id, the logged-in user, your plugin's own persisted config, dataset metadata URLs, and a client for your plugin's own backend.
 
-See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example that uses every field. See [Module Federation § Building a remote module](./module-federation.md#building-a-remote-module) for the exact export shape the host expects: named exports `pluginId`, `name`, `route`, `type`, and `Page`, plus an optional `requiresAuth` and `LoginPage`.
+See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example that uses every field. See [Module Federation § Building a remote module](./module-federation.md#building-a-remote-module) for the exact export shape the host expects: named exports `pluginId`, `name`, `route`, `type`, and `Page`, plus an optional `requiresAuth`, `LoginPage` and `checksAccess`.
 
 ### Persisting your plugin's own config
 
@@ -249,6 +249,8 @@ const Page: React.FC<{ context: PluginContext }> = ({ context }) => {
 
 export { pluginId, name, route, type, Page };
 ```
+
+`saveConfig` rejects, without a request, until the config's `GET` has answered (a `404` counts): saving a config you never read would overwrite it.
 
 #### Config ownership and sharing
 
@@ -584,6 +586,22 @@ const SoilIndexLayer: React.FC<{ context: PluginContext; runId: string }> = ({ c
 
 This draws scored points and cells, which are points at every zoom. If the Run scores polygons, add a `fill` layer filtered on `['==', ['geometry-type'], 'Polygon']` for them, and filter this one on `['==', ['geometry-type'], 'Point']`.
 
+### Checking who may use your plugin
+
+An admin can restrict a plugin to a list of emails (ADR 0092). The host still shows your menu entry and your `Page` to everyone, so your plugin decides what to show. Ask the core with `context.usePluginAccess(pluginId)`:
+
+```tsx
+const { data: access, isLoading } = context.usePluginAccess(pluginId);
+if (isLoading) return null;
+if (!access?.allowed) return <p>{t('no_access')}</p>;
+```
+
+`data` is `{ allowed, restricted }`. A plugin that isn't restricted allows everyone, signed out too. A restricted one allows only the signed-in users on its list, and nobody when the list is empty. Admins get no exception. The answer is fetched again when the user signs in or out.
+
+Export `checksAccess = true` from your page module once your plugin checks. Until then, an admin can't restrict it. A `new-tab` plugin can't be restricted.
+
+The core refuses a Plugin token to a user a restricted plugin doesn't admit, so that user's calls to your backend reject with a `403` whose message starts `Could not get a plugin token`. Your backend can ask too, with `GET {CORE_PUBLIC_URL}/plugins/{pluginId}/access` and the call's Plugin token. A Plugin token can ask only about its own plugin.
+
 ### Calling your plugin's own backend
 
 If your plugin's deployment also serves an API, its **Plugin Backend**, call it with `context.usePluginApi(pluginId)`. It returns a client with `get`, `post`, `put`, `patch` and `delete`.
@@ -645,7 +663,7 @@ The client never shows a toast. A failed call rejects with a `PluginApiError`. T
 | `status` | Meaning |
 |---|---|
 | `0` | No response: your backend is unreachable, the browser refused the response because it lacked CORS headers, or your backend redirected. Also when the call is refused before it is sent: the plugin is not loaded under this `pluginId` and passed no `baseUrl`, the `baseUrl` is not allowed, the path leaves it, or the body is a `ReadableStream`. Retrying a `0` without a limit can loop forever |
-| `401`, `403`, `429`, `503` with a message starting `Could not get a plugin token` | The core refused to mint one: the user's session ended, the core limits how often one user gets tokens for one plugin, or the deployment has no Plugin tokens configured. `0` with the same message: the core could not be reached |
+| `401`, `403`, `429`, `503` with a message starting `Could not get a plugin token` | The core refused to mint one: the user's session ended, the core limits how often one user gets tokens for one plugin, the plugin is restricted and the user isn't on its list (`403`), or the deployment has no Plugin tokens configured. The host gives a `403` or `429` again without asking the core: for 10 s after a `403`, and until a `429`'s `Retry-After`. `0` with the same message: the core could not be reached |
 | A `2xx` | Your backend answered, but the client could not read the response: its type is not one it reads, its JSON is invalid, or its body is empty without `Content-Length: 0` |
 
 Paths are relative to the client's address and may not leave it: a path that resolves outside it, for example `'../other-plugin/zones'`, rejects before anything is sent. Encode any value you put in a path yourself: ``api.get(`/zones/${encodeURIComponent(zoneId)}`)``.
@@ -697,9 +715,9 @@ The host shows your card only while your routed page is available, e.g. not for 
 
 ## Registering your plugin with the host
 
-Scaffolding and syncing a plugin does not make it appear in the host. That is a separate step, and it currently has no UI. You must add an entry directly to the host's `ThemeConfig.plugins` — for example through `PUT /configs/theme`, or directly in the database — with `url` pointing at your remote's `mf-manifest.json`.
+Scaffolding and syncing a plugin does not make it appear in the host. An admin adds it on the Admin console's **Plugins** page, with the URL of your remote's `mf-manifest.json`. The page saves it only once the plugin loads from that URL with every required field, so serve it first.
 
-See [Module Federation § Configuring remotes](./module-federation.md#configuring-remotes) for the full field list: `enabled`, `mustBeLoggedIn`, `enableACL`, `acl`.
+See [Module Federation § Configuring remotes](./module-federation.md#configuring-remotes) for the full field list: `enabled` and `mustBeLoggedIn`. Who may use the plugin is set on its own access page, reached from its row (see [Checking who may use your plugin](#checking-who-may-use-your-plugin)).
 
 A plugin's backend needs no registration: calls go to the folder of the `url` above, or to the `baseUrl` the plugin passes. The core only needs Plugin tokens turned on, with `PLUGIN_TOKEN_SECRET` and `CORE_PUBLIC_URL`: see [environment configuration](../backend/environment-configuration.md#plugin-tokens).
 
