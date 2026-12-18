@@ -413,6 +413,9 @@ describe('Plugin tokens', () => {
       '/model-runners/{runnerId}/claims/{claimId}/units',
       // Other Subjects' emails, like the entitlements reads above (docs/adr/0092)
       '/plugins/{pluginId}/entitlements',
+      // The user's own Saved Searches, which no Plugin Backend needs (docs/adr/0094)
+      '/saved-searches',
+      '/saved-searches/{savedSearchId}',
     ];
 
     it('denies exactly the reads listed, and nothing else', async () => {

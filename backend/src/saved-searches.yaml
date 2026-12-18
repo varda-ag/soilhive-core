@@ -1,0 +1,325 @@
+openapi: 3.0.3
+info:
+  title: Saved Search API
+  version: 1.0.0
+  description: >-
+    A signed-in person keeps the map as a Map link under a name, and opens it again later
+    (docs/adr/0089, docs/adr/0094). A Saved Search is its owner's alone: every other caller,
+    admins included, gets a 404 Not Found for it. Merged into openapi.yaml at startup, and
+    complete on its own.
+servers:
+  - url: /api/v1
+  - url: /
+tags:
+  - name: saved-searches
+    description: The map's state, kept under a name
+
+paths:
+  /saved-searches:
+    get:
+      x-eov-operation-handler: controllers/saved-searches
+      x-eov-operation-id: getMySavedSearches
+      x-plugin-token-denied: true
+      summary: The caller's own Saved Searches, newest first
+      tags:
+        - saved-searches
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Saved Searches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SavedSearch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      x-eov-operation-handler: controllers/saved-searches
+      x-eov-operation-id: createSavedSearch
+      summary: Save the map under a name
+      description: >-
+        Each Filter in `map_link` must exist, whoever owns it, else a 404 Not Found. A caller
+        keeps one Saved Search per Filter (`map_link.filter_id`): saving one again is a
+        409 Conflict carrying the id of the one saved, to update instead. A caller with 100
+        Saved Searches gets a 429 Too Many Requests.
+      tags:
+        - saved-searches
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedSearchCreate'
+      responses:
+        '201':
+          description: The Saved Search
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedSearch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadySaved'
+        '429':
+          description: The caller already has 100 Saved Searches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /saved-searches/{savedSearchId}:
+    get:
+      x-eov-operation-handler: controllers/saved-searches
+      x-eov-operation-id: getSavedSearch
+      x-plugin-token-denied: true
+      summary: One of the caller's own Saved Searches
+      tags:
+        - saved-searches
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SavedSearchId'
+      responses:
+        '200':
+          description: The Saved Search
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedSearch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      x-eov-operation-handler: controllers/saved-searches
+      x-eov-operation-id: updateSavedSearch
+      summary: Rename a Saved Search, show or hide it in the filter panel, or save the map over it
+      description: >-
+        Changes only what the body gives. A `map_link` replaces the saved one as a whole, under the
+        same rules as on creation: naming a Filter that another of the caller's Saved Searches
+        names is a 409 Conflict carrying that one's id.
+      tags:
+        - saved-searches
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SavedSearchId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedSearchUpdate'
+      responses:
+        '200':
+          description: The Saved Search after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedSearch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadySaved'
+    delete:
+      x-eov-operation-handler: controllers/saved-searches
+      x-eov-operation-id: deleteSavedSearch
+      summary: Delete a Saved Search
+      description: Its Filters stay, as Map links may still name them.
+      tags:
+        - saved-searches
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SavedSearchId'
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../src/openapi.yaml#/components/securitySchemes/bearerAuth'
+
+  parameters:
+    SavedSearchId:
+      name: savedSearchId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      $ref: '../src/openapi.yaml#/components/responses/BadRequest'
+    Unauthorized:
+      $ref: '../src/openapi.yaml#/components/responses/Unauthorized'
+    Forbidden:
+      $ref: '../src/openapi.yaml#/components/responses/Forbidden'
+    NotFound:
+      $ref: '../src/openapi.yaml#/components/responses/NotFound'
+    AlreadySaved:
+      description: The caller already has a Saved Search of this Filter
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorResponse'
+              - type: object
+                properties:
+                  saved_search_id:
+                    type: string
+                    format: uuid
+
+  schemas:
+    ErrorResponse:
+      $ref: '../src/openapi.yaml#/components/schemas/ErrorResponse'
+
+    FilterCriteria:
+      $ref: '../src/openapi.yaml#/components/schemas/FilterCriteria'
+
+    SavedSearchName:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Trimmed; must not be blank
+
+    SavedMapLink:
+      type: object
+      additionalProperties: false
+      required:
+        - filter_id
+        - coverage_filter_id
+        - bbox
+      description: >-
+        Home's Map link (docs/adr/0089), each param under its snake case name. The optional ones
+        take their defaults when absent, and a response always has them all.
+      properties:
+        filter_id:
+          type: string
+          format: uuid
+          description: The full Filter, of any owner (`filterId`)
+        coverage_filter_id:
+          type: string
+          format: uuid
+          description: The same Filter without Data type and Data access (`coverageFilterId`)
+        bbox:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: number
+          description: West, south, east, north; places the camera only (`bbox`)
+        selection_type:
+          type: string
+          nullable: true
+          enum:
+            - drawn-polygon
+            - h3-cell
+            - country
+            - continent
+            - null
+          description: Null (the default) when nothing is selected (`selectionType`)
+        location_name:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >-
+            The selection's place name (`locationName`). Trimmed, blank is null, and only with
+            `selection_type`, else a 400 Bad Request
+        datasets:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            maxLength: 255
+          description: >-
+            The ticked Datasets' slugs (`datasets`), each kept once. Defaults to none; not with
+            `all_datasets`, else a 400 Bad Request
+        all_datasets:
+          type: boolean
+          description: Every Dataset ticked (`allDatasets`); defaults to false
+        search:
+          type: string
+          maxLength: 200
+          description: The Dataset list's search text (`search`); defaults to empty
+        coverage_map:
+          type: boolean
+          nullable: true
+          description: Coverage map on or off (`coverageMap`); null (the default) leaves it to the deployment's default
+
+    SavedSearchCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - map_link
+      properties:
+        name:
+          $ref: '#/components/schemas/SavedSearchName'
+        show_in_filter_panel:
+          type: boolean
+          description: Also listed in the map's filter panel; defaults to false
+        map_link:
+          $ref: '#/components/schemas/SavedMapLink'
+
+    SavedSearchUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          $ref: '#/components/schemas/SavedSearchName'
+        show_in_filter_panel:
+          type: boolean
+        map_link:
+          $ref: '#/components/schemas/SavedMapLink'
+
+    SavedSearch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        show_in_filter_panel:
+          type: boolean
+        map_link:
+          $ref: '#/components/schemas/SavedMapLink'
+        area_m2:
+          type: number
+          description: The full Filter's area in square metres, the sum of its geometries' areas
+        parameters:
+          $ref: '#/components/schemas/FilterCriteria'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time

@@ -2,6 +2,8 @@
 
 **Status:** Accepted (SP-6099) — amends ADR 0075
 
+> **Amended by docs/adr/0094.** A signed-in person can now keep a Map link under a name, as a Saved Search. The saved-view record rejected below was for the live address bar, which still writes none.
+
 Home's URL must give anyone who opens it, signed in or not, the map as it was: the **Viewport**, the selection, the Filter criteria, the ticked Datasets, the Dataset list's search and Coverage map on or off. The URL names the page's two Filters by id, `filterId` (the full Filter) and `coverageFilterId` (the one the coverage and Dataset list queries use, without Data type and Data access). Opening it reads them with `GET /data-filters/{id}`, which any caller may do, and creates no Filter. The rest are readable params: `bbox` (5 decimals, placing the camera only, since the AOI comes from the Filter), `selectionType` (only when something is selected), `locationName`, `datasets` or `allDatasets=true`, `search` and `coverageMap`. Home reads the URL once when it loads and writes it, replacing the history entry, after each new Filter id. A bare `/` stays bare until the first change. If either Filter answers 404, Home shows a warning and opens plain, applying nothing from the link. No backend change.
 
 ## Considered options

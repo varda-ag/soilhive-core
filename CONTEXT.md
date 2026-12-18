@@ -346,7 +346,11 @@ _Avoid_: Dataset list (the Availability sidebar's list, which follows the **Filt
 
 **Map link**:
 Home's URL once the visitor has changed something, reproducing the map for anyone who opens it, signed in or not: the **Filters** it names, the **Viewport**, the selection and the ticked **Datasets**. It works only while those Filters exist.
-_Avoid_: Share link (an **Invite**'s avoided term), permalink (it stops working when its Filters go), saved view, bookmark (nothing is saved but the Filters)
+_Avoid_: Share link (an **Invite**'s avoided term), permalink (it stops working when its Filters go), saved view, bookmark (a **Saved Search** is a Map link kept under a name)
+
+**Saved Search**:
+A **Map link** a signed-in person keeps under a name, to open the map again as it was, from their profile or, if they choose, from the map's filter panel. Only that person can see, change or delete it.
+_Avoid_: Favourite search, bookmark, saved view, saved filter (it keeps the whole map, not only the **Filter**)
 
 **Area name**:
 What the map calls the area it shows data for: the searched place's name, "My polygon" for a drawn or uploaded shape, "My map cell" for an H3 cell, or "Map view" when nothing is selected. Never empty.
@@ -446,6 +450,9 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Filter** defines the scope for **DAI** computation; the effective **AOI** is the intersection of the Filter's geometries with the map viewport
 - A **Map link** names the **Filters** behind the map and uses them as they are: opening one creates no Filter, and one whose Filters are gone opens plain Home with a warning
 - The **Area name** followed by the **Filter description** says what the map shows in a few words, as in "My polygon, pH, Trees". The Filter description names every pick, however many
+- A **Saved Search** keeps one **Map link** and names its two **Filters**, of any owner, which can't be deleted while it lasts. Deleting a Saved Search leaves its Filters
+- A **Saved Search** is its owner's alone: no other caller, a **Privileged caller** included, can read, change or delete it, and a **Plugin token** can't read it
+- A **Subject** keeps at most one **Saved Search** per full **Filter**, and at most 100 in all. Saving the same Filter again is refused with the saved one's id, so the map offers to update that one
 - A **Raster Load** is scoped to one **Dataset** and performs one **Raster Ingest** per **Band** named by each raster File's **Band Mapping**; a **Bulk Load** is the equivalent for point and polygonal **Datasets**
 - A PUBLISHED **Dataset** has at most one open **Dataset Version**; data is added to it only through one. Publishing the Version moves its **DatasetLayers**, **Raster Layers** and **Dataset File Mappings** into the Dataset and increments its **Revision**; a DatasetLayer both already have keeps the Dataset's row and gains the Version's Observations
 - A Spatial **File** has at most one **Georeference** and at most one **CRS**; it is georeferenced only with both, and a Georeference without a CRS cannot be placed on a map
@@ -612,6 +619,8 @@ _Avoid_: Links, references, attachments, additional resources (the Band Mapping 
 - **"Additional data request" sounds like a Data Request.** Resolved: it is a **User Request** for more data, and its name never contains "data request", which stays a **Run**'s answer.
 
 - **A User Request's `location_name` is not a location in the Feature sense.** "Location" is an avoided name for a **Feature**. Resolved: `location_name` is the requester's name for the place a request for more data is about, typed by them or taken from the map search, and it names no Feature.
+
+- **The "search" in a Saved Search is not the Dataset list's search.** A **Saved Search** keeps the whole map: its **Filters**, **Viewport**, selection and ticked **Datasets**. The Dataset list's search text is only one of the things it keeps, stored as `search`.
 
 - **"Self-signed token" named three different tokens** — the password-mode sign-in token, the job-to-API internal token and the presigned download token all came from one platform secret. Resolved: only the first is a domain concept, the **Password-grant token**, and of the three it is the only one whose key is published. The **Plugin token** is a fourth, signed with a key of its own and published apart.
 
