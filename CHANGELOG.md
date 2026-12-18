@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.11.0 (2026-12-18)
+
+## What's Changed
+* feat: sp-6079 one vector filter layer per dataset, soil property and procedure by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1040
+* fix: sp-5994 show why staging failed in the mapping step by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1045
+* fix(be): sp-6121 readme pdf header and footer on every page by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1048
+* fix: sp-6122 keep every dataset in an export's job data while it runs by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1047
+* perf: sp-6079 read distinct procedures per dataset layer for /layers by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1049
+* feat(fe): sp-6130 remove the beta version pill from the header by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1050
+* fix(backend): sp-6132 count every pixel an AOI touches in raster filter coverage by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1051
+* fix: sp-6103 polygon count label in the download summary by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1052
+* fix(be): sp-6133 wrap long applied filters inside the readme pdf margin by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1055
+* feat(fe): sp-6140 plugins page in the admin console by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1057
+* refactor(fe): sp-6156 share the access list parts of the dataset settings page by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1058
+* feat: sp-6146 - improve admin sidebar menu by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1063
+* feat(fe): sp-6156 show each plugin's type on the plugins page by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1059
+* ci: sp-6153 tag the newest release images as latest by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1064
+* feat(be): sp-6156 restrict a plugin to a list of emails by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1061
+* feat: sp-6146 - update export icon in admin sidebar by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1065
+* fix: sp-6152 - error state for metadata date fields by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1066
+* feat: sp-6080 data filter layer tiles endpoint by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1056
+* feat(fe): sp-6156 restrict a plugin to a list of emails by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1060
+* feat: sp-6158 show each map-based filter's description in an info popover by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1067
+* feat: sp-5893 supporting complex conversion funtions by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1068
+* feat(fe): sp-6130 show the beta version pill behind the SHOW_BETA_PILL flag by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1070
+* docs: sp-6168 quickstart, production install and compose-from-a-clone guides by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1069
+* docs: moved data-loading, added raster details, fixed broken links by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1046
+
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.10.0...v1.11.0
+
 ## 1.10.0 (2026-12-11)
 
 ## What's Changed
