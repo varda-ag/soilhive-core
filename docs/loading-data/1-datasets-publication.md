@@ -1,4 +1,4 @@
-# Data Management Portal
+# Datasets publication
 
 ## Introduction
 
@@ -59,23 +59,19 @@ The maximum size of a single upload is set by the platform administrator and is 
 
 A dataset is either vector or raster, never both. The first file you upload decides which, and any later file of the other kind is rejected with a message saying so. The decision comes from reading the file rather than from its extension: SoilHive asks GDAL to describe every upload, and a file that reports raster bands is treated as raster.
 
-**All files at once**
-
-All files in one dataset must be loaded together. The platform does not currently support adding files to an existing dataset afterwards. Vector files carry the additional requirement that they all share an identical field structure (the same fields and the same data types), described in more detail in the [vector guide](1a-vector-data-ingestion.md#uploading-multiple-files).
-
 **Coordinate Reference System**
 
 After upload, the portal shows the coordinate reference system it read from each file, and asks you to supply one where it could not read any. Where the CRS comes from, whether you can override it, and whether the data is reprojected all differ between the two kinds of data:
 
-- Vector data is always reprojected to EPSG:4326 (WGS 84) on load. See [Vector: coordinate reference system](1a-vector-data-ingestion.md#coordinate-reference-system).
-- Raster data is kept in whatever CRS it arrives in, and is only reprojected where a specific output needs it. See [Raster: coordinate reference system](1b-raster-data-ingestion.md#coordinate-reference-system).
+- Vector data is always reprojected to EPSG:4326 (WGS 84) on load. See [Vector: coordinate reference system](1a-loading-vector-data.md#coordinate-reference-system).
+- Raster data is kept in whatever CRS it arrives in, and is only reprojected where a specific output needs it. See [Raster: coordinate reference system](1b-loading-raster-data.md#coordinate-reference-system).
 
 ### The Remaining Steps
 
 Continue in the guide for the kind of data you uploaded:
 
-- **[Loading vector data](1a-vector-data-ingestion.md)**: field mapping, the cleaning rules applied at load, and the preview.
-- **[Loading raster data](1b-raster-data-ingestion.md)**: band mapping, what the load does to your raster file, and what can make it fail.
+- **[Loading vector data](1a-loading-vector-data.md)**: field mapping, the cleaning rules applied at load, and the preview.
+- **[Loading raster data](1b-loading-raster-data.md)**: band mapping, what the load does to your raster file, and what can make it fail.
 
 Both end with the data in the SoilHive database and the dataset marked **Loaded**, ready to publish.
 
@@ -124,7 +120,7 @@ Publishing is blocked until every mandatory metadata field is filled in. The **P
 | License | At least one |
 | Variables measured | At least one soil property |
 
-Several of these are filled in for you by the load. License is mandatory and never derived. For raster datasets in particular, spatial resolution, spatial extent, depth range, reference period and variables measured are all derived from the layers that were loaded. See [what the load writes at dataset level](1b-raster-data-ingestion.md#what-the-load-writes-to-the-dataset).
+Several of these are filled in for you by the load. License is mandatory and never derived. For raster datasets in particular, spatial resolution, spatial extent, depth range, reference period and variables measured are all derived from the layers that were loaded. See [what the load writes at dataset level](1b-loading-raster-data.md#what-the-load-writes-to-the-dataset).
 
 *2. Data visibility*
 
@@ -170,7 +166,7 @@ Click **Add files** on a published dataset. This opens a version, named after th
 The version goes through the usual steps, with a few differences:
 
 - **General Info** shows the dataset's information, read-only. To change it, edit the dataset itself.
-- **Soil data** lists the dataset's own files too, read-only, above the files you upload to the version. A file already in the dataset can't be removed from a version; remove a loaded raster file from the dataset itself (see [Loading again](1b-raster-data-ingestion.md#loading-again-new-files-and-correcting-a-loaded-file)).
+- **Soil data** lists the dataset's own files too, read-only, above the files you upload to the version. A file already in the dataset can't be removed from a version; remove a loaded raster file from the dataset itself (see [Loading again](1b-loading-raster-data.md#loading-again-new-files-and-correcting-a-loaded-file)).
 - **Field mapping** for point and polygonal data is the dataset's, read-only: every file you add must have the columns that mapping uses, and a file missing one is flagged until you remove it. Band mappings for raster files start from those of the dataset's files with the same bands, and you can change them.
 
 Loading the version is the same as loading any dataset. While the version is in progress, its row under the dataset shows its status: **Pending**, **Queued**, **Loading**, **Loaded**, and also **Resetting** or **Publishing** while one of those runs.

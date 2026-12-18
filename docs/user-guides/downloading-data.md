@@ -1,8 +1,18 @@
-## Data Output
+# Downloading data
 
 When data is downloaded from SoilHive, a ZIP folder appears in the downloads directory. The folder name follows the format `SoilHive_YYYY_MM_DD_HH_MM_SS`, timestamped to the moment of export.
 
-### Folder contents
+## Download history
+
+Once you have started a download, a ![Download icon](../../frontend/src/assets/icons/download-icon.svg) **Downloads** button appears in the header. Click it to see your downloads. While a download is being prepared, the button shows how many are still running and their progress (in %).
+
+- A finished download can be downloaded again, or removed from the list.
+- A failed download shows why it failed, and can be removed.
+- A download that is still being prepared can be cancelled.
+
+**Clear finished** removes every finished and failed download from the list at once.
+
+## Folder contents
 
 Inside the ZIP:
 
@@ -11,7 +21,7 @@ Inside the ZIP:
 - An **`assets/`** folder, when any exported raster layer has supporting files attached (for example a methodology note or a legend), with one subfolder per raster layer
 - A **README** covering dataset metadata, file structure, and a link to this technical documentation. The README has a static section describing the platform and format conventions, and a dynamic section that adapts to reflect the specific datasets, properties, and file format included in the download, so the information is always relevant to the data at hand.
 
-### Supported formats
+## Supported formats
 
 Vector data is available as CSV, XLSX, GeoJSON, Shapefile, or GeoPackage.
 
@@ -19,11 +29,11 @@ Raster data is available as GeoTIFF or GeoPackage.
 
 When both vector and raster data are exported as GeoPackage, or several raster layers are exported as GeoPackage, they are combined into a single `export.gpkg`, with one table per soil property and one raster table per raster layer.
 
-### Coordinate reference system
+## Coordinate reference system
 
 By default, vector data is exported in WGS84 (EPSG:4326) and each raster layer in its own native coordinate reference system. When a target coordinate reference system is chosen for the download, both are reprojected to it. Raster values are resampled with nearest neighbour for categorical properties, so that no new class is invented between two others, and bilinear interpolation otherwise.
 
-### Vector data file structure
+## Vector data file structure
 
 All vector data files share a consistent column structure regardless of format or soil property:
 
@@ -57,15 +67,15 @@ The `technique` field classifies how each reported value was derived:
 
 In Shapefiles, column names are shortened to the format's 10-character limit (for example `value_label` becomes `val_label` and `laboratory_method` becomes `lab_method`).
 
-### Raster data file structure
+## Raster data file structure
 
 Each raster layer is exported as a single-band raster, named after the layer it comes from:
 
 ```
-{dataset}_{soil property}[_{laboratory method}][_{unit}][_{min depth}-{max depth}cm][_{reference period}]_{CRS}
+{dataset}_{soil property}[_{laboratory method}][_{unit}][_{min depth}-{max depth}cm][_{reference period}]_{CRS}[_{index}]
 ```
 
-For example `my_dataset_250m_bulkdensity_cgcm3_5-15cm_4326.tif` for the 5–15 cm bulk density layer of a dataset named "My Dataset 250m". Names are lower-cased, with spaces and punctuation removed, and parts in brackets appear only when the layer has that information. The CRS part is the EPSG code of the file's coordinate reference system, or `custom` for a projection without one. In a GeoPackage, the same name is used for the raster table.
+For example `my_dataset_250m_bulkdensity_cgcm3_5-15cm_4326.tif` for the 5–15 cm bulk density layer of a dataset named "My Dataset 250m". Names are lower-cased, with spaces and punctuation removed, and parts in brackets appear only when the layer has that information. The CRS part is the EPSG code of the file's coordinate reference system, or `custom` for a projection without one. If two or more layers would get the same name, because they differ only in something the name leaves out (such as their description), each of them gets a number at the end: `_1`, `_2`, and so on. The raster layers table in the README shows what sets them apart. In a GeoPackage, the same name is used for the raster table.
 
 **Embedded metadata**
 

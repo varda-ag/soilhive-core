@@ -1,12 +1,12 @@
-## Unit Conversion Reference
+# Unit Conversion Reference
 
-The Conversion Rules Registry is the component of SoilHive that determines, for every soil property and original unit encountered during upload, which mathematical transformation is needed to express the reported value in SoilHive's standard unit. It acts as a lookup registry: each supported unit is linked to a specific rule describing how to move from the original measurement to the harmonised one. This is what makes the automatic conversion step described in [Field Mapping](1a-vector-data-ingestion.md#field-mapping--match-your-data) possible — once a property and its original unit are mapped, the registry already holds the formula that applies.
+The Conversion Rules Registry is the component of SoilHive that determines, for every soil property and original unit encountered during upload, which mathematical transformation is needed to express the reported value in SoilHive's standard unit. It acts as a lookup registry: each supported unit is linked to a specific rule describing how to move from the original measurement to the harmonised one. This is what makes the automatic conversion step described in [Field Mapping](../loading-data/1a-loading-vector-data.md#field-mapping--match-your-data) possible — once a property and its original unit are mapped, the registry already holds the formula that applies.
 
-### Design Principles
+## Design Principles
 
 Standardising units is as important as standardising vocabulary. The SoilHive unit conversion framework was built to make this process transparent, reproducible, and as automatic as possible.
 
-### Conversion Rule Types
+## Conversion Rule Types
 
 All conversion rules are classified into four types:
 
@@ -161,4 +161,4 @@ The other checks (negative, zero, out of range) look at the converted value, in 
 | `sqrt(x)`, `log(x)` | unknown function | `x^0.5`; `log10(x)` or `ln(x)` |
 | `x > 0 ? x : 0`, `if(…)` | no comparisons or conditions | not possible: a value the formula can't convert is discarded instead |
 
-See [Conversion Rules Table](../../backend/docs/data-model/5b-conversion-rules-table.csv) for the full conversion rules table.
+See [Conversion Rules Table](../../backend/docs/data-model/conversion-rules-table.csv) for the full conversion rules table.
