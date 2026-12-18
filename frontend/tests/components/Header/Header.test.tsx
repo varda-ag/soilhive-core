@@ -18,6 +18,14 @@ jest.mock('@module-federation/enhanced/runtime', () => ({
   })),
 }));
 
+let mockShowBetaPill = false;
+jest.mock('utilities/environmentVariables', () => ({
+  ...jest.requireActual('utilities/environmentVariables'),
+  get SHOW_BETA_PILL() {
+    return mockShowBetaPill;
+  },
+}));
+
 jest.mock('hooks/useRemotes', () => ({
   __esModule: true,
   default: jest.fn(),
@@ -97,6 +105,7 @@ const newTabPlugin: NewTabPlugin = {
 
 describe('Header component', () => {
   beforeEach(() => {
+    mockShowBetaPill = false;
     (useTheme as jest.Mock).mockReturnValue({
       logo: 'logo.png',
       isLoadingThemeConfig: false,
@@ -233,6 +242,33 @@ describe('Header component', () => {
     expect(entries[3]).toHaveAttribute('data-type', 'external');
     expect(entries[2]).toHaveAttribute('data-type', 'internal');
     expect(container).toMatchSnapshot();
+  });
+
+  it.each([
+    [false, 'Beta version'],
+    [true, 'Beta'],
+  ])('renders BetaPill with SHOW_BETA_PILL set, by isMobileLayout=%s', (isMobileLayout: boolean, expectedText: string) => {
+    mockShowBetaPill = true;
+    (useDevice as jest.Mock).mockReturnValue({ isDesktopLayout: !isMobileLayout, isMobileLayout });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Header />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(expectedText)).toBeInTheDocument();
+  });
+
+  it('hides BetaPill without SHOW_BETA_PILL', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Header />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('Beta version')).not.toBeInTheDocument();
+    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
   });
 
   it.each([false, true])('Conditionally renders the Legal nav link according to loading state', (isLoadingThemeConfig: boolean) => {

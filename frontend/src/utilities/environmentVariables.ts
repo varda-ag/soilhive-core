@@ -24,3 +24,4 @@ export const GTM_CONTAINER_ID: string | undefined = _env.GTM_CONTAINER_ID;
 export const COOKIE_DOMAIN: string | undefined = _env.COOKIE_DOMAIN;
 export const FEATURE_FLAGS: string | undefined = _env.FEATURE_FLAGS;
 export const SPLIT_FILTERING_QUERIES: boolean = !!FEATURE_FLAGS?.includes('SPLIT_FILTERING_QUERIES');
+export const SHOW_BETA_PILL: boolean = !!FEATURE_FLAGS?.includes('SHOW_BETA_PILL');

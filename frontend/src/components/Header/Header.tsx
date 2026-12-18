@@ -23,6 +23,7 @@ import useRemotes from 'hooks/useRemotes';
 import useDevice from 'hooks/useDevice';
 import { DATA_CATALOGUE_ROUTE, PRIVACY_POLICY_ROUTE, TERMS_OF_USE_ROUTE } from 'configuration/routes';
 import { isNewTabModule, isSinglePageModule } from 'utilities/moduleFederation';
+import { SHOW_BETA_PILL } from 'utilities/environmentVariables';
 import type { NavMenuEntry } from 'types/components';
 import DropdownMenuItem from './DropdownMenuItem/DropdownMenuItem';
 import MenuLink from './MenuLink/MenuLink';
@@ -31,7 +32,7 @@ import styles from './Header.module.scss';
 
 export default function Header() {
   const { t } = useTranslation('common');
-  const { isDesktopLayout } = useDevice();
+  const { isDesktopLayout, isMobileLayout } = useDevice();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { isAuthenticated } = useAuthContext();
   const { isLoadingThemeConfig, themeConfig } = useTheme();
@@ -120,6 +121,7 @@ export default function Header() {
     <>
       <header className={styles.Header}>
         <Logo />
+        {SHOW_BETA_PILL && <div className={styles.BetaPill}>{t(isMobileLayout ? 'nav_menu.beta' : 'nav_menu.beta_version')}</div>}
         <div className={styles.Menu}>
           {isDesktopLayout && (
             <nav data-testid="sh-header-nav" className={styles.Nav}>

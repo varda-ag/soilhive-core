@@ -14,7 +14,9 @@ Soil data is abundant but siloed: collected by different institutions, at differ
 
 ## Getting started
 
-- [Quickstart](docs/quickstart.md): How to run SoilHive Core in a Docker stack
+- [Quickstart](docs/quickstart.md): Try SoilHive Core on your own machine with Docker, no clone needed
+- [Production install with Docker](docs/production-install.md): Run SoilHive Core on a server, with HTTPS and Keycloak
+- [Docker Compose from a clone](docs/docker-compose-from-a-clone.md): Build from your own checkout, with Keycloak and demo users
 - [System Requirements](docs/infrastructure.md): Recommended Configuration and Considerations on Infrastructure Sizing
 - [Bare metal install](docs/bare-metal-install.md): How to setup and run platform without containerization
 - [Authentication](docs/authentication.md): Modes and configuration
