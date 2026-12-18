@@ -140,7 +140,7 @@ WKT,depth,pH,SOC_g_kg,TN_g_kg,clay_pct,sand_pct,CEC_cmolc_kg
 
 Its values are random and have no real-world meaning. Use [quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md](../quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md) as the reference for **Field Mapping**.
 
-The file has no license column: set one license for the whole dataset during **Field Mapping** or in the dataset settings (see the [supported licenses](../backend/docs/data-model/6-license_options.csv)).
+The file has no license column: set one license for the whole dataset during **Field Mapping** or in the dataset settings (see the [supported licenses](../backend/docs/data-model/license_options.csv)).
 
 ## Walkthrough: exploring the platform
 
