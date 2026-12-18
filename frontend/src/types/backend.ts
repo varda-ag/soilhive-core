@@ -645,6 +645,7 @@ export enum CellDeleteReason {
   OOB = 'out_of_bounds',
   BELOW_LOD = 'below_lod',
   UNKNOWN_CLASS = 'unknown_class',
+  NOT_CONVERTIBLE = 'not_convertible',
 }
 export enum CellModifyReason {
   DEPTH_ROUNDED = 'depth_rounded',
@@ -653,10 +654,25 @@ export enum CellModifyReason {
   LABEL_RESOLVED = 'label_resolved',
 }
 
+export interface ReferenceSourceCount {
+  property: string;
+  source: 'file' | { raster_layer_id: string; dataset: string | null; dataset_name: string | null };
+  count: number;
+}
+
+export interface CleaningModification {
+  reason: CellModifyReason;
+  count: number;
+  property?: string;
+  references?: ReferenceSourceCount[];
+  /** Set when the count is an estimate (a raster Band) */
+  estimate?: boolean;
+}
+
 export interface CleaningReport {
   summary: { values_modified: number; rows_deleted: number; cells_deleted: number };
-  modifications: Array<{ reason: CellModifyReason; count: number }>;
+  modifications: CleaningModification[];
   row_deletions: Array<{ reason: RowDeleteReason; count: number }>;
-  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string }>;
+  cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string; estimate?: boolean }>;
   gis_datatype: string;
 }

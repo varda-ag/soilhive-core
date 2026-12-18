@@ -3,7 +3,14 @@ import { describe, it, expect, beforeEach } from '@jest/globals';
 import { getEntityManager } from '../../src/utils/data-source';
 import { getRawTableName } from '../../src/utils/utils';
 import { DATA_PREVIEW_SIZE, OUTSIDE_LOD_VALUE } from '../../src/constants/constants';
-import { addSyntheticIngestionData, addSyntheticIngestionDataManyCols, syntheticIngestionDataOptions } from '../../src/utils/mock';
+import {
+  addRasterData,
+  addSyntheticIngestionData,
+  addSyntheticIngestionDataManyCols,
+  syntheticIngestionDataOptions,
+} from '../../src/utils/mock';
+import { createReferenceTable, insertReferenceValues } from '../../src/data-layer/ReferenceTable';
+import { PropertyCleaningConfig } from '../../src/interfaces/PropertyMapping';
 import VectorDataLoad, { numericKey } from '../../src/data-layer/VectorDataLoad';
 import { buildCleaningCte } from '../../src/data-layer/CleaningCte';
 import DataMappingService from '../../src/services/DataMappingService';
@@ -14,7 +21,8 @@ import DatasetLayerEntity from '../../src/entities/DatasetLayer';
 import ObservationEntity from '../../src/entities/Observation';
 import { SoilRecord } from '../../src/interfaces/Record';
 import { DataCleaningConfig } from '../../src/interfaces/DataMapping';
-import { CellModifyReason, RowDeleteReason, CellDeleteReason } from '../../src/interfaces/CleaningReport';
+import { CellModifyReason, CleaningReport, RowDeleteReason, CellDeleteReason } from '../../src/interfaces/CleaningReport';
+import { UnitConversionType } from '../../src/types/data';
 
 describe('VectorDataLoad class', () => {
   it('Data preview and stats should be generated based on parsed data mapping', async () => {
@@ -318,6 +326,252 @@ describe('VectorDataLoad class', () => {
       const negativeDeletion = stats.cell_deletions.find(d => d.reason === CellDeleteReason.NEGATIVE_VALUE && d.property === 'bdfi33');
       expect(negativeDeletion).toBeDefined();
       expect(negativeDeletion!.count).toBe(2);
+    });
+    describe('conversion formulas', () => {
+      const withBdfi33Formula = (conversion_formula: string): DataCleaningConfig => ({
+        ...dataMappingConfig!,
+        property_cols: {
+          ...dataMappingConfig!.property_cols,
+          // Relaxed for the same reason as above, so rows survive on bdfiod and bdfi33's reasons show
+          bdfiod: { ...dataMappingConfig!.property_cols.bdfiod, conversion_formula: 'x', min_val: 0 },
+          bdfi33: { ...dataMappingConfig!.property_cols.bdfi33, conversion_formula, min_val: 0 },
+        },
+      });
+
+      it('checks the sign of the converted value, so negative log values with a positive conversion are kept', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        // Ksat from log10(cm/day): -2 and -3 (rows 10088, 10089) convert to small positive cm/h values
+        const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('10^x * 0.041667'), fileId!);
+        expect(stats.cell_deletions.find(d => d.reason === CellDeleteReason.NEGATIVE_VALUE && d.property === 'bdfi33')).toBeUndefined();
+        expect(stats.cell_deletions.find(d => d.reason === CellDeleteReason.BELOW_LOD && d.property === 'bdfi33')!.count).toBe(2);
+      });
+
+      it('reports values the formula cannot compute as not convertible, without failing the query', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const results = await vdl.getDataPreview(entityManager, withBdfi33Formula('x / (x - x)'), fileId!);
+        expect(results.map(r => r.bdfi33).filter(v => v !== null)).toEqual([]);
+
+        const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('x / (x - x)'), fileId!);
+        const notConvertible = stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33');
+        expect(notConvertible!.count).toBeGreaterThan(0);
+        // The outside-LOD marker is still recognised on the raw value, before any conversion
+        expect(stats.cell_deletions.find(d => d.reason === CellDeleteReason.BELOW_LOD && d.property === 'bdfi33')!.count).toBe(2);
+      });
+
+      it('reports a stored formula outside the grammar as not convertible rather than failing', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('x / BD'), fileId!);
+        expect(
+          stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+        ).toBeGreaterThan(0);
+      });
+
+      describe('Reference values', () => {
+        // bdfiod is the File's bulk density column, so it can supply BulDfine; bdfi33 converts with it
+        const withReferences = (bdfiod: Partial<PropertyCleaningConfig> = {}): DataCleaningConfig => {
+          const config = withBdfi33Formula('x / {soil_properties:BulDfine}');
+          config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, max_val: 1e6 };
+          config.property_cols.bdfiod = { ...config.property_cols.bdfiod, property_code: 'BulDfine', ...bdfiod };
+          return config;
+        };
+        // The same limits with no conversion, to compare against
+        const identity = (): DataCleaningConfig => {
+          const config = withBdfi33Formula('x');
+          config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, max_val: 1e6 };
+          return config;
+        };
+        /** Equal up to the rounding of both sides to 3 decimals before and after dividing. */
+        const expectClose = (actual: unknown, expected: number) =>
+          expect(Math.abs(Number(actual) - expected)).toBeLessThanOrEqual(5e-3 + 5e-3 * Math.abs(expected));
+
+        /** Gives every row of the File a map value for BulDfine. */
+        const fillFromMap = async (value: number, rasterLayerId: string = randomUUID()) => {
+          const entityManager = await getEntityManager();
+          await createReferenceTable(entityManager, fileId!);
+          const rows: { record_id: number }[] = await entityManager.query(
+            `SELECT record_id FROM ${process.env.POSTGRES_SCHEMA}.${getRawTableName(fileId!)}`,
+          );
+          await insertReferenceValues(
+            entityManager,
+            fileId!,
+            'BulDfine',
+            rows.map(r => ({ recordId: Number(r.record_id), value, rasterLayerId })),
+          );
+        };
+
+        const converted33 = (stats: CleaningReport) =>
+          stats.modifications.find(m => m.reason === CellModifyReason.UNIT_CONVERTED && m.property === 'bdfi33');
+
+        it("uses the File's own value when it passes cleaning", async () => {
+          const vdl = new VectorDataLoad();
+          const entityManager = await getEntityManager();
+          await createReferenceTable(entityManager, fileId!);
+          const before = new Map((await vdl.getDataPreview(entityManager, identity(), fileId!)).map(r => [r.record_id, r]));
+          const after = await vdl.getDataPreview(entityManager, withReferences(), fileId!);
+
+          let compared = 0;
+          for (const row of after) {
+            const raw = before.get(row.record_id);
+            if (raw?.bdfi33 == null || raw.bdfiod == null) continue;
+            expectClose(row.bdfi33, Number(raw.bdfi33) / Number(raw.bdfiod));
+            compared++;
+          }
+          expect(compared).toBeGreaterThan(0);
+        });
+
+        it("falls back to the map when the File's own value fails cleaning", async () => {
+          const vdl = new VectorDataLoad();
+          const entityManager = await getEntityManager();
+          await fillFromMap(2);
+          const before = new Map((await vdl.getDataPreview(entityManager, identity(), fileId!)).map(r => [r.record_id, r]));
+          // No bulk density value of the File reaches this minimum
+          const after = await vdl.getDataPreview(entityManager, withReferences({ min_val: 1e9 }), fileId!);
+
+          let compared = 0;
+          for (const row of after) {
+            const raw = before.get(row.record_id);
+            if (raw?.bdfi33 == null) continue;
+            expectClose(row.bdfi33, Number(raw.bdfi33) / 2);
+            compared++;
+          }
+          expect(compared).toBeGreaterThan(0);
+        });
+
+        it('never takes a value from a column whose own conversion needs a Reference value', async () => {
+          const vdl = new VectorDataLoad();
+          const entityManager = await getEntityManager();
+          await fillFromMap(2);
+          const before = new Map((await vdl.getDataPreview(entityManager, identity(), fileId!)).map(r => [r.record_id, r]));
+          const after = await vdl.getDataPreview(
+            entityManager,
+            withReferences({ conversion_formula: 'x * {soil_properties:Other}' }),
+            fileId!,
+          );
+
+          let compared = 0;
+          for (const row of after) {
+            const raw = before.get(row.record_id);
+            if (raw?.bdfi33 == null) continue;
+            // The map's 2, even where bdfiod holds a value
+            expectClose(row.bdfi33, Number(raw.bdfi33) / 2);
+            compared++;
+          }
+          expect(compared).toBeGreaterThan(0);
+        });
+
+        it('reports cells as not convertible when neither the File nor a map has a value', async () => {
+          const vdl = new VectorDataLoad();
+          const entityManager = await getEntityManager();
+          await createReferenceTable(entityManager, fileId!);
+          const stats = await vdl.getDataPreviewStats(entityManager, withBdfi33Formula('x / {soil_properties:BulDfine}'), fileId!);
+          expect(
+            stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+          ).toBeGreaterThan(0);
+          expect(converted33(stats)).toBeUndefined();
+        });
+
+        it('adds no reference_values stage when no conversion needs a Reference value', () => {
+          const without = buildCleaningCte(identity(), fileId!);
+          expect(without.cte).not.toContain('reference_values');
+          expect(without.hasReferenceSources).toBe(false);
+
+          const withRefs = buildCleaningCte(withReferences(), fileId!);
+          expect(withRefs.cte).toContain('reference_values AS MATERIALIZED');
+          expect(withRefs.hasReferenceSources).toBe(true);
+        });
+
+        it('counts the converted values of each column by where their Reference value came from', async () => {
+          const vdl = new VectorDataLoad();
+          const entityManager = await getEntityManager();
+
+          await createReferenceTable(entityManager, fileId!);
+          const fromFile = converted33(await vdl.getDataPreviewStats(entityManager, withReferences(), fileId!));
+          expect(fromFile!.count).toBeGreaterThan(0);
+          expect(fromFile!.references).toEqual([{ property: 'BulDfine', source: 'file', count: fromFile!.count }]);
+
+          const layer = await addRasterData();
+          await fillFromMap(2, layer.id);
+          const fromMap = converted33(await vdl.getDataPreviewStats(entityManager, withReferences({ min_val: 1e9 }), fileId!));
+          expect(fromMap!.count).toBeGreaterThan(0);
+          expect(fromMap!.references).toEqual([
+            {
+              property: 'BulDfine',
+              source: { raster_layer_id: layer.id, dataset: layer.dataset.slug, dataset_name: layer.dataset.name },
+              count: fromMap!.count,
+            },
+          ]);
+        });
+      });
+
+      it("binds {metadata:depth} to the row's layer thickness in cm", async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const raw = await vdl.getDataPreview(entityManager, withBdfi33Formula('x'), fileId!);
+        const perDepth = await vdl.getDataPreview(entityManager, withBdfi33Formula('x / {metadata:depth}'), fileId!);
+        const rawById = new Map(raw.map(r => [r.record_id, r]));
+
+        let compared = 0;
+        for (const row of perDepth) {
+          const before = rawById.get(row.record_id);
+          if (row.bdfi33 == null || before?.bdfi33 == null) continue;
+          const thickness = row.max_depth! - row.min_depth!;
+          // Both previews round to 3 decimals, so they can differ in the third
+          expect(Number(row.bdfi33)).toBeCloseTo(Number(before.bdfi33) / thickness, 2);
+          compared++;
+        }
+        expect(compared).toBeGreaterThan(0);
+      });
+
+      it('binds {procedure:extraction_ratio} to the ratio of the mapped Procedure', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const withRatio = (extraction_ratio: number | null): DataCleaningConfig => {
+          const config = withBdfi33Formula('x * {procedure:extraction_ratio}');
+          config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, extraction_ratio };
+          return config;
+        };
+        const bdfi33 = (rows: SoilRecord[]) => rows.map(r => [r.record_id, r.bdfi33]);
+
+        // Relaxed limits so the larger values are not deleted as out of range
+        const relaxed = (config: DataCleaningConfig): DataCleaningConfig => {
+          config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, max_val: 1e6 };
+          return config;
+        };
+        const byRatio = await vdl.getDataPreview(entityManager, relaxed(withRatio(2.5)), fileId!);
+        const byNumber = await vdl.getDataPreview(entityManager, relaxed(withBdfi33Formula('x * 2.5')), fileId!);
+        expect(bdfi33(byRatio)).toEqual(bdfi33(byNumber));
+        expect(byRatio.some(r => r.bdfi33 != null)).toBe(true);
+
+        // No usable ratio: every value is not convertible
+        const stats = await vdl.getDataPreviewStats(entityManager, withRatio(null), fileId!);
+        expect(
+          stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+        ).toBeGreaterThan(0);
+      });
+
+      it('gives a point no {metadata:area}, so its cells are not convertible', async () => {
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const results = await vdl.getDataPreview(entityManager, withBdfi33Formula('x / {metadata:area}'), fileId!);
+        expect(results.map(r => r.bdfi33).filter(v => v != null)).toEqual([]);
+      });
+
+      it('reports the cells of a COMPLEX conversion saved with no formula as not convertible, not as raw values', async () => {
+        // A mapping saved before postDataMapping refused such conversions
+        const config = withBdfi33Formula('');
+        config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, conversion_type: UnitConversionType.COMPLEX };
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const results = await vdl.getDataPreview(entityManager, config, fileId!);
+        expect(results.map(r => r.bdfi33).filter(v => v !== null)).toEqual([]);
+        const stats = await vdl.getDataPreviewStats(entityManager, config, fileId!);
+        expect(
+          stats.cell_deletions.find(d => d.reason === CellDeleteReason.NOT_CONVERTIBLE && d.property === 'bdfi33')!.count,
+        ).toBeGreaterThan(0);
+      });
     });
     describe('categorical properties', () => {
       const classes = {

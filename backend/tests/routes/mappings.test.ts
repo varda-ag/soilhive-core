@@ -1,10 +1,17 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, beforeEach } from '@jest/globals';
 import request from 'supertest';
 import { app } from '../../src/app';
+import { addCategory, addSoilProperty, addUnitConversion } from '../../src/utils/mock';
 import { getDataAdminToken } from '../helper';
 import { StatusCodes } from 'http-status-codes';
 
 describe('Testing /mappings routes', () => {
+  let conversion_id: string;
+  beforeEach(async () => {
+    const category_id = (await addCategory('chemical')).id;
+    const property_id = (await addSoilProperty('Iron', category_id)).id;
+    conversion_id = (await addUnitConversion(property_id, 'mg/kg')).slug;
+  });
   describe('POST /mappings', () => {
     it('should create a new data mapping successfully (201)', async () => {
       const token = await getDataAdminToken();
@@ -12,7 +19,7 @@ describe('Testing /mappings routes', () => {
         magnesium: {
           property_id: 'magnesium',
           procedure_id: 'sieved-over-2-mm-sieve-lab-procedure-water-h2o--01-05-weight-volume-electrode',
-          conversion_id: 'cm',
+          conversion_id,
         },
         total_nitrogen: {
           property_id: 'nitrogen-total',
@@ -37,7 +44,7 @@ describe('Testing /mappings routes', () => {
       const payload = {
         iron: {
           property_id: 'iron',
-          conversion_id: 'mg/kg',
+          conversion_id,
         },
         upper_depth: 'top',
       };
@@ -64,7 +71,7 @@ describe('Testing /mappings routes', () => {
         magnesium: {
           // property_id: 'magnesium', <-- missing
           procedure_id: 'sieved-over-2-mm-sieve-lab-procedure-water-h2o--01-05-weight-volume-electrode',
-          conversion_id: 'cm',
+          conversion_id,
         },
         total_nitrogen: {
           property_id: 'nitrogen-total',
@@ -84,8 +91,8 @@ describe('Testing /mappings routes', () => {
     it('should return 400 Bad Request when two columns are mapped to the same property, procedure and unit', async () => {
       const token = await getDataAdminToken();
       const payload = {
-        fe_lab: { property_id: 'iron', conversion_id: 'mg/kg' },
-        fe_field: { property_id: 'iron', conversion_id: 'mg/kg' },
+        fe_lab: { property_id: 'iron', conversion_id },
+        fe_field: { property_id: 'iron', conversion_id },
         upper_depth: 'min_depth',
       };
 
@@ -95,12 +102,11 @@ describe('Testing /mappings routes', () => {
       expect(res.body.detail).toContain("'fe_lab' and 'fe_field'");
     });
 
-    it('should accept two columns of one property that differ in unit or procedure', async () => {
+    it('should accept two columns of one property that differ in procedure', async () => {
       const token = await getDataAdminToken();
       const payload = {
-        fe_ppm: { property_id: 'iron', conversion_id: 'ppm' },
-        fe_mg_kg: { property_id: 'iron', conversion_id: 'mg/kg' },
-        fe_olsen: { property_id: 'iron', conversion_id: 'mg/kg', procedure_id: 'olsen' },
+        fe_mg_kg: { property_id: 'iron', conversion_id },
+        fe_olsen: { property_id: 'iron', conversion_id, procedure_id: 'olsen' },
       };
 
       const res = await request(app).post('/mappings').set('Authorization', `Bearer ${token}`).send(payload);
@@ -112,8 +118,8 @@ describe('Testing /mappings routes', () => {
       const token = await getDataAdminToken();
       // As the raster mapping step sends them: both depths on every mapped band, no null conversion_id
       const payload = {
-        '1': { property_id: 'iron', conversion_id: 'mg/kg', min_depth: 0, max_depth: 30 },
-        '2': { property_id: 'iron', conversion_id: 'mg/kg', min_depth: 30, max_depth: 60 },
+        '1': { property_id: 'iron', conversion_id, min_depth: 0, max_depth: 30 },
+        '2': { property_id: 'iron', conversion_id, min_depth: 30, max_depth: 60 },
       };
 
       const res = await request(app).post('/mappings').set('Authorization', `Bearer ${token}`).send(payload);
@@ -136,8 +142,8 @@ describe('Testing /mappings routes', () => {
     it('should tell the caller to send the depth keys when bands of one property leave them out', async () => {
       const token = await getDataAdminToken();
       const payload = {
-        '1': { property_id: 'iron', conversion_id: 'mg/kg' },
-        '2': { property_id: 'iron', conversion_id: 'mg/kg' },
+        '1': { property_id: 'iron', conversion_id },
+        '2': { property_id: 'iron', conversion_id },
       };
 
       const res = await request(app).post('/mappings').set('Authorization', `Bearer ${token}`).send(payload);
@@ -167,7 +173,7 @@ describe('Testing /mappings routes', () => {
       const createPayload = {
         magnesium: {
           property_id: 'magnesium',
-          conversion_id: 'cm',
+          conversion_id,
         },
         upper_depth: 'min_depth',
       };
@@ -210,7 +216,7 @@ describe('Testing /mappings routes', () => {
           magnesium: {
             property_id: 'magnesium',
             procedure_id: 'sieved-over-2-mm-sieve-lab-procedure-water-h2o--01-05-weight-volume-electrode',
-            conversion_id: 'cm',
+            conversion_id,
           },
           total_nitrogen: {
             property_id: 'nitrogen-total',

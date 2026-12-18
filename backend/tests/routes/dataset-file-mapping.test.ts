@@ -1,14 +1,28 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, beforeEach } from '@jest/globals';
 import { getDataAdminToken } from '../helper';
 import request from 'supertest';
 import { app } from '../../src/app';
 import { StatusCodes } from 'http-status-codes';
-import { addFile, addSyntheticIngestionData, syntheticIngestionDataOptions } from '../../src/utils/mock';
+import {
+  addFile,
+  addSyntheticIngestionData,
+  syntheticIngestionDataOptions,
+  addCategory,
+  addSoilProperty,
+  addUnitConversion,
+} from '../../src/utils/mock';
 import FileEntity from '../../src/entities/File';
 import { IngestionStatus } from '../../src/types/data';
 import { getDataSource } from '../../src/utils/data-source';
 
 describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
+  let conversion_id: string;
+  beforeEach(async () => {
+    const category_id = (await addCategory('chemical')).id;
+    const property_id = (await addSoilProperty('Iron', category_id)).id;
+    conversion_id = (await addUnitConversion(property_id, 'mg/kg')).slug;
+  });
+
   describe('POST /datasets/{datasetId}/dataset-file-mapping', () => {
     it('should create an empty dataset file mapping successfully (201)', async () => {
       const token = await getDataAdminToken();
@@ -42,7 +56,7 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
       const mappingsPayload = {
         iron: {
           property_id: 'iron',
-          conversion_id: 'mg/kg',
+          conversion_id,
         },
         upper_depth: 'top',
       };
@@ -75,7 +89,7 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
       const mappingsPayload = {
         iron: {
           property_id: 'iron',
-          conversion_id: 'mg/kg',
+          conversion_id,
         },
         upper_depth: 'top',
       };
@@ -121,7 +135,7 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
       const mappingsPayload = {
         iron: {
           property_id: 'iron',
-          conversion_id: 'mg/kg',
+          conversion_id,
         },
         upper_depth: 'top',
       };
@@ -162,11 +176,11 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
         const loaded = await request(app)
           .post('/mappings')
           .set('Authorization', `Bearer ${token}`)
-          .send({ iron: { property_id: 'iron', conversion_id: 'mg/kg' } });
+          .send({ iron: { property_id: 'iron', conversion_id: conversion_id } });
         const edited = await request(app)
           .post('/mappings')
           .set('Authorization', `Bearer ${token}`)
-          .send({ zinc: { property_id: 'zinc', conversion_id: 'mg/kg' } });
+          .send({ zinc: { property_id: 'zinc', conversion_id: conversion_id } });
 
         const file = await addFile(`loaded-file-${isRaster ? 'raster' : 'vector'}`);
         const dataSource = await getDataSource();
@@ -235,7 +249,7 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
         .send({
           iron: {
             property_id: 'iron',
-            conversion_id: 'mg/kg',
+            conversion_id,
           },
           upper_depth: 'top',
         });
@@ -282,7 +296,7 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
         .send({
           iron: {
             property_id: 'iron',
-            conversion_id: 'mg/kg',
+            conversion_id,
           },
           upper_depth: 'top',
         });
@@ -293,7 +307,7 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
         .send({
           aluminium: {
             property_id: 'aluminium',
-            conversion_id: 'mg/kg',
+            conversion_id,
           },
           upper_depth: 'top',
         });

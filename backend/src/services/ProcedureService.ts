@@ -44,8 +44,9 @@ export default class ProcedureService {
     return toProcedureObject(procedure);
   };
 
+  /** With the extraction ratio and base loaded: a unit conversion may read them (`{procedure:extraction_ratio}`). */
   getProceduresBySlug = async (requestData: RequestData, slugs: string[]): Promise<ProcedureEntity[]> => {
-    return await getEntities(requestData, ProcedureEntity, EntityType.PROCEDURE, slugs);
+    return await getEntities(requestData, ProcedureEntity, EntityType.PROCEDURE, slugs, ['extraction_ratio', 'extraction_base']);
   };
 
   createProcedure = async (requestData: RequestData, data: Omit<ProcedureObject, 'id'>): Promise<ProcedureObject> => {

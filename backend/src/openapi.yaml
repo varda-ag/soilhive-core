@@ -5879,6 +5879,50 @@ components:
           enum: [depth_rounded, value_rounded, unit_converted, label_resolved]
         count:
           type: number
+        property:
+          type: string
+          description: >
+            The column, for unit_converted, which is counted per column. Absent for the other reasons.
+            For a raster File, the Band (`band 2`).
+        estimate:
+          type: boolean
+          description: True when the count is an estimate (as for a raster File).
+        references:
+          type: array
+          description: >
+            For unit_converted, when the column's conversion used Reference values (bulk density, say):
+            how many of its converted values took each one from each source. A conversion that uses
+            several Reference values has one set of counts per value, each summing to the column's count.
+          items:
+            $ref: '#/components/schemas/cleaningReportReferenceSource'
+
+    cleaningReportReferenceSource:
+      type: object
+      properties:
+        property:
+          type: string
+          description: The Reference value's subproperty code, e.g. BulDfine
+        source:
+          description: >
+            'file' when the value came from the file's own column for that property; otherwise the map
+            it was sampled from. The map's Dataset is kept by slug and name, both null when the map was
+            already gone.
+          oneOf:
+            - type: string
+              enum: [file]
+            - type: object
+              properties:
+                raster_layer_id:
+                  type: string
+                  format: uuid
+                dataset:
+                  type: string
+                  nullable: true
+                dataset_name:
+                  type: string
+                  nullable: true
+        count:
+          type: number
 
     cleaningReportRowDeletions:
       type: object
@@ -5894,12 +5938,16 @@ components:
       properties:
         reason:
           type: string
-          enum: [non_numeric, negative_value, zero_value, out_of_bounds, below_lod, unknown_class]
+          enum: [non_numeric, negative_value, zero_value, out_of_bounds, below_lod, unknown_class, not_convertible]
         count:
           type: number
         property:
           type: string
           nullable: true
+          description: The column; for a raster File, the Band (`band 2`).
+        estimate:
+          type: boolean
+          description: True when the count is an estimate, as for a raster File, counted from GDAL's rounded statistics.
 
     CleaningReport:
       type: object

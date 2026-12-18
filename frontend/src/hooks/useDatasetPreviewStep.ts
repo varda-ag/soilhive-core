@@ -27,6 +27,7 @@ const EMPTY_SOIL_DATA_SUMMARY = {
   modifications: Object.fromEntries(Object.values(CellModifyReason).map(r => [r, 0])) as Record<CellModifyReason, number>,
   row_deletions: Object.fromEntries(Object.values(RowDeleteReason).map(r => [r, 0])) as Record<RowDeleteReason, number>,
   cell_deletions: Object.fromEntries(Object.values(CellDeleteReason).map(r => [r, 0])) as Record<CellDeleteReason, number>,
+  conversion_references: [],
   gis_datatype: '',
 };
 
@@ -209,11 +210,17 @@ export function useDatasetPreview(datasetId?: string) {
 
     const modifications = Object.values(CellModifyReason).reduce<Record<CellModifyReason, number>>(
       (acc, reason) => {
-        const found = soilDataStats.modifications.find(m => m.reason === reason);
-        acc[reason] = found?.count ?? 0;
+        // unit_converted is counted per column
+        acc[reason] = soilDataStats.modifications.filter(m => m.reason === reason).reduce((sum, m) => sum + m.count, 0);
         return acc;
       },
       {} as Record<CellModifyReason, number>,
+    );
+
+    const conversion_references = soilDataStats.modifications.flatMap(m =>
+      m.reason === CellModifyReason.UNIT_CONVERTED && m.property && m.references?.length
+        ? [{ column: m.property, references: m.references }]
+        : [],
     );
 
     const row_deletions = Object.values(RowDeleteReason).reduce<Record<RowDeleteReason, number>>(
@@ -241,6 +248,7 @@ export function useDatasetPreview(datasetId?: string) {
       modifications,
       row_deletions,
       cell_deletions,
+      conversion_references,
       gis_datatype: soilDataStats.gis_datatype,
     };
   }, [soilDataStats]);

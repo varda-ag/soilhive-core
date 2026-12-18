@@ -484,6 +484,10 @@
                     "out_of_bounds": "Out-of-bounds value",
                     "below_lod": "Below limit of detection",
                     "unknown_class": "Not a class of the categorical property",
+                    "not_convertible": "Could not be converted to the standard unit",
+                    "reference_from_file": "{{column}}: {{reference}} from this file",
+                    "reference_from_map": "{{column}}: {{reference}} from the map {{dataset}}",
+                    "reference_from_missing_map": "{{column}}: {{reference}} from a map no longer available",
                     "total": "Total"
                 }
             }

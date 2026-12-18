@@ -9,6 +9,8 @@ import {
   nodataPredicate,
   pixelsInBounds,
   pixelOutline,
+  polygonSetsInCrs,
+  polygonsInCrs,
   toPixelSpace,
   type PixelGrid,
   type PolygonRings,
@@ -165,6 +167,26 @@ describe('densify', () => {
     expect(ring).toHaveLength(5 + 4 + 4);
     expect(ring![0]).toEqual([0, 0]);
     expect(ring![ring!.length - 1]).toEqual([0, 0]);
+  });
+});
+
+describe('polygonSetsInCrs', () => {
+  it('reprojects every set in one go and keeps them apart, empty sets included', async () => {
+    const first = [[square(0, 0, 1, 1)]];
+    const second = [[square(10, 10, 11, 11)], [square(20, 20, 21, 21)]];
+    const [a, empty, b] = await polygonSetsInCrs([first, [], second], 'EPSG:3857');
+
+    expect(empty).toEqual([]);
+    expect(a).toEqual(await polygonsInCrs(first, 'EPSG:3857'));
+    expect(b).toEqual(await polygonsInCrs(second, 'EPSG:3857'));
+    expect(b).toHaveLength(2);
+    // Metres now, not degrees
+    expect(Math.max(...a![0]![0]!.map(([x]) => x!))).toBeCloseTo(111319.49, 0);
+  });
+
+  it('returns EPSG:4326 sets as they are', async () => {
+    const sets = [[[square(0, 0, 1, 1)]]];
+    expect(await polygonSetsInCrs(sets, 'EPSG:4326')).toBe(sets);
   });
 });
 

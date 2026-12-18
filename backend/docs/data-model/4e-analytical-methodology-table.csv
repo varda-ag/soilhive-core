@@ -1,14 +1,14 @@
 sample_pretreatment,laboratory_method,extractant_concentration,extraction_ratio,extraction_base,measurement_procedure,limit_of_detection
-sieved over 2 mm sieve,Sodium hydroxide [NaOH],0.01 M,01:02.5,mass / mass,UV-Vis spectrophotometer (molybdenum blue method),2
-sieved over 2 mm sieve and field pH,Hydrochloric acid [HCl],0.2 M,01:50,mass / volume,"Elemental analyzer or combustion apparatus with CO2 detection (IR, GC, titrimetry,conductometry, or gravimetry conductometry, or gravimetry)",10
+sieved over 2 mm sieve,Sodium hydroxide [NaOH],0.01 M,1:2.5,mass / mass,UV-Vis spectrophotometer (molybdenum blue method),2
+sieved over 2 mm sieve and field pH,Hydrochloric acid [HCl],0.2 M,1:50,mass / volume,"Elemental analyzer or combustion apparatus with CO2 detection (IR, GC, titrimetry,conductometry, or gravimetry conductometry, or gravimetry)",10
 "Sample pretreated per ISO 11464:2006 (air-dried, ground, sieved <2 mm).carbonate removal with HCl",acid digestion Hydrochloric acid [HCl] Nitric acid [HNO3],0.5 M,saturated paste,volume / volume,field hand estimate,10000
-field moist,dissolution of Carbonates by Sulphuric acid [H2SO4],0.02 M,01:05,,pipette,20
-"Sample pretreated per ISO 11464:2006 (air-dried, ground, sieved <2 mm).","dissolution of Carbonates by Hydrochloric acid [HCl], or Perchloric acid [HClO4]",0.1 M,00:01,,matric potential = 330 hPa,0.2
-"air dry, then saturated",DTPA,1 M,01:01,,Gravimetric,1
-sieved over 2mm sieve and Hydrogen peroxide [H2O2],Sugar flotation centrifugation,4 M,01:02,,colorimetry,2-10
-oven dry (at 105-110 degrees),Hot water [H2O],,01:10,,Laser diffraction,
-"field moist condition, then saturated",Ammonium chloride [NH4Cl],,01:20,,titrimetric,
-sieved over 1 mm sieve,Bray 1,,01:25,,Glass electrode,
+field moist,dissolution of Carbonates by Sulphuric acid [H2SO4],0.02 M,1:5,,pipette,20
+"Sample pretreated per ISO 11464:2006 (air-dried, ground, sieved <2 mm).","dissolution of Carbonates by Hydrochloric acid [HCl], or Perchloric acid [HClO4]",0.1 M,1:2.5,,matric potential = 330 hPa,0.2
+"air dry, then saturated",DTPA,1 M,1:1,,Gravimetric,1
+sieved over 2mm sieve and Hydrogen peroxide [H2O2],Sugar flotation centrifugation,4 M,1:2,,colorimetry,2-10
+oven dry (at 105-110 degrees),Hot water [H2O],,1:10,,Laser diffraction,
+"field moist condition, then saturated",Ammonium chloride [NH4Cl],,1:20,,titrimetric,
+sieved over 1 mm sieve,Bray 1,,1:25,,Glass electrode,
 buffered at 8,Olsen,,,,gravimetric,
 sieved over 2 mm sieve and buffered at 7,Mehlich 3,,,,matric potential = 2000 hPa,
 sieved over 2 mm,Cotton-wool filter,,,,Scheibler apparatus (volumetric CO2 measurement),

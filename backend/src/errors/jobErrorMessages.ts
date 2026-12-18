@@ -67,6 +67,10 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: "'{file_name}' can't be staged while its dataset is loading.",
     actions: ['Wait for the data load to finish, then retry file staging.'],
   },
+  FTD_REFERENCE_SAMPLING_FAILED: {
+    message: "The reference values that the unit conversions of '{file_name}' need couldn't be read from the public maps.",
+    actions: ['Retry file staging. If it keeps failing, contact support.'],
+  },
   FTD_STALE_STAGING_TABLE: {
     message: 'A previous import attempt left behind incomplete staging data.',
     actions: ['Wait a few minutes for automatic cleanup, then try again. If it persists, contact support.'],
@@ -128,6 +132,13 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
     message: "One or more files haven't been staged yet and can't be loaded.",
     actions: [
       'Go to Files, check the status of each file in this dataset. Re-run file staging for any files showing an error, then retry data loading.',
+    ],
+  },
+  BL_REFERENCE_SOURCE_UNAVAILABLE: {
+    message:
+      "Some unit conversions of '{file_name}' use reference values taken from {source}, which is no longer a published public dataset.",
+    actions: [
+      "Go back to the mapping step and continue: '{file_name}' is staged again, with reference values from the maps available now. Then retry data loading.",
     ],
   },
   BL_MISSING_COLUMN_MAPPING: {
@@ -213,10 +224,11 @@ export const JOB_ERROR_MESSAGES: Record<string, JobErrorMessage> = {
   },
   RL_UNIT_NOT_CONVERTIBLE: {
     message:
-      "Band {band} of '{file_name}' is in '{original_unit}' but '{soil_property}' is stored in '{standard_unit}', and the conversion '{formula}' cannot be applied automatically.",
+      "Band {band} of '{file_name}' is in '{original_unit}' but '{soil_property}' is stored in '{standard_unit}', and the conversion '{formula}' cannot be applied: {explanation}.",
     actions: [
-      'Only a single multiplication of every pixel can be applied during loading.',
-      'Re-scale the raster yourself so its values are already in {standard_unit}, then re-upload the file.',
+      'If the conversion needs a depth or an extraction ratio, give the band a depth, or map it to an extraction ratio (expressed as "1:n").',
+      'If it needs values of another soil property, add more raster maps to the platform of that soil property for that depth.',
+      'Convert the raster yourself so its values are already in {standard_unit}, then re-upload the file.',
       `What the load does to pixel values: ${RASTER_DOCS_URL}#what-the-load-does-to-your-raster`,
     ],
   },

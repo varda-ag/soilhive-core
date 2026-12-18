@@ -17,7 +17,9 @@ import DatasetService from '../../../src/services/DatasetService';
 import { translateJobError } from '../../../src/errors/jobErrorMessages';
 import { IngestionStatus } from '../../../src/types/data';
 import { getDataSource, getEntityManager } from '../../../src/utils/data-source';
+import { createReferenceTable, insertReferenceValues } from '../../../src/data-layer/ReferenceTable';
 import {
+  addRasterData,
   addSyntheticData,
   addSyntheticIngestionData,
   addSyntheticIngestionFile,
@@ -413,6 +415,36 @@ describe('BulkLoader class', () => {
       code: 'BL_RAW_TABLE_NOT_FOUND',
       detail: expect.any(String),
     });
+  });
+
+  it('BL_REFERENCE_SOURCE_UNAVAILABLE when a map the File took Reference values from was unpublished after staging', async () => {
+    const { dataset, file } = await addSyntheticIngestionData({ ...syntheticIngestionDataOptions });
+    const entityManager = await getEntityManager();
+    // bdfi33 now converts with bulk density as a Reference value
+    await entityManager.query(`UPDATE soil_properties SET property_acronym = 'BulDfine' WHERE property_name = 'Bulk Density 2'`);
+    await entityManager.query(
+      `UPDATE unit_conversions SET conversion_formula = 'x / {soil_properties:BulDfine}' WHERE conversion_formula = 'x*10'`,
+    );
+    const layer = await addRasterData(undefined, {
+      dataset: 'reference-map',
+      dataset_status: IngestionStatus.PUBLISHED,
+      visibility: 'public',
+    });
+    await createReferenceTable(entityManager, file.id);
+    await insertReferenceValues(entityManager, file.id, 'BulDfine', [{ recordId: 10001, value: 1.3, rasterLayerId: layer.id }]);
+    await entityManager.query(`UPDATE datasets SET status = $2 WHERE id = $1`, [layer.dataset_id, IngestionStatus.LOADED]);
+    const mockMakeRequest = jest.spyOn(BulkLoaderModule, 'makeRequest');
+
+    await expect(BulkLoaderModule.processBulkLoad(getJob(dataset.slug))).rejects.toMatchObject({
+      name: 'JobError',
+      code: 'BL_REFERENCE_SOURCE_UNAVAILABLE',
+      params: { file_name: file.name, source: `'${layer.dataset.name}'` },
+    });
+    // Refused before anything was written, and the File is to be staged again
+    expect(mockMakeRequest).not.toHaveBeenCalled();
+    expect((await getLoadedDataCount()).n_observations).toBe(0);
+    expect((await entityManager.getRepository(FileEntity).findOneByOrFail({ id: file.id })).status).toBe(IngestionStatus.PENDING);
+    mockMakeRequest.mockRestore();
   });
 
   it('E07 — BL_MISSING_COLUMN_MAPPING when data_mapping_id is null', async () => {

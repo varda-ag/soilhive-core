@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -21,12 +22,22 @@ import { GISDataType, IngestionStatus, UnitConversionType } from '../../../src/t
 import { getDataSource } from '../../../src/utils/data-source';
 import { GdalCLI } from '../../../src/utils/GdalCLI';
 import { log } from '../../../src/utils/logger';
-import { addCategory, addDataMapping, addDataset, addFile, addSoilProperty, addUnitConversion } from '../../../src/utils/mock';
+import {
+  addCategory,
+  addDataMapping,
+  addDataset,
+  addFile,
+  addRasterData,
+  addSoilProperty,
+  addUnitConversion,
+} from '../../../src/utils/mock';
+import { CellDeleteReason } from '../../../src/interfaces/CleaningReport';
+import type { CleaningReport } from '../../../src/interfaces/CleaningReport';
 import * as computeRasterFootprints from '../../../src/scripts/computeRasterFootprints';
 import { writableAssets } from '../../assets';
 
 // ingestRaster runs the real pipeline — at the production MIN_TILES=256 floor that's 60s+ per call even for these tiny fixtures.
-(computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 16;
+(computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 1;
 
 const rasterAssetsPath = writableAssets('raster');
 // Two bands whose valid data occupies opposite halves of the raster: band 1 the west
@@ -121,7 +132,7 @@ const setUpRasterLoad = async (
 
   const fileName = options?.fileName ?? MULTIBAND_FILE;
   const fileRepo = dataSource.getRepository(FileEntity);
-  const file = await fileRepo.save(
+  await fileRepo.save(
     fileRepo.create({
       name: fileName,
       file_path: fileName,
@@ -130,6 +141,7 @@ const setUpRasterLoad = async (
       metadata: rasterMetadata(options?.bandCount ?? 2),
     }),
   );
+  const file = await fileRepo.findOneByOrFail({ file_path: fileName });
 
   const mapping = buildMapping(
     property.slug,
@@ -679,6 +691,255 @@ describe('RasterLoader', () => {
       expect(await maxOfBand1(afterRetry.file_path)).toBeCloseTo(77 * 10, 0);
     });
 
+    it('converts one band by formula and another by factor in the same file, undefined results becoming no data', async () => {
+      const storageDir = useScratchStorage(MULTIBAND_FILE);
+      const { dataset, file } = await setUpRasterLoad(
+        uniqueName('per-band-formula'),
+        (slug, _conversionSlug, conversionSlugs) => ({
+          '1': { property_id: slug, conversion_id: conversionSlugs![0], min_depth: 0, max_depth: 5 },
+          '2': { property_id: slug, conversion_id: conversionSlugs![1], min_depth: 5, max_depth: 15 },
+        }),
+        {
+          fileName: MULTIBAND_FILE,
+          unitConversions: [
+            { originalUnit: 'log10(cg/kg)', formula: 'log10(x) * 2' },
+            { originalUnit: 'cg/kg', formula: 'x*10' },
+          ],
+        },
+      );
+      const dataSource = await getDataSource();
+
+      const calc = jest.spyOn(GdalCLI, 'calc');
+      try {
+        await processRasterLoad(getJob(dataset.slug));
+        // Both converted bands go through gdal_calc once a file needs a formula
+        expect(calc.mock.calls.map(([, , options]) => options.band).sort()).toEqual([1, 2]);
+      } finally {
+        calc.mockRestore();
+      }
+
+      const converted = (await dataSource.getRepository(FileEntity).findOneByOrFail({ id: file.id })).file_path;
+      const info = await GdalCLI.gdalinfo(path.join(storageDir, converted));
+      const tiff = await fromFile(path.join(storageDir, converted));
+      const image = await tiff.getImage(0);
+      const [band1, band2] = (await image.readRasters({ samples: [0, 1] })) as unknown as ArrayLike<number>[];
+      const noData1 = info.bands![0]!.noDataValue!;
+      const values = (data: ArrayLike<number>, noData: number): number[] => Array.from(data).filter(v => v !== noData);
+
+      expect(noData1).toBeDefined();
+      // Source maxima are 77 (band 1) and 240 (band 2)
+      expect(Math.max(...values(band1!, noData1))).toBeCloseTo(Math.log10(77) * 2, 4);
+      expect(Math.max(...values(band2!, info.bands![1]!.noDataValue ?? NaN))).toBeCloseTo(240 * 10, 0);
+      // log10 of a value ≤ 0 is undefined: written as no data, never as NaN or -Inf
+      expect(Array.from(band1!).some(v => !Number.isFinite(v))).toBe(false);
+    });
+
+    describe('Reference values', () => {
+      // Band 1 of MULTIBAND_FILE has values (10..77) in the west half only; 255 is no data
+      const MAP_COLUMNS = 100;
+
+      /**
+       * A published, public map of BulDfine at 0–5 cm: the first MAP_COLUMNS columns of band 1 of
+       * MULTIBAND_FILE, on the same grid, so where it has a value that value is the band's own.
+       */
+      const addBulkDensityMap = async (depth: [number, number] = [0, 5]): Promise<RasterLayerEntity> => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reference-map-'));
+        tempStorageDirs.push(dir);
+        const mapPath = path.join(dir, 'bulk_density.tif');
+        execFileSync('gdal_translate', [
+          '-q',
+          '-b',
+          '1',
+          '-srcwin',
+          '0',
+          '0',
+          String(MAP_COLUMNS),
+          '281',
+          '-of',
+          'COG',
+          path.join(rasterAssetsPath, MULTIBAND_FILE),
+          mapPath,
+        ]);
+        return addRasterData(mapPath, {
+          dataset: uniqueName('bulk-density-map'),
+          soilProperty: 'BulDfine',
+          dataset_status: IngestionStatus.PUBLISHED,
+          visibility: 'public',
+          layerFields: { min_depth: depth[0], max_depth: depth[1] },
+        });
+      };
+
+      const setUpBand = (name: string) =>
+        setUpRasterLoad(
+          uniqueName(name),
+          (slug, conversionSlug) => ({ '1': { property_id: slug, conversion_id: conversionSlug, min_depth: 0, max_depth: 5 } }),
+          { bandCount: 1, fileName: MULTIBAND_FILE, unitConversion: { originalUnit: 'mg/dm3', formula: 'x * {soil_properties:BulDfine}' } },
+        );
+
+      /** Band 1 of a stored raster, with its no-data value. */
+      const readBand1 = async (storageDir: string, filePath: string): Promise<{ values: number[]; noData: number | null }> => {
+        const tiff = await fromFile(path.isAbsolute(filePath) ? filePath : path.join(storageDir, filePath));
+        const image = await tiff.getImage(0);
+        const [band] = (await image.readRasters({ samples: [0] })) as unknown as ArrayLike<number>[];
+        return { values: Array.from(band!), noData: image.getGDALNoData() };
+      };
+
+      it('converts with values read from the map, and pixels the map has none for get none', async () => {
+        const storageDir = useScratchStorage(MULTIBAND_FILE);
+        const map = await addBulkDensityMap();
+        const { dataset, file } = await setUpBand('reference-map');
+        const source = await readBand1(storageDir, MULTIBAND_FILE);
+
+        const calc = jest.spyOn(GdalCLI, 'calc');
+        try {
+          await processRasterLoad(getJob(dataset.slug));
+          // The conversion reads the band as A and the map as B
+          const conversion = calc.mock.calls.find(([, out]) => /_band1\.tif$/.test(out));
+          expect(conversion?.[2].inputs).toHaveLength(1);
+        } finally {
+          calc.mockRestore();
+        }
+        expect(await getLayers(file.id)).toHaveLength(1);
+
+        const converted = await readBand1(storageDir, await filePathOf(file.id));
+        const width = 335;
+        source.values.forEach((value, i) => {
+          const out = converted.values[i]!;
+          if (value === 255 || i % width >= MAP_COLUMNS) {
+            expect(out).toBe(converted.noData);
+          } else {
+            // x * x: the map's value is the band's own
+            expect(out).toBeCloseTo(value * value, 3);
+          }
+        });
+
+        const dataSource = await getDataSource();
+        const saved = await dataSource.getRepository(DatasetEntity).findOneByOrFail({ id: dataset.id });
+        const report = saved.processing_steps?.cleaning_steps?.[file.slug] as CleaningReport;
+
+        const validBefore = source.values.filter(v => v !== 255).length;
+        const validAfter = converted.values.filter(v => v !== converted.noData).length;
+        // Estimates from GDAL's rounded statistics: within 1% of the pixels
+        const tolerance = 0.01 * width * 281;
+
+        expect(report.gis_datatype).toBe(GISDataType.RASTER);
+        expect(report.modifications).toHaveLength(1);
+        expect(report.modifications[0]).toMatchObject({
+          property: 'band 1',
+          estimate: true,
+          references: [
+            { property: 'BulDfine', source: { raster_layer_id: map.id, dataset: map.dataset.slug, dataset_name: map.dataset.name } },
+          ],
+        });
+        expect(Math.abs(report.modifications[0]!.count - validAfter)).toBeLessThanOrEqual(tolerance);
+        expect(report.cell_deletions).toHaveLength(1);
+        expect(report.cell_deletions[0]).toMatchObject({ reason: CellDeleteReason.NOT_CONVERTIBLE, property: 'band 1', estimate: true });
+        expect(validBefore - validAfter).toBeGreaterThan(tolerance);
+        expect(Math.abs(report.cell_deletions[0]!.count - (validBefore - validAfter))).toBeLessThanOrEqual(tolerance);
+      });
+
+      it('converts from the original pixels again when a failed load is retried', async () => {
+        const storageDir = useScratchStorage(MULTIBAND_FILE);
+        await addBulkDensityMap();
+        const { dataset, file } = await setUpBand('reference-retry');
+        const source = await readBand1(storageDir, MULTIBAND_FILE);
+
+        const rollup = jest
+          .spyOn(UpdateDatasetMetadataModule, 'updateRasterDatasetMetadata')
+          .mockRejectedValueOnce(new Error('rollup failed'));
+        try {
+          await expect(processRasterLoad(getJob(dataset.slug))).rejects.toThrow('rollup failed');
+        } finally {
+          rollup.mockRestore();
+        }
+        await processRasterLoad(getJob(dataset.slug));
+
+        const converted = await readBand1(storageDir, await filePathOf(file.id));
+        const first = source.values.findIndex((v, i) => v !== 255 && i % 335 < MAP_COLUMNS);
+        // x * x, not x * x * x
+        expect(converted.values[first]).toBeCloseTo(source.values[first]! ** 2, 3);
+      });
+
+      it.each([
+        ['there is no map of the property', null],
+        ["the only map is at another depth than the band's", [5, 15] as [number, number]],
+      ])('RL_UNIT_NOT_CONVERTIBLE with reason no_reference_layer when %s, before any conversion', async (_, mapDepth) => {
+        useScratchStorage(MULTIBAND_FILE);
+        if (mapDepth) await addBulkDensityMap(mapDepth);
+        const { dataset, file } = await setUpBand(`no-reference-${mapDepth ? 'depth' : 'map'}`);
+
+        const calc = jest.spyOn(GdalCLI, 'calc');
+        try {
+          await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({
+            name: 'JobError',
+            code: 'RL_UNIT_NOT_CONVERTIBLE',
+            params: expect.objectContaining({ reason: 'no_reference_layer', reference_property: 'BulDfine' }),
+          });
+          expect(calc).not.toHaveBeenCalled();
+        } finally {
+          calc.mockRestore();
+        }
+        expect(await getLayers(file.id)).toHaveLength(0);
+      });
+    });
+
+    it("puts the band's thickness into a depth formula and keeps the scale-factor path", async () => {
+      const storageDir = useScratchStorage(MULTIBAND_FILE);
+      const { dataset, file } = await setUpRasterLoad(
+        uniqueName('formula-depth'),
+        (slug, conversionSlug) => ({ '1': { property_id: slug, conversion_id: conversionSlug, min_depth: 0, max_depth: 5 } }),
+        // Carorgstock from kg/m3: x * depth * 0.1, so 0.5 for a 0-5 cm band
+        { bandCount: 1, fileName: MULTIBAND_FILE, unitConversion: { originalUnit: 'kg/m3', formula: 'x * {metadata:depth} * 0.1' } },
+      );
+
+      const calc = jest.spyOn(GdalCLI, 'calc');
+      try {
+        await processRasterLoad(getJob(dataset.slug));
+        expect(calc).not.toHaveBeenCalled();
+      } finally {
+        calc.mockRestore();
+      }
+
+      const dataSource = await getDataSource();
+      const converted = (await dataSource.getRepository(FileEntity).findOneByOrFail({ id: file.id })).file_path;
+      const tiff = await fromFile(path.join(storageDir, converted));
+      const image = await tiff.getImage(0);
+      const [band1] = (await image.readRasters({ samples: [0] })) as unknown as ArrayLike<number>[];
+      // geotiff.js returns nodata pixels as they are stored. The scale path leaves the declared nodata
+      // value as it was, so it would outrank the converted values (max 38.5) unless left out.
+      const noData = image.getGDALNoData();
+      expect(noData).not.toBeNull();
+      const valid = Array.from(band1!).filter(v => v !== noData);
+      // Source max is 77
+      expect(Math.max(...valid)).toBeCloseTo(77 * 0.5, 3);
+    });
+
+    it.each([
+      ['a procedure field the band has no Procedure for', 'x * {procedure:extraction_ratio}', 'extraction_ratio', 0, 5],
+      ['a depth the band does not have', 'x / {metadata:depth}', 'depth', null, null],
+      ['an area, which a raster band never has', 'x / {metadata:area}', 'area', 0, 5],
+    ])('RL_UNIT_NOT_CONVERTIBLE for %s, before any conversion', async (_, formula, reason, minDepth, maxDepth) => {
+      useScratchStorage(MULTIBAND_FILE);
+      const { dataset, file } = await setUpRasterLoad(
+        uniqueName(`formula-${reason}`),
+        (slug, conversionSlug) => ({ '1': { property_id: slug, conversion_id: conversionSlug, min_depth: minDepth, max_depth: maxDepth } }),
+        { bandCount: 1, fileName: MULTIBAND_FILE, unitConversion: { originalUnit: 'mg/L', formula } },
+      );
+
+      const calc = jest.spyOn(GdalCLI, 'calc');
+      try {
+        await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({
+          name: 'JobError',
+          code: 'RL_UNIT_NOT_CONVERTIBLE',
+          params: expect.objectContaining({ reason }),
+        });
+        expect(calc).not.toHaveBeenCalled();
+      } finally {
+        calc.mockRestore();
+      }
+      expect(await getLayers(file.id)).toHaveLength(0);
+    });
+
     it('leaves a conforming raster untouched', async () => {
       const { dataset, file } = await setUpRasterLoad(uniqueName('no-convert'), slug => ({ '1': bandEntry(slug, 0, 5) }));
 
@@ -778,6 +1039,10 @@ describe('RasterLoader', () => {
       await processRasterLoad(getJob(loaded.dataset.slug));
       return loaded;
     };
+
+    beforeEach(() => {
+      (computeRasterFootprints as unknown as { MIN_TILES: number }).MIN_TILES = 16;
+    });
 
     it("records a raster's true edges when its layers are stored as the whole band of longitude", async () => {
       useScratchStorage(ALASKA_FILE);
@@ -1141,22 +1406,6 @@ describe('RasterLoader', () => {
       expect(reloaded.status).toBe(IngestionStatus.PENDING);
       const reloadedFile = await dataSource.getRepository(FileEntity).findOneByOrFail({ id: file.id });
       expect(reloadedFile.status).toBe(IngestionStatus.PENDING);
-    });
-
-    it('RL_UNIT_NOT_CONVERTIBLE when the unit conversion is not a single multiplication', async () => {
-      // 'x / 10' cannot be expressed as --conversion_factor, so it cannot be applied automatically.
-      const { dataset, file } = await setUpRasterLoad(
-        uniqueName('nonlinear-unit'),
-        (slug, conversionSlug) => ({ '1': bandEntry(slug, 0, 5, conversionSlug ?? null) }),
-        { unitConversion: { originalUnit: 'g/kg', formula: 'x / 10' } },
-      );
-
-      await expect(processRasterLoad(getJob(dataset.slug))).rejects.toMatchObject({
-        name: 'JobError',
-        code: 'RL_UNIT_NOT_CONVERTIBLE',
-      });
-
-      expect(await getLayers(file.id)).toHaveLength(0);
     });
 
     it('puts a file back to PENDING when the load fails after marking it LOADED, so the retry finds it', async () => {

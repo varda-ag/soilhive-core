@@ -2,7 +2,7 @@ import { StatusCodes } from 'http-status-codes';
 import { DataCleaningConfig } from '../interfaces/DataMapping';
 import { PropertyMapping, PropertyCleaningConfig } from '../interfaces/PropertyMapping';
 import { RequestData } from '../interfaces/RequestData';
-import { GISDataType } from '../types/data';
+import { GISDataType, UnitConversionType } from '../types/data';
 import { DetectableFields, type DataMappingObject, type LongFormatMapping } from '../types/DataMapping';
 import type { RasterMappingObject, ResolvedBandMapping } from '../interfaces/RasterMapping';
 import { ErrorResponse } from '../utils/error';
@@ -17,6 +17,7 @@ import ProcedureService from './ProcedureService';
 import { sanitizeField } from '../utils/utils';
 import { hasClasses } from '../utils/soilPropertyClasses';
 import { isLongMapping, longFormatProblem } from '../utils/longFormat';
+import { parseExtractionRatio } from '../utils/extractionRatio';
 
 // The mapping keys that are not source columns
 const RESERVED_KEYS = ['drop_records', 'long_format'];
@@ -45,6 +46,35 @@ export const sameWayMappedColumns = (mapping: DataMappingObject): [string, strin
   return null;
 };
 
+/**
+ * The slugs of every unit conversion a mapping names: on its columns, on its Bands, and on the
+ * Measurement Types of a long File.
+ */
+export const mappedConversionSlugs = (mapping: DataMappingObject): string[] => {
+  const slugs = new Set<string>();
+  for (const [key, entry] of Object.entries(mapping)) {
+    if (RESERVED_KEYS.includes(key) || entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const conversionId = (entry as PropertyMapping).conversion_id;
+    if (conversionId) slugs.add(conversionId);
+  }
+  if (isLongMapping(mapping)) {
+    for (const measurementType of (mapping.long_format as LongFormatMapping).measurement_types ?? []) {
+      if (measurementType.conversion_id) slugs.add(measurementType.conversion_id);
+    }
+  }
+  return [...slugs];
+};
+
+/**
+ * A conversion that has no formula yet (a COMPLEX or CONDITIONAL row synced without one, such as
+ * the n/core rows) cannot convert anything. The mapping step never offers one, but a mapping sent
+ * straight to the API could still name it.
+ */
+const isUnusableConversion = (conversion: UnitConversionEntity): boolean =>
+  conversion.type !== UnitConversionType.CATEGORY_MAPPING &&
+  conversion.type !== UnitConversionType.IDENTITY &&
+  !conversion.conversion_formula?.trim();
+
 export default class DataMappingService {
   postDataMapping = async (requestData: RequestData, dataMapping: DataMappingObject): Promise<DataMappingEntity> => {
     const subject = getSubject(requestData);
@@ -65,6 +95,18 @@ export default class DataMappingService {
           'For a band mapping, send min_depth and max_depth on each band, null when unknown.',
         StatusCodes.BAD_REQUEST,
       );
+    }
+    const conversionSlugs = mappedConversionSlugs(dataMapping);
+    if (conversionSlugs.length > 0) {
+      const conversions = await new UnitConversionService().getUnitConversionsBySlug(requestData, conversionSlugs);
+      const unusable = conversions.find(isUnusableConversion);
+      if (unusable) {
+        throw new ErrorResponse(
+          `The unit conversion from '${unusable.original_unit_of_measurement}' for '${unusable.soil_property?.slug ?? unusable.property_id}' has no formula yet, so it cannot convert values. ` +
+            'Choose another unit, or leave this one unmapped.',
+          StatusCodes.BAD_REQUEST,
+        );
+      }
     }
     const repo = requestData.entityManager.getRepository(DataMappingEntity);
 
@@ -195,15 +237,18 @@ export default class DataMappingService {
         const ucInfo = props.conversion_id ? (ucInfoMap[props.conversion_id] ?? null) : null;
         const pInfo = props.procedure_id ? (pInfoMap[props.procedure_id] ?? null) : null;
         propsProcessed.property_id = spInfo.id;
+        propsProcessed.property_code = spInfo.property_acronym;
         propsProcessed.standard_unit = spInfo.standard_unit;
         propsProcessed.classes = spInfo.classes ?? null;
         if (ucInfo) {
           propsProcessed.conversion_formula = ucInfo.conversion_formula;
+          propsProcessed.conversion_type = ucInfo.type;
           propsProcessed.original_unit = ucInfo.original_unit_of_measurement;
         }
         if (pInfo) {
           propsProcessed.procedure_id = pInfo.id;
         }
+        propsProcessed.extraction_ratio = pInfo ? parseExtractionRatio(pInfo.extraction_ratio?.name, pInfo.extraction_base?.name) : null;
         result.property_cols[sanitizedField] = propsProcessed;
       }
     }
@@ -265,6 +310,7 @@ export default class DataMappingService {
       const conversion = bandMapping.conversion_id ? conversionBySlug.get(bandMapping.conversion_id) : undefined;
       // Presence, not resolvability: an unknown procedure slug already threw in getProceduresBySlug.
       const procedureSlug = bandMapping.procedure_id && procedureBySlug.has(bandMapping.procedure_id) ? bandMapping.procedure_id : null;
+      const procedure = procedureSlug ? procedureBySlug.get(procedureSlug) : undefined;
 
       return {
         band: Number(key),
@@ -277,6 +323,8 @@ export default class DataMappingService {
         standardUnit: property?.standard_unit ?? null,
         originalUnit: conversion?.original_unit_of_measurement ?? null,
         conversionFormula: conversion?.conversion_formula ?? null,
+        extractionRatio: procedure ? parseExtractionRatio(procedure.extraction_ratio?.name, procedure.extraction_base?.name) : null,
+        extractionRatioName: procedure?.extraction_ratio?.name ?? null,
         isCategorical: hasClasses(property?.classes),
         layerDescription: bandMapping.layer_description ?? null,
         additionalResources: Array.isArray(bandMapping.additional_resources) ? bandMapping.additional_resources : [],
