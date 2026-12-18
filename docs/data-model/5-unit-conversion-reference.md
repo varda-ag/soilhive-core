@@ -105,7 +105,7 @@ Rules for the names:
 - **Namespaces** are lower case and spelled exactly as above: `soil_properties`, `metadata`, `procedure`.
 - **A soil property is named by its `subproperty_code`** from the [Soil Property Vocabulary](../../backend/docs/data-model/soil-property-vocabulary-table.csv), matched exactly, capitals included: `BulDfine`, not `buldfine` or `BD`. A code may only hold letters, digits and `_`. One code never stands in for another: a formula that names `BulDfine` never gets `BulDwhole`, even when the file has only that.
 - **Reference values are followed one level only.** A file's column can supply a Reference value only when its own conversion needs none. So a formula can use `{soil_properties:BulDfine}`, but if the file's bulk density column itself needed a Reference value to be converted, that column is skipped and the value comes from a map.
-- **The extraction ratio** is read from the methodology's `extraction_ratio` term, which must be written `1:n` (`1:2.5` gives 2.5), and its `extraction_base`. A mass/volume or mass/mass base, or no base, is usable. Volume/volume and anything else is not. See [Analytical Methodology Vocabulary](4d-analytical-methodology-vocabulary.md).
+- **The extraction ratio** is read from the methodology's `extraction_ratio` term, which must be written `1:n` (`1:2.5` gives 2.5), and its `extraction_base`. A mass/volume or mass/mass base, or no base, is usable. Volume/volume and anything else is not. See [Analytical Methodology Vocabulary](4c-analytical-methodology-vocabulary.md).
 
 #### The type follows from the formula
 
