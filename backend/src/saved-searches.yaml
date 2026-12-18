@@ -5,8 +5,8 @@ info:
   description: >-
     A signed-in person keeps the map as a Map link under a name, and opens it again later
     (docs/adr/0089, docs/adr/0094). A Saved Search is its owner's alone: every other caller,
-    admins included, gets a 404 for it. Merged into openapi.yaml at startup, and complete on its
-    own.
+    admins included, gets a 404 Not Found for it. Merged into openapi.yaml at startup, and
+    complete on its own.
 servers:
   - url: /api/v1
   - url: /
@@ -41,9 +41,10 @@ paths:
       x-eov-operation-id: createSavedSearch
       summary: Save the map under a name
       description: >-
-        Each Filter in `map_link` must exist, whoever owns it, else a 404. A caller keeps one
-        Saved Search per Filter (`map_link.filter_id`): saving one again is a 409 carrying the id
-        of the one saved, to update instead. A caller with 100 Saved Searches gets a 429.
+        Each Filter in `map_link` must exist, whoever owns it, else a 404 Not Found. A caller
+        keeps one Saved Search per Filter (`map_link.filter_id`): saving one again is a
+        409 Conflict carrying the id of the one saved, to update instead. A caller with 100
+        Saved Searches gets a 429 Too Many Requests.
       tags:
         - saved-searches
       security:
@@ -108,7 +109,7 @@ paths:
       description: >-
         Changes only what the body gives. A `map_link` replaces the saved one as a whole, under the
         same rules as on creation: naming a Filter that another of the caller's Saved Searches
-        names is a 409 carrying that one's id.
+        names is a 409 Conflict carrying that one's id.
       tags:
         - saved-searches
       security:
@@ -250,7 +251,7 @@ components:
           maxLength: 500
           description: >-
             The selection's place name (`locationName`). Trimmed, blank is null, and only with
-            `selection_type`, else a 400
+            `selection_type`, else a 400 Bad Request
         datasets:
           type: array
           maxItems: 1000
@@ -259,7 +260,7 @@ components:
             maxLength: 255
           description: >-
             The ticked Datasets' slugs (`datasets`), each kept once. Defaults to none; not with
-            `all_datasets`, else a 400
+            `all_datasets`, else a 400 Bad Request
         all_datasets:
           type: boolean
           description: Every Dataset ticked (`allDatasets`); defaults to false
