@@ -28,7 +28,9 @@ export function DatasetsSidebar({ isOpened, onClose }: Props) {
   const { isDesktopLayout, isMobileDevice } = useDevice();
   const { availableDatasets, filterId, isLoadingFilterId, datasetFrontendFilters, datasetsSummary, isCoverageLoading, isDatasetsLoading } =
     useAvailability();
-  const { selectionType, locationName } = useAvailabilityMap();
+  const { selection, selectionType, locationName } = useAvailabilityMap();
+  // As in a Map link: none when nothing is selected, so Explore and Download say "Map view"
+  const linkedSelectionType = selection.features.length > 0 ? selectionType : undefined;
   const { can } = useEntitlements(EntitlementScope.DATASETS);
   const isSignInRequired = useIsSignInRequiredToDownload();
   const [isSignInDialogOpen, setIsSignInDialogOpen] = useState(false);
@@ -70,13 +72,13 @@ export function DatasetsSidebar({ isOpened, onClose }: Props) {
       if (source) {
         params.append('source', source);
       }
-      params.append('selectionType', `${selectionType}`);
+      if (linkedSelectionType) params.append('selectionType', linkedSelectionType);
       if (locationName) params.append('locationName', `${locationName}`);
       params.append('filterId', `${filterId}`);
       params.append('datasets', datasetIds.join(','));
       return params;
     },
-    [selectionType, locationName, filterId],
+    [linkedSelectionType, locationName, filterId],
   );
 
   return (

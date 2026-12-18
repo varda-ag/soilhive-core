@@ -11,7 +11,7 @@ import DownloadPreviewDataSection from 'components/DownloadPreview/DownloadPrevi
 import { useSoilData } from 'hooks/useSoilData';
 import { useDataFilterQuery } from 'hooks/useDataFilterQuery';
 import type { PreviewFilters } from 'types/downloadPreview';
-import { computeDatasetSummary } from '../domain';
+import { computeDatasetSummary, parseSelectionType } from '../domain';
 import type { Nullable } from 'primereact/ts-helpers';
 import type { Feature, GeoJsonProperties, MultiPolygon, Point, Polygon } from 'geojson';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -24,6 +24,7 @@ import useDevice from 'hooks/useDevice';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
 import { useGoBack } from 'hooks/useGoBack';
 import { useMapLinkPath } from 'hooks/useMapLink';
+import { useAreaName } from 'hooks/useMapDescription';
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { VardaFoundationAttribution } from 'components/VardaFoundationAttribution/VardaFoundationAttribution';
 import { ANALYTICS_CLICKS } from 'configuration/analytics';
@@ -40,8 +41,10 @@ function DownloadPreview() {
   const goBack = useGoBack(useMapLinkPath());
 
   const [searchParams] = useSearchParams();
-  const selectionType = searchParams.get('selectionType') ?? undefined;
+  // No selectionType when nothing was selected on the map
+  const selectionType = parseSelectionType(searchParams.get('selectionType'));
   const locationName = searchParams.get('locationName') ?? undefined;
+  const areaName = useAreaName(selectionType, locationName);
   const filterId = searchParams.get('filterId') ?? null;
   const datasetsParam = searchParams.get('datasets') ?? undefined;
   const datasetsIds = useMemo(() => (datasetsParam ? datasetsParam.split(',') : []), [datasetsParam]);
@@ -52,11 +55,11 @@ function DownloadPreview() {
     datasetsSummary,
     availableFixedDatasets,
     availabilitySelectedFilters,
-    availabilitySelectedSoilProperties,
     availabilityFilteredSoilProperties,
     selectedDatasets,
     setSelectedDatasets,
     geometryFilter,
+    filterDescription,
     isLoading: isDownloadPreviewLoading,
     isSelectedDatasetRaster,
   } = useDownloadPreview({ filterId, datasetsIds, datasetTypesParams });
@@ -170,7 +173,7 @@ function DownloadPreview() {
     }
     const params = new URLSearchParams();
     params.append('source', 'explore');
-    params.append('selectionType', `${selectionType}`);
+    if (selectionType) params.append('selectionType', selectionType);
     if (locationName) params.append('locationName', `${locationName}`);
     params.append('filterId', `${filterId}`);
     params.append('datasets', availableFixedDatasets.map(dataset => dataset.id).join(','));
@@ -221,13 +224,11 @@ function DownloadPreview() {
                   }
                 : undefined
             }
-            locationName={locationName}
+            areaName={areaName}
             dataPoints={datasetsSummary.dataPoints}
             rasterLayers={datasetsSummary.layers}
             depthRange={fixedDepthRange ? `${datasetsSummary.depth}cm` : undefined}
-            soilProperties={availabilityFilteredSoilProperties
-              .filter(property => availabilitySelectedSoilProperties.includes(property.id))
-              .map(property => property.property_name)}
+            filterDescription={filterDescription}
             expanded={summaryExpanded}
             onExpandClicked={newExpanded => setSummaryExpanded(newExpanded)}
           />

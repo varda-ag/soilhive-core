@@ -1,21 +1,19 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MoreDataUserRequest } from 'components/MoreDataUserRequest/MoreDataUserRequest/MoreDataUserRequest';
 import useAvailability from 'hooks/useAvailability';
-import useAvailabilityMap from 'hooks/useAvailabilityMap';
+import { useMapDescription } from 'hooks/useMapDescription';
 import {
   MORE_DATA_LOCATION_MAX_LENGTH,
   MORE_DATA_REQUESTED_DATA_MAX_LENGTH,
   useMoreDataUserRequestCreate,
 } from 'hooks/useMoreDataUserRequestCreate';
-import { usePickedFilterNames } from 'hooks/usePickedFilterNames';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
 
 jest.mock('../../../src/auth/AuthContextProvider', () => ({
   useAuthContext: jest.fn(),
 }));
 jest.mock('hooks/useAvailability', () => ({ __esModule: true, default: jest.fn() }));
-jest.mock('hooks/useAvailabilityMap', () => ({ __esModule: true, default: jest.fn() }));
-jest.mock('hooks/usePickedFilterNames', () => ({ usePickedFilterNames: jest.fn() }));
+jest.mock('hooks/useMapDescription', () => ({ useMapDescription: jest.fn() }));
 jest.mock('hooks/useMoreDataUserRequestCreate', () => ({
   ...jest.requireActual('hooks/useMoreDataUserRequestCreate'),
   useMoreDataUserRequestCreate: jest.fn(),
@@ -55,14 +53,13 @@ describe('MoreDataUserRequest', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (useAuthContext as jest.Mock).mockReturnValue({ isAuthenticated: true });
-    (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: 'Nakuru, Kenya' });
+    (useMapDescription as jest.Mock).mockReturnValue({ areaName: 'Nakuru, Kenya', filterDescription: 'pH, Leptosols' });
     (useAvailability as jest.Mock).mockReturnValue({
       filterId: 'filter-1',
       isLoadingFilterId: false,
       coverageFilterId: 'coverage-filter-1',
       isLoadingPartialFilter: false,
     });
-    (usePickedFilterNames as jest.Mock).mockReturnValue(['pH', 'Leptosols']);
     (useMoreDataUserRequestCreate as jest.Mock).mockReturnValue({ mutateAsync: createRequest, isPending: false, isError: false });
   });
 
@@ -80,7 +77,7 @@ describe('MoreDataUserRequest', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('starts the form with the place searched for and the filters picked on the map', () => {
+  it("starts the form with the map's Area name and Filter description", () => {
     render(<MoreDataUserRequest onClose={onClose} />);
 
     const form = screen.getByTestId('request-form');
@@ -89,34 +86,36 @@ describe('MoreDataUserRequest', () => {
     expect(form).toHaveAttribute('data-waiting', 'false');
   });
 
-  it.each([
-    ['drawn-polygon', 1, 'My polygon'],
-    ['h3-cell', 1, 'My map cell'],
-    ['country', 1, 'My area'],
-    // Nothing selected: the map view, which the map reports as a drawn polygon
-    ['drawn-polygon', 0, 'Map view'],
-  ])(
-    'names a %s (%i selected) the map has no name for, and starts with no data when no filter is picked',
-    (selectionType, selected, location) => {
-      const selection = { type: 'FeatureCollection', features: Array(selected).fill({ type: 'Feature', geometry: null, properties: {} }) };
-      (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: undefined, selectionType, selection });
-      (usePickedFilterNames as jest.Mock).mockReturnValue([]);
-      render(<MoreDataUserRequest onClose={onClose} />);
+  it('starts with no data when no filter is picked', () => {
+    (useMapDescription as jest.Mock).mockReturnValue({ areaName: 'Map view', filterDescription: '' });
+    render(<MoreDataUserRequest onClose={onClose} />);
 
-      expect(screen.getByTestId('request-form')).toHaveAttribute('data-location', location);
-      expect(screen.getByTestId('request-form')).toHaveAttribute('data-requested-data', '');
-    },
-  );
+    expect(screen.getByTestId('request-form')).toHaveAttribute('data-location', 'Map view');
+    expect(screen.getByTestId('request-form')).toHaveAttribute('data-requested-data', '');
+  });
 
-  it('cuts the picked filters to what the form takes', () => {
-    (usePickedFilterNames as jest.Mock).mockReturnValue(['x'.repeat(MORE_DATA_REQUESTED_DATA_MAX_LENGTH + 10)]);
+  it('opens once the names in the Filter description have loaded', () => {
+    (useMapDescription as jest.Mock).mockReturnValue({ areaName: 'Nakuru, Kenya', filterDescription: undefined });
+    const { rerender } = render(<MoreDataUserRequest onClose={onClose} />);
+    expect(screen.queryByTestId('request-form')).not.toBeInTheDocument();
+
+    (useMapDescription as jest.Mock).mockReturnValue({ areaName: 'Nakuru, Kenya', filterDescription: 'pH' });
+    rerender(<MoreDataUserRequest onClose={onClose} />);
+    expect(screen.getByTestId('request-form')).toHaveAttribute('data-requested-data', 'pH');
+  });
+
+  it('cuts the Filter description to what the form takes', () => {
+    (useMapDescription as jest.Mock).mockReturnValue({
+      areaName: 'Nakuru, Kenya',
+      filterDescription: 'x'.repeat(MORE_DATA_REQUESTED_DATA_MAX_LENGTH + 10),
+    });
     render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('request-form').getAttribute('data-requested-data')).toHaveLength(MORE_DATA_REQUESTED_DATA_MAX_LENGTH);
   });
 
   it('cuts a long place name to what the form takes, so it does not open in error', () => {
-    (useAvailabilityMap as jest.Mock).mockReturnValue({ locationName: 'x'.repeat(MORE_DATA_LOCATION_MAX_LENGTH + 10) });
+    (useMapDescription as jest.Mock).mockReturnValue({ areaName: 'x'.repeat(MORE_DATA_LOCATION_MAX_LENGTH + 10), filterDescription: '' });
     render(<MoreDataUserRequest onClose={onClose} />);
 
     expect(screen.getByTestId('request-form').getAttribute('data-location')).toHaveLength(MORE_DATA_LOCATION_MAX_LENGTH);

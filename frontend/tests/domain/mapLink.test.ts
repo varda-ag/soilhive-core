@@ -5,6 +5,7 @@ import {
   buildRequestMapLinkSearch,
   isSameFilterContent,
   parseMapLink,
+  parseSelectionType,
   restoreMapLink,
   type MapLink,
   type MapLinkState,
@@ -105,6 +106,14 @@ describe('parseMapLink', () => {
       search: '',
       coverageMap: undefined,
     });
+  });
+});
+
+describe('parseSelectionType', () => {
+  it('reads a known type, and nothing selected from an absent or unknown one', () => {
+    expect(parseSelectionType('h3-cell')).toBe('h3-cell');
+    expect(parseSelectionType(null)).toBeUndefined();
+    expect(parseSelectionType('undefined')).toBeUndefined();
   });
 });
 

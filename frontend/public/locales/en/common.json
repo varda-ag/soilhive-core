@@ -150,5 +150,11 @@
     "map_link": {
         "unavailable_title": "This map link no longer works",
         "unavailable_message": "Its filters are no longer available, so the map opens without them."
+    },
+    "area_name": {
+        "drawn_polygon": "My polygon",
+        "h3_cell": "My map cell",
+        "map_view": "Map view",
+        "other": "My area"
     }
 }

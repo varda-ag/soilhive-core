@@ -348,6 +348,14 @@ _Avoid_: Dataset list (the Availability sidebar's list, which follows the **Filt
 Home's URL once the visitor has changed something, reproducing the map for anyone who opens it, signed in or not: the **Filters** it names, the **Viewport**, the selection and the ticked **Datasets**. It works only while those Filters exist.
 _Avoid_: Share link (an **Invite**'s avoided term), permalink (it stops working when its Filters go), saved view, bookmark (nothing is saved but the Filters)
 
+**Area name**:
+What the map calls the area it shows data for: the searched place's name, "My polygon" for a drawn or uploaded shape, "My map cell" for an H3 cell, or "Map view" when nothing is selected. Never empty.
+_Avoid_: Location (a **Feature**'s avoided name), location name (only a searched place has one), AOI (the geometry, not what it is called)
+
+**Filter description**:
+The names of what a **Filter** picks, joined by ", ": soil properties, then Land & environment classes, horizons, the sampling period and licenses. It leaves out Data type, Data access and depth, and is empty when nothing is picked.
+_Avoid_: Filter name (a Filter has none), filter summary, label
+
 **Queued**:
 A Dataset with a Bulk Load, Raster Load or **Purge** submitted but not yet started, or waiting to start again after an **Interruption**. A fact about its pending work, not an **Ingestion Status**: it holds alongside whatever status the Dataset has, and ends when the work starts or is withdrawn (docs/adr/0042).
 _Avoid_: QUEUED status, pending (an Ingestion Status), waiting
@@ -437,6 +445,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Layer** carries the `sampling_date`, `min_depth`, and `max_depth` for its associated **Observations** — there is no date on **Observation** itself
 - A **Filter** defines the scope for **DAI** computation; the effective **AOI** is the intersection of the Filter's geometries with the map viewport
 - A **Map link** names the **Filters** behind the map and uses them as they are: opening one creates no Filter, and one whose Filters are gone opens plain Home with a warning
+- The **Area name** followed by the **Filter description** says what the map shows in a few words, as in "My polygon, pH, Trees". The Filter description names every pick, however many
 - A **Raster Load** is scoped to one **Dataset** and performs one **Raster Ingest** per **Band** named by each raster File's **Band Mapping**; a **Bulk Load** is the equivalent for point and polygonal **Datasets**
 - A PUBLISHED **Dataset** has at most one open **Dataset Version**; data is added to it only through one. Publishing the Version moves its **DatasetLayers**, **Raster Layers** and **Dataset File Mappings** into the Dataset and increments its **Revision**; a DatasetLayer both already have keeps the Dataset's row and gains the Version's Observations
 - A Spatial **File** has at most one **Georeference** and at most one **CRS**; it is georeferenced only with both, and a Georeference without a CRS cannot be placed on a map
