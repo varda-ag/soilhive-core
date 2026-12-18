@@ -55,6 +55,23 @@ describe('Accordion component', () => {
     expect(onToggle).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the content inert while closed', () => {
+    render(
+      <Accordion title="Inert">
+        <input placeholder="Search" />
+      </Accordion>,
+    );
+
+    const content = screen.getByTestId('sh-ui-accordion').querySelector('.Content');
+    expect(content).toHaveAttribute('inert');
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(content).not.toHaveAttribute('inert');
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(content).toHaveAttribute('inert');
+  });
+
   it('applies the correct type class (primary)', () => {
     render(
       <Accordion title="Primary accordion" type="primary">
