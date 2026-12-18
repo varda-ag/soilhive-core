@@ -20,7 +20,7 @@ import {
 import { UnitConversionType } from '../../src/types/data';
 import { getDataSource } from '../../src/utils/data-source';
 
-const CSV_PATH = path.join(__dirname, '../../docs/data-model/5b-conversion-rules-table.csv');
+const CSV_PATH = path.join(__dirname, '../../docs/data-model/conversion-rules-table.csv');
 
 /** Every non-empty formula in the conversion table, with the type the CSV gives it. */
 const csvFormulas = (): { code: string; unit: string; formula: string; type: string }[] =>

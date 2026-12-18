@@ -203,7 +203,7 @@ describe('syncVocabularies - unit conversion formulas', () => {
     await addSoilProperty('BulDfine', category.id);
 
     useVocabDataDir({
-      '5b-conversion-rules-table.csv':
+      'conversion-rules-table.csv':
         CONVERSIONS_HEADER +
         'Calcium,Calexc,cmolc/dm3,,,CONDITIONAL,x / {soil_properties:BulDfine},\n' +
         'Calcium,Calexc,mg/L,,,CONDITIONAL,x * {procedure:extraction_ratio},\n' +
@@ -233,7 +233,7 @@ describe('syncVocabularies - unit conversion formulas', () => {
     const error = jest.spyOn(log, 'error');
 
     useVocabDataDir({
-      '5b-conversion-rules-table.csv': `${CONVERSIONS_HEADER}Calcium,Calexc,odd,,,${typeAndFormula},\nCalcium,Calexc,%,,,IDENTITY,x,\n`,
+      'conversion-rules-table.csv': `${CONVERSIONS_HEADER}Calcium,Calexc,odd,,,${typeAndFormula},\nCalcium,Calexc,%,,,IDENTITY,x,\n`,
     });
     try {
       await syncVocabularies();
@@ -252,7 +252,7 @@ describe('syncVocabularies - unit conversion formulas', () => {
     const category = await addCategory('Existing Category');
     const property = await addSoilProperty('texture', category.id);
 
-    useVocabDataDir({ '5b-conversion-rules-table.csv': `${CONVERSIONS_HEADER}Texture,texture,code 1-12,,,CATEGORY_MAPPING,x,\n` });
+    useVocabDataDir({ 'conversion-rules-table.csv': `${CONVERSIONS_HEADER}Texture,texture,code 1-12,,,CATEGORY_MAPPING,x,\n` });
     await syncVocabularies();
 
     expect((await getConversion(property.id, 'code 1-12'))?.type).toBe('CATEGORY_MAPPING');
