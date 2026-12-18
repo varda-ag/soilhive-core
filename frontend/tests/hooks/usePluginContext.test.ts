@@ -9,6 +9,7 @@ import { useInviteRedeem } from 'hooks/useInviteRedeem';
 import { useAccessRequestCreate } from 'hooks/useAccessRequestCreate';
 import { useMyAccessRequests } from 'hooks/useMyAccessRequests';
 import { usePluginUserEntitlements } from 'hooks/usePluginUserEntitlements';
+import { usePluginAccess } from 'hooks/usePluginAccess';
 import { useFilter } from 'hooks/useFilter';
 import useTheme from 'hooks/useTheme';
 import useNotifications from 'hooks/useNotifications';
@@ -51,6 +52,7 @@ jest.mock('hooks/useInviteRedeem', () => ({ useInviteRedeem: jest.fn() }));
 jest.mock('hooks/useAccessRequestCreate', () => ({ useAccessRequestCreate: jest.fn() }));
 jest.mock('hooks/useMyAccessRequests', () => ({ useMyAccessRequests: jest.fn() }));
 jest.mock('hooks/usePluginUserEntitlements', () => ({ usePluginUserEntitlements: jest.fn() }));
+jest.mock('hooks/usePluginAccess', () => ({ usePluginAccess: jest.fn() }));
 jest.mock('hooks/useFilter', () => ({ useFilter: jest.fn() }));
 jest.mock('hooks/usePluginDataRequest', () => ({
   usePluginDataRequest: jest.fn(),
@@ -151,6 +153,12 @@ describe('usePluginContext', () => {
     const { result } = renderHook(() => usePluginContext());
 
     expect(result.current.usePluginUserEntitlements).toBe(usePluginUserEntitlements);
+  });
+
+  it('passes usePluginAccess through unchanged, since its signature already matches PluginContext', () => {
+    const { result } = renderHook(() => usePluginContext());
+
+    expect(result.current.usePluginAccess).toBe(usePluginAccess);
   });
 
   it('maps useFilter to a PluginQueryResult, never leaking the owner', () => {

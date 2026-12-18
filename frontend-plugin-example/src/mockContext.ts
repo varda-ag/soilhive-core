@@ -275,6 +275,8 @@ export const createMockContext = (overrides: Partial<PluginContext> = {}): Plugi
   useAccessRequestCreate: () => accessRequestCreate,
   useMyAccessRequests: () => myAccessRequests,
   usePluginUserEntitlements: () => query(configEntitlements),
+  // Not restricted: everyone may use it
+  usePluginAccess: () => query({ allowed: true, restricted: false }),
   useDataRequestSubmit: () => dataRequestSubmit,
   useDataRequest: dataRequest,
   useDataRequestDelete: () => dataRequestDelete,

@@ -27,11 +27,23 @@ describe('FilterDescriptionForm', () => {
     expect(screen.getAllByTestId('sh-ui-label')).toHaveLength(2);
   });
 
+  it('explains, beside the description, that bold tags work in it', () => {
+    renderForm();
+
+    const hint = screen.getByText('Text between <b></b> or <strong></strong> tags shows in bold');
+
+    expect(hint.parentElement).toContainElement(descriptionInput());
+    expect(hint.parentElement).toHaveTextContent(/^Description\*/);
+  });
+
   it('renders the placeholders', () => {
     renderForm();
 
     expect(nameInput()).toHaveAttribute('placeholder', 'This name will appear in the filter panel');
-    expect(descriptionInput()).toHaveAttribute('placeholder', 'Describe the filter usage');
+    expect(descriptionInput()).toHaveAttribute(
+      'placeholder',
+      'Describe the filter usage, this description will appear next to the filter name as a legend',
+    );
   });
 
   it('renders the values of the form', () => {

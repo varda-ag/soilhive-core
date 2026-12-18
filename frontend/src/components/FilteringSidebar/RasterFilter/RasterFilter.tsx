@@ -7,6 +7,7 @@ import { useRasterFilters } from 'hooks/useRasterFilters';
 import useDevice from 'hooks/useDevice';
 import Skeleton from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
+import { FilterInfo } from '../FilterInfo/FilterInfo';
 
 interface RasterFilterProps {
   categoryId: string;
@@ -41,6 +42,7 @@ export function RasterFilter({ categoryId }: RasterFilterProps) {
     <Accordion
       title={category.name}
       type="secondary"
+      headerLeftContent={<FilterInfo name={category.name} description={category.description} />}
       pillsSlot={pillSelections.length > 0 && <SelectionPills selections={pillSelections} onRemove={handlePillRemove} />}
     >
       <div className={styles.Content}>

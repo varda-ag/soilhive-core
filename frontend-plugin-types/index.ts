@@ -1,6 +1,7 @@
 import type { PluginAccessRequest, PluginAccessRequestInput, PluginOwnAccessRequest } from './accessRequest';
 import type { PluginApi, PluginApiClientOptions } from './api';
 import type {
+  PluginAccess,
   PluginConfigEntitlements,
   PluginConfigEntry,
   PluginConfigInvite,
@@ -94,6 +95,9 @@ export interface PluginContext {
   // Filtered to the calling plugin's own plugin:{pluginId}: namespace and unprefixed
   // (see ADR 0036) — a plugin never sees another plugin's or the host's entitlements.
   usePluginUserEntitlements: (pluginId: string, scope: PluginEntitlementScope) => PluginQueryResult<PluginConfigEntitlements>;
+  // Whether the visitor may use the plugin, signed out too (ADR 0092). Read again when they sign
+  // in or out. The plugin's backend gets the same answer, since the core issues no Plugin token without it.
+  usePluginAccess: (pluginId: string) => PluginQueryResult<PluginAccess>;
   // Data Requests are attached to one of the plugin's config items, which must already be saved:
   // read on it is needed to read them, write to submit or delete them (see ADR 0041). The plugin
   // stores the returned id and deletes it itself; the host never deletes one.

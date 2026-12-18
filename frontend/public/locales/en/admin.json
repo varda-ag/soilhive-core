@@ -598,7 +598,8 @@
             "name": "Filter name",
             "name_placeholder": "This name will appear in the filter panel",
             "description": "Description",
-            "description_placeholder": "Describe the filter usage"
+            "description_placeholder": "Describe the filter usage, this description will appear next to the filter name as a legend",
+            "bold_hint": "Text between <b></b> or <strong></strong> tags shows in bold"
         },
         "install": "Install filter",
         "install_failed": {
@@ -685,7 +686,8 @@
             "url": "URL",
             "type": "Type",
             "enabled": "Enabled",
-            "login_required": "Login required"
+            "login_required": "Login required",
+            "access": "Access"
         },
         "type": {
             "single_page": "Page",
@@ -696,7 +698,22 @@
             "not_loaded": "Didn't load on this page"
         },
         "login_locked": {
+            "restricted": "Required while restricted",
             "plugin": "Required by the plugin"
+        },
+        "access": {
+            "open": "Open",
+            "restricted": "Restricted ({{count}})",
+            "manage": "Manage access",
+            "manage_aria": "Manage access to {{name}}",
+            "unavailable": "Not available",
+            "reason": {
+                "enable_first": "Enable to manage access",
+                "not_loaded": "Didn't load on this page",
+                "invalid_id": "Its id has characters the app can't use",
+                "new_tab": "New-tab plugins open outside the app",
+                "no_check": "This plugin doesn't check access"
+            }
         },
         "enabled_aria": "Enabled: {{url}}",
         "login_required_aria": "Login required: {{url}}",
@@ -733,7 +750,8 @@
             "duplicate_url": "This URL is already in the list.",
             "load_failed": "No plugin could be loaded from this URL. Check that it points to the plugin's mf-manifest.json and that the plugin's server is running.",
             "invalid": "This isn't a SoilHive plugin: it is missing {{missingFields}}.",
-            "duplicate_id": "Plugin id \"{{pluginId}}\" is already used by \"{{name}}\"."
+            "duplicate_id": "Plugin id \"{{pluginId}}\" is already used by \"{{name}}\".",
+            "access_unknown": "The app couldn't check whether this plugin is restricted, so nothing was saved. Try again."
         },
         "notification": {
             "added": "Plugin added",
@@ -741,6 +759,7 @@
             "removed": "Plugin removed",
             "reload": "Reload the page to see the change here.",
             "not_enabled": "Plugin not enabled",
+            "not_updated": "Plugin not updated",
             "unexpected": "Something went wrong"
         }
     },
@@ -864,6 +883,49 @@
                 "close_failed_title": "Request not closed",
                 "close_failed_message": "The request couldn't be closed. Try again."
             }
+        }
+    },
+    "plugin_access": {
+        "title": "Plugin access",
+        "unavailable_title": "Access can't be managed here",
+        "unavailable": {
+            "not_loaded": "This plugin isn't loaded on this page. Enable it on the Plugins page to manage its access.",
+            "invalid_id": "This plugin's id can only use letters, digits, dots, hyphens and underscores, start with a letter or digit, and be at most 128 characters long. Ask its developer to change it.",
+            "new_tab": "New-tab plugins open outside the app, so the app cannot restrict them.",
+            "no_check": "This plugin doesn't check access, so restricting it would not stop anyone from opening it. Ask its developer to support access checks."
+        },
+        "back": "Back to plugins",
+        "load_error": {
+            "title": "The access list couldn't be loaded",
+            "message": "Nothing can be changed until it loads, so that no one loses access by mistake."
+        },
+        "open": {
+            "title": "Open",
+            "description": "Anyone can use this plugin, as long as its Login required setting lets them in."
+        },
+        "restricted": {
+            "title": "Restricted",
+            "description": "Only the people on the list below can use it, and they must sign in. An empty list lets no one in."
+        },
+        "list_title": "Who can use this plugin",
+        "remove_dialog": {
+            "title": "Remove from the list",
+            "message": "This person will no longer be able to use this plugin."
+        },
+        "open_dialog": {
+            "title": "Open this plugin?",
+            "message": "Opening removes the {{count}} people on its list. To restrict it again, you will need to add them back.",
+            "cancel": "Cancel",
+            "confirm": "Open plugin"
+        },
+        "actions": {
+            "cancel": "Cancel",
+            "save": "Save",
+            "retry": "Try again"
+        },
+        "notification": {
+            "saved": "Access saved",
+            "saved_message": "Changes apply right away."
         }
     }
 }

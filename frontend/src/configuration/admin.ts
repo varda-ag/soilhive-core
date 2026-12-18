@@ -51,6 +51,10 @@ export const ADMIN_PATHS = {
 // The settings page of a Dataset, where its access list is
 export const datasetSettingsPath = (datasetId: string) => `${ADMIN_PATHS.DATASETS}/edit/${datasetId}/settings`;
 
+// The page where an admin restricts or opens a Plugin, by its pluginId (ADR 0092)
+export const PLUGIN_ACCESS_ROUTE = `${ADMIN_ROUTES.PLUGINS}/:pluginId/access`;
+export const pluginAccessPath = (pluginId: string) => `${ADMIN_PATHS.PLUGINS}/${encodeURIComponent(pluginId)}/access`;
+
 export const PAGE_TITLE_KEYS = {
   [ADMIN_PATHS.TERMS_AND_CONDITIONS]: 'terms_and_conditions.title',
   [ADMIN_PATHS.PRIVACY_POLICY]: 'privacy_policy.title',
