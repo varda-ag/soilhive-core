@@ -1,6 +1,6 @@
 # Bare-metal installation
 
-This guide covers running all platform services directly on the host without Docker.
+This guide covers running all platform services directly on the host without Docker. To run them in containers instead, see [Production install with Docker](production-install.md).
 
 ---
 
