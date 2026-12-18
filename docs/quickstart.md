@@ -140,7 +140,7 @@ WKT,depth,pH,SOC_g_kg,TN_g_kg,clay_pct,sand_pct,CEC_cmolc_kg
 
 Its values are random and have no real-world meaning. Use [quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md](../quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md) as the reference for **Field Mapping**.
 
-The file has no license column: set one license for the whole dataset during **Field Mapping** or in the dataset settings (see the [supported licenses](../backend/docs/data-model/6-license_options.csv)).
+The file has no license column: set one license for the whole dataset during **Field Mapping** or in the dataset settings (see the [supported licenses](../backend/docs/data-model/license_options.csv)).
 
 ## Walkthrough: exploring the platform
 
@@ -159,12 +159,12 @@ Only `super-admin` sees these two items, along with **Terms and Conditions**, **
 
 Log out, log in with `dataadmin`, open the **Admin console**, and go to **Data Publication** → **Add a Dataset**. The wizard has four steps:
 
-1. **General Info**: name and describe the dataset.
-2. **File Upload**: upload the [sample dataset](#sample-dataset) (or your own file).
-3. **Field Mapping**: map the columns as the [mapping reference](../quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md) shows. The `WKT` column is detected as the geometry.
-4. **Preview**: check the parsed rows, drop bad ones, and confirm the load.
+1. **General Info** — name and describe the dataset
+2. **File Upload** — upload the [sample dataset](#sample-dataset) (or your own file)
+3. **Field Mapping** — map `pH`, `SOC_g_kg`, `TN_g_kg`, `clay_pct`, `sand_pct`, and `CEC_cmolc_kg` to the matching SoilHive vocabulary properties and specify their original units, as listed in the [mapping reference](../quickstart-sample-data/data_mappings_for_east_west_africa_soil_samples.md); the `WKT` geometry and `depth` columns are detected automatically
+4. **Preview** — review the parsed rows, drop any bad ones, and confirm the load
 
-See [Data Management Portal](data-model/1-data-management-portal.md) for the full flow, and [Loading vector data](data-model/1a-vector-data-ingestion.md) for file formats and mapping rules. Raster datasets take a shorter path, see [Loading raster data](data-model/1b-raster-data-ingestion.md).
+See [Data Management Portal](loading-data/1-datasets-publication.md) for the full, detailed walkthrough of this flow, and [Loading vector data](loading-data/1a-loading-vector-data.md) for supported file formats and mapping rules. Raster datasets follow a shorter path, described in [Loading raster data](loading-data/1b-loading-raster-data.md).
 
 ### 3. Choose visibility and publish
 
@@ -200,7 +200,9 @@ Granting a private dataset to named people needs sign-in by email, through an id
 
 - [Production install with Docker](production-install.md): run SoilHive on a server, with HTTPS and Keycloak
 - [Docker Compose from a clone](docker-compose-from-a-clone.md): build from your own checkout, with Keycloak and demo users
-- [Authentication](authentication.md): authentication modes in more depth
-- [Data Management Portal](data-model/1-data-management-portal.md): the full upload, harmonization and publication flow
-- [Map based filters](map-based-filters.md): installing the map's filters
+- [Authentication](authentication.md): authentication modes and configuration in more depth
+- [Keycloak setup](keycloak-setup.md): how the `soilhive` realm/client were built, or how to set up your own
+- [Frontend](frontend.md) / [Backend](backend.md): running and developing each service outside of Docker
+- [Data Management Portal](loading-data/1-datasets-publication.md): the full data upload/harmonization/publication workflow, with per-data-type guides for [vector](loading-data/1a-loading-vector-data.md) and [raster](loading-data/1b-loading-raster-data.md)
+- [Map based filters](map-based-filters.md): configuring the map's filter options
 - [Bare metal install](bare-metal-install.md): running the platform without containers

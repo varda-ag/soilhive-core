@@ -1,12 +1,12 @@
-## Unit Conversion Reference
+# Unit Conversion Reference
 
-The Conversion Rules Registry is the component of SoilHive that determines, for every soil property and original unit encountered during upload, which mathematical transformation is needed to express the reported value in SoilHive's standard unit. It acts as a lookup registry: each supported unit is linked to a specific rule describing how to move from the original measurement to the harmonised one. This is what makes the automatic conversion step described in [Field Mapping](1a-vector-data-ingestion.md#field-mapping--match-your-data) possible — once a property and its original unit are mapped, the registry already holds the formula that applies.
+The Conversion Rules Registry is the component of SoilHive that determines, for every soil property and original unit encountered during upload, which mathematical transformation is needed to express the reported value in SoilHive's standard unit. It acts as a lookup registry: each supported unit is linked to a specific rule describing how to move from the original measurement to the harmonised one. This is what makes the automatic conversion step described in [Field Mapping](../loading-data/1a-loading-vector-data.md#field-mapping--match-your-data) possible — once a property and its original unit are mapped, the registry already holds the formula that applies.
 
-### Design Principles
+## Design Principles
 
 Standardising units is as important as standardising vocabulary. The SoilHive unit conversion framework was built to make this process transparent, reproducible, and as automatic as possible.
 
-### Conversion Rule Types
+## Conversion Rule Types
 
 All conversion rules are classified into four types:
 
@@ -54,7 +54,7 @@ Where the chosen map has no value, the pixel becomes no data: no second map fill
 
 ### Writing a formula
 
-This section is for anyone who adds or changes a row of the [Conversion Rules Table](../../backend/docs/data-model/5b-conversion-rules-table.csv). The `formula` column holds the formula. It is checked when the vocabularies are synced at startup. A row with a problem is not written (the database keeps what it had before), and every problem is logged with the row's `subproperty_code` and `original_unit`.
+This section is for anyone who adds or changes a row of the [Conversion Rules Table](../../backend/docs/data-model/conversion-rules-table.csv). The `formula` column holds the formula. It is checked when the vocabularies are synced at startup. A row with a problem is not written (the database keeps what it had before), and every problem is logged with the row's `subproperty_code` and `original_unit`.
 
 #### The value: `x`
 
@@ -103,9 +103,9 @@ Every name you can use:
 Rules for the names:
 
 - **Namespaces** are lower case and spelled exactly as above: `soil_properties`, `metadata`, `procedure`.
-- **A soil property is named by its `subproperty_code`** from the [Soil Property Vocabulary](../../backend/docs/data-model/4c-soil-property-vocabulary-table.csv), matched exactly, capitals included: `BulDfine`, not `buldfine` or `BD`. A code may only hold letters, digits and `_`. One code never stands in for another: a formula that names `BulDfine` never gets `BulDwhole`, even when the file has only that.
+- **A soil property is named by its `subproperty_code`** from the [Soil Property Vocabulary](../../backend/docs/data-model/soil-property-vocabulary-table.csv), matched exactly, capitals included: `BulDfine`, not `buldfine` or `BD`. A code may only hold letters, digits and `_`. One code never stands in for another: a formula that names `BulDfine` never gets `BulDwhole`, even when the file has only that.
 - **Reference values are followed one level only.** A file's column can supply a Reference value only when its own conversion needs none. So a formula can use `{soil_properties:BulDfine}`, but if the file's bulk density column itself needed a Reference value to be converted, that column is skipped and the value comes from a map.
-- **The extraction ratio** is read from the methodology's `extraction_ratio` term, which must be written `1:n` (`1:2.5` gives 2.5), and its `extraction_base`. A mass/volume or mass/mass base, or no base, is usable. Volume/volume and anything else is not. See [Analytical Methodology Vocabulary](4d-analytical-methodology-vocabulary.md).
+- **The extraction ratio** is read from the methodology's `extraction_ratio` term, which must be written `1:n` (`1:2.5` gives 2.5), and its `extraction_base`. A mass/volume or mass/mass base, or no base, is usable. Volume/volume and anything else is not. See [Analytical Methodology Vocabulary](4c-analytical-methodology-vocabulary.md).
 
 #### The type follows from the formula
 
@@ -161,4 +161,4 @@ The other checks (negative, zero, out of range) look at the converted value, in 
 | `sqrt(x)`, `log(x)` | unknown function | `x^0.5`; `log10(x)` or `ln(x)` |
 | `x > 0 ? x : 0`, `if(…)` | no comparisons or conditions | not possible: a value the formula can't convert is discarded instead |
 
-See [Conversion Rules Table](../../backend/docs/data-model/5b-conversion-rules-table.csv) for the full conversion rules table.
+See [Conversion Rules Table](../../backend/docs/data-model/conversion-rules-table.csv) for the full conversion rules table.
