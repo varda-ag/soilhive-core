@@ -57,7 +57,6 @@ jest.mock('hooks/useDownloadPreview', () => {
         globalMaxDepth: null,
       },
       availableFixedDatasets: [{ id: 'test-dataset', soil_properties: ['test-soil-property'] }],
-      availabilitySelectedSoilProperties: [],
       availabilityFilteredSoilProperties: [{ id: 'test-soil-property' }],
       selectedDatasets: [],
       setSelectedDatasets: jest.fn(),
@@ -124,6 +123,8 @@ describe('DownloadPreview', () => {
     await act(async () => downloadButton.click());
 
     expect(navigateMockFn).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/download' }));
+    // Nothing was selected on the map, so Download shows the map view too
+    expect(navigateMockFn.mock.lastCall[0].search).not.toContain('selectionType');
   });
 
   it('calls navigate when clicking on the back button', async () => {

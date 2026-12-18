@@ -4,6 +4,7 @@ import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import { useDownloadPreview } from 'hooks/useDownloadPreview';
 import { computeDatasetSummary } from '../../src/domain';
 import { useSoilProperties } from 'hooks/useSoilProperties';
+import { useFilterDescription } from 'hooks/useFilterDescription';
 
 jest.mock('hooks/useApiQuery', () => ({
   useApiQuery: jest.fn(),
@@ -21,6 +22,10 @@ jest.mock('hooks/useSoilProperties', () => ({
   useSoilProperties: jest.fn(),
 }));
 
+jest.mock('hooks/useFilterDescription', () => ({
+  useFilterDescription: jest.fn(),
+}));
+
 const useApiQueryMock = useApiQuery as jest.MockedFunction<typeof useApiQuery>;
 const useFilteredCoverageQueryMock = useFilteredCoverageQuery as jest.MockedFunction<typeof useFilteredCoverageQuery>;
 const computeDatasetSummaryMock = computeDatasetSummary as jest.MockedFunction<typeof computeDatasetSummary>;
@@ -29,6 +34,7 @@ const useSoilPropertiesMock = useSoilProperties as jest.MockedFunction<typeof us
 describe('useDownloadPreview', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (useFilterDescription as jest.Mock).mockReturnValue(undefined);
   });
 
   it('requests are loading', () => {
@@ -47,15 +53,16 @@ describe('useDownloadPreview', () => {
       isLoading: true,
       availableFixedDatasets: [],
       availabilitySelectedFilters: undefined,
-      availabilitySelectedSoilProperties: [],
       availabilityFilteredSoilProperties: [],
       datasetsSummary: {},
       selectedDatasets: [],
       geometryFilter: [],
+      filterDescription: undefined,
     });
   });
 
   it('results are returned with correct values', () => {
+    (useFilterDescription as jest.Mock).mockReturnValue('Prop 1');
     useSoilPropertiesMock.mockReturnValue({
       data: [
         { id: 'prop-1', property_name: 'Prop 1' },
@@ -122,7 +129,6 @@ describe('useDownloadPreview', () => {
           },
         },
       },
-      availabilitySelectedSoilProperties: ['prop-1'],
       availabilityFilteredSoilProperties: [
         {
           id: 'prop-1',
@@ -132,7 +138,9 @@ describe('useDownloadPreview', () => {
       datasetsSummary: {},
       selectedDatasets: ['mock-dataset-id-1'],
       geometryFilter: ['mock-geometry'],
+      filterDescription: 'Prop 1',
     });
+    expect(useFilterDescription).toHaveBeenCalledWith({ soil_properties: ['prop-1'], min_depth: 0, max_depth: 50 });
   });
 
   it('isSelectedDatasetRaster is true when all selected datasets are RASTER', () => {

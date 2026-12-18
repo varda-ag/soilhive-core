@@ -352,6 +352,14 @@ _Avoid_: Share link (an **Invite**'s avoided term), permalink (it stops working 
 A **Map link** a signed-in person keeps under a name, to open the map again as it was, from their profile or, if they choose, from the map's filter panel. Only that person can see, change or delete it.
 _Avoid_: Favourite search, bookmark, saved view, saved filter (it keeps the whole map, not only the **Filter**)
 
+**Area name**:
+What the map calls the area it shows data for: the searched place's name, "My polygon" for a drawn or uploaded shape, "My map cell" for an H3 cell, or "Map view" when nothing is selected. Never empty.
+_Avoid_: Location (a **Feature**'s avoided name), location name (only a searched place has one), AOI (the geometry, not what it is called)
+
+**Filter description**:
+The names of what a **Filter** picks, joined by ", ": soil properties, then Land & environment classes, horizons, the sampling period and licenses. It leaves out Data type, Data access and depth, and is empty when nothing is picked.
+_Avoid_: Filter name (a Filter has none), filter summary, label
+
 **Queued**:
 A Dataset with a Bulk Load, Raster Load or **Purge** submitted but not yet started, or waiting to start again after an **Interruption**. A fact about its pending work, not an **Ingestion Status**: it holds alongside whatever status the Dataset has, and ends when the work starts or is withdrawn (docs/adr/0042).
 _Avoid_: QUEUED status, pending (an Ingestion Status), waiting
@@ -441,6 +449,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Layer** carries the `sampling_date`, `min_depth`, and `max_depth` for its associated **Observations** — there is no date on **Observation** itself
 - A **Filter** defines the scope for **DAI** computation; the effective **AOI** is the intersection of the Filter's geometries with the map viewport
 - A **Map link** names the **Filters** behind the map and uses them as they are: opening one creates no Filter, and one whose Filters are gone opens plain Home with a warning
+- The **Area name** followed by the **Filter description** says what the map shows in a few words, as in "My polygon, pH, Trees". The Filter description names every pick, however many
 - A **Saved Search** keeps one **Map link** and names its two **Filters**, of any owner, which can't be deleted while it lasts. Deleting a Saved Search leaves its Filters
 - A **Saved Search** is its owner's alone: no other caller, a **Privileged caller** included, can read, change or delete it, and a **Plugin token** can't read it
 - A **Subject** keeps at most one **Saved Search** per full **Filter**, and at most 100 in all. Saving the same Filter again is refused with the saved one's id, so the map offers to update that one

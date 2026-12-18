@@ -3,7 +3,7 @@ import { useApiQuery } from './useApiQuery';
 import { useFilteredCoverageQuery } from './useFilteredCoverageQuery';
 import { useFilteredDatasetsQuery } from './useFilteredDatasetsQuery';
 import { computeDatasetSummary, countAppliedFilterCriteria } from '../domain';
-import { useSoilProperties } from './useSoilProperties';
+import { useFilterDescription } from './useFilterDescription';
 import { useMemo } from 'react';
 
 export interface DownloadSummaryDataset {
@@ -15,8 +15,6 @@ export interface DownloadSummaryDataset {
 }
 
 export function useDownloadSummary({ filterId, datasetsIds }: { filterId: string | null; datasetsIds: string[] }) {
-  const { data: allSoilProperties, isLoading: areSoilPropertiesLoading } = useSoilProperties();
-
   const { data: filterData, isLoading: isFilterLoading } = useApiQuery<BackendStoredDataFilter, DataFilterDTO>({
     endpoint: `/data-filters/${filterId}`,
     method: 'GET',
@@ -24,12 +22,7 @@ export function useDownloadSummary({ filterId, datasetsIds }: { filterId: string
     enabled: true,
   });
 
-  const filteredSoilPropertyIds = filterData?.filter.parameters.soil_properties;
-  const soilProperties = filteredSoilPropertyIds
-    ? allSoilProperties
-        ?.filter(soilProperty => filteredSoilPropertyIds.includes(soilProperty.id))
-        .map(soilProperty => soilProperty.property_name)
-    : undefined;
+  const filterDescription = useFilterDescription(filterData?.filter.parameters);
 
   const minDepth = filterData?.filter.parameters.min_depth;
   const maxDepth = filterData?.filter.parameters.max_depth;
@@ -86,10 +79,10 @@ export function useDownloadSummary({ filterId, datasetsIds }: { filterId: string
     datasets,
     geometryFeature,
     datasetsSummary: computeDatasetSummary(coverageData?.datasets),
-    soilProperties,
+    filterDescription,
     depthRange,
     // Read from the stored Filter, so it holds when the page was opened from a link or after a sign-in
     appliedFilterCount: countAppliedFilterCriteria(filterData?.filter.parameters),
-    isLoading: areSoilPropertiesLoading || isFilterLoading || isCoverageLoading || areLicensesLoading || isDatasetsLoading,
+    isLoading: isFilterLoading || isCoverageLoading || areLicensesLoading || isDatasetsLoading,
   };
 }

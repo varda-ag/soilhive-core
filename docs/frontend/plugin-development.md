@@ -695,9 +695,10 @@ Your plugin can add content, for example a button, to the host map's Area Inform
 2. In that file, export `pluginId` (the same id as your page module), `name`, `type = 'map-info-card'` and `Page`. `Page` receives `{ context: PluginContext }`, as your routed page does.
 3. In your page module (`'.'`), export `hasMapInfoCard = true`. The host loads `./mapInfoCard` only then, so the operator configures nothing. If the declared card fails to load, the host shows a "Plugin map card unavailable" notification and your page stays available.
 
-In the card, `context` has two more fields. Both are `undefined` on your routed page:
+In the card, `context` has more fields. All are `undefined` on your routed page:
 
 - `context.mapSelectionFilterId`: the id of a stored, geometry-only Filter of the selected area. It is `undefined` while the host saves it. Read it with `context.useFilter(filterId)`, or pass it on to your page.
+- `context.mapCoverageFilterId`, `context.mapAreaName` and `context.mapFilterDescription`: the map's coverage Filter (the selected area with every filter-panel criterion but Data type and Data access), what the map calls the area (e.g. `'France'`, `'My polygon'`) and what that Filter picks (e.g. `'pH, Trees, 2015-2020'`, or `''`). All three are `undefined` until the host has saved the Filter. To show them on your page, pass them on, e.g. in its URL.
 - `context.navigateToOwnPage(subPath?)`: opens a path relative to your route. With route `dashboards`, `navigateToOwnPage('new?filterId=abc')` opens `/dashboards/new?filterId=abc`, and `navigateToOwnPage()` opens `/dashboards`. The host refuses a path outside your route, such as `'../admin'` or `'/admin'`, and logs a warning.
 
 ```tsx

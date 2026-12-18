@@ -5,7 +5,9 @@ import type { MapSelection } from '../contexts/AvailabilityMapContext';
 import type { PluginContext, RemotePlugin, SinglePagePlugin } from '../types/plugins';
 import { isSinglePageModule } from '../utilities/moduleFederation';
 import { resolveOwnPagePath } from '../utilities/ownPagePath';
+import useAvailability from './useAvailability';
 import { useDataFilterQuery } from './useDataFilterQuery';
+import { useMapDescription } from './useMapDescription';
 import { usePluginContext } from './usePluginContext';
 import useRemotes from './useRemotes';
 
@@ -38,6 +40,14 @@ export function useMapInfoCardsHook(selection: MapSelection): { cards: MapInfoCa
   const { filterId, isLoading: isSavingFilter } = useDataFilterQuery(filter, cardPlugins.length > 0 && filter.geometries.length > 0);
   const mapSelectionFilterId = isSavingFilter ? undefined : filterId;
 
+  // Given together, so the description always comes with the Filter it describes (docs/adr/0066)
+  const { coverageFilterId, isLoadingPartialFilter } = useAvailability();
+  const { areaName, filterDescription } = useMapDescription();
+  const isMapDescribed = !!coverageFilterId && !isLoadingPartialFilter && filterDescription !== undefined;
+  const mapCoverageFilterId = isMapDescribed ? coverageFilterId : undefined;
+  const mapAreaName = isMapDescribed ? areaName : undefined;
+  const mapFilterDescription = isMapDescribed ? filterDescription : undefined;
+
   const cards = useMemo(
     () =>
       cardPlugins.map(({ pluginId, route, MapInfoCard }) => ({
@@ -46,6 +56,9 @@ export function useMapInfoCardsHook(selection: MapSelection): { cards: MapInfoCa
         context: {
           ...pluginContext,
           mapSelectionFilterId,
+          mapCoverageFilterId,
+          mapAreaName,
+          mapFilterDescription,
           navigateToOwnPage: (subPath?: string) => {
             const path = resolveOwnPagePath(route, subPath);
             if (path) {
@@ -56,7 +69,7 @@ export function useMapInfoCardsHook(selection: MapSelection): { cards: MapInfoCa
           },
         },
       })),
-    [cardPlugins, pluginContext, mapSelectionFilterId, navigate],
+    [cardPlugins, pluginContext, mapSelectionFilterId, mapCoverageFilterId, mapAreaName, mapFilterDescription, navigate],
   );
 
   return { cards };

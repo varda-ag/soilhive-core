@@ -85,18 +85,22 @@ export function parseMapLink(search: string): MapLink | undefined {
   const params = new URLSearchParams(search);
   const filterId = params.get('filterId');
   if (!filterId) return undefined;
-  const selectionType = params.get('selectionType') as SoilhiveMapSelectionType | null;
   return {
     filterId,
     coverageFilterId: params.get('coverageFilterId') || undefined,
     bbox: parseBbox(params.get('bbox')),
-    selectionType: selectionType && SELECTION_TYPES.includes(selectionType) ? selectionType : undefined,
+    selectionType: parseSelectionType(params.get('selectionType')),
     locationName: params.get('locationName') || undefined,
     datasets: (params.get('datasets') ?? '').split(',').filter(Boolean),
     allDatasets: params.get('allDatasets') === 'true',
     search: params.get('search') ?? '',
     coverageMap: params.has('coverageMap') ? params.get('coverageMap') === 'true' : undefined,
   };
+}
+
+/** A `selectionType` URL param; undefined (nothing selected) when absent or unknown. */
+export function parseSelectionType(value: string | null): SoilhiveMapSelectionType | undefined {
+  return SELECTION_TYPES.find(type => type === value);
 }
 
 function parseBbox(value: string | null): BoundingBox | undefined {
