@@ -291,7 +291,7 @@ export const createMockContext = (overrides: Partial<PluginContext> = {}): Plugi
   useFilterLayers: () => query<PluginFilterLayer[]>([]),
   filterLayerTileSource: (filterId, layerId) => ({
     type: 'vector',
-    tiles: [`soilhive-filter-layer://data-filters/${filterId}/layers/${encodeURIComponent(layerId)}/tiles/{z}/{x}/{y}`],
+    tiles: [`soilhive-filter-layer://data-filters/${encodeURIComponent(filterId)}/layers/${encodeURIComponent(layerId)}/tiles/{z}/{x}/{y}`],
     minzoom: 0,
     maxzoom: 14,
   }),

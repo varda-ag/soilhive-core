@@ -1,33 +1,28 @@
 // ---- Filter Layers (GET /data-filters/{id}/layers) ----
 
-// One Raster Layer a Filter matches.
-export interface PluginRasterFilterLayer {
-  id: string;
+// The fields both kinds of Filter Layer share.
+interface PluginFilterLayerBase {
+  id: string; // a vector id may contain ':', e.g. 'ds-a:ph:h2o'
   dataset_id: string; // the Dataset's slug
   dataset_name: string;
-  data_type: 'raster';
   soil_property: string; // slug
-  procedure: string | null; // slug, or null when the layer has none
+  procedure: string | null; // slug, or null when there is none
   min_depth: number | null;
   max_depth: number | null;
   min_sampling_date: string | null;
   max_sampling_date: string | null;
+}
+
+// One Raster Layer a Filter matches.
+export interface PluginRasterFilterLayer extends PluginFilterLayerBase {
+  data_type: 'raster';
   is_categorical: boolean;
   resolution_m: number;
 }
 
 // One Soil Property and procedure of a vector Dataset a Filter matches.
-export interface PluginVectorFilterLayer {
-  id: string; // may contain ':', e.g. 'ds-a:ph:h2o'
-  dataset_id: string; // the Dataset's slug
-  dataset_name: string;
+export interface PluginVectorFilterLayer extends PluginFilterLayerBase {
   data_type: 'point' | 'polygonal';
-  soil_property: string; // slug
-  procedure: string | null; // slug, or null for observations with none
-  min_depth: number | null;
-  max_depth: number | null;
-  min_sampling_date: string | null;
-  max_sampling_date: string | null;
   depth_ranges: { min_depth: number; max_depth: number | null }[]; // Standard Depth Ranges the layer overlaps
   years: number[]; // years the layer's period overlaps
 }
