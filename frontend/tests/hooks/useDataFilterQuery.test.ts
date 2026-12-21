@@ -128,7 +128,7 @@ describe('useDataFilterQuery', () => {
     it('uses it as it is, without a POST, while the filters are its content', () => {
       useApiQueryMock.mockReturnValue({ data: undefined, isLoading: false } as any);
 
-      const { result } = renderHook(() => useDataFilterQuery(MOCK_FILTERS, true, 500, LINKED));
+      const { result } = renderHook(() => useDataFilterQuery(MOCK_FILTERS, true, 500, [LINKED]));
 
       expect(useApiQueryMock).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
       expect(result.current).toEqual({ filterId: 'linked-id', selectedFilters: LINKED, isLoading: false, isError: false });
@@ -139,7 +139,7 @@ describe('useDataFilterQuery', () => {
       const stored = { id: 'linked-id', filter: { geometries: [MOCK_GEOMETRY], parameters: { soil_properties: ['usda-texture', 'ph'] } } };
       const filters: DataFilterDTO = { geometries: [MOCK_GEOMETRY], parameters: { soil_properties: ['ph', 'usda-texture'] } };
 
-      const { result } = renderHook(() => useDataFilterQuery(filters, true, 500, stored));
+      const { result } = renderHook(() => useDataFilterQuery(filters, true, 500, [stored]));
 
       expect(useApiQueryMock).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
       expect(result.current.filterId).toBe('linked-id');
@@ -149,17 +149,28 @@ describe('useDataFilterQuery', () => {
       useApiQueryMock.mockReturnValue({ data: MOCK_STORED_FILTER, isLoading: false } as any);
       const changed: DataFilterDTO = { ...MOCK_FILTERS, parameters: { min_depth: 0, max_depth: 30 } };
 
-      const { result } = renderHook(() => useDataFilterQuery(changed, true, 500, LINKED));
+      const { result } = renderHook(() => useDataFilterQuery(changed, true, 500, [LINKED]));
 
       expect(useApiQueryMock).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, body: changed }));
       expect(result.current.filterId).toBe('stored-filter-id');
+    });
+
+    it('uses the latest of several linked Filters with the content, as a link opened in place adds one', () => {
+      useApiQueryMock.mockReturnValue({ data: undefined, isLoading: false } as any);
+      const other = { id: 'other-id', filter: { geometries: [MOCK_GEOMETRY], parameters: { soil_properties: ['ph'] } } };
+      const sameAsLinked = { ...LINKED, id: 'newer-id' };
+
+      expect(renderHook(() => useDataFilterQuery(MOCK_FILTERS, true, 500, [LINKED, other])).result.current.filterId).toBe('linked-id');
+      expect(renderHook(() => useDataFilterQuery(MOCK_FILTERS, true, 500, [LINKED, sameAsLinked])).result.current.filterId).toBe(
+        'newer-id',
+      );
     });
 
     it('is loading while the debounce is pending', () => {
       useDebounceMock.mockImplementation(() => ({ value: { filters: MOCK_FILTERS, enabled: true }, isPending: true }));
       useApiQueryMock.mockReturnValue({ data: undefined, isLoading: false } as any);
 
-      const { result } = renderHook(() => useDataFilterQuery({ ...MOCK_FILTERS, parameters: {} }, true, 500, LINKED));
+      const { result } = renderHook(() => useDataFilterQuery({ ...MOCK_FILTERS, parameters: {} }, true, 500, [LINKED]));
 
       expect(result.current).toMatchObject({ filterId: 'linked-id', isLoading: true });
     });

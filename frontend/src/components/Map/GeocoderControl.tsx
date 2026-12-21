@@ -1,5 +1,5 @@
 /* global fetch */
-import { useState, useMemo, useEffect, useRef, type JSX, useCallback } from 'react';
+import { useState, useMemo, useEffect, useRef, type JSX, useCallback, useImperativeHandle, type Ref } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import SearchIcon from 'assets/icons/small-search-icon.svg?react';
 import SmallPolygonIcon from 'assets/icons/small-polygon-icon.svg?react';
@@ -30,6 +30,12 @@ type GeocoderControlProps = Omit<MaplibreGeocoderOptions, 'maplibregl' | 'marker
   onFeatureSelect?: (feature: any) => void;
   // Written in the search box when the control mounts, without searching: the place the selection was searched as
   initialValue?: string;
+  textRef?: Ref<GeocoderTextRef>;
+};
+
+export type GeocoderTextRef = {
+  /** Writes `text` in the search box in place of the last search, without searching; empty clears it. */
+  showText: (text: string) => void;
 };
 
 function PrependPortal({ children, targetSelector, className }: { children: React.ReactNode; targetSelector: string; className?: string }) {
@@ -228,6 +234,20 @@ export default function GeocoderControl(props: GeocoderControlProps) {
     {
       position: props.position, // Position of the search input inside the Maplibre map component
     },
+  );
+
+  // The control's own clear, without its focus: drops the last search's text, marker and results.
+  // Picks nothing, so the selection stays as the host sets it.
+  useImperativeHandle(
+    props.textRef,
+    () => ({
+      showText: (text: string) => {
+        const input = (geocoder as any).container?.querySelector('input') as HTMLInputElement | null;
+        (geocoder as any)._clear();
+        if (input && text) input.value = text;
+      },
+    }),
+    [geocoder],
   );
 
   const onInput = useCallback(() => {

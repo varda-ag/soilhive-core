@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { AvailabilityProvider } from '../../src/contexts/AvailabilityContext';
 import type { RestoredAvailabilityState } from '../../src/domain/mapLink';
-import { setRestoredMapLink } from '../../src/utilities/restoredMapLink';
+import { applyMapLinkInPlace, setRestoredMapLink } from '../../src/utilities/restoredMapLink';
 import useAvailability from 'hooks/useAvailability';
 import { useAuthContext } from '../../src/auth/AuthContextProvider';
 import { useDataFilterQuery } from 'hooks/useDataFilterQuery';
@@ -454,18 +454,36 @@ describe('AvailabilityContext', () => {
       const { result } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
 
       expect(result.current).toMatchObject(restoredState);
-      expect(useDataFilterQuery).toHaveBeenCalledWith(
-        { geometries: [], parameters: restoredState.datasetFilters },
-        true,
-        undefined,
+      expect(useDataFilterQuery).toHaveBeenCalledWith({ geometries: [], parameters: restoredState.datasetFilters }, true, undefined, [
         filters.full,
-      );
-      expect(useDataFilterQuery).toHaveBeenCalledWith(
-        { geometries: [], parameters: { soil_properties: ['ph'] } },
-        true,
-        undefined,
+      ]);
+      expect(useDataFilterQuery).toHaveBeenCalledWith({ geometries: [], parameters: { soil_properties: ['ph'] } }, true, undefined, [
         filters.coverage,
-      );
+      ]);
+    });
+
+    it('replaces what is picked with a Map link opened in place, adding its Filters to the linked ones', () => {
+      openMapLink(restoredState);
+      const { result } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
+      const opened: RestoredAvailabilityState = {
+        selectedDatasets: [],
+        isAllSelected: false,
+        searchValue: '',
+        datasetFrontendFilters: { type: [], visibility: [] },
+        datasetFilters: { soil_properties: ['soc'] },
+        selectedSoilProperties: ['soc'],
+        selectedTimeFilter: {},
+      };
+      const openedFilters = {
+        full: { id: 'opened-full', filter: { geometries: [], parameters: { soil_properties: ['soc'] } } },
+        coverage: { id: 'opened-coverage', filter: { geometries: [], parameters: { soil_properties: ['soc'] } } },
+      };
+
+      act(() => applyMapLinkInPlace({ availability: opened, filters: openedFilters } as any));
+
+      expect(result.current).toMatchObject(opened);
+      expect(useDataFilterQuery).toHaveBeenLastCalledWith(expect.anything(), true, undefined, [filters.coverage, openedFilters.coverage]);
+      expect(useDataFilterQuery).toHaveBeenCalledWith(expect.anything(), true, undefined, [filters.full, openedFilters.full]);
     });
 
     it('starts afresh when the map is opened again later', () => {
@@ -477,7 +495,7 @@ describe('AvailabilityContext', () => {
       expect(result.current.selectedDatasets).toEqual([]);
       expect(result.current.searchValue).toBe('');
       expect(result.current.datasetFilters).toEqual({});
-      expect(useDataFilterQuery).toHaveBeenLastCalledWith(expect.anything(), true, undefined, undefined);
+      expect(useDataFilterQuery).toHaveBeenLastCalledWith(expect.anything(), true, undefined, []);
     });
 
     describe('with "Select all"', () => {
@@ -530,6 +548,18 @@ describe('AvailabilityContext', () => {
 
         expect(result.current.isAllSelected).toBe(false);
         expect(result.current.selectedDatasets).toEqual([]);
+      });
+
+      it('ticks them again when the same saved search is opened in place again', () => {
+        openMapLink(selectAllState);
+        const { result } = renderHook(() => useAvailability(), { wrapper: AvailabilityProvider });
+        expect([...result.current.selectedDatasets].sort()).toEqual(availableToTheVisitor);
+
+        // Nothing else changes: "Select all" is on already and the Filter is the same
+        act(() => applyMapLinkInPlace({ availability: selectAllState, filters } as any));
+
+        expect(result.current.isAllSelected).toBe(true);
+        expect([...result.current.selectedDatasets].sort()).toEqual(availableToTheVisitor);
       });
     });
   });

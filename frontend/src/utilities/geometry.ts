@@ -135,3 +135,9 @@ export const removeSmallPolygons = (input: Feature, minAreaM2: number) => {
     input.properties,
   );
 };
+
+/** The area of a map selection's first feature, in km²; undefined with nothing selected. */
+export const selectionAreaKm2 = (selection: { features: GeoJSON.GeoJSON[] }): number | undefined => {
+  if (!selection.features.length) return undefined;
+  return area(selection.features[0]) / 1_000_000;
+};

@@ -1,4 +1,4 @@
-import { area, bboxPolygon, booleanPointInPolygon, featureCollection, polygon } from '@turf/turf';
+import { area, bboxPolygon, booleanPointInPolygon, centerOfMass, featureCollection, polygon } from '@turf/turf';
 import { featureToH3Set } from 'geojson2h3';
 import { cellToBoundary, cellToLatLng, type CoordPair, type H3Index } from 'h3-js';
 import { lerp } from 'math.gl';
@@ -184,6 +184,13 @@ export function largestPolygon(geometry: MultiPolygon): Polygon {
   });
   if (!(largestPolygon !== null)) throw new Error('No polygon found inside the MultiPolygon');
   return { ...geometry, type: 'Polygon', coordinates: largestPolygon! };
+}
+
+/** Where the area card opens for a selection, as the map opens it: the middle of its largest polygon. */
+export function areaInfoPointOf(geometry: Polygon | MultiPolygon): [number, number] {
+  const largest = geometry.type === 'MultiPolygon' ? largestPolygon(geometry) : geometry;
+  const [lng, lat] = centerOfMass(largest).geometry.coordinates;
+  return [lng, lat];
 }
 
 /**

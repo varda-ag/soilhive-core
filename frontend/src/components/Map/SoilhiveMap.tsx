@@ -15,7 +15,7 @@ import {
 } from 'react-map-gl/maplibre';
 import { LngLat, LngLatBounds, type MapLayerMouseEvent, type MapLibreEvent } from 'maplibre-gl';
 import type { Polygon, MultiPolygon, Point, FeatureCollection } from 'geojson';
-import GeocoderControl from './GeocoderControl';
+import GeocoderControl, { type GeocoderTextRef } from './GeocoderControl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@maplibre/maplibre-gl-geocoder/dist/maplibre-gl-geocoder.css';
 import '@watergis/maplibre-gl-terradraw/dist/maplibre-gl-terradraw.css';
@@ -173,6 +173,12 @@ interface SoilhiveMapProps {
 
 export interface SoilhiveMapRef {
   onUpload: (geometry: Polygon | MultiPolygon) => void;
+  /**
+   * Moves the camera to a box and drops what the map itself holds of the last selection (a highlighted
+   * H3 cell, a drawing, the place searched for), for a new selection the host sets in selectionState: a
+   * Map link opened in place. The search box then shows `locationName`, as on a page load of the link.
+   */
+  showView: (boundingBox: [number, number, number, number], locationName?: string) => void;
 }
 
 const dataLayerFills: LayerProps = {
@@ -273,6 +279,7 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
   } = daiProps ?? {};
 
   const mapRef = useRef<any>(null);
+  const geocoderTextRef = useRef<GeocoderTextRef>(null);
   const [mapBounds, setMapBounds] = useState<LngLatBounds | null>(null);
   const [isScaleMounted, setIsScaleMounted] = useState(false);
   const [isScaleVisible, setIsScaleVisible] = useState(false);
@@ -368,7 +375,18 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
     [applySelection, onLocationSearch],
   );
 
-  useImperativeHandle(ref, () => ({ onUpload }), [onUpload]);
+  const showView = useCallback(
+    (boundingBox: [number, number, number, number], locationName?: string) => {
+      if (!mapRef.current) return;
+      if (selectedH3Cell) mapRef.current.setFeatureState({ source: 'data', id: selectedH3Cell.id }, { selected: false });
+      if (showDrawControl) drawControlRef.current?.reset();
+      geocoderTextRef.current?.showText(locationName ?? '');
+      mapRef.current.fitBounds(boundingBox);
+    },
+    [selectedH3Cell, showDrawControl],
+  );
+
+  useImperativeHandle(ref, () => ({ onUpload, showView }), [onUpload, showView]);
 
   const updateH3Cells = useCallback(
     ({ bounds, zoomLevel }: { bounds: number[]; zoomLevel: number }) => {
@@ -645,6 +663,7 @@ const SoilhiveMap = forwardRef<SoilhiveMapRef, SoilhiveMapProps>(function Soilhi
             position="top-left"
             geocoder={geocoder}
             initialValue={geocoderInitialValue}
+            textRef={geocoderTextRef}
             onFeatureSelect={onSearchResultSelect}
           />
         )}

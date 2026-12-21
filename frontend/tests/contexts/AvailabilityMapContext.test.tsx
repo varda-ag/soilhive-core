@@ -1,11 +1,21 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { bboxPolygon } from '@turf/turf';
 import type { Polygon } from 'geojson';
 import useTheme from 'hooks/useTheme';
 import useAvailabilityMap from 'hooks/useAvailabilityMap';
 import { AvailabilityMapProvider } from '../../src/contexts/AvailabilityMapContext';
 import type { RestoredMapState } from '../../src/domain/mapLink';
-import { setRestoredMapLink } from '../../src/utilities/restoredMapLink';
+import { applyMapLinkInPlace, setRestoredMapLink } from '../../src/utilities/restoredMapLink';
+
+// MapLibre itself does not load in jsdom
+jest.mock('maplibre-gl', () => ({
+  LngLat: class {
+    constructor(
+      public lng: number,
+      public lat: number,
+    ) {}
+  },
+}));
 
 jest.mock('hooks/useTheme', () => ({
   __esModule: true,
@@ -58,6 +68,42 @@ describe('AvailabilityMapProvider', () => {
     expect(result.current).toMatchObject({ ...restoredState, daiOpacity: 80 });
     // The area card stays closed until a click in the selection
     expect(result.current.selectedPoint).toBeNull();
+  });
+
+  describe('a Map link opened in place (a saved search)', () => {
+    it('replaces the selection, the camera and the coverage map, and drops what was being drawn or picked', () => {
+      const { result } = renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider });
+      act(() => {
+        result.current.setShowDrawControl(true);
+        result.current.setSelectedH3Cell({ id: 'cell' } as any);
+      });
+
+      act(() => applyMapLinkInPlace({ map: restoredState } as any));
+
+      expect(result.current).toMatchObject(restoredState);
+      expect(result.current.showDrawControl).toBe(false);
+      expect(result.current.selectedH3Cell).toBeNull();
+      expect(result.current.selectedPoint).toBeNull();
+    });
+
+    it('opens the area card where the link says', async () => {
+      const { result } = renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider });
+
+      act(() => applyMapLinkInPlace({ map: { ...restoredState, selectedPoint: [36.1, -0.3] } } as any));
+
+      await waitFor(() => expect(result.current.selectedPoint).toMatchObject({ lng: 36.1, lat: -0.3 }));
+    });
+
+    it('keeps the theme config from overriding it when that finishes loading after it', () => {
+      (useTheme as jest.Mock).mockReturnValue({ themeConfig: { initialBbox: [0, 0, 1, 1] }, isLoadingThemeConfig: true });
+      const { result, rerender } = renderHook(() => useAvailabilityMap(), { wrapper: AvailabilityMapProvider });
+
+      act(() => applyMapLinkInPlace({ map: restoredState } as any));
+      (useTheme as jest.Mock).mockReturnValue(loadedTheme);
+      rerender();
+
+      expect(result.current.boundingBox).toEqual(restoredState.boundingBox);
+    });
   });
 
   it('starts afresh when mounted again later', () => {

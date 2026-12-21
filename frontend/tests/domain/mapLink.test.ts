@@ -4,6 +4,8 @@ import {
   buildMapLinkSearch,
   buildRequestMapLinkSearch,
   isSameFilterContent,
+  savedMapLinkSearch,
+  toSavedMapLink,
   parseMapLink,
   parseSelectionType,
   restoreMapLink,
@@ -167,6 +169,51 @@ describe('buildRequestMapLinkSearch', () => {
       locationName: 'Nakuru, Kenya & more',
       bbox: undefined,
     });
+  });
+});
+
+describe('toSavedMapLink and savedMapLinkSearch', () => {
+  const LINK =
+    'filterId=full-id&coverageFilterId=coverage-id&bbox=35,-1,37,1&selectionType=country&locationName=Nakuru,%20Kenya&datasets=a,b&search=isda&coverageMap=true';
+
+  it('keeps a Map link as a Saved Search does, each param in snake case', () => {
+    expect(toSavedMapLink(LINK)).toEqual({
+      filter_id: 'full-id',
+      coverage_filter_id: 'coverage-id',
+      bbox: [35, -1, 37, 1],
+      selection_type: 'country',
+      location_name: 'Nakuru, Kenya',
+      datasets: ['a', 'b'],
+      all_datasets: false,
+      search: 'isda',
+      coverage_map: true,
+    });
+  });
+
+  it('turns it back into the same link', () => {
+    expect(savedMapLinkSearch(toSavedMapLink(LINK)!)).toBe(LINK);
+  });
+
+  it('leaves to their defaults what the map view link does not say', () => {
+    const saved = toSavedMapLink('filterId=full-id&coverageFilterId=coverage-id&bbox=0,0,1,1&allDatasets=true');
+
+    expect(saved).toMatchObject({
+      selection_type: null,
+      location_name: null,
+      datasets: [],
+      all_datasets: true,
+      search: '',
+      coverage_map: null,
+    });
+    expect(savedMapLinkSearch(saved!)).toBe('filterId=full-id&coverageFilterId=coverage-id&bbox=0,0,1,1&allDatasets=true');
+  });
+
+  it.each([
+    ['no Filter', 'utm_source=newsletter'],
+    ['no coverage Filter', 'filterId=full-id&bbox=0,0,1,1'],
+    ['no camera', 'filterId=full-id&coverageFilterId=coverage-id'],
+  ])('has nothing to keep with %s', (_, search) => {
+    expect(toSavedMapLink(search)).toBeUndefined();
   });
 });
 
