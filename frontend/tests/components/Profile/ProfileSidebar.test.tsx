@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { ProfileSidebar } from 'components/Profile/ProfileSidebar/ProfileSidebar';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
 import useDevice from 'hooks/useDevice';
@@ -12,12 +12,21 @@ jest.mock('react-router', () => ({ ...jest.requireActual('react-router'), useNav
 
 const logout = jest.fn();
 
+function Location() {
+  return <div data-testid="location">{useLocation().pathname}</div>;
+}
+
 const renderSidebar = () =>
   render(
     <MemoryRouter initialEntries={['/profile/data-requests/additional-data']}>
       <ProfileSidebar />
+      <main data-testid="page">The open page</main>
+      <Location />
     </MemoryRouter>,
   );
+
+const menu = () => screen.getByTestId('sh-profile-sidebar');
+const toggle = () => screen.getByRole('button', { name: /the menu$/ });
 
 describe('ProfileSidebar', () => {
   beforeEach(() => {
@@ -50,7 +59,67 @@ describe('ProfileSidebar', () => {
     renderSidebar();
 
     expect(screen.getByTestId('sh-profile-sidebar')).toHaveClass('Collapsed');
-    expect(screen.getByRole('link', { name: 'My saved searches' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /My saved searches/ })).toBeInTheDocument();
+  });
+
+  describe('opened on a phone, where it lies over the page', () => {
+    beforeEach(() => {
+      (useDevice as jest.Mock).mockReturnValue({ isMobileLayout: true });
+    });
+
+    it('closes once a page is picked', () => {
+      renderSidebar();
+      fireEvent.click(toggle());
+      expect(menu()).not.toHaveClass('Collapsed');
+
+      fireEvent.click(screen.getByRole('link', { name: /My saved searches/ }));
+
+      expect(screen.getByTestId('location')).toHaveTextContent('/profile/saved-searches');
+      expect(menu()).toHaveClass('Collapsed');
+    });
+
+    it('closes when the open page is picked again', () => {
+      renderSidebar();
+      fireEvent.click(toggle());
+
+      fireEvent.click(screen.getByRole('link', { name: /My data requests/ }));
+
+      expect(menu()).toHaveClass('Collapsed');
+    });
+
+    it('closes when the page beside it is tapped', () => {
+      renderSidebar();
+      fireEvent.click(toggle());
+
+      fireEvent.mouseDown(screen.getByTestId('page'));
+      fireEvent.touchStart(screen.getByTestId('page'));
+
+      expect(menu()).toHaveClass('Collapsed');
+    });
+
+    it('stays open while tapped inside, and closes from its toggle', () => {
+      renderSidebar();
+      fireEvent.click(toggle());
+
+      fireEvent.mouseDown(screen.getByRole('heading', { name: 'Data' }));
+      expect(menu()).not.toHaveClass('Collapsed');
+
+      fireEvent.click(toggle());
+      expect(menu()).toHaveClass('Collapsed');
+    });
+  });
+
+  it('keeps its state on a desktop when a page is picked or the page is clicked', () => {
+    renderSidebar();
+
+    fireEvent.click(screen.getByRole('link', { name: /My saved searches/ }));
+    fireEvent.mouseDown(screen.getByTestId('page'));
+    expect(menu()).not.toHaveClass('Collapsed');
+
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole('link', { name: /My data requests/ }));
+    fireEvent.mouseDown(screen.getByTestId('page'));
+    expect(menu()).toHaveClass('Collapsed');
   });
 
   it('logs out and goes home', () => {

@@ -31,7 +31,9 @@ export function Profile() {
       <ProfileSidebar />
       <main className={styles.Content}>
         <Routes>
-          <Route index element={<Navigate to={PROFILE_ROUTES.SAVED_SEARCHES} replace />} />
+          {/* The requests, not the first item of the menu: "Go to profile page" after an access
+              request, in core and in plugins, sends people here to see its status */}
+          <Route index element={<Navigate to={PROFILE_ROUTES.DATA_REQUESTS} replace />} />
           <Route path={PROFILE_ROUTES.SAVED_SEARCHES} element={<SavedSearches />} />
           <Route path={`${PROFILE_ROUTES.DATA_REQUESTS}/*`} element={<DataRequests />} />
           <Route path="*" element={<Navigate to={PROFILE_ROUTE} replace />} />

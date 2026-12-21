@@ -1,6 +1,7 @@
-import { useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { useClickAway } from 'react-use';
 
 import BookmarkIcon from 'assets/icons/bookmark-outline-icon.svg?react';
 import ServerIcon from 'assets/icons/server-icon.svg?react';
@@ -11,13 +12,21 @@ import { PROFILE_PATHS } from '../../../configuration/routes';
 
 import styles from './ProfileSidebar.module.scss';
 
-// The menu of the user's own pages (SP-6151). Collapsed to its icons on a phone, where the page
-// needs the width, and opened there over the page.
+// The menu of the user's own pages (SP-6151). On a phone, where the page needs the width, it shows
+// only its icons, and opened it lies over the page: it closes again when a page is picked or the
+// page beside it is tapped. On a wider screen it keeps its own state.
 export function ProfileSidebar() {
   const { t } = useTranslation('profile');
   const { logout } = useAuthContext();
   const { isMobileLayout } = useDevice();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Open only on the page it was opened on, so going to another page by any means closes it
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
+  const closeOnPhone = useCallback(() => setOpenedOn(null), []);
+
+  useClickAway(menuRef, closeOnPhone);
 
   const handleLogout = useCallback(() => {
     logout();
@@ -39,13 +48,17 @@ export function ProfileSidebar() {
   );
 
   return (
-    <div className={styles.ProfileSidebar}>
+    <div ref={menuRef} className={styles.ProfileSidebar}>
       <SideMenu
         testId="sh-profile-sidebar"
         sections={sections}
         logoutText={t('menu.logout')}
         onLogout={handleLogout}
-        isCollapsedByDefault={isMobileLayout}
+        {...(isMobileLayout && {
+          isCollapsed: openedOn !== pathname,
+          onCollapsedChange: (isCollapsed: boolean) => setOpenedOn(isCollapsed ? null : pathname),
+          onNavigate: closeOnPhone,
+        })}
       />
     </div>
   );

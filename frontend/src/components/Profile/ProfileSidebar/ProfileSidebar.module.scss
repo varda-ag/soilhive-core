@@ -10,7 +10,8 @@
     flex-shrink: 0;
     // The collapsed menu and its border
     width: 3.813rem;
-    z-index: 5;
+    // Over the page, under the notification banner (MainLayout.module.scss)
+    z-index: 3;
 
     > aside {
       position: absolute;

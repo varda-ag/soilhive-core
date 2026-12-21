@@ -52,13 +52,21 @@ describe('Profile', () => {
     jest.clearAllMocks();
   });
 
-  it("opens on the user's saved searches, the first page of the menu beside it", () => {
+  // Where "Go to profile page" sends people after an access request, in core and in plugins, to
+  // see its status
+  it("opens on the user's requests for private datasets, the menu beside them", () => {
     renderProfile();
 
-    expect(screen.getByTestId('location')).toHaveTextContent('/profile/saved-searches');
+    expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/private-datasets');
+    expect(screen.getByTestId('profile-sidebar')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(screen.getByTestId('my-private-dataset-requests'));
+  });
+
+  it("opens the user's saved searches on their own address", () => {
+    renderProfile('/profile/saved-searches');
+
     expect(screen.getByTestId('saved-searches')).toBeInTheDocument();
     expect(screen.getByTestId('profile-sidebar')).toBeInTheDocument();
-    expect(screen.getByRole('main')).toContainElement(screen.getByTestId('saved-searches'));
   });
 
   it("opens the user's requests for private datasets from the requests' own address", () => {
@@ -99,10 +107,10 @@ describe('Profile', () => {
     expect(screen.getByTestId('my-additional-data-requests')).toBeInTheDocument();
   });
 
-  it('sends an unknown address back to the first page', () => {
+  it('sends an unknown address back to the requests', () => {
     renderProfile('/profile/unknown');
 
-    expect(screen.getByTestId('location')).toHaveTextContent('/profile/saved-searches');
+    expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/private-datasets');
   });
 
   it("sends an unknown address under the requests back to the requests' first tab", () => {

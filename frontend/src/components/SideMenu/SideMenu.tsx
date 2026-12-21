@@ -34,18 +34,27 @@ interface Props {
   sections: SideMenuSection[];
   logoutText: string;
   onLogout: () => void;
-  // Collapsed to its icons until the user opens it, e.g. on a phone. Followed until the user toggles it.
-  isCollapsedByDefault?: boolean;
+  // Given, the menu shows this and reports its toggle through onCollapsedChange, e.g. to close it when
+  // it lies over the page. Left out, the menu keeps its own state, open at first.
+  isCollapsed?: boolean;
+  onCollapsedChange?: (isCollapsed: boolean) => void;
+  // Called when one of its links is clicked, the open page's too
+  onNavigate?: () => void;
   // The test ids of the menu and its parts start with it
   testId: string;
 }
 
 // The menu down the left of the admin portal and of the user's own pages: links in titled sections,
 // Logout at the bottom, and a toggle that collapses it to its icons
-export function SideMenu({ sections, logoutText, onLogout, isCollapsedByDefault = false, testId }: Props) {
+export function SideMenu({ sections, logoutText, onLogout, isCollapsed: givenIsCollapsed, onCollapsedChange, onNavigate, testId }: Props) {
   const { t } = useTranslation('common');
-  const [isToggledCollapsed, setIsToggledCollapsed] = useState<boolean>();
-  const isCollapsed = isToggledCollapsed ?? isCollapsedByDefault;
+  const [isOwnCollapsed, setIsOwnCollapsed] = useState(false);
+  const isCollapsed = givenIsCollapsed ?? isOwnCollapsed;
+
+  const toggle = () => {
+    if (givenIsCollapsed === undefined) setIsOwnCollapsed(!isCollapsed);
+    onCollapsedChange?.(!isCollapsed);
+  };
 
   return (
     <aside data-testid={testId} className={classnames(styles.SideMenu, { [styles.Collapsed]: isCollapsed })}>
@@ -56,7 +65,7 @@ export function SideMenu({ sections, logoutText, onLogout, isCollapsedByDefault 
             className={styles.Collapser}
             aria-label={t(isCollapsed ? 'side_menu.expand' : 'side_menu.collapse')}
             aria-expanded={!isCollapsed}
-            onClick={() => setIsToggledCollapsed(!isCollapsed)}
+            onClick={toggle}
           >
             <SeparateIcon />
           </button>
@@ -70,6 +79,7 @@ export function SideMenu({ sections, logoutText, onLogout, isCollapsedByDefault 
                     key={url}
                     to={url}
                     aria-disabled={disabled}
+                    onClick={onNavigate}
                     // Collapsed, the title is hidden: the link keeps it as its name
                     aria-label={ariaLabel ?? (isCollapsed ? title : undefined)}
                     title={isCollapsed ? title : undefined}

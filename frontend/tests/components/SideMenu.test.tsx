@@ -60,30 +60,40 @@ describe('SideMenu', () => {
     expect(screen.getByText('My saved searches')).toBeInTheDocument();
   });
 
-  it('starts collapsed when asked, follows that until toggled, then keeps the choice', () => {
-    const { rerender } = renderMenu({ isCollapsedByDefault: true });
+  it('shows the state it is given and reports its toggle, changing nothing itself', () => {
+    const onCollapsedChange = jest.fn();
+    const { rerender } = renderMenu({ isCollapsed: true, onCollapsedChange });
     expect(screen.getByTestId('sh-test-menu')).toHaveClass('Collapsed');
-
-    const rerenderWith = (isCollapsedByDefault: boolean) =>
-      rerender(
-        <MemoryRouter initialEntries={['/profile/saved-searches']}>
-          <SideMenu
-            testId="sh-test-menu"
-            sections={sections}
-            logoutText="Logout"
-            onLogout={jest.fn()}
-            isCollapsedByDefault={isCollapsedByDefault}
-          />
-        </MemoryRouter>,
-      );
-
-    // E.g. a phone turned sideways into a wider layout
-    rerenderWith(false);
-    expect(screen.getByTestId('sh-test-menu')).not.toHaveClass('Collapsed');
 
     fireEvent.click(toggle());
-    rerenderWith(false);
+    expect(onCollapsedChange).toHaveBeenCalledWith(false);
     expect(screen.getByTestId('sh-test-menu')).toHaveClass('Collapsed');
+
+    rerender(
+      <MemoryRouter initialEntries={['/profile/saved-searches']}>
+        <SideMenu
+          testId="sh-test-menu"
+          sections={sections}
+          logoutText="Logout"
+          onLogout={jest.fn()}
+          isCollapsed={false}
+          onCollapsedChange={onCollapsedChange}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('sh-test-menu')).not.toHaveClass('Collapsed');
+    fireEvent.click(toggle());
+    expect(onCollapsedChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it("says when one of its links is clicked, the open page's too", () => {
+    const onNavigate = jest.fn();
+    renderMenu({ onNavigate });
+
+    fireEvent.click(screen.getByRole('link', { name: /My data requests/ }));
+    fireEvent.click(screen.getByRole('link', { name: /My saved searches/ }));
+
+    expect(onNavigate).toHaveBeenCalledTimes(2);
   });
 
   it('logs out from its Logout button', () => {
