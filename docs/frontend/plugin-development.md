@@ -592,7 +592,7 @@ A **Filter Layer** is one Raster Layer, or one vector Dataset's Soil Property an
 
 - `context.useFilterLayers(filterId)` lists the Filter Layers of a stored Filter (`PluginFilterLayer[]`). `data_type` tells a raster layer from a vector one. Pass `undefined` to skip fetching. It never toasts: show your own error when `isError` is true.
 - `context.filterLayerTileSource(filterId, layerId)` returns a MapLibre vector source, ready to spread into `<Source>`. Its tile URLs use the `soilhive-filter-layer://` scheme, so MapLibre cannot fetch them by itself. It is a plain function, not a hook.
-- `context.fetchFilterLayerTile(url, signal)` fetches one of those tiles. Register it once with `maplibregl.addProtocol`. It resolves to the tile's bytes, or to an empty buffer for an empty tile. It rejects a `403` and every URL that is not a Filter Layer tile.
+- `context.fetchFilterLayerTile(url, signal)` fetches one of those tiles. Register it once per map with `maplibregl.addProtocol`, not once per layer: MapLibre keeps one handler per scheme, so a layer that removes it on unmount breaks the other layers. It resolves to the tile's bytes, or to an empty buffer for an empty tile. It rejects a `403` and every URL that is not a Filter Layer tile.
 
 The tiles have one source-layer, `values` (`PluginFilterLayerTileFeature`). Every feature has a `value`. A raster tile is a grid of squares, each with the pixel value at its centre. A vector feature is one Feature and year: `value` is the mean of its matching Observations, and it also has `min`, `max`, `count`, `year`, `min_depth`, `max_depth` and `licenses`. Below zoom 10, each vector feature is a point that summarises one year of a grid cell, as Soil Index tiles do. Colour `value` in the style, so a class change needs no new requests.
 
@@ -606,20 +606,24 @@ import type { PluginContext, PluginFilterLayerTileProtocol } from 'frontend-plug
 
 const PROTOCOL: PluginFilterLayerTileProtocol = 'soilhive-filter-layer';
 
-// Rendered inside SoilhiveMap's children.
-const FilterLayerMap: React.FC<{ context: PluginContext; filterId: string; layerId: string }> = ({ context, filterId, layerId }) => {
+// Registers the scheme once for the whole map. MapLibre keeps one handler per scheme, so never register it per layer.
+const FilterLayerProtocol: React.FC<{ context: PluginContext }> = ({ context }) => {
   useEffect(() => {
     const fetchTile = context.fetchFilterLayerTile;
     if (!fetchTile) return;
     maplibregl.addProtocol(PROTOCOL, (params, abort) => fetchTile(params.url, abort.signal).then(data => ({ data })));
     return () => maplibregl.removeProtocol(PROTOCOL);
   }, [context]);
+  return null;
+};
 
+const FilterLayer: React.FC<{ context: PluginContext; filterId: string; layerId: string }> = ({ context, filterId, layerId }) => {
   if (!context.filterLayerTileSource) return null;
+  const id = `filter-layer-${layerId}`;
   return (
-    <Source id="filter-layer" {...context.filterLayerTileSource(filterId, layerId)}>
+    <Source id={id} {...context.filterLayerTileSource(filterId, layerId)}>
       <Layer
-        id="filter-layer"
+        id={id}
         type="circle"
         source-layer="values"
         paint={{ 'circle-color': ['step', ['get', 'value'], '#d73027', 5.5, '#fee08b', 7, '#1a9850'], 'circle-radius': 4 }}
@@ -627,6 +631,16 @@ const FilterLayerMap: React.FC<{ context: PluginContext; filterId: string; layer
     </Source>
   );
 };
+
+// Rendered inside SoilhiveMap's children.
+const FilterLayerMap: React.FC<{ context: PluginContext; filterId: string; layerIds: string[] }> = ({ context, filterId, layerIds }) => (
+  <>
+    <FilterLayerProtocol context={context} />
+    {layerIds.map(layerId => (
+      <FilterLayer key={layerId} context={context} filterId={filterId} layerId={layerId} />
+    ))}
+  </>
+);
 ```
 
 ### Checking who may use your plugin
