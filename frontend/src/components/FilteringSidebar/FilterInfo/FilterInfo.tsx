@@ -112,7 +112,7 @@ function FilterInfoCard({ id, anchorRef, name, paragraphs, onClose }: CardProps)
   const descriptionId = useId();
   const [placement, setPlacement] = useState<FilterInfoPlacement | null>(null);
 
-  // Measured hidden at its full size, then placed before the browser paints it
+  // Measured hidden, as tall as its text up to its CSS max height, then placed before the browser paints it
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
     const card = cardRef.current;
@@ -185,8 +185,9 @@ function FilterInfoCard({ id, anchorRef, name, paragraphs, onClose }: CardProps)
     ? ({
         top: placement.top,
         left: placement.left,
-        // The whole text when the window has room for it, else the description scrolls
-        maxHeight: `${placement.maxHeight}px`,
+        // Not a max-height, which would replace the CSS one: the CSS takes the smaller of the two, and the
+        // description scrolls when the text doesn't fit
+        '--room-height': `${placement.maxHeight}px`,
         '--pointer-offset': `${placement.pointerOffset}px`,
       } as CSSProperties)
     : { top: 0, left: 0, visibility: 'hidden' };
