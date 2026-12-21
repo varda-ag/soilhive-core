@@ -25,6 +25,7 @@ export const getDatasets = async (req: Request, res: Response) => {
   await datasetService.decorateWithJobs(req.customData, data);
   await datasetService.decorateWithVersions(req.customData, data);
   await datasetService.decorateWithBbox(req.customData, data);
+  datasetService.hideEditors(req.customData, data);
   res.json(idToSlug(data));
 };
 
@@ -41,6 +42,7 @@ export const getDataset = async (req: Request, res: Response) => {
   await datasetService.decorateWithJobs(req.customData, [data]);
   await datasetService.decorateWithVersions(req.customData, [data]);
   await datasetService.decorateWithBbox(req.customData, [data]);
+  datasetService.hideEditors(req.customData, [data]);
   res.json(idToSlug(data));
 };
 
