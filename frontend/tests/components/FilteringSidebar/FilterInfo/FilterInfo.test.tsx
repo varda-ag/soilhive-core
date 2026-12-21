@@ -119,13 +119,15 @@ describe('FilterInfo', () => {
     expect(card()).not.toHaveStyle({ visibility: 'hidden' });
   });
 
-  it('shows a long description whole when the window has room for it', () => {
+  // The CSS caps the card at the smaller of its own max height and this room, so an inline max-height would undo the cap
+  it('gives the card the room the window leaves it, without an inline max height', () => {
     jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
     renderInPanel();
 
     fireEvent.click(infoButton());
 
-    expect(card()!.style.maxHeight).toBe(`${window.innerHeight - 16}px`);
+    expect(card()).toHaveStyle({ '--room-height': `${window.innerHeight - 16}px` });
+    expect(card()!.style.maxHeight).toBe('');
   });
 
   describe('from the keyboard', () => {

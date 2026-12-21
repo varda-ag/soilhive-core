@@ -17,6 +17,7 @@ export interface FilterInfoPlacement {
   side: FilterInfoSide;
   top: number;
   left: number;
+  // The room the window leaves the card
   maxHeight: number;
   // From the card's top on the right side, from its left under or over the icon: where the pointer meets the card
   pointerOffset: number;
@@ -32,7 +33,7 @@ const TITLE_CENTER = 28;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 
-// icon: the info button; card: the card's size when nothing limits it, as tall as its whole text
+// icon: the info button; card: the card's size before the window limits it, as tall as its text up to its CSS max height
 export function placeFilterInfo(icon: Box, card: Size, viewport: Size): FilterInfoPlacement {
   const margin = FILTER_INFO_WINDOW_MARGIN;
   const iconCenterX = icon.left + icon.width / 2;
