@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SavedSearch } from 'types/backend';
+import type { SavedSearchDTO } from 'types/backend';
 import { areaName, describeFilter, type FilterNames } from '../domain/mapDescription';
-import { buildSavedMapLinkSearch } from '../domain/mapLink';
+import { savedMapLinkSearch } from '../domain/mapLink';
 import { useFilterNames } from './useFilterDescription';
 import { useSavedSearches } from './useSavedSearches';
 
@@ -23,7 +23,7 @@ export interface MySavedSearchRow {
   mapLinkSearch: string;
 }
 
-const rowOf = (savedSearch: SavedSearch, t: (key: string) => string, names: FilterNames): MySavedSearchRow => ({
+const rowOf = (savedSearch: SavedSearchDTO, t: (key: string) => string, names: FilterNames): MySavedSearchRow => ({
   id: savedSearch.id,
   name: savedSearch.name,
   location: areaName(t, savedSearch.map_link.selection_type ?? undefined, savedSearch.map_link.location_name ?? undefined),
@@ -32,14 +32,14 @@ const rowOf = (savedSearch: SavedSearch, t: (key: string) => string, names: Filt
   createdAt: savedSearch.created_at,
   showInFilterPanel: savedSearch.show_in_filter_panel,
   filterId: savedSearch.map_link.filter_id,
-  mapLinkSearch: buildSavedMapLinkSearch(savedSearch.map_link),
+  mapLinkSearch: savedMapLinkSearch(savedSearch.map_link),
 });
 
 // The signed-in user's own Saved Searches, newest first, each described as the map describes it.
 // Loading until the names of the filters have loaded too.
 export function useMySavedSearchRows() {
   const { t } = useTranslation('common');
-  const { savedSearches, isLoading, isError } = useSavedSearches();
+  const { data: savedSearches, isLoading, isError } = useSavedSearches();
   const names = useFilterNames();
 
   const rows = useMemo(

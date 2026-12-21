@@ -10,10 +10,10 @@ jest.mock('hooks/useTheme', () => ({
 
 const mockSwitches = (userRequests?: Record<string, boolean>) => (useTheme as jest.Mock).mockReturnValue({ themeConfig: { userRequests } });
 
-const renderLink = (openRequest?: () => void) =>
+const renderLink = (openRequest?: () => void, isIconOnly?: boolean) =>
   render(
     <MoreDataUserRequestContext.Provider value={openRequest}>
-      <MoreDataUserRequestLink label="Ask for data in this location" />
+      <MoreDataUserRequestLink label="Ask for data in this location" isIconOnly={isIconOnly} />
     </MoreDataUserRequestContext.Provider>,
   );
 
@@ -46,6 +46,20 @@ describe('MoreDataUserRequestLink', () => {
     renderLink(openRequest);
 
     fireEvent.click(screen.getByRole('button', { name: /Ask for data in this location/ }));
+
+    expect(openRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the pin alone, named by the label, as an icon', () => {
+    mockSwitches({ moreData: true });
+    const openRequest = jest.fn();
+    renderLink(openRequest, true);
+
+    const button = screen.getByRole('button', { name: 'Ask for data in this location' });
+    expect(button).not.toHaveTextContent('Ask for data in this location');
+    expect(button).toHaveAttribute('title', 'Ask for data in this location');
+
+    fireEvent.click(button);
 
     expect(openRequest).toHaveBeenCalledTimes(1);
   });

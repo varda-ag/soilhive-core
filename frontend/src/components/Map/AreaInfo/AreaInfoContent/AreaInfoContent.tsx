@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import classnames from 'classnames';
-import { area } from '@turf/turf';
 
 import PinIcon from 'assets/icons/small-map-pin-icon.svg?react';
 import GridIcon from 'assets/icons/small-view-grid-icon.svg?react';
@@ -9,10 +8,12 @@ import DownloadIcon from 'assets/icons/small-download-icon.svg?react';
 
 import { Button } from 'components/UI';
 import ErrorBoundary from 'components/ErrorBoundary';
+import { SaveSearchButton } from 'components/SavedSearches/SaveSearchButton/SaveSearchButton';
 import { MoreDataUserRequestLink } from 'components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink';
 import useAvailability from 'hooks/useAvailability';
 import { useMapInfoCardsHook } from 'hooks/useMapInfoCardsHook';
 import { downloadFile } from '../../../../utilities/download';
+import { selectionAreaKm2 } from '../../../../utilities/geometry';
 import type { MapSelection } from '../../../../contexts/AvailabilityMapContext';
 
 import styles from './AreaInfoContent.module.scss';
@@ -39,13 +40,7 @@ export function AreaInfoContent({ selection, locationName }: Props) {
     URL.revokeObjectURL(url);
   }, [selection, locationName]);
 
-  const areaCoveredKm2 = useMemo(() => {
-    if (!selection.features.length) {
-      return;
-    }
-
-    return (area(selection.features[0]) / 1_000_000).toFixed(2);
-  }, [selection]);
+  const areaCoveredKm2 = useMemo(() => selectionAreaKm2(selection)?.toFixed(2), [selection]);
 
   return (
     <div className={styles.AreaInfoContent}>
@@ -89,17 +84,22 @@ export function AreaInfoContent({ selection, locationName }: Props) {
           </Suspense>
         </ErrorBoundary>
       ))}
-      <div className={styles.AreaInfoFooter}>
-        <Button type="tertiary" size="tiny" onClick={onDownloadGeoJSON}>
+      {/* Icons, so the plugins' buttons above stay the card's only ones (SP-6150) */}
+      <div className={classnames(styles.AreaInfoFooter, styles.AreaInfoActions)}>
+        <Button
+          type="tertiary"
+          size="tiny"
+          isIconOnly
+          dataTestId="sh-download-geojson-button"
+          ariaLabel={t('map_popup.download_geojson')}
+          title={t('map_popup.download_geojson')}
+          onClick={onDownloadGeoJSON}
+        >
           <DownloadIcon />
-          {t('map_popup.download_geojson')}
         </Button>
+        {showRequestLink && <MoreDataUserRequestLink isIconOnly label={t('map_popup.request_more_data')} />}
+        <SaveSearchButton />
       </div>
-      {showRequestLink && (
-        <div className={styles.AreaInfoRequest}>
-          <MoreDataUserRequestLink className={styles.AreaInfoRequestLink} label={t('map_popup.request_more_data')} />
-        </div>
-      )}
     </div>
   );
 }

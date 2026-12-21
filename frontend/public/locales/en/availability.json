@@ -78,7 +78,9 @@
         "area_label": "Area covered",
         "area_unit": "km<sup>2</sup>",
         "download_geojson": "Download GeoJSON",
-        "request_more_data": "Request additional soil data"
+        "request_more_data": "Request additional soil data",
+        "save_search": "Save search",
+        "update_saved_search": "Update saved search"
     },
     "dai_widget": {
         "title": "Coverage map",
@@ -178,5 +180,35 @@
         },
         "close": "Close",
         "go_to_profile": "Go to profile page"
+    },
+    "saved_searches": {
+        "title": "Saved searches",
+        "search_placeholder": "Search by name",
+        "no_match": "No saved search matches this name.",
+        "area_covered": "Area covered - {{area}} km²",
+        "delete": "Delete saved search",
+        "delete_error": "The saved search could not be deleted. Please try again.",
+        "dialog": {
+            "save_title": "Save your search for later",
+            "update_title": "Update saved search",
+            "text": "<strong>Keep this search and its filters in your profile.</strong> You can open it again at any time, so you don't have to set it up again.",
+            "name": "Name your search",
+            "show_in_filter_panel": "Show this search in the filter panel",
+            "too_long": "Use at most {{max}} characters.",
+            "cancel": "Cancel",
+            "save": "Save search",
+            "update": "Update search",
+            "error": "The search could not be saved. Please try again.",
+            "limit_error": "You already have 100 saved searches. Delete one to save another."
+        },
+        "saved_title": "Search saved",
+        "saved_message": "\"{{name}}\" is in your saved searches.",
+        "sign_in": {
+            "title": "Log in to save searches",
+            "lead": "Saved searches are available to registered users.",
+            "text": "Log in or register to keep this search and open it again at any time.",
+            "register": "Register",
+            "login": "Log in"
+        }
     }
 }

@@ -453,35 +453,6 @@ export interface MoreDataUserRequestOwn extends UserRequestOwn {
   closed_at: string | null;
 }
 
-// A Saved Search's Map link (backend/src/saved-searches.yaml, docs/adr/0094): Home's Map link
-// params in snake case. A response always has every field, null where the link leaves it out.
-export interface SavedMapLink {
-  filter_id: string;
-  coverage_filter_id: string;
-  // West, south, east, north
-  bbox: [number, number, number, number];
-  // Null when nothing is selected
-  selection_type: 'drawn-polygon' | 'h3-cell' | 'country' | 'continent' | null;
-  location_name: string | null;
-  datasets: string[];
-  all_datasets: boolean;
-  search: string;
-  // Null leaves the Coverage map to the deployment's default
-  coverage_map: boolean | null;
-}
-
-// GET /saved-searches: one of the caller's own Saved Searches, with its full Filter's criteria and area
-export interface SavedSearch {
-  id: string;
-  name: string;
-  show_in_filter_panel: boolean;
-  map_link: SavedMapLink;
-  area_m2: number;
-  parameters: FilterCriteria;
-  created_at: string;
-  updated_at: string;
-}
-
 // GET /user-requests?kind=access: the admins' view (backend/src/types/UserRequests.ts). Each Dataset in it
 // is decided on its own, and shows what an approval checks: still published, private, not archived.
 export interface AccessRequestAdminView extends AccessRequestCreated {
@@ -705,3 +676,44 @@ export interface CleaningReport {
   cell_deletions: Array<{ reason: CellDeleteReason; count: number; property?: string; estimate?: boolean }>;
   gis_datatype: string;
 }
+
+// A Saved Search (SP-6147, docs/adr/0094): a Map link the signed-in user named, to open again. Only
+// its owner sees it. As backend/src/saved-searches.yaml has it.
+
+/** Home's Map link (docs/adr/0089), each param under its snake case name. */
+export interface SavedMapLinkDTO {
+  filter_id: string;
+  coverage_filter_id: string;
+  bbox: [number, number, number, number];
+  // Null when nothing is selected
+  selection_type: 'drawn-polygon' | 'h3-cell' | 'country' | 'continent' | null;
+  location_name: string | null;
+  datasets: string[];
+  all_datasets: boolean;
+  search: string;
+  // Null leaves it to the deployment's default
+  coverage_map: boolean | null;
+}
+
+export interface SavedSearchDTO {
+  id: string;
+  name: string;
+  // Listed in the map's filter panel; the profile lists them all (SP-6151)
+  show_in_filter_panel: boolean;
+  map_link: SavedMapLinkDTO;
+  // The full Filter's area, in square metres
+  area_m2: number;
+  // The full Filter's criteria
+  parameters: FilterCriteria;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedSearchCreateBody {
+  name: string;
+  show_in_filter_panel?: boolean;
+  map_link: SavedMapLinkDTO;
+}
+
+/** Changes only what it gives; a `map_link` replaces the saved one as a whole. */
+export type SavedSearchUpdateBody = Partial<SavedSearchCreateBody>;

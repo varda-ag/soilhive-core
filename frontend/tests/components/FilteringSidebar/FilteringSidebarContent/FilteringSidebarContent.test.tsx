@@ -16,6 +16,10 @@ jest.mock('components/FilteringSidebar/FilteringSidebarLandEnvironment/Filtering
   ),
 }));
 
+jest.mock('components/SavedSearches/SavedSearchesSection/SavedSearchesSection', () => ({
+  SavedSearchesSection: () => <div data-testid="mock-saved-searches-section">Mock SavedSearchesSection</div>,
+}));
+
 jest.mock('hooks/useAvailability', () => ({
   __esModule: true,
   default: jest.fn(),
@@ -31,6 +35,15 @@ describe('FilteringSidebarContent', () => {
   afterEach(() => {
     jest.clearAllMocks();
   });
+  it('puts the saved searches above the filter sections', () => {
+    render(<FilteringSidebarContent />);
+
+    const section = screen.getByTestId('mock-saved-searches-section');
+    expect(
+      section.compareDocumentPosition(screen.getByTestId('mock-filtering-sidebar-datascope')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('renders three sections with child components', () => {
     const { container } = render(<FilteringSidebarContent />);
 

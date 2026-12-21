@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { SavedSearches } from '../../../src/pages/Profile/SavedSearches/SavedSearches';
 import { useMySavedSearchRows, type MySavedSearchRow } from 'hooks/useMySavedSearchRows';
-import { useSavedSearchDelete } from 'hooks/useSavedSearches';
+import { useDeleteSavedSearch } from 'hooks/useSavedSearches';
 import useNotifications from 'hooks/useNotifications';
 
 jest.mock('hooks/useMySavedSearchRows', () => ({ useMySavedSearchRows: jest.fn() }));
-jest.mock('hooks/useSavedSearches', () => ({ useSavedSearchDelete: jest.fn() }));
+jest.mock('hooks/useSavedSearches', () => ({ useDeleteSavedSearch: jest.fn() }));
 jest.mock('hooks/useNotifications', () => ({ __esModule: true, default: jest.fn() }));
 
 jest.mock('components/Profile/MySavedSearchesTable/MySavedSearchesTable', () => ({
@@ -53,7 +53,7 @@ const search = (text: string) => fireEvent.change(screen.getByPlaceholderText('S
 describe('SavedSearches', () => {
   beforeEach(() => {
     (useMySavedSearchRows as jest.Mock).mockReturnValue({ rows, isLoading: false, isError: false });
-    (useSavedSearchDelete as jest.Mock).mockReturnValue({ mutateAsync: deleteSavedSearch, isPending: false });
+    (useDeleteSavedSearch as jest.Mock).mockReturnValue({ mutateAsync: deleteSavedSearch, isPending: false });
     (useNotifications as jest.Mock).mockReturnValue({ showNotification });
   });
 
@@ -168,7 +168,7 @@ describe('SavedSearches', () => {
   });
 
   it('shows the deletion in progress in the dialog', () => {
-    (useSavedSearchDelete as jest.Mock).mockReturnValue({ mutateAsync: deleteSavedSearch, isPending: true });
+    (useDeleteSavedSearch as jest.Mock).mockReturnValue({ mutateAsync: deleteSavedSearch, isPending: true });
     render(<SavedSearches />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete s1' }));

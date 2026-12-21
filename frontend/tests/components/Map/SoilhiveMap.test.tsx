@@ -13,6 +13,7 @@ jest.mock('utilities/map', () => ({
 // What the map's ref gives the component: enough for a selection to be applied
 const mockMapApi = {
   fitBounds: jest.fn(),
+  setFeatureState: jest.fn(),
   getBounds: () => ({
     toArray: () => [
       [0, 0],
@@ -81,10 +82,12 @@ jest.mock('maplibre-gl', () => ({
 }));
 
 const mockDrawControlProps = jest.fn();
+const mockDrawReset = jest.fn();
 jest.mock('components/DrawControl', () => ({
   __esModule: true,
   default: (props: any) => {
     mockDrawControlProps(props);
+    jest.requireActual('react').useImperativeHandle(props.ref, () => ({ reset: mockDrawReset }));
     return null;
   },
 }));
@@ -613,6 +616,53 @@ describe('SoilhiveMap', () => {
       render(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: true } })} />);
 
       expect(() => act(() => mockDrawControlProps.mock.lastCall[0].onSelfIntersectingPolygon())).not.toThrow();
+    });
+  });
+
+  describe('showView, for a Map link opened in place', () => {
+    const box: [number, number, number, number] = [36, -0.4, 36.2, -0.2];
+
+    it('moves the camera to the box', () => {
+      const ref = createRef<SoilhiveMapRef>();
+      render(<SoilhiveMap {...makeProps()} ref={ref} />);
+
+      act(() => ref.current!.showView(box));
+
+      expect(mockMapApi.fitBounds).toHaveBeenCalledWith(box);
+      expect(mockMapApi.setFeatureState).not.toHaveBeenCalled();
+      expect(mockDrawReset).not.toHaveBeenCalled();
+    });
+
+    it('drops the highlight of the H3 cell picked before', () => {
+      const ref = createRef<SoilhiveMapRef>();
+      render(<SoilhiveMap {...makeProps({ selectionState: { selectedH3Cell: { id: 'cell-1' } } })} ref={ref} />);
+
+      act(() => ref.current!.showView(box));
+
+      expect(mockMapApi.setFeatureState).toHaveBeenCalledWith({ source: 'data', id: 'cell-1' }, { selected: false });
+    });
+
+    it("shows the link's place in the search box, or clears the last search without one", () => {
+      const ref = createRef<SoilhiveMapRef>();
+      render(<SoilhiveMap {...makeProps({ showGeocoder: true })} ref={ref} />);
+      const { textRef } = mockGeocoderProps.mock.lastCall[0];
+      const showText = jest.fn();
+      textRef.current = { showText };
+
+      act(() => ref.current!.showView(box, 'Berlin'));
+      expect(showText).toHaveBeenLastCalledWith('Berlin');
+
+      act(() => ref.current!.showView(box));
+      expect(showText).toHaveBeenLastCalledWith('');
+    });
+
+    it('drops a polygon being drawn', () => {
+      const ref = createRef<SoilhiveMapRef>();
+      render(<SoilhiveMap {...makeProps({ selectionState: { showDrawControl: true } })} ref={ref} />);
+
+      act(() => ref.current!.showView(box));
+
+      expect(mockDrawReset).toHaveBeenCalled();
     });
   });
 

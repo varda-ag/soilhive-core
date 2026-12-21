@@ -1,7 +1,7 @@
 import { hashKey } from '@tanstack/react-query';
 import { bbox as turfBbox } from '@turf/turf';
 import type { MultiPolygon, Polygon } from 'geojson';
-import type { BackendStoredDataFilter, DataFilterDTO, FilterCriteria, SavedMapLink } from 'types/backend';
+import type { BackendStoredDataFilter, DataFilterDTO, FilterCriteria, SavedMapLinkDTO } from 'types/backend';
 import type { DatasetFrontendFilters, TimeFilterState } from 'types/availability';
 import type { SoilhiveMapSelectionType } from '../components/Map/SoilhiveMapSelectionChangeEvent';
 import type { MapSelection } from '../contexts/AvailabilityMapContext';
@@ -51,8 +51,7 @@ export type MapLinkState = {
   selectedDatasets: string[];
   isAllSelected: boolean;
   searchValue: string;
-  // Undefined leaves the Coverage map to the deployment's default
-  isDaiEnabled?: boolean;
+  isDaiEnabled: boolean;
 };
 
 export type RestoredMapState = {
@@ -63,6 +62,8 @@ export type RestoredMapState = {
   locationName?: string;
   showSelectionToolbar: boolean;
   isDaiEnabled: boolean;
+  // Where the area card opens. Never from a page load (docs/adr/0089); a saved search opened in place sets it
+  selectedPoint?: [number, number];
 };
 
 export type RestoredAvailabilityState = {
@@ -128,23 +129,46 @@ export function buildMapLinkSearch(state: MapLinkState): string {
   if (state.isAllSelected) params.push(['allDatasets', 'true']);
   else if (state.selectedDatasets.length) params.push(['datasets', state.selectedDatasets.join(',')]);
   if (state.searchValue) params.push(['search', state.searchValue]);
-  if (state.isDaiEnabled !== undefined) params.push(['coverageMap', String(state.isDaiEnabled)]);
+  params.push(['coverageMap', String(state.isDaiEnabled)]);
   return params.map(([name, value]) => `${name}=${encode(value)}`).join('&');
 }
 
-/** Home's query for the Map link a Saved Search keeps (docs/adr/0094), as it was saved. */
-export function buildSavedMapLinkSearch(link: SavedMapLink): string {
-  return buildMapLinkSearch({
-    filterId: link.filter_id,
-    coverageFilterId: link.coverage_filter_id,
-    boundingBox: link.bbox,
-    selectionType: link.selection_type ?? undefined,
-    locationName: link.location_name ?? undefined,
-    selectedDatasets: link.datasets,
-    isAllSelected: link.all_datasets,
-    searchValue: link.search,
-    isDaiEnabled: link.coverage_map ?? undefined,
-  });
+/**
+ * A Map link as a Saved Search keeps it (docs/adr/0094). Undefined unless it names both Filters and
+ * the camera, which every link Home writes does.
+ */
+export function toSavedMapLink(search: string): SavedMapLinkDTO | undefined {
+  const link = parseMapLink(search);
+  if (!link?.coverageFilterId || !link.bbox) return undefined;
+  return {
+    filter_id: link.filterId,
+    coverage_filter_id: link.coverageFilterId,
+    bbox: link.bbox,
+    selection_type: link.selectionType ?? null,
+    location_name: (link.selectionType && link.locationName) || null,
+    datasets: link.allDatasets ? [] : link.datasets,
+    all_datasets: link.allDatasets,
+    search: link.search,
+    coverage_map: link.coverageMap ?? null,
+  };
+}
+
+/** A Saved Search's Map link, as Home's URL writes it. */
+export function savedMapLinkSearch(link: SavedMapLinkDTO): string {
+  const params: [string, string][] = [
+    ['filterId', link.filter_id],
+    ['coverageFilterId', link.coverage_filter_id],
+    ['bbox', link.bbox.map(roundCoordinate).join(',')],
+  ];
+  if (link.selection_type) {
+    params.push(['selectionType', link.selection_type]);
+    if (link.location_name) params.push(['locationName', link.location_name]);
+  }
+  if (link.all_datasets) params.push(['allDatasets', 'true']);
+  else if (link.datasets.length) params.push(['datasets', link.datasets.join(',')]);
+  if (link.search) params.push(['search', link.search]);
+  if (link.coverage_map !== null) params.push(['coverageMap', String(link.coverage_map)]);
+  return params.map(([name, value]) => `${name}=${encode(value)}`).join('&');
 }
 
 /**

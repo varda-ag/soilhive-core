@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { useMySavedSearchRows } from 'hooks/useMySavedSearchRows';
 import { useFilterNames } from 'hooks/useFilterDescription';
 import { useSavedSearches } from 'hooks/useSavedSearches';
-import type { SavedSearch } from 'types/backend';
+import type { SavedSearchDTO } from 'types/backend';
 
 jest.mock('hooks/useSavedSearches', () => ({ useSavedSearches: jest.fn() }));
 jest.mock('hooks/useFilterDescription', () => ({ useFilterNames: jest.fn() }));
@@ -13,7 +13,11 @@ const NAMES = {
   licenses: [],
 };
 
-const savedSearch = (id: string, overrides: Partial<SavedSearch> = {}, mapLink: Partial<SavedSearch['map_link']> = {}): SavedSearch => ({
+const savedSearch = (
+  id: string,
+  overrides: Partial<SavedSearchDTO> = {},
+  mapLink: Partial<SavedSearchDTO['map_link']> = {},
+): SavedSearchDTO => ({
   id,
   name: `Search ${id}`,
   show_in_filter_panel: false,
@@ -36,8 +40,9 @@ const savedSearch = (id: string, overrides: Partial<SavedSearch> = {}, mapLink: 
   ...overrides,
 });
 
-const mockList = (savedSearches: SavedSearch[] | undefined, { isLoading = false, isError = false } = {}) =>
-  (useSavedSearches as jest.Mock).mockReturnValue({ savedSearches, isLoading, isError });
+// As React Query gives it, newest first
+const mockList = (data: SavedSearchDTO[] | undefined, { isLoading = false, isError = false } = {}) =>
+  (useSavedSearches as jest.Mock).mockReturnValue({ data, isLoading, isError });
 
 describe('useMySavedSearchRows', () => {
   beforeEach(() => {

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { FilteringSidebarMobileContent } from 'components/FilteringSidebar/FilteringSidebarMobileContent/FilteringSidebarMobileContent';
 import useAvailability from 'hooks/useAvailability';
+import { useFilterPanelSavedSearches } from 'hooks/useSavedSearches';
 
 jest.mock('components/FilteringSidebar/FilteringSidebarParameters/FilteringSidebarParameters', () => ({
   FilteringSidebarParameters: () => <div data-testid="mock-filtering-sidebar-parameters">Mock FilteringSidebarParameters</div>,
@@ -16,6 +17,12 @@ jest.mock('components/FilteringSidebar/FilteringSidebarLandEnvironment/Filtering
   ),
 }));
 
+jest.mock('components/SavedSearches/SavedSearchesSection/SavedSearchesSection', () => ({
+  SavedSearchesSection: () => <div data-testid="mock-saved-searches-section">Mock SavedSearchesSection</div>,
+}));
+
+jest.mock('hooks/useSavedSearches', () => ({ useFilterPanelSavedSearches: jest.fn() }));
+
 jest.mock('hooks/useAvailability', () => ({
   __esModule: true,
   default: jest.fn(),
@@ -26,6 +33,7 @@ const withRasterFilters = { allRasterCategories: [{ id: 'land_cover', name: 'Lan
 describe('FilteringSidebarMobileContent', () => {
   beforeEach(() => {
     jest.mocked(useAvailability).mockReturnValue(withRasterFilters);
+    (useFilterPanelSavedSearches as jest.Mock).mockReturnValue([]);
   });
 
   afterEach(() => {
@@ -79,6 +87,32 @@ describe('FilteringSidebarMobileContent', () => {
     rerender(<FilteringSidebarMobileContent />);
 
     expect(screen.queryByTestId('mock-filtering-sidebar-land-environment')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mock-filtering-sidebar-datascope')).toBeInTheDocument();
+  });
+  it('adds a Saved searches tab with saved searches to list', () => {
+    (useFilterPanelSavedSearches as jest.Mock).mockReturnValue([{ id: 'kenya' }]);
+    render(<FilteringSidebarMobileContent />);
+
+    fireEvent.click(screen.getByText('Saved searches'));
+
+    expect(screen.getByTestId('mock-saved-searches-section')).toBeInTheDocument();
+  });
+
+  it('has no Saved searches tab with none to list, as for a guest', () => {
+    render(<FilteringSidebarMobileContent />);
+
+    expect(screen.queryByText('Saved searches')).not.toBeInTheDocument();
+  });
+
+  it('goes back to the first tab when the last saved search leaves the panel', () => {
+    (useFilterPanelSavedSearches as jest.Mock).mockReturnValue([{ id: 'kenya' }]);
+    const { rerender } = render(<FilteringSidebarMobileContent />);
+    fireEvent.click(screen.getByText('Saved searches'));
+
+    (useFilterPanelSavedSearches as jest.Mock).mockReturnValue([]);
+    rerender(<FilteringSidebarMobileContent />);
+
+    expect(screen.queryByTestId('mock-saved-searches-section')).not.toBeInTheDocument();
     expect(screen.getByTestId('mock-filtering-sidebar-datascope')).toBeInTheDocument();
   });
 });

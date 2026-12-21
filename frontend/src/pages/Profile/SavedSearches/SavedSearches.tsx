@@ -6,7 +6,7 @@ import { MySavedSearchesTable } from 'components/Profile/MySavedSearchesTable/My
 import { FormMessage, Loader, TextInput } from 'components/UI';
 import { useMySavedSearchRows, type MySavedSearchRow } from 'hooks/useMySavedSearchRows';
 import useNotifications from 'hooks/useNotifications';
-import { useSavedSearchDelete } from 'hooks/useSavedSearches';
+import { useDeleteSavedSearch } from 'hooks/useSavedSearches';
 
 import pageStyles from '../ProfilePage.module.scss';
 import styles from './SavedSearches.module.scss';
@@ -20,7 +20,7 @@ export function SavedSearches() {
   const { t } = useTranslation('profile');
   const { showNotification } = useNotifications();
   const { rows, isLoading, isError } = useMySavedSearchRows();
-  const { mutateAsync: deleteSavedSearch, isPending: isDeleting } = useSavedSearchDelete();
+  const { mutateAsync: deleteSavedSearch, isPending: isDeleting } = useDeleteSavedSearch();
   const [searchText, setSearchText] = useState('');
   const [rowToDelete, setRowToDelete] = useState<MySavedSearchRow | null>(null);
 

@@ -1,66 +1,128 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { SavedSearch } from 'types/backend';
+import { useMemo } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { SavedSearchCreateBody, SavedSearchDTO, SavedSearchUpdateBody } from 'types/backend';
 import { useRequest } from '../api-client';
 import { BACKEND_BASE_URL } from '../configuration/api';
-import { useApiQuery } from './useApiQuery';
+import { useAuthContext } from '../auth/AuthContextProvider';
+import { toSavedMapLink } from '../domain/mapLink';
+
+// The signed-in user's Saved Searches (SP-6150), from /saved-searches (SP-6147, docs/adr/0094)
 
 export const SAVED_SEARCHES_QUERY_KEY = ['saved-searches'];
 
-const savedSearchUrl = (id: string) => `${BACKEND_BASE_URL}/saved-searches/${encodeURIComponent(id)}`;
+// The longest name the backend takes
+export const SAVED_SEARCH_NAME_MAX_LENGTH = 200;
 
-// The signed-in user's own Saved Searches (docs/adr/0094), newest first as the backend sends them.
-// Read again each time a page opens it, since the map may have saved one meanwhile, and loading
-// until then: a list cached from an earlier visit would show what is gone. No toast: the page says
-// the read failed.
-export function useSavedSearches() {
-  const { data, isLoading, isFetchedAfterMount, isError } = useApiQuery<SavedSearch[]>({
-    endpoint: '/saved-searches',
-    method: 'GET',
-    queryKey: SAVED_SEARCHES_QUERY_KEY,
-    enabled: true,
-    showErrorNotification: false,
-    disableCache: true,
-  });
+const ENDPOINT = `${BACKEND_BASE_URL}/saved-searches`;
 
-  return {
-    savedSearches: isFetchedAfterMount && !isError ? data : undefined,
-    // Not loading while the list is read again later, e.g. after a change: the table stays meanwhile
-    isLoading: isLoading || !isFetchedAfterMount,
-    isError,
-  };
-}
+// A failed change is told where it was asked for (the form, the list), and a 409 may be no failure
+const quiet = { showErrorNotification: false };
 
-// The list is read again after a change, whether it worked or not: a 404 Not Found means another tab
-// deleted the Saved Search. Returned, so a change only resolves once the list shows it.
-function useSavedSearchMutation<TVariables>(
-  mutate: (request: ReturnType<typeof useRequest>['request'], variables: TVariables) => Promise<unknown>,
-) {
-  const queryClient = useQueryClient();
+function useSavedSearchesApi() {
   const { request } = useRequest();
 
+  return useMemo(
+    () => ({
+      list: async () => ((await request({ url: ENDPOINT, method: 'GET' })) ?? []) as SavedSearchDTO[],
+      create: async (body: SavedSearchCreateBody) => (await request({ url: ENDPOINT, method: 'POST', body, ...quiet })) as SavedSearchDTO,
+      update: async (id: string, body: SavedSearchUpdateBody) =>
+        (await request({ url: `${ENDPOINT}/${id}`, method: 'PATCH', body, ...quiet })) as SavedSearchDTO,
+      remove: async (id: string) => {
+        await request({ url: `${ENDPOINT}/${id}`, method: 'DELETE', ...quiet });
+      },
+    }),
+    [request],
+  );
+}
+
+const newestFirst = (a: SavedSearchDTO, b: SavedSearchDTO) => b.created_at.localeCompare(a.created_at);
+// At module level, so the sorted list is made again only when the data changes
+const sortNewestFirst = (searches: SavedSearchDTO[]) => [...searches].sort(newestFirst);
+
+/** The signed-in user's Saved Searches, newest first. Nothing is asked for a guest. */
+export function useSavedSearches() {
+  const { isAuthenticated } = useAuthContext();
+  const api = useSavedSearchesApi();
+
+  return useQuery({
+    queryKey: SAVED_SEARCHES_QUERY_KEY,
+    queryFn: api.list,
+    enabled: isAuthenticated,
+    select: sortNewestFirst,
+  });
+}
+
+/**
+ * The Saved Searches the map's filter panel lists (`show_in_filter_panel`; the profile lists them all).
+ * Empty for a guest and until the list has loaded: the panel shows no "Saved searches" without any.
+ */
+export function useFilterPanelSavedSearches(): SavedSearchDTO[] {
+  const { data } = useSavedSearches();
+  return useMemo(() => (data ?? []).filter(search => search.show_in_filter_panel), [data]);
+}
+
+export type SaveSearchInput = {
+  name: string;
+  // Listed in the map's filter panel
+  showInFilterPanel: boolean;
+  // Home's Map link, as its URL writes it
+  mapLink: string;
+  // The Saved Search to write over; a new one is made without it
+  id?: string;
+};
+
+// The id of the Saved Search a 409 Conflict says already keeps this Filter
+const alreadySavedId = (error: unknown): string | undefined => {
+  const { status, raw } = (error ?? {}) as { status?: number; raw?: { saved_search_id?: unknown } };
+  return status === 409 && typeof raw?.saved_search_id === 'string' ? raw.saved_search_id : undefined;
+};
+
+/**
+ * Saves the map's search as a new Saved Search, or writes its name, filter panel choice and search
+ * over the one with the given id. One saved meanwhile for the same Filter (another tab) is written
+ * over too, as the backend keeps one per Filter. Rejects with the backend's error, e.g. a 429 at the
+ * limit.
+ */
+export function useSaveSearch() {
+  const queryClient = useQueryClient();
+  const api = useSavedSearchesApi();
+
   return useMutation({
-    mutationFn: (variables: TVariables) => mutate(request, variables),
+    mutationFn: async ({ id, name, showInFilterPanel, mapLink }: SaveSearchInput) => {
+      const map_link = toSavedMapLink(mapLink);
+      if (!map_link) throw new Error('The map has no link to save');
+      const body = { name, show_in_filter_panel: showInFilterPanel, map_link };
+      if (id) return api.update(id, body);
+      try {
+        return await api.create(body);
+      } catch (error) {
+        const savedId = alreadySavedId(error);
+        if (!savedId) throw error;
+        return api.update(savedId, body);
+      }
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_QUERY_KEY }),
   });
 }
 
-// Lists a Saved Search in the map's filter panel, or stops listing it there. No toast: the caller
-// says what went wrong.
-export function useSavedSearchFilterPanelToggle() {
-  return useSavedSearchMutation((request, { id, showInFilterPanel }: { id: string; showInFilterPanel: boolean }) =>
-    request({
-      url: savedSearchUrl(id),
-      method: 'PATCH',
-      body: { show_in_filter_panel: showInFilterPanel },
-      showErrorNotification: false,
-    }),
-  );
+export function useDeleteSavedSearch() {
+  const queryClient = useQueryClient();
+  const api = useSavedSearchesApi();
+
+  return useMutation({
+    mutationFn: (id: string) => api.remove(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_QUERY_KEY }),
+  });
 }
 
-// Deletes a Saved Search; its Filters stay. No toast: the caller says what went wrong. Sent without a
-// body, which a DELETE doesn't take.
-export function useSavedSearchDelete() {
-  return useSavedSearchMutation((request, id: string) =>
-    request({ url: savedSearchUrl(id), method: 'DELETE', showErrorNotification: false }),
-  );
+/** Lists a Saved Search in the map's filter panel, or stops listing it there (the profile, SP-6151). */
+export function useSavedSearchFilterPanelToggle() {
+  const queryClient = useQueryClient();
+  const api = useSavedSearchesApi();
+
+  return useMutation({
+    mutationFn: ({ id, showInFilterPanel }: { id: string; showInFilterPanel: boolean }) =>
+      api.update(id, { show_in_filter_panel: showInFilterPanel }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_QUERY_KEY }),
+  });
 }
