@@ -1,4 +1,52 @@
 {
+    "menu": {
+        "sections": {
+            "data": "Data"
+        },
+        "saved_searches": "My saved searches",
+        "data_requests": "My data requests",
+        "logout": "Logout"
+    },
+    "saved_searches": {
+        "title": "My saved searches",
+        "description": "On this page you can manage your saved searches: download the GeoJSON file, add it to the filter panel in the map, go to the search in the map or delete it.",
+        "search_placeholder": "Search by name or location",
+        "columns": {
+            "name": "Name",
+            "location": "Location",
+            "filters_applied": "Filters applied",
+            "created_at": "Creation date"
+        },
+        "area": "{{area}} km²",
+        "area_below_one": "< 1 km²",
+        "no_filters": "No filters",
+        "actions": {
+            "download_geojson": "Download GeoJSON",
+            "show_in_filter_panel": "Show this search in the filter panel",
+            "hide_from_filter_panel": "Remove this search from the filter panel",
+            "show_in_map": "Show this search in the map",
+            "delete": "Delete saved search"
+        },
+        "empty_message": "You haven't saved any searches yet.",
+        "empty_filtered_message": "None of your saved searches matches your search.",
+        "load_failed": "Your saved searches could not be loaded. Please try again later.",
+        "delete_dialog": {
+            "title": "Delete saved search",
+            "text": "Are you sure you want to delete your saved search <strong>\"{{name}}\"</strong>?"
+        },
+        "delete_failed": {
+            "title": "Saved search not deleted",
+            "message": "Your saved search could not be deleted. Please try again later."
+        },
+        "filter_panel_failed": {
+            "title": "Saved search not changed",
+            "message": "Your saved search could not be changed. Please try again later."
+        },
+        "download_failed": {
+            "title": "GeoJSON not downloaded",
+            "message": "The area of your saved search could not be downloaded. Please try again later."
+        }
+    },
     "data_requests": {
         "title": "My data requests",
         "description": "From here, you can view your requests for access to private datasets and/or additional soil data, along with their status and any messages left by the administrator regarding them.",

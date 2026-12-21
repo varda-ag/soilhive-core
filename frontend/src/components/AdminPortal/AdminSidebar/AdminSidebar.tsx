@@ -1,9 +1,6 @@
-import { useCallback, useMemo, useState, type FunctionComponent, type SVGProps } from 'react';
-import { NavLink, useNavigate } from 'react-router';
+import { useCallback, useMemo, type FunctionComponent, type SVGProps } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import classnames from 'classnames';
-import SeparateIcon from 'assets/icons/small-separate-icon.svg?react';
-import LogoutIcon from 'assets/icons/logout-icon.svg?react';
 import AwardIcon from 'assets/icons/award-icon.svg?react';
 import LockIcon from 'assets/icons/lock-icon.svg?react';
 import MegaphoneHollowIcon from 'assets/icons/megaphone-hollow-icon.svg?react';
@@ -26,13 +23,10 @@ import {
   type Action,
 } from 'hooks/useEntitlementsHook';
 
-import styles from './AdminSidebar.module.scss';
+import { SideMenu, type SideMenuSection } from 'components/SideMenu/SideMenu';
 import { hasTextContent } from '../../../utilities/validation';
 import useTheme from 'hooks/useTheme';
 import { useAdminPendingRequestsCount } from 'hooks/useAdminPendingRequestsCount';
-
-// Higher counts show as "99+", so the badge keeps its size
-const MAX_BADGE_COUNT = 99;
 
 type AdminMenuNavConfig = {
   title: string;
@@ -58,7 +52,6 @@ export function AdminSidebar() {
   const { themeConfig } = useTheme();
   const { logout } = useAuthContext();
   const navigate = useNavigate();
-  const [isCollapsed, setIsCollapsed] = useState(false);
 
   const handleLogout = useCallback(() => {
     logout();
@@ -128,72 +121,27 @@ export function AdminSidebar() {
     [themeConfig.privacyPolicyHtml, themeConfig.termsAndConditionsHtml],
   );
 
-  const navConfig = useMemo(
-    (): AdminMenuNavConfig[] =>
+  const sections = useMemo(
+    (): SideMenuSection[] =>
       [DATA_SECTION, UI_SECTION, USERS_SECTION, LEGAL_SECTION]
-        .map(section => ({ ...section, items: section.items.filter(item => can(item.action ?? section.action)) }))
+        .map(section => ({
+          key: section.title,
+          title: t(`sidebar.sections.${section.title}`),
+          items: section.items
+            .filter(item => can(item.action ?? section.action))
+            .map(({ url, title, Icon, disabled, showMarker, badge }) => ({
+              url,
+              title: t(`sidebar.menu.${title}`),
+              Icon,
+              disabled,
+              showMarker,
+              badge,
+              ariaLabel: badge ? t('sidebar.with_pending_count', { title: t(`sidebar.menu.${title}`), count: badge }) : undefined,
+            })),
+        }))
         .filter(section => section.items.length > 0),
-    [can, DATA_SECTION, UI_SECTION, USERS_SECTION, LEGAL_SECTION],
+    [can, t, DATA_SECTION, UI_SECTION, USERS_SECTION, LEGAL_SECTION],
   );
 
-  return (
-    <aside
-      data-testid="sh-admin-sidebar"
-      className={classnames(styles.AdminSidebar, {
-        [styles.Collapsed]: isCollapsed,
-      })}
-    >
-      <div className={styles.Content}>
-        <div className={styles.ContentTop}>
-          <div className={styles.Collapser} onClick={() => setIsCollapsed(prev => !prev)}>
-            <SeparateIcon />
-          </div>
-          {navConfig.map(({ title, items }) => (
-            <div key={title} className={styles.LinksSection}>
-              <h3 className={styles.LinksSectionTitle}>{t(`sidebar.sections.${title}`)}</h3>
-              <nav data-testid={`sh-admin-sidebarlinks-${title}`} className={styles.Links}>
-                {items.map(({ url, Icon, title, disabled, showMarker, badge }) => {
-                  return (
-                    <NavLink
-                      data-testid="sh-admin-sidebarlink"
-                      key={url}
-                      to={url}
-                      aria-disabled={disabled}
-                      aria-label={badge ? t('sidebar.with_pending_count', { title: t(`sidebar.menu.${title}`), count: badge }) : undefined}
-                      className={({ isActive }) =>
-                        classnames(styles.Link, {
-                          [styles.Active]: isActive,
-                          [styles.NavLinkDisabled]: disabled,
-                          [styles.Marked]: showMarker,
-                          // Collapsed, the title and the badge are hidden: a dot on the icon says there is something to see
-                          [styles.HasBadge]: !!badge,
-                        })
-                      }
-                    >
-                      <span className={styles.LinkWrapper}>
-                        <Icon className={styles.LinkIcon} />
-                      </span>
-                      {!isCollapsed && <span className={styles.LinkTitle}>{t(`sidebar.menu.${title}`)}</span>}
-                      {!isCollapsed && !!badge && (
-                        // Read out as part of the link's name instead
-                        <span data-testid="sh-admin-sidebarlink-badge" className={styles.Badge} aria-hidden="true">
-                          {badge > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : badge}
-                        </span>
-                      )}
-                    </NavLink>
-                  );
-                })}
-              </nav>
-            </div>
-          ))}
-        </div>
-        <div className={styles.ContentBottom}>
-          <div data-testid="sh-admin-sidebar-logout" className={styles.Logout} onClick={handleLogout}>
-            <LogoutIcon />
-            {!isCollapsed && <span className={styles.LogoutText}>{t('sidebar.logout')}</span>}
-          </div>
-        </div>
-      </div>
-    </aside>
-  );
+  return <SideMenu testId="sh-admin-sidebar" sections={sections} logoutText={t('sidebar.logout')} onLogout={handleLogout} />;
 }

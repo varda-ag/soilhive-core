@@ -3,7 +3,7 @@
 exports[`AdminSidebar renders sidebar for data-admin permissions and matches snapshot 1`] = `
 <div>
   <aside
-    class="AdminSidebar"
+    class="SideMenu"
     data-testid="sh-admin-sidebar"
   >
     <div
@@ -12,15 +12,18 @@ exports[`AdminSidebar renders sidebar for data-admin permissions and matches sna
       <div
         class="ContentTop"
       >
-        <div
+        <button
+          aria-expanded="true"
+          aria-label="Collapse the menu"
           class="Collapser"
+          type="button"
         >
           <svg
             data-testid="svg-icon-mock"
           >
             mock-svg
           </svg>
-        </div>
+        </button>
         <div
           class="LinksSection"
         >
@@ -30,6 +33,7 @@ exports[`AdminSidebar renders sidebar for data-admin permissions and matches sna
             Data
           </h3>
           <nav
+            aria-label="Data"
             class="Links"
             data-testid="sh-admin-sidebarlinks-data"
           >
@@ -91,6 +95,7 @@ exports[`AdminSidebar renders sidebar for data-admin permissions and matches sna
             User interface
           </h3>
           <nav
+            aria-label="User interface"
             class="Links"
             data-testid="sh-admin-sidebarlinks-user_interface"
           >
@@ -128,6 +133,7 @@ exports[`AdminSidebar renders sidebar for data-admin permissions and matches sna
             Users
           </h3>
           <nav
+            aria-label="Users"
             class="Links"
             data-testid="sh-admin-sidebarlinks-users"
           >
@@ -160,9 +166,10 @@ exports[`AdminSidebar renders sidebar for data-admin permissions and matches sna
       <div
         class="ContentBottom"
       >
-        <div
+        <button
           class="Logout"
           data-testid="sh-admin-sidebar-logout"
+          type="button"
         >
           <svg
             data-testid="svg-icon-mock"
@@ -174,7 +181,7 @@ exports[`AdminSidebar renders sidebar for data-admin permissions and matches sna
           >
             Logout
           </span>
-        </div>
+        </button>
       </div>
     </div>
   </aside>
@@ -184,7 +191,7 @@ exports[`AdminSidebar renders sidebar for data-admin permissions and matches sna
 exports[`AdminSidebar renders sidebar for user with all permissions and matches snapshot 1`] = `
 <div>
   <aside
-    class="AdminSidebar"
+    class="SideMenu"
     data-testid="sh-admin-sidebar"
   >
     <div
@@ -193,15 +200,18 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
       <div
         class="ContentTop"
       >
-        <div
+        <button
+          aria-expanded="true"
+          aria-label="Collapse the menu"
           class="Collapser"
+          type="button"
         >
           <svg
             data-testid="svg-icon-mock"
           >
             mock-svg
           </svg>
-        </div>
+        </button>
         <div
           class="LinksSection"
         >
@@ -211,6 +221,7 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
             Data
           </h3>
           <nav
+            aria-label="Data"
             class="Links"
             data-testid="sh-admin-sidebarlinks-data"
           >
@@ -271,6 +282,7 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
             User interface
           </h3>
           <nav
+            aria-label="User interface"
             class="Links"
             data-testid="sh-admin-sidebarlinks-user_interface"
           >
@@ -400,6 +412,7 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
             Users
           </h3>
           <nav
+            aria-label="Users"
             class="Links"
             data-testid="sh-admin-sidebarlinks-users"
           >
@@ -437,6 +450,7 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
             Legal
           </h3>
           <nav
+            aria-label="Legal"
             class="Links"
             data-testid="sh-admin-sidebarlinks-legal"
           >
@@ -493,9 +507,10 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
       <div
         class="ContentBottom"
       >
-        <div
+        <button
           class="Logout"
           data-testid="sh-admin-sidebar-logout"
+          type="button"
         >
           <svg
             data-testid="svg-icon-mock"
@@ -507,7 +522,7 @@ exports[`AdminSidebar renders sidebar for user with all permissions and matches 
           >
             Logout
           </span>
-        </div>
+        </button>
       </div>
     </div>
   </aside>

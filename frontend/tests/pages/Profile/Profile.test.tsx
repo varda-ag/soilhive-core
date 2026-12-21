@@ -10,6 +10,14 @@ jest.mock('components/SignInPrompt/SignInPrompt', () => ({
   SignInPrompt: ({ title }: { title: string }) => <div data-testid="sign-in-prompt">{title}</div>,
 }));
 
+jest.mock('components/Profile/ProfileSidebar/ProfileSidebar', () => ({
+  ProfileSidebar: () => <nav data-testid="profile-sidebar" />,
+}));
+
+jest.mock('../../../src/pages/Profile/SavedSearches/SavedSearches', () => ({
+  SavedSearches: () => <div data-testid="saved-searches" />,
+}));
+
 jest.mock('../../../src/pages/Profile/DataRequests/MyPrivateDatasetRequests/MyPrivateDatasetRequests', () => ({
   MyPrivateDatasetRequests: () => <div data-testid="my-private-dataset-requests" />,
 }));
@@ -44,10 +52,20 @@ describe('Profile', () => {
     jest.clearAllMocks();
   });
 
-  it("opens on the user's requests for private datasets", () => {
+  it("opens on the user's saved searches, the first page of the menu beside it", () => {
     renderProfile();
 
+    expect(screen.getByTestId('location')).toHaveTextContent('/profile/saved-searches');
+    expect(screen.getByTestId('saved-searches')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-sidebar')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(screen.getByTestId('saved-searches'));
+  });
+
+  it("opens the user's requests for private datasets from the requests' own address", () => {
+    renderProfile('/profile/data-requests');
+
     expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/private-datasets');
+    expect(screen.getByTestId('profile-sidebar')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'My data requests' })).toBeInTheDocument();
     // No list of statuses, which differ from tab to tab
     expect(
@@ -81,8 +99,14 @@ describe('Profile', () => {
     expect(screen.getByTestId('my-additional-data-requests')).toBeInTheDocument();
   });
 
-  it.each(['/profile/unknown', '/profile/data-requests/unknown'])('sends an unknown address %s back to the requests', path => {
-    renderProfile(path);
+  it('sends an unknown address back to the first page', () => {
+    renderProfile('/profile/unknown');
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/profile/saved-searches');
+  });
+
+  it("sends an unknown address under the requests back to the requests' first tab", () => {
+    renderProfile('/profile/data-requests/unknown');
 
     expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/private-datasets');
   });
@@ -95,6 +119,7 @@ describe('Profile', () => {
     expect(screen.getByTestId('sign-in-prompt')).toHaveTextContent('Log in to use {{name}}');
     expect(screen.getByTestId('location')).toHaveTextContent('/profile/data-requests/private-datasets');
     expect(screen.queryByTestId('my-private-dataset-requests')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('profile-sidebar')).not.toBeInTheDocument();
   });
 
   it('shows nothing while the sign-in is being checked', () => {

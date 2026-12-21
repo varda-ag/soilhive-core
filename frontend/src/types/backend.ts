@@ -453,6 +453,35 @@ export interface MoreDataUserRequestOwn extends UserRequestOwn {
   closed_at: string | null;
 }
 
+// A Saved Search's Map link (backend/src/saved-searches.yaml, docs/adr/0094): Home's Map link
+// params in snake case. A response always has every field, null where the link leaves it out.
+export interface SavedMapLink {
+  filter_id: string;
+  coverage_filter_id: string;
+  // West, south, east, north
+  bbox: [number, number, number, number];
+  // Null when nothing is selected
+  selection_type: 'drawn-polygon' | 'h3-cell' | 'country' | 'continent' | null;
+  location_name: string | null;
+  datasets: string[];
+  all_datasets: boolean;
+  search: string;
+  // Null leaves the Coverage map to the deployment's default
+  coverage_map: boolean | null;
+}
+
+// GET /saved-searches: one of the caller's own Saved Searches, with its full Filter's criteria and area
+export interface SavedSearch {
+  id: string;
+  name: string;
+  show_in_filter_panel: boolean;
+  map_link: SavedMapLink;
+  area_m2: number;
+  parameters: FilterCriteria;
+  created_at: string;
+  updated_at: string;
+}
+
 // GET /user-requests?kind=access: the admins' view (backend/src/types/UserRequests.ts). Each Dataset in it
 // is decided on its own, and shows what an approval checks: still published, private, not archived.
 export interface AccessRequestAdminView extends AccessRequestCreated {

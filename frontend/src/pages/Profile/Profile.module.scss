@@ -1,0 +1,22 @@
+@import 'styles/variables/breakpoints';
+
+// The menu down the left and the open page beside it, as tall as the window below the header (see
+// Header.module.scss), so the menu's Logout stays in view and only the page scrolls
+.Profile {
+  display: flex;
+  height: calc(100vh - 55px);
+  height: calc(100dvh - 55px);
+  background-color: var(--color-bg-admin);
+
+  @media (max-width: $bp-tablet-max) {
+    height: calc(100vh - 50px);
+    height: calc(100dvh - 50px);
+  }
+}
+
+.Content {
+  flex: 1;
+  // Lets a wide table scroll inside the page instead of widening it
+  min-width: 0;
+  overflow-y: auto;
+}

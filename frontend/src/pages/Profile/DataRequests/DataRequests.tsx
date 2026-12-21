@@ -7,6 +7,7 @@ import { DATA_REQUESTS_ROUTES, PROFILE_PATHS } from 'configuration/routes';
 import { MyAdditionalDataRequests } from './MyAdditionalDataRequests/MyAdditionalDataRequests';
 import { MyPrivateDatasetRequests } from './MyPrivateDatasetRequests/MyPrivateDatasetRequests';
 
+import pageStyles from '../ProfilePage.module.scss';
 import styles from './DataRequests.module.scss';
 
 function DataRequestsLayout() {
@@ -23,11 +24,11 @@ function DataRequestsLayout() {
   );
 
   return (
-    <div className={styles.DataRequests}>
-      <section className={styles.Card}>
-        <div className={styles.Header}>
-          <h1 className={styles.Title}>{t('data_requests.title')}</h1>
-          <p className={styles.Description}>{t('data_requests.description')}</p>
+    <div className={pageStyles.ProfilePage}>
+      <section className={pageStyles.Card}>
+        <div className={pageStyles.Header}>
+          <h1 className={pageStyles.Title}>{t('data_requests.title')}</h1>
+          <p className={pageStyles.Description}>{t('data_requests.description')}</p>
         </div>
         <Tabs className={styles.Tabs} tabsData={tabsData} activeTab={pathname} onChange={navigate} />
         <Outlet />

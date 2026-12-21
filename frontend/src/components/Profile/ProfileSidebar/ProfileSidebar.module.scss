@@ -1,0 +1,24 @@
+@import 'styles/variables/breakpoints';
+
+.ProfileSidebar {
+  display: flex;
+
+  // On a phone the page keeps all but the width of the menu's icons: opened, the menu lies over it
+  // instead of squeezing it
+  @media (max-width: $bp-mobile-max) {
+    position: relative;
+    flex-shrink: 0;
+    // The collapsed menu and its border
+    width: 3.813rem;
+    z-index: 5;
+
+    > aside {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      background-color: var(--color-bg-admin);
+      box-shadow: 0.125rem 0 0.5rem rgba(0, 0, 0, 0.08);
+    }
+  }
+}

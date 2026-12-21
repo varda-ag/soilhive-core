@@ -1,4 +1,4 @@
-.AdminSidebar {
+.SideMenu {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -31,10 +31,17 @@
         display: flex;
         justify-content: center;
         align-items: center;
+        padding: 0;
         border-radius: 0.5rem;
         border: 0.063rem solid var(--color-neutral-dark-100);
         background: var(--color-neutral-white);
+        color: inherit;
         cursor: pointer;
+
+        &:focus-visible {
+          outline: 0.125rem solid var(--color-cta-default-solid);
+          outline-offset: 0.125rem;
+        }
       }
 
       > .LinksSection {
@@ -148,10 +155,20 @@
         display: flex;
         align-items: center;
         gap: 0.75rem;
+        width: 100%;
         padding: 0.625rem 0.75rem;
+        border: none;
+        border-radius: 0.5rem;
+        background: none;
         color: var(--color-neutral-dark-600);
         cursor: pointer;
+        font-family: inherit;
         font-size: var(--font-size-sm);
+        text-align: left;
+
+        &:focus-visible {
+          outline: 0.125rem solid var(--color-cta-default-solid);
+        }
       }
     }
   }

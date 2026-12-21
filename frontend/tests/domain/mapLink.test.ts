@@ -3,6 +3,7 @@ import { bboxPolygon } from '@turf/turf';
 import {
   buildMapLinkSearch,
   buildRequestMapLinkSearch,
+  buildSavedMapLinkSearch,
   isSameFilterContent,
   parseMapLink,
   parseSelectionType,
@@ -10,7 +11,7 @@ import {
   type MapLink,
   type MapLinkState,
 } from '../../src/domain/mapLink';
-import { GISDataType, type BackendStoredDataFilter } from '../../src/types/backend';
+import { GISDataType, type BackendStoredDataFilter, type SavedMapLink } from '../../src/types/backend';
 
 const nakuru: Polygon = {
   type: 'Polygon',
@@ -150,6 +151,47 @@ describe('buildMapLinkSearch', () => {
       search: 'soil grids',
       coverageMap: true,
     });
+  });
+});
+
+describe('buildSavedMapLinkSearch', () => {
+  const savedLink: SavedMapLink = {
+    filter_id: 'full-id',
+    coverage_filter_id: 'coverage-id',
+    bbox: [35.12346, -0.5, 36.75, 0],
+    selection_type: 'country',
+    location_name: 'Nakuru, Kenya',
+    datasets: ['wosis', 'lucas-2018'],
+    all_datasets: false,
+    search: 'soil grids',
+    coverage_map: true,
+  };
+
+  it("writes a Saved Search's Map link as Home wrote it, which reads back", () => {
+    const search = buildSavedMapLinkSearch(savedLink);
+
+    expect(search).toBe(buildMapLinkSearch({ ...state, boundingBox: [35.12346, -0.5, 36.75, 0] }));
+    expect(parseMapLink(`?${search}`)).toEqual({
+      filterId: 'full-id',
+      coverageFilterId: 'coverage-id',
+      bbox: [35.12346, -0.5, 36.75, 0],
+      selectionType: 'country',
+      locationName: 'Nakuru, Kenya',
+      datasets: ['wosis', 'lucas-2018'],
+      allDatasets: false,
+      search: 'soil grids',
+      coverageMap: true,
+    });
+  });
+
+  it('leaves out what was saved as null: no selection, and the Coverage map to the deployment', () => {
+    expect(
+      buildSavedMapLinkSearch({ ...savedLink, selection_type: null, location_name: null, datasets: [], search: '', coverage_map: null }),
+    ).toBe('filterId=full-id&coverageFilterId=coverage-id&bbox=35.12346,-0.5,36.75,0');
+  });
+
+  it('writes "Select all" as a flag', () => {
+    expect(buildSavedMapLinkSearch({ ...savedLink, datasets: [], all_datasets: true })).toContain('allDatasets=true');
   });
 });
 

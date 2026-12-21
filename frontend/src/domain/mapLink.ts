@@ -1,7 +1,7 @@
 import { hashKey } from '@tanstack/react-query';
 import { bbox as turfBbox } from '@turf/turf';
 import type { MultiPolygon, Polygon } from 'geojson';
-import type { BackendStoredDataFilter, DataFilterDTO, FilterCriteria } from 'types/backend';
+import type { BackendStoredDataFilter, DataFilterDTO, FilterCriteria, SavedMapLink } from 'types/backend';
 import type { DatasetFrontendFilters, TimeFilterState } from 'types/availability';
 import type { SoilhiveMapSelectionType } from '../components/Map/SoilhiveMapSelectionChangeEvent';
 import type { MapSelection } from '../contexts/AvailabilityMapContext';
@@ -51,7 +51,8 @@ export type MapLinkState = {
   selectedDatasets: string[];
   isAllSelected: boolean;
   searchValue: string;
-  isDaiEnabled: boolean;
+  // Undefined leaves the Coverage map to the deployment's default
+  isDaiEnabled?: boolean;
 };
 
 export type RestoredMapState = {
@@ -127,8 +128,23 @@ export function buildMapLinkSearch(state: MapLinkState): string {
   if (state.isAllSelected) params.push(['allDatasets', 'true']);
   else if (state.selectedDatasets.length) params.push(['datasets', state.selectedDatasets.join(',')]);
   if (state.searchValue) params.push(['search', state.searchValue]);
-  params.push(['coverageMap', String(state.isDaiEnabled)]);
+  if (state.isDaiEnabled !== undefined) params.push(['coverageMap', String(state.isDaiEnabled)]);
   return params.map(([name, value]) => `${name}=${encode(value)}`).join('&');
+}
+
+/** Home's query for the Map link a Saved Search keeps (docs/adr/0094), as it was saved. */
+export function buildSavedMapLinkSearch(link: SavedMapLink): string {
+  return buildMapLinkSearch({
+    filterId: link.filter_id,
+    coverageFilterId: link.coverage_filter_id,
+    boundingBox: link.bbox,
+    selectionType: link.selection_type ?? undefined,
+    locationName: link.location_name ?? undefined,
+    selectedDatasets: link.datasets,
+    isAllSelected: link.all_datasets,
+    searchValue: link.search,
+    isDaiEnabled: link.coverage_map ?? undefined,
+  });
 }
 
 /**
