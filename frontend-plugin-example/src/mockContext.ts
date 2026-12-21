@@ -11,6 +11,7 @@ import type {
   PluginDataRequest,
   PluginDataRequestResult,
   PluginDataRequestSubmission,
+  PluginFilterLayer,
   PluginFilteredData,
   PluginMutationResult,
   PluginNotificationsResult,
@@ -286,6 +287,15 @@ export const createMockContext = (overrides: Partial<PluginContext> = {}): Plugi
   useSoilIndexDelete: () => dataRequestDelete,
   useSoilIndexTileSource: () => noTiles,
   useSoilIndexScore: () => noScore,
+  // No Filter Layers in local preview; tiles are empty.
+  useFilterLayers: () => query<PluginFilterLayer[]>([]),
+  filterLayerTileSource: (filterId, layerId) => ({
+    type: 'vector',
+    tiles: [`soilhive-filter-layer://data-filters/${filterId}/layers/${encodeURIComponent(layerId)}/tiles/{z}/{x}/{y}`],
+    minzoom: 0,
+    maxzoom: 14,
+  }),
+  fetchFilterLayerTile: () => Promise.resolve(new ArrayBuffer(0)),
   metadataUrl: datasetId => `https://local.preview/datasets/${datasetId}`,
   // No host toast stack in local preview, so notifications go to the console.
   useNotifications: () => notifications,

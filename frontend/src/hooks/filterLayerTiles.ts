@@ -6,7 +6,7 @@ const PROTOCOL: PluginFilterLayerTileProtocol = 'soilhive-filter-layer';
 const PREFIX = `${PROTOCOL}://`;
 const TILE_PATH = /^data-filters\/([^/?#]+)\/layers\/([^/?#]+)\/tiles\/(\d+)\/(\d+)\/(\d+)$/;
 
-// Plugins pass these URLs to fetchFilterLayerTile through maplibregl.addProtocol (ADR 0093).
+// Plugins pass these URLs to fetchFilterLayerTile through maplibregl.addProtocol (ADR 0095).
 export function filterLayerTileSource(filterId: string, layerId: string): PluginVectorTileSource {
   return {
     type: 'vector',

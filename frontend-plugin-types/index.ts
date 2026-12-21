@@ -129,7 +129,7 @@ export interface PluginContext {
   useFilterLayers?: (filterId: string | undefined) => PluginQueryResult<PluginFilterLayer[]>;
   // A Filter Layer's tiles as a MapLibre vector source, with soilhive-filter-layer:// URLs. Undefined on an older host.
   filterLayerTileSource?: (filterId: string, layerId: string) => PluginVectorTileSource;
-  // Fetches one soilhive-filter-layer:// tile with the user's token (ADR 0093); an empty tile is an empty buffer.
+  // Fetches one soilhive-filter-layer:// tile with the user's token (ADR 0095); an empty tile is an empty buffer.
   // Rejects any other URL without a request. Undefined on an older host.
   fetchFilterLayerTile?: (url: string, signal?: AbortSignal) => Promise<ArrayBuffer>;
   // Absolute URL of a dataset's metadata page. Provided by the host because the
