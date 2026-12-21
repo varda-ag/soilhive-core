@@ -1,8 +1,8 @@
 import type { PluginQueryResult } from './common';
 import type { PluginAggregationUnit, PluginDataRequestError, PluginDataRequestStatus } from './dataRequest';
 
-// A MapLibre vector source for one Soil Index Run's tiles, ready to spread into
-// <Source id="..." {...source}>. Its one source-layer is 'scores' (PluginSoilIndexTileLayer).
+// A MapLibre vector source for a Soil Index Run's or a Filter Layer's tiles, ready to spread into
+// <Source id="..." {...source}>. Its one source-layer is 'scores' or 'values'.
 export interface PluginVectorTileSource {
   type: 'vector';
   tiles: string[];
