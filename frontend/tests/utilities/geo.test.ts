@@ -6,6 +6,7 @@ import {
   boundingBoxPolygon,
   largestPolygon,
   isPointInFeatureCollection,
+  areaInfoPointOf,
 } from '../../src/utilities/geo';
 
 import type { H3Index } from 'h3-js';
@@ -150,6 +151,32 @@ describe('largestPolygon', () => {
 
   it('throws if no polygons found', () => {
     expect(() => largestPolygon({ type: 'MultiPolygon', coordinates: [] })).toThrow('No polygon found');
+  });
+});
+
+describe('areaInfoPointOf', () => {
+  const square = (west: number, south: number, size: number) => [
+    [
+      [west, south],
+      [west + size, south],
+      [west + size, south + size],
+      [west, south + size],
+      [west, south],
+    ],
+  ];
+
+  it('is the middle of a polygon', () => {
+    const [lng, lat] = areaInfoPointOf({ type: 'Polygon', coordinates: square(0, 0, 2) });
+
+    expect(lng).toBeCloseTo(1);
+    expect(lat).toBeCloseTo(1);
+  });
+
+  it('is the middle of the largest polygon of a MultiPolygon', () => {
+    const [lng, lat] = areaInfoPointOf({ type: 'MultiPolygon', coordinates: [square(0, 0, 1), square(10, 10, 4)] });
+
+    expect(lng).toBeCloseTo(12);
+    expect(lat).toBeCloseTo(12);
   });
 });
 

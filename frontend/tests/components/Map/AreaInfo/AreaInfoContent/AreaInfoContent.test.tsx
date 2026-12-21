@@ -26,7 +26,15 @@ jest.mock('../../../../../src/utilities/download', () => ({
 }));
 
 jest.mock('components/MoreDataUserRequest/MoreDataUserRequestLink/MoreDataUserRequestLink', () => ({
-  MoreDataUserRequestLink: ({ label }: { label: string }) => <span data-testid="more-data-user-request-link">{label}</span>,
+  MoreDataUserRequestLink: ({ label, isIconOnly }: { label: string; isIconOnly?: boolean }) => (
+    <span data-testid="more-data-user-request-link" data-icon-only={String(!!isIconOnly)}>
+      {label}
+    </span>
+  ),
+}));
+
+jest.mock('components/SavedSearches/SaveSearchButton/SaveSearchButton', () => ({
+  SaveSearchButton: () => <span data-testid="save-search-button" />,
 }));
 
 jest.mock('components/UI', () => ({
@@ -138,12 +146,20 @@ describe('AreaInfoContent', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
   });
 
-  it('offers to request more data about the area, under the download link', () => {
+  it('puts the bookmark that saves the search beside the download icon', () => {
+    render(<AreaInfoContent selection={selectionWithFeature} />);
+
+    expect(screen.getByTestId('download-button').parentElement).toContainElement(screen.getByTestId('save-search-button'));
+  });
+
+  it('offers to request more data about the area as an icon between download and the bookmark', () => {
     render(<AreaInfoContent selection={selectionWithFeature} />);
 
     const request = screen.getByTestId('more-data-user-request-link');
     expect(request).toHaveTextContent('map_popup.request_more_data');
-    expect(screen.getByTestId('download-button').compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(request).toHaveAttribute('data-icon-only', 'true');
+    const icons = Array.from(screen.getByTestId('download-button').parentElement!.children);
+    expect(icons).toEqual([screen.getByTestId('download-button'), request, screen.getByTestId('save-search-button')]);
   });
 
   it('leaves the request to the dataset list when the area has no data at all', () => {

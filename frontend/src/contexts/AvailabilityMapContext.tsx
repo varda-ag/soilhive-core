@@ -5,7 +5,7 @@ import { bboxPolygon } from '@turf/turf';
 
 import useTheme from '../hooks/useTheme';
 import type { SoilhiveMapSelectionType } from '../components/Map/SoilhiveMapSelectionChangeEvent';
-import { useRestoredMapLink } from '../utilities/restoredMapLink';
+import { useMapLinkAppliedInPlace, useRestoredMapLink } from '../utilities/restoredMapLink';
 
 export type MapSelection = { type: string; features: GeoJSON.GeoJSON[] };
 
@@ -82,6 +82,31 @@ export const AvailabilityMapProvider: React.FC<AvailabilityMapProviderProps> = (
     setGeometryFilter([bboxPolygon(themeConfig.initialBbox).geometry]);
     setIsDaiEnabled(themeConfig.daiConfig?.isEnabled && themeConfig.daiConfig?.defaultValue);
   }, [isLoadingThemeConfig, themeConfig]);
+
+  // A Map link opened in place (a saved search, SP-6150) replaces the selection, as a page load of it
+  // would; the rest of it is taken by AvailabilityProvider. It may open the area card on its selection.
+  const appliedLinks = useRef(0);
+  useMapLinkAppliedInPlace(({ map }) => {
+    const appliedLink = ++appliedLinks.current;
+    hasSyncedInitialConfig.current = true;
+    setSelection(map.selection);
+    setGeometryFilter(map.geometryFilter);
+    setBoundingBox(map.boundingBox);
+    setSelectionType(map.selectionType);
+    setLocationName(map.locationName);
+    setShowSelectionToolbar(map.showSelectionToolbar);
+    setIsDaiEnabled(map.isDaiEnabled);
+    setShowDrawControl(false);
+    setSelectedH3Cell(null);
+    setSelectedPoint(null);
+    const point = map.selectedPoint;
+    if (!point) return;
+    // MapLibre is loaded only in the browser: a static import would break the server render
+    import('maplibre-gl').then(({ LngLat }) => {
+      // Not over a link opened after this one
+      if (appliedLink === appliedLinks.current) setSelectedPoint(new LngLat(...point));
+    });
+  });
 
   return (
     <AvailabilityMapContext.Provider

@@ -6,6 +6,11 @@ exports[`FilteringSidebarContent renders three sections with child components 1`
     class="FilteringSidebarContent"
   >
     <div
+      data-testid="mock-saved-searches-section"
+    >
+      Mock SavedSearchesSection
+    </div>
+    <div
       class="Section"
       data-testid="sh-filtering-sidebar-section"
     >

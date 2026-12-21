@@ -1,4 +1,4 @@
-import React, { createContext, useState, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { createContext, useState, type ReactNode, useCallback, useEffect, useMemo } from 'react';
 
 import type { AvailabilityDataset, DatasetFrontendFilters, DatasetSummary, TimeFilterState } from 'types/availability';
 import { mapFilteredDatasetSummaryToAvailabilityDataset, mapFilteredDatasetToAvailabilityDataset } from '../adapters';
@@ -24,7 +24,7 @@ import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import { useFilteredDatasetsQuery } from 'hooks/useFilteredDatasetsQuery';
 import { useEntitlements } from 'hooks/useEntitlementsHook';
 import { SPLIT_FILTERING_QUERIES } from 'utilities/environmentVariables';
-import { useRestoredMapLink } from '../utilities/restoredMapLink';
+import { useMapLinkAppliedInPlace, useRestoredMapLink } from '../utilities/restoredMapLink';
 import { trackEvent, trackMapFilterChange } from 'utilities/analytics';
 import { ANALYTICS_EVENTS } from 'configuration/analytics';
 
@@ -84,7 +84,13 @@ type AvailabilityProviderProps = {
 export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ children }) => {
   const { geometryFilter } = useAvailabilityMap();
   const restored = useRestoredMapLink('availability');
-  const linkedFilters = useRestoredMapLink('filters');
+  const restoredFilters = useRestoredMapLink('filters');
+  // The Filters each Map link named, the page load's and those opened in place since, used as they are
+  // while the map's filters are their content (docs/adr/0089)
+  const [linkedFilters, setLinkedFilters] = useState(() => ({
+    full: restoredFilters ? [restoredFilters.full] : [],
+    coverage: restoredFilters ? [restoredFilters.coverage] : [],
+  }));
   // "Select all" ticks below, once the Datasets this visitor may tick have loaded
   const [selectedDatasets, setSelectedDatasets] = useState<string[]>(restored?.isAllSelected ? [] : (restored?.selectedDatasets ?? []));
   const [searchValue, setSearchValue] = useState<string>(restored?.searchValue ?? '');
@@ -116,12 +122,12 @@ export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ chil
     filterId: fullFilterId,
     selectedFilters,
     isLoading: isLoadingFullFilter,
-  } = useDataFilterQuery(fullFilterPayload, true, undefined, linkedFilters?.full);
+  } = useDataFilterQuery(fullFilterPayload, true, undefined, linkedFilters.full);
   const { filterId: coverageFilterId, isLoading: isLoadingCoverageFilter } = useDataFilterQuery(
     coverageFilterPayload,
     true,
     undefined,
-    linkedFilters?.coverage,
+    linkedFilters.coverage,
   );
 
   const { data: fullFilterResults, isLoading: isFullCoverageLoading } = useFilteredCoverageQuery(coverageFilterId);
@@ -205,13 +211,28 @@ export const AvailabilityProvider: React.FC<AvailabilityProviderProps> = ({ chil
 
   // A Map link's "Select all" ticks once the Datasets and the visitor's entitlements have loaded, so it
   // takes in the Datasets this visitor may tick (docs/adr/0089). Once, like a click on it, and not if
-  // the visitor changed the selection meanwhile.
-  const isRestoredSelectAllPending = useRef(restored?.isAllSelected === true);
+  // the visitor changed the selection meanwhile. State, not a ref: a link opened in place with the
+  // same Filter changes nothing else that would run this again.
+  const [isRestoredSelectAllPending, setIsRestoredSelectAllPending] = useState(restored?.isAllSelected === true);
   useEffect(() => {
-    if (!isRestoredSelectAllPending.current || !scopedDatasets || isDatasetsLoading || isLoadingEntitlements) return;
-    isRestoredSelectAllPending.current = false;
+    if (!isRestoredSelectAllPending || !scopedDatasets || isDatasetsLoading || isLoadingEntitlements) return;
+    setIsRestoredSelectAllPending(false);
     if (isAllSelected) selectAllDatasets(true);
-  }, [scopedDatasets, isDatasetsLoading, isLoadingEntitlements, isAllSelected, selectAllDatasets]);
+  }, [isRestoredSelectAllPending, scopedDatasets, isDatasetsLoading, isLoadingEntitlements, isAllSelected, selectAllDatasets]);
+
+  // A Map link opened in place (a saved search, SP-6150) replaces what is picked, as a page load of it
+  // would: the map's part of it is taken by AvailabilityMapProvider
+  useMapLinkAppliedInPlace(({ availability, filters }) => {
+    setLinkedFilters(previous => ({ full: [...previous.full, filters.full], coverage: [...previous.coverage, filters.coverage] }));
+    setSelectedDatasets(availability.isAllSelected ? [] : availability.selectedDatasets);
+    setIsAllSelected(availability.isAllSelected);
+    setIsRestoredSelectAllPending(availability.isAllSelected);
+    setSearchValue(availability.searchValue);
+    setDatasetFrontendFilters(availability.datasetFrontendFilters);
+    setDatasetFilters(availability.datasetFilters);
+    setSelectedSoilProperties(availability.selectedSoilProperties);
+    setSelectedTimeFilter(availability.selectedTimeFilter);
+  });
 
   const isCoverageLoading = useMemo(() => {
     return isLoadingCoverageFilter || isFullCoverageLoading || isPartialCoverageLoading;

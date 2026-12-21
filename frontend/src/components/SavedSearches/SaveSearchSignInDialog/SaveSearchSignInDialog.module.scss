@@ -1,0 +1,33 @@
+@import 'styles/variables/breakpoints';
+
+.SaveSearchSignInDialog {
+  width: 504px;
+  min-height: auto;
+
+  @media (max-width: $bp-mobile-max) {
+    width: auto;
+  }
+}
+
+.Content {
+  align-items: center;
+  gap: 1rem;
+  padding: 1.5rem 1.5rem 1.25rem;
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+}
+
+.Lead {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+// Narrow, so it breaks in two lines as in the design
+.Text {
+  max-width: 20rem;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-lg);
+}
