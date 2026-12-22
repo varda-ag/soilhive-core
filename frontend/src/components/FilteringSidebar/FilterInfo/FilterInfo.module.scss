@@ -44,6 +44,9 @@ $pointer-width: 0.875rem;
   gap: 1rem;
   box-sizing: border-box;
   width: min(20.6875rem, calc(100vw - 1rem));
+  // A little taller than the Agroecological zones v4 card, which shows its whole text: a longer text scrolls.
+  // --room-height, set once the card is placed, also keeps it inside the window
+  max-height: min(33rem, var(--room-height, 33rem));
   padding: 1rem 1.5rem;
   border-radius: 0.5rem;
   background-color: var(--color-neutral-white);

@@ -13,7 +13,7 @@ describe('placeFilterInfo', () => {
       expect(placement).toEqual({ side: 'right', top: 284, left: 282, maxHeight: 884, pointerOffset: 28 });
     });
 
-    it('lets a long text grow to the window height, moved up to stay in it, the pointer still at the icon', () => {
+    it('moves a tall card up to stay in the window, the pointer still at the icon', () => {
       const placement = placeFilterInfo(icon(500), { width: 331, height: 700 }, DESKTOP_WINDOW);
 
       expect(placement).toMatchObject({ side: 'right', top: 900 - 8 - 700, maxHeight: 884 });

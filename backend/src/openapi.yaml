@@ -4740,9 +4740,17 @@ components:
         created_by:
           type: string
           readOnly: true
+          description: >-
+            Who created the dataset: their Subject, usually an email. Returned by GET /datasets and GET
+            /datasets/{datasetId} to data-admin, super-admin and internal-request callers only.
         updated_by:
           type: string
+          nullable: true
           readOnly: true
+          description: >-
+            Who last edited the dataset: their Subject, usually an email, or null when not recorded.
+            Returned by GET /datasets and GET /datasets/{datasetId} to data-admin, super-admin and
+            internal-request callers only.
         service_location:
           type: string
           nullable: true
