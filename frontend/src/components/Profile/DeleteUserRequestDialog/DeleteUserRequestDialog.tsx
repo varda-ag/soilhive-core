@@ -15,7 +15,7 @@ interface Props {
   children: ReactNode;
 }
 
-// Asks before deleting one of the user's own requests, of any kind
+// Asks before deleting one of the user's own requests, of any kind, or one of their Saved Searches
 export function DeleteUserRequestDialog({ title, isDeleting, onConfirm, onCancel, children }: Props) {
   const { t } = useTranslation('profile');
 

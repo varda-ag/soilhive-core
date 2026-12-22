@@ -1,6 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useDeleteSavedSearch, useFilterPanelSavedSearches, useSavedSearches, useSaveSearch } from 'hooks/useSavedSearches';
+import {
+  useDeleteSavedSearch,
+  useFilterPanelSavedSearches,
+  useSavedSearches,
+  useSavedSearchFilterPanelToggle,
+  useSaveSearch,
+} from 'hooks/useSavedSearches';
 import { useAuthContext } from '../../src/auth/AuthContextProvider';
 
 const mockRequest = jest.fn();
@@ -149,6 +155,33 @@ describe('useSavedSearches', () => {
     await act(() => result.current.remove.mutateAsync('old'));
 
     expect(mockRequest).toHaveBeenCalledWith({ url: '/api/v1/saved-searches/old', method: 'DELETE', ...quiet });
+    await waitFor(() => expect(listCalls()).toBe(2));
+  });
+
+  it('lists a saved search in the filter panel, or stops, changing nothing else, and lists again', async () => {
+    const { result } = renderWithClient(() => ({ list: useSavedSearches(), toggle: useSavedSearchFilterPanelToggle() }));
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+
+    await act(() => result.current.toggle.mutateAsync({ id: 'old', showInFilterPanel: false }));
+
+    expect(mockRequest).toHaveBeenCalledWith({
+      url: '/api/v1/saved-searches/old',
+      method: 'PATCH',
+      body: { show_in_filter_panel: false },
+      ...quiet,
+    });
+    await waitFor(() => expect(listCalls()).toBe(2));
+  });
+
+  it('rejects with the error of a failed filter panel change, and lists again', async () => {
+    mockRequest.mockImplementation(async ({ method }) => {
+      if (method === 'PATCH') throw { status: 404 };
+      return [older];
+    });
+    const { result } = renderWithClient(() => ({ list: useSavedSearches(), toggle: useSavedSearchFilterPanelToggle() }));
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+
+    await expect(act(() => result.current.toggle.mutateAsync({ id: 'old', showInFilterPanel: true }))).rejects.toEqual({ status: 404 });
     await waitFor(() => expect(listCalls()).toBe(2));
   });
 });

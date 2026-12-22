@@ -156,5 +156,9 @@
         "h3_cell": "My map cell",
         "map_view": "Map view",
         "other": "My area"
+    },
+    "side_menu": {
+        "collapse": "Collapse the menu",
+        "expand": "Expand the menu"
     }
 }

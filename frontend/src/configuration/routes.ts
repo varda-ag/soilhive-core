@@ -16,11 +16,12 @@ export const DATA_CATALOGUE_ROUTE = '/data-catalogue';
 export const TERMS_OF_USE_ROUTE = '/terms-of-use';
 export const PRIVACY_POLICY_ROUTE = '/privacy-policy';
 
-// The signed-in user's own pages (SP-5989). Only their data requests so far: a side menu comes
-// with a second page.
+// The signed-in user's own pages (SP-5989), one per item of their side menu (SP-6151)
 export const PROFILE_ROUTE = '/profile';
 
+// The user's own pages, in the order of the profile menu
 export const PROFILE_ROUTES = {
+  SAVED_SEARCHES: 'saved-searches',
   DATA_REQUESTS: 'data-requests',
 };
 
@@ -31,6 +32,7 @@ export const DATA_REQUESTS_ROUTES = {
 };
 
 export const PROFILE_PATHS = {
+  SAVED_SEARCHES: `${PROFILE_ROUTE}/${PROFILE_ROUTES.SAVED_SEARCHES}`,
   DATA_REQUESTS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}`,
   DATA_REQUESTS_PRIVATE_DATASETS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}/${DATA_REQUESTS_ROUTES.PRIVATE_DATASETS}`,
   DATA_REQUESTS_ADDITIONAL_DATA: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}/${DATA_REQUESTS_ROUTES.ADDITIONAL_DATA}`,
