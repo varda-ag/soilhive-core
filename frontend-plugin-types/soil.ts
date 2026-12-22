@@ -20,6 +20,19 @@ export interface PluginSoilPropertyCategory {
   description?: string;
 }
 
+// How a value was measured. A part with no value is left out.
+export interface PluginProcedure {
+  id: string; // slug, as in PluginFilterLayer.procedure
+  technique: string | null;
+  sample_pretreatment?: string;
+  laboratory_method?: string;
+  extractant_concentration?: string;
+  extraction_ratio?: string;
+  extraction_base?: string;
+  measurement_procedure?: string;
+  limit_of_detection?: string;
+}
+
 export interface PluginRasterFilterCategory {
   id: string;
   name: string;

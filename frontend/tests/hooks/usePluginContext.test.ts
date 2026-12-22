@@ -21,6 +21,7 @@ import { useSoilIndexScore, useSoilIndexTileSource } from 'hooks/useSoilIndexTil
 import { usePluginSoilIndex, usePluginSoilIndexDelete, usePluginSoilIndexes, usePluginSoilIndexSubmit } from 'hooks/usePluginSoilIndex';
 import { usePluginApi } from 'hooks/usePluginApi';
 import { useFilterLayers } from 'hooks/useFilterLayers';
+import { useProcedures } from 'hooks/useProcedures';
 import { fetchFilterLayerTile, filterLayerTileSource } from 'hooks/filterLayerTiles';
 import { useAuthContext } from '../../src/auth/AuthContextProvider';
 
@@ -73,6 +74,7 @@ jest.mock('hooks/useSoilIndexTiles', () => ({
 }));
 jest.mock('hooks/usePluginApi', () => ({ usePluginApi: jest.fn() }));
 jest.mock('hooks/useFilterLayers', () => ({ useFilterLayers: jest.fn() }));
+jest.mock('hooks/useProcedures', () => ({ useProcedures: jest.fn() }));
 jest.mock('hooks/filterLayerTiles', () => ({ fetchFilterLayerTile: jest.fn(), filterLayerTileSource: jest.fn() }));
 
 const useAuthContextMock = useAuthContext as jest.MockedFunction<typeof useAuthContext>;
@@ -311,6 +313,12 @@ describe('usePluginContext', () => {
     const { result } = renderHook(() => usePluginContext());
 
     expect(result.current.useFilterLayers).toBe(useFilterLayers);
+  });
+
+  it('exposes useProcedures', () => {
+    const { result } = renderHook(() => usePluginContext());
+
+    expect(result.current.useProcedures).toBe(useProcedures);
   });
 
   it('exposes the Filter Layer tile functions', () => {

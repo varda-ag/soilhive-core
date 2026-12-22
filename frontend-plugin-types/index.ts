@@ -18,6 +18,7 @@ import type { PluginDataFilterInput, PluginFilteredData, PluginStoredDataFilter 
 import type { PluginFilterLayer } from './filterLayer';
 import type { PluginNotificationsResult } from './notification';
 import type {
+  PluginProcedure,
   PluginRasterFilterCategory,
   PluginSoilDataParameters,
   PluginSoilDataResult,
@@ -127,6 +128,8 @@ export interface PluginContext {
   useSoilIndexScore: (runId: string | undefined, scoreId: number | undefined) => PluginQueryResult<PluginSoilIndexScore>;
   // The Filter Layers a stored Filter matches; undefined id = do not fetch. Undefined on an older host.
   useFilterLayers?: (filterId: string | undefined) => PluginQueryResult<PluginFilterLayer[]>;
+  // Every procedure, e.g. to name a Filter Layer's procedure slug. Undefined on an older host.
+  useProcedures?: () => PluginQueryResult<PluginProcedure[]>;
   // A Filter Layer's tiles as a MapLibre vector source, with soilhive-filter-layer:// URLs. Undefined on an older host.
   filterLayerTileSource?: (filterId: string, layerId: string) => PluginVectorTileSource;
   // Fetches one soilhive-filter-layer:// tile with the user's token and rejects any other URL (ADR 0095).

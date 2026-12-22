@@ -16,6 +16,7 @@ import type {
   PluginMutationResult,
   PluginNotificationsResult,
   PluginOwnAccessRequest,
+  PluginProcedure,
   PluginQueryResult,
   PluginRasterFilterCategory,
   PluginSoilDataResult,
@@ -84,6 +85,16 @@ const soilProperties: PluginSoilProperty[] = [
     property_acronym: 'MSP',
     category_id: 'mock-category-id',
     original_units_of_measurement: {},
+  },
+];
+
+const procedures: PluginProcedure[] = [
+  {
+    id: 'mock-procedure-id',
+    technique: 'lab procedure',
+    laboratory_method: 'water [H2O]',
+    extraction_ratio: '01:20',
+    extraction_base: 'mass / volume',
   },
 ];
 
@@ -289,6 +300,7 @@ export const createMockContext = (overrides: Partial<PluginContext> = {}): Plugi
   useSoilIndexScore: () => noScore,
   // No Filter Layers in local preview; tiles are empty.
   useFilterLayers: () => query<PluginFilterLayer[]>([]),
+  useProcedures: () => query(procedures),
   filterLayerTileSource: (filterId, layerId) => ({
     type: 'vector',
     tiles: [`soilhive-filter-layer://data-filters/${encodeURIComponent(filterId)}/layers/${encodeURIComponent(layerId)}/tiles/{z}/{x}/{y}`],

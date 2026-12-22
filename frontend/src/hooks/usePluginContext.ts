@@ -45,6 +45,7 @@ import { useSoilIndexScore, useSoilIndexTileSource } from './useSoilIndexTiles';
 import { usePluginSoilIndex, usePluginSoilIndexDelete, usePluginSoilIndexes, usePluginSoilIndexSubmit } from './usePluginSoilIndex';
 import { usePluginApi } from './usePluginApi';
 import { useFilterLayers } from './useFilterLayers';
+import { useProcedures } from './useProcedures';
 import { fetchFilterLayerTile, filterLayerTileSource } from './filterLayerTiles';
 import { metadataUrl } from 'configuration/routes';
 
@@ -189,6 +190,7 @@ export function usePluginContext(): PluginContext {
       useSoilIndexTileSource,
       useSoilIndexScore,
       useFilterLayers,
+      useProcedures,
       // A plain function, not a hook: plugins call it while rendering a dataset
       // row, so it must not add a hook to their render order.
       metadataUrl,

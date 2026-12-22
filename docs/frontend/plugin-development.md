@@ -588,9 +588,10 @@ This draws scored points and cells, which are points at every zoom. If the Run s
 
 ### Showing a filter's layers on a map
 
-A **Filter Layer** is one Raster Layer, or one vector Dataset's Soil Property and procedure, inside a stored Filter (see `CONTEXT.md` and ADR 0091). Three optional members cover them. They are undefined on a host older than this feature, so check them first.
+A **Filter Layer** is one Raster Layer, or one vector Dataset's Soil Property and procedure, inside a stored Filter (see `CONTEXT.md` and ADR 0091). Four optional members cover them. They are undefined on a host older than this feature, so check them first.
 
 - `context.useFilterLayers(filterId)` lists the Filter Layers of a stored Filter (`PluginFilterLayer[]`). `data_type` tells a raster layer from a vector one. Pass `undefined` to skip fetching. It never toasts: show your own error when `isError` is true.
+- `context.useProcedures()` lists every procedure (`PluginProcedure[]`). Use it to show a readable name for a layer's `procedure`, which is a slug. It never toasts. A host can have `useFilterLayers` but not `useProcedures`, so check each one, and show the slug when there is no name.
 - `context.filterLayerTileSource(filterId, layerId)` returns a MapLibre vector source, ready to spread into `<Source>`. Its tile URLs use the `soilhive-filter-layer://` scheme, so MapLibre cannot fetch them by itself. It is a plain function, not a hook.
 - `context.fetchFilterLayerTile(url, signal)` fetches one of those tiles. Register it once per page with `maplibregl.addProtocol`, not once per map or per layer: MapLibre keeps one global handler per scheme, shared by every map on the page, so a map or layer that removes it on unmount breaks the others. Mount the register step in your plugin's root, not inside a map. It resolves to the tile's bytes, or to an empty buffer for an empty tile. It rejects a `403` and every URL that is not a Filter Layer tile.
 
