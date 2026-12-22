@@ -19,6 +19,7 @@ import {
 } from '../types/Invites';
 import { getSubject, isPrivilegedCaller, normalizeSubject, requireEmailSubject, subjectOf } from '../utils/auth';
 import { ErrorResponse } from '../utils/error';
+import { maskEmail } from '../utils/mask-email';
 import { existingDatasetsByName } from '../utils/slugs';
 import EntitlementService from './EntitlementService';
 
@@ -38,12 +39,6 @@ const keysOf = (grants: Entitlements, scope: EntitlementScope): string[] => Obje
 const invalid = (message: string) => new ErrorResponse(message, StatusCodes.BAD_REQUEST);
 
 const notFound = () => new ErrorResponse('Invite not found', StatusCodes.NOT_FOUND);
-
-/** `jane@example.com` → `j•••@example.com`: enough for Jane to tell which account, not enough to hand out her address. */
-export const maskEmail = (email: string): string => {
-  const at = email.lastIndexOf('@');
-  return at < 1 ? '•••' : `${email[0]}•••${email.slice(at)}`;
-};
 
 const statusOf = (invite: InviteEntity, now = new Date()): InviteStatus => {
   if (invite.used_at) {

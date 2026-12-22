@@ -1,4 +1,14 @@
-import type { StatisticsType, SoilIndexType, VariableType, DepthRanges, ValueType, ClassMethod, CorrelationMeasure } from '../types/enums';
+import type {
+  StatisticsType,
+  SoilIndexType,
+  VariableType,
+  DepthRanges,
+  ValueType,
+  ClassMethod,
+  CorrelationMeasure,
+  EmailEvent,
+} from '../types/enums';
+import type { EmailValues } from '../jobs/notification-email/emailTemplates';
 import type { AggregationUnit } from '../jobs/runs/types';
 import type { SamplingRange } from '../jobs/soil-indexes/samplingRange';
 import type { IngestionStatus } from '../types/data';
@@ -232,3 +242,9 @@ export interface SoilIndexTilesJob {
   /** The Soil Index Run whose tiles to pre-render. */
   run: string;
 }
+
+/**
+ * Enqueued by the platform when an Email Event happens, never by a caller. One job per address. It holds what happened,
+ * not the finished text: the event's Email Template is filled in when the email is sent.
+ */
+export type NotificationEmailJob = { [Event in EmailEvent]: { event: Event; to: string; values: EmailValues[Event] } }[EmailEvent];

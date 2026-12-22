@@ -128,6 +128,26 @@ _Avoid_: Ticket, feedback, issue, request (bare: an HTTP request), **Data Reques
 A **User Request** of the access kind: a signed-in **Subject**'s request for **Entitlements** on one or more **Datasets**, decided by a **Privileged caller**; approving it grants them to that Subject directly.
 _Avoid_: **Data Request** (a Run's answer), **Invite** (offered by someone who could grant, not asked for), permission request
 
+**Notification Email**:
+An email the platform sends by itself when an **Email Event** happens. Never one a person writes.
+_Avoid_: Notification on its own (also the Notification Banner, the admin-written strip across the app, and the toasts Plugins show), alert
+
+**Email Event**:
+A kind of happening, such as a **Bulk Load** finishing, that the platform can send a **Notification Email** about. The kinds are fixed in the core, so a deployment or **Plugin** cannot add one.
+_Avoid_: Notification type, trigger
+
+**Admin Recipient**:
+An address on the list admins keep, with the **Email Events** it gets. It names no account and no **Subject**, so a shared mailbox can be one.
+_Avoid_: Subscriber, admin (an Admin Recipient need not be one)
+
+**Email Layout**:
+The frame every **Notification Email** shares, with a header showing the deployment's logo and colours and a footer of fixed text saying why the recipient got the email.
+_Avoid_: Email Template (what goes inside it)
+
+**Email Template**:
+The subject line and body for one **Email Event**, with that event's placeholders. The core ships a default for each, and admins may edit it.
+_Avoid_: Email Layout (the frame around it)
+
 **Data Availability Index (DAI)**:
 A composite score that quantifies the richness of soil data within an H3 cell. Computed on-demand per filter + viewport. Only point and polygonal features contribute; raster datasets are excluded from scoring.
 _Avoid_: Data density, coverage score, heatmap score
@@ -539,7 +559,8 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - An **Archive** both sets the Ingestion Status to `ARCHIVED` and removes the Dataset from every query — so no caller, **Privileged** or not, ever sees an archived Dataset
 - A **Dataset** accepts no edits while it has a Bulk Load, Raster Load or **Purge** Queued or running; being **Queued** is only the first part of that window
 - A **Run**, **Export** or **Data Request** is one job however many **Attempts** it takes, and keeps its id across them
-- Only an **Interruption** earns another **Attempt**; any other failure is final
+- Only an **Interruption** earns another **Attempt**; any other failure is final. A **Notification Email** is the exception: it gets more Attempts, for up to about a day, unless the mail server refuses it for good
+- A **Notification Email** is sent only if the action it is about is saved, and one that fails never undoes that action
 - **Ingestion Status**, **Visibility** and **Entitlement** are three independent attributes of a Dataset: the first decides whether it exists for a non-privileged caller, the other two decide what that caller may do with its data
 
 ## Example dialogue

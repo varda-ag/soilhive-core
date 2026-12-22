@@ -61,6 +61,16 @@ services:
       OIDC_POST_LOGOUT_REDIRECT_URI: http://localhost:3000/
       OIDC_SILENT_REDIRECT_URI: http://localhost:3000/
       OIDC_SCOPE: openid
+      # Notification Emails: none is sent while SMTP_HOST is empty (docs/backend/environment-configuration.md)
+      SMTP_HOST: ""
+      SMTP_PORT: 587
+      SMTP_REQUIRE_TLS: "true"
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: ""
+      # The same values as on the frontend, for the links in emails
+      APP_BASE_URL: http://localhost:3000
+      APP_BASE_PATH: /
     ports:
       - "4001:3000"
     depends_on:

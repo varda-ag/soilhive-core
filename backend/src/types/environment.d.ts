@@ -41,6 +41,16 @@ declare namespace NodeJS {
     readonly OIDC_SCOPE?: string;
     readonly OIDC_ISSUER?: string;
     readonly OIDC_AUDIENCE?: string;
+    // Where the frontend is served: its own two variables (docs/adr/0084)
+    readonly APP_BASE_URL?: string;
+    readonly APP_BASE_PATH?: string;
+    // Email settings
+    readonly SMTP_HOST?: string;
+    readonly SMTP_PORT?: string;
+    readonly SMTP_REQUIRE_TLS?: string;
+    readonly SMTP_USER?: string;
+    readonly SMTP_PASSWORD?: string;
+    readonly SMTP_FROM?: string;
     // Storage settings
     readonly STORAGE_MODE?: string;
     readonly LOCAL_STORAGE_ROOT_FOLDER?: string;

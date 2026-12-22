@@ -26,6 +26,10 @@ npm run test:watch
 
 Application will start at http://localhost:4001
 
+### Seeing the emails it sends
+
+[docker-compose-dev.yml](../../docker-compose-dev.yml) starts Mailpit, which catches every email and shows it at http://localhost:8025, so nothing reaches a real inbox. In `.env`, set `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_REQUIRE_TLS=false` (this Mailpit has no TLS), any address as `SMTP_FROM`, and `APP_BASE_URL`.
+
 ### Working with the database
 
 Every request is wrapped around a transaction. It will be automatically committed or rolled back depending on request status code:

@@ -37,5 +37,12 @@ services:
       retries: 20
       start_period: 30s
 
+  # Catches every email the backend sends, and shows it at http://localhost:8025: nothing reaches a real inbox
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   postgis_data:

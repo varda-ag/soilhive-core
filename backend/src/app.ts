@@ -13,6 +13,7 @@ import { setupCLI } from './utils/cli';
 import { cacheBypassMiddleware, isCacheBypassEnabled } from './utils/cache-bypass';
 import { startCacheEpochWatcher } from './utils/cache-epoch';
 import { getEntityManager, initializeSchema } from './utils/data-source';
+import { warnIfEmailSetupIncomplete } from './utils/email';
 import { log } from './utils/logger';
 import { isQueryDebugEnabled, queryDebugMiddleware } from './utils/query-debug';
 import { getServerPort, isDebugReadOnly, isJest, setupEnv } from './utils/utils';
@@ -120,6 +121,7 @@ export const initApp = async (app: Application) => {
   if (ConfigService.getAuthConfig().authMode === AuthModes.OIDC) {
     warnIfOidcAudienceUnchecked();
   }
+  warnIfEmailSetupIncomplete();
 
   const port = getServerPort();
   const server = app.listen(port, () => {

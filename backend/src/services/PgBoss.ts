@@ -1,4 +1,4 @@
-import { PgBoss, Job, JobResult, JobWithMetadata, QueuePolicy, StopOptions } from 'pg-boss';
+import { PgBoss, Job, JobResult, JobWithMetadata, QueueOptions, QueuePolicy, StopOptions } from 'pg-boss';
 import { getDBPassword, getSSL } from '../utils/db-credentials';
 import {
   BulkLoadJob,
@@ -15,6 +15,7 @@ import {
   VersionResetJob,
   VersionDiscardJob,
   VersionPublishJob,
+  NotificationEmailJob,
 } from '../interfaces/Job';
 import { JobQueues } from '../types/enums';
 import { PG_BOSS_SCHEMA } from '../utils/pgBossSchema';
@@ -48,6 +49,7 @@ import { processDataRequest } from '../jobs/data-requests/DataRequestJob';
 import { processSoilIndex } from '../jobs/soil-indexes/SoilIndexJob';
 import { processSoilIndexTiles } from '../jobs/soil-index-tiles/SoilIndexTilesJob';
 import { processRasterFilterInstall } from '../jobs/raster-filter-install/RasterFilterInstaller';
+import { attemptNotificationEmail } from '../jobs/notification-email/NotificationEmailJob';
 import { getEntity } from '../utils/slugs';
 import DatasetEntity from '../entities/Dataset';
 import { EntityType } from '../types/data';
@@ -95,6 +97,12 @@ const setupQueues = async () => {
     // Without this a worker that dies (OOM kill, node eviction) leaves its job in `active` until `expireInSeconds` (24h) elapses
     heartbeatSeconds: 300,
   };
+  const ownOptions: Partial<Record<JobQueues, QueueOptions>> = {
+    // Retries more than docs/adr/0079 allows, and any failure but a permanent rejection (attemptNotificationEmail):
+    // most are a mail server that is down or busy, and the same email goes through once it is back. The wait
+    // grows from a minute or two to an hour, so 29 retries last about a day
+    [JobQueues.NOTIFICATION_EMAIL]: { retryLimit: 29, retryBackoff: true, retryDelayMax: 60 * 60 },
+  };
   const boss = getPgBoss();
   // A policy is set only when its queue is created: updateQueue cannot change it
   const policies: Partial<Record<JobQueues, QueuePolicy>> = {
@@ -103,9 +111,11 @@ const setupQueues = async () => {
     [JobQueues.LONG_STAGE]: 'singleton',
   };
   await Promise.all(
-    Object.values(JobQueues).map(queue => boss.createQueue(queue, { ...options, ...(policies[queue] && { policy: policies[queue] }) })),
+    Object.values(JobQueues).map(queue =>
+      boss.createQueue(queue, { ...options, ...ownOptions[queue], ...(policies[queue] && { policy: policies[queue] }) }),
+    ),
   );
-  await Promise.all(Object.values(JobQueues).map(queue => boss.updateQueue(queue, options)));
+  await Promise.all(Object.values(JobQueues).map(queue => boss.updateQueue(queue, { ...options, ...ownOptions[queue] })));
   log.info('PgBoss queues created', { queues: Object.values(JobQueues) });
 };
 
@@ -241,19 +251,25 @@ const setupWorkers = async () => {
     groupConcurrency: getJobGroupConcurrency(),
   };
   const boss = getPgBoss();
-  // Each job settles through runAttempt's result, which needs the retry count and previous output.
-  // Processors are passed as `job => processX(job)`, never `processX`: the arrow reads the import when a job runs,
-  // so a test's jest.spyOn on the module, made after the workers registered, still takes effect.
-  const work = async <T>(queue: JobQueues, queueOptions: typeof options, processor: (job: Job<T>) => Promise<void>) => {
+  // Each job settles through its attempt's result, which needs the retry count and previous output.
+  const workAttempts = async <T>(
+    queue: JobQueues,
+    queueOptions: typeof options,
+    attempt: (job: JobWithMetadata<T>) => Promise<JobResult>,
+  ) => {
     const workOptions = { ...queueOptions, perJobResults: true as const, includeMetadata: true as const };
     return boss.work<T, JobResult[], typeof workOptions>(queue, workOptions, async jobs => {
       const results: JobResult[] = [];
       for (const job of jobs) {
-        results.push(await runAttempt(queue, job, processor));
+        results.push(await attempt(job));
       }
       return results;
     });
   };
+  // Processors are passed as `job => processX(job)`, never `processX`: the arrow reads the import when a job runs,
+  // so a test's jest.spyOn on the module, made after the workers registered, still takes effect.
+  const work = <T>(queue: JobQueues, queueOptions: typeof options, processor: (job: Job<T>) => Promise<void>) =>
+    workAttempts<T>(queue, queueOptions, job => runAttempt(queue, job, processor));
   await work<BulkLoadJob>(JobQueues.BULK_LOAD, options, job => processBulkLoad(job));
   // Raster ingest is GDAL-, disk- and memory-heavy, so only one raster load runs
   // at a time. Note this is a per-node cap: with several backend nodes, each one
@@ -290,6 +306,8 @@ const setupWorkers = async () => {
   await work<VersionPublishJob>(JobQueues.VERSION_PUBLISH, options, job => processVersionPublish(job));
   // One sweep at a time per node: it only frees space, and SKIP LOCKED already keeps nodes apart
   await work<object>(JobQueues.SWEEP_ORPHAN_ROWS, { ...options, localConcurrency: 1 }, () => processSweepOrphanRows());
+  // Settles by rules of its own: see its queue's options in setupQueues
+  await workAttempts<NotificationEmailJob>(JobQueues.NOTIFICATION_EMAIL, options, job => attemptNotificationEmail(job));
   log.info('PgBoss workers registered', { queues: Object.values(JobQueues) });
 };
 

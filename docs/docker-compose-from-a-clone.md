@@ -32,7 +32,7 @@ Entry points:
 
 > Uploaded and exported files are kept inside the backend container, so they are lost each time it is recreated, for example by `--build`. The database still lists them. Start over with `docker compose down -v` if that gets in the way.
 
-[docker-compose-dev.yml](../docker-compose-dev.yml) starts only Postgres and Keycloak (with no realm), for running the backend and frontend outside Docker, see [Backend](backend.md) and [Frontend](frontend.md).
+[docker-compose-dev.yml](../docker-compose-dev.yml) starts only Postgres, Keycloak (with no realm) and [Mailpit](https://mailpit.axllent.org/), which catches the emails the backend sends, for running the backend and frontend outside Docker, see [Backend](backend.md) and [Frontend](frontend.md).
 
 ## Configuration
 

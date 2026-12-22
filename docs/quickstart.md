@@ -51,6 +51,7 @@ services:
       PLUGIN_TOKEN_SECRET: quickstart-demo-plugin-token-secret-not-for-real-use
       CORE_PUBLIC_URL: http://localhost:4001/api/v1
       LOCAL_STORAGE_ROOT_FOLDER: /app/storage
+      APP_BASE_URL: http://localhost:3000
     volumes:
       - storage:/app/storage
     ports:
@@ -105,7 +106,9 @@ All settings are in the `environment:` block of each service. The ones that matt
 | `SELF_SIGNING_SECRET`                                                                   | backend  | Signs the tokens the backend issues, including the admins' sign-in tokens.                                                                                      |
 | `PLUGIN_TOKEN_SECRET`, `CORE_PUBLIC_URL`                                                | backend  | Let plugins call their own backend as the signed-in user, see [environment configuration](backend/environment-configuration.md#plugin-tokens).                  |
 | `LOCAL_STORAGE_ROOT_FOLDER`                                                             | backend  | Where uploaded and exported files are kept: the `storage` volume, so they survive a new image.                                                                  |
-| `PORT`, `BACKEND_BASE_URL`, `APP_BASE_URL`                                              | frontend | The port the frontend listens on, where the browser reaches the backend API, and the public address of the app.                                                 |
+| `SMTP_HOST` and the other `SMTP_*`                                                      | backend  | The mail server for Notification Emails. Not set here, so no email is sent, see [environment configuration](backend/environment-configuration.md#email).        |
+| `APP_BASE_URL`, `APP_BASE_PATH`                                                         | both     | The public address of the app, and the path it is served under if not `/`. The backend uses them for the links in emails, so give both the same values.         |
+| `PORT`, `BACKEND_BASE_URL`                                                              | frontend | The port the frontend listens on, and where the browser reaches the backend API.                                                                                |
 
 > **These are demo values, written into the file for convenience.** They are fine on your own machine. Don't expose this stack publicly: use the [production install](production-install.md) instead.
 
@@ -193,7 +196,7 @@ Granting a private dataset to named people needs sign-in by email, through an id
 ## Troubleshooting
 
 - **Log in fails with `superadmin` or `dataadmin`.** A hash you edited lost its doubled `$$`: Compose reads a single `$` as a variable and drops it. Make the hash again with the command in [Configuration](#configuration).
-- **Port `3000` or `4001` is already in use.** Change the left side of that `ports:` mapping. For a new frontend port, also update `APP_BASE_URL` and add `CORS_ORIGINS: http://localhost:<port>` to the backend (by default it only accepts `http://localhost:3000`). For a new backend port, also update `BACKEND_BASE_URL` and `CORE_PUBLIC_URL`.
+- **Port `3000` or `4001` is already in use.** Change the left side of that `ports:` mapping. For a new frontend port, also update `APP_BASE_URL` on both services and add `CORS_ORIGINS: http://localhost:<port>` to the backend (by default it only accepts `http://localhost:3000`). For a new backend port, also update `BACKEND_BASE_URL` and `CORE_PUBLIC_URL`.
 - **Starting over.** `docker compose down -v` removes the containers, the database and the stored files, so the next `docker compose up -d` starts clean.
 
 ## Next steps
