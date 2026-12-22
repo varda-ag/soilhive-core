@@ -79,6 +79,11 @@
     height: 1.25rem;
   }
 
+  // "Show in the map" is a link: once visited, it would take the app's link color (styles/base.scss)
+  &:visited {
+    color: var(--color-neutral-black);
+  }
+
   &:hover {
     color: var(--color-cta-default-solid);
   }
