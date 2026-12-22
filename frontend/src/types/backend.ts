@@ -172,7 +172,8 @@ export interface Dataset {
   status: IngestionStatus;
   created_at: Date;
   updated_at: Date | null;
-  created_by: string;
+  // Who created and last edited it: sent to admins only
+  created_by?: string;
   updated_by?: string | null;
   service_location?: string | null;
   capabilities?: Capability[];

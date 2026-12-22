@@ -137,6 +137,83 @@ describe('Testing /datasets routes', () => {
     });
   });
 
+  describe('who created and last edited a Dataset', () => {
+    const creator = 'uploader@example.com';
+    const editor = 'editor@example.com';
+
+    // Both GETs, as the caller with this Authorization header sees them
+    const readBoth = async (slug: string, authorization?: string) => {
+      const list = request(app).get('/datasets');
+      const one = request(app).get(`/datasets/${slug}`);
+      if (authorization) {
+        list.set('Authorization', authorization);
+        one.set('Authorization', authorization);
+      }
+      const [listRes, oneRes] = await Promise.all([list, one]);
+      expect(listRes.statusCode).toBe(StatusCodes.OK);
+      expect(oneRes.statusCode).toBe(StatusCodes.OK);
+      return { listed: listRes.body.find((item: { id: string }) => item.id === slug), one: oneRes.body, raw: listRes.text + oneRes.text };
+    };
+
+    const addEditedDataset = async (name: string) => {
+      const dataset = await addDataset(name, [0, 0, 1, 1]);
+      const dataSource = await getDataSource();
+      await dataSource.query(`UPDATE datasets SET created_by = $2, updated_by = $3 WHERE id = $1`, [dataset.id, creator, editor]);
+      return dataset;
+    };
+
+    it('leaves created_by and updated_by out for an anonymous caller', async () => {
+      const dataset = await addEditedDataset('edited-public');
+
+      const { listed, one, raw } = await readBoth(dataset.slug);
+
+      for (const body of [listed, one]) {
+        expect(body).not.toHaveProperty('created_by');
+        expect(body).not.toHaveProperty('updated_by');
+      }
+      expect(raw).not.toContain(creator);
+      expect(raw).not.toContain(editor);
+    });
+
+    it('leaves them out for a signed-in user, even one granted preview on the private Dataset', async () => {
+      const dataset = await addEditedDataset('edited-private');
+      const reader = 'reader@example.com';
+      await request(app)
+        .patch(`/datasets/${dataset.slug}`)
+        .set('Authorization', `Bearer ${await getDataAdminToken()}`)
+        .send({ visibility: 'private' })
+        .expect(StatusCodes.OK);
+      await request(app)
+        .put(`/datasets/${dataset.slug}/entitlements`)
+        .set('Authorization', `Bearer ${await getDataAdminToken()}`)
+        .send({ [reader]: [Capability.PREVIEW] })
+        .expect(StatusCodes.OK);
+      // The PATCH made the data admin its last editor
+      const dataSource = await getDataSource();
+      await dataSource.query(`UPDATE datasets SET updated_by = $2 WHERE id = $1`, [dataset.id, editor]);
+
+      const { listed, one, raw } = await readBoth(dataset.slug, `Bearer ${getUserToken('reader-sub', reader)}`);
+
+      expect(one.capabilities).toEqual([Capability.PREVIEW]);
+      for (const body of [listed, one]) {
+        expect(body).not.toHaveProperty('created_by');
+        expect(body).not.toHaveProperty('updated_by');
+      }
+      expect(raw).not.toContain(creator);
+      expect(raw).not.toContain(editor);
+    });
+
+    it('returns them to a data admin', async () => {
+      const dataset = await addEditedDataset('edited-for-admins');
+
+      const { listed, one } = await readBoth(dataset.slug, `Bearer ${await getDataAdminToken()}`);
+
+      for (const body of [listed, one]) {
+        expect(body).toMatchObject({ created_by: creator, updated_by: editor });
+      }
+    });
+  });
+
   describe('bbox on GET /datasets', () => {
     const ALASKA = [157, 49, -117.3, 71.5];
     const HAWAII = [-160.5, 18.9, -154.8, 22.2];

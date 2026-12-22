@@ -224,6 +224,23 @@ export default class DatasetService {
   };
 
   /**
+   * Leaves out `created_by` and `updated_by` for a caller that is not Privileged. They hold the
+   * Subject of whoever created and last edited the Dataset, usually an email, and the read endpoints
+   * are open to anonymous callers; the Admin Portal shows them to admins. Called by the read endpoints
+   * only, like decorateWithJobs: the entity must not be saved after.
+   */
+  hideEditors = (requestData: RequestData, datasets: DatasetEntity[]): void => {
+    if (isPrivilegedCaller(requestData.token)) {
+      return;
+    }
+    for (const dataset of datasets) {
+      const editors: Partial<Pick<DatasetEntity, 'created_by' | 'updated_by'>> = dataset;
+      delete editors.created_by;
+      delete editors.updated_by;
+    }
+  };
+
+  /**
    * For a Privileged caller, the only one shown a Version:
    * - sets `pending_version` on each Dataset: its open Version, with that Version's Queued and
    *   running job, or null;
