@@ -1,0 +1,225 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { JobWithMetadata } from 'pg-boss';
+import { NotificationEmailJob } from '../../../src/interfaces/Job';
+import { attemptNotificationEmail, enqueueNotificationEmail } from '../../../src/jobs/notification-email/NotificationEmailJob';
+import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
+import { EmailEvent, JobQueues } from '../../../src/types/enums';
+import { getDataSource, getEntityManager } from '../../../src/utils/data-source';
+import { log } from '../../../src/utils/logger';
+import { sleep } from '../../../src/utils/utils';
+import { SmtpServer, startSmtpServer, useSmtpServer } from '../../smtp-server';
+
+const email: NotificationEmailJob = {
+  event: EmailEvent.LOAD_FAILED,
+  to: 'jane.doe@example.com',
+  subject: 'Load failed: Kenya',
+  body: '<p>The load failed.</p>',
+};
+
+let server: SmtpServer;
+
+beforeEach(async () => {
+  server = await startSmtpServer();
+  useSmtpServer(server);
+});
+
+afterEach(async () => {
+  jest.restoreAllMocks();
+  await server.close();
+});
+
+describe('attemptNotificationEmail', () => {
+  const RETRY_LIMIT = 29;
+  const attempt = (retryCount = 0) =>
+    attemptNotificationEmail({ id: 'job-1', data: email, retryCount, retryLimit: RETRY_LIMIT } as JobWithMetadata<NotificationEmailJob>);
+  const attributes = { event: 'load-failed', job_id: 'job-1', to: 'j•••@example.com' };
+
+  const spies = () => ({
+    info: jest.spyOn(log, 'info').mockImplementation(() => {}),
+    warn: jest.spyOn(log, 'warn').mockImplementation(() => {}),
+    error: jest.spyOn(log, 'error').mockImplementation(() => {}),
+  });
+
+  it('sends the email in the Email Layout, and logs it', async () => {
+    const { info } = spies();
+
+    expect(await attempt()).toEqual({ id: 'job-1', status: 'completed' });
+
+    expect(server.emails).toHaveLength(1);
+    expect(server.emails[0]).toMatchObject({ to: ['jane.doe@example.com'] });
+    expect(server.emails[0]!.content).toContain('Subject: Load failed: Kenya');
+    expect(server.emails[0]!.content).toContain('an Admin Recipient for Load failed');
+    expect(info).toHaveBeenCalledWith('Notification Email sent', attributes);
+  });
+
+  it('leaves a temporary failure to a retry', async () => {
+    const { warn, error } = spies();
+    server.answers.RCPT = '450 4.2.0 <jane.doe@example.com>: Greylisted';
+
+    const result = await attempt();
+
+    expect(result.status).toBe('failed');
+    expect(warn).toHaveBeenCalledWith('Notification Email not sent, to be retried', {
+      ...attributes,
+      attempt: 1,
+      error: expect.stringContaining('450 4.2.0 <j•••@example.com>: Greylisted'),
+    });
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('stops at once when the mail server refuses for good', async () => {
+    const { warn, error } = spies();
+    server.answers.RCPT = '550 5.1.1 <jane.doe@example.com>: No such user';
+
+    const result = await attempt();
+
+    expect(result.status).toBe('deadletter');
+    expect(error).toHaveBeenCalledWith('Notification Email failed', {
+      ...attributes,
+      error: expect.stringContaining('550 5.1.1 <j•••@example.com>: No such user'),
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('logs a temporary failure as final on the last attempt', async () => {
+    const { error } = spies();
+    await server.close();
+
+    expect((await attempt(RETRY_LIMIT - 1)).status).toBe('failed');
+    expect(error).not.toHaveBeenCalled();
+    expect((await attempt(RETRY_LIMIT)).status).toBe('deadletter');
+    expect(error).toHaveBeenCalledWith('Notification Email failed', expect.objectContaining(attributes));
+  });
+
+  it('stops at once on a deployment that is not set up to send', async () => {
+    const { error } = spies();
+    delete process.env.APP_BASE_URL;
+
+    expect((await attempt()).status).toBe('deadletter');
+    expect(error).toHaveBeenCalledWith('Notification Email failed', {
+      ...attributes,
+      error: 'This deployment is not set up to send email',
+    });
+    expect(server.connections).toBe(0);
+  });
+
+  it.each(['450 4.2.0', '550 5.1.1'])('never writes the full address to the logs or the job on a %s', async code => {
+    const { info, warn, error } = spies();
+    server.answers.RCPT = `${code} <jane.doe@example.com> jane.doe@example.com refused`;
+
+    const result = await attempt();
+
+    const written = JSON.stringify([result, info.mock.calls, warn.mock.calls, error.mock.calls]);
+    expect(written).toContain(code);
+    expect(written).not.toContain('jane.doe');
+  });
+});
+
+describe('The notification-email queue', () => {
+  beforeAll(async () => {
+    const dataSource = await getDataSource();
+    await dataSource.query(`DROP SCHEMA IF EXISTS ${PG_BOSS_SCHEMA} CASCADE;`);
+    await initPgBoss();
+  });
+
+  afterAll(async () => {
+    await stopPgBoss();
+  });
+
+  const findJob = async (id: string) => {
+    const [job] = await getPgBoss().findJobs<NotificationEmailJob>(JobQueues.NOTIFICATION_EMAIL, { id });
+    return job;
+  };
+
+  const waitForState = async (id: string, state: string) => {
+    for (let i = 0; i < 100; i++) {
+      const job = await findJob(id);
+      if (job?.state === state) return job;
+      await sleep(200);
+    }
+    throw new Error(`Job never ${state}, but ${(await findJob(id))?.state}`);
+  };
+
+  const runRetryNow = (id: string) =>
+    getPgBoss().getDb().executeSql(`UPDATE ${PG_BOSS_SCHEMA}.job SET start_after = now() WHERE id = $1`, [id]);
+
+  it('sends an email queued in a transaction, once that commits', async () => {
+    let id = '';
+    await (
+      await getDataSource()
+    ).transaction(async manager => {
+      id = await enqueueNotificationEmail(manager, email);
+      // Not there yet for anyone outside the transaction, the workers included
+      expect(await findJob(id)).toBeUndefined();
+    });
+
+    await waitForState(id, 'completed');
+    expect(server.emails).toHaveLength(1);
+  });
+
+  it('leaves no job behind when the transaction rolls back', async () => {
+    let id = '';
+    await expect(
+      (await getDataSource()).transaction(async manager => {
+        id = await enqueueNotificationEmail(manager, email);
+        const [{ count }] = await manager.query(`SELECT count(*)::int AS count FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [id]);
+        expect(count).toBe(1);
+        throw new Error('the action failed');
+      }),
+    ).rejects.toThrow('the action failed');
+
+    expect(id).not.toBe('');
+    expect(await findJob(id)).toBeUndefined();
+  });
+
+  it('queues at once with a manager that has no transaction', async () => {
+    const id = await enqueueNotificationEmail(await getEntityManager(), email);
+
+    await waitForState(id, 'completed');
+  });
+
+  it('retries with a growing wait while the mail server is down, then sends once it is back', async () => {
+    const { port } = server;
+    await server.close();
+    const id = await enqueueNotificationEmail(await getEntityManager(), email);
+
+    const first = await waitForState(id, 'retry');
+    // One to two minutes, then two to four. Read with a margin: the clocks here and in Postgres may differ
+    const waitSeconds = (first.startAfter.getTime() - Date.now()) / 1000;
+    expect(waitSeconds).toBeGreaterThan(45);
+    expect(waitSeconds).toBeLessThan(135);
+    expect(first).toMatchObject({ retryCount: 0, retryLimit: 29, retryBackoff: true, retryDelayMax: 3600 });
+
+    server = await startSmtpServer({ CONNECT: '421 Busy' });
+    process.env.SMTP_PORT = String(server.port);
+    expect(server.port).not.toBe(port);
+    await runRetryNow(id);
+    for (let i = 0; i < 100 && (await findJob(id))?.retryCount !== 1; i++) await sleep(200);
+    const second = await waitForState(id, 'retry');
+    expect((second.startAfter.getTime() - Date.now()) / 1000).toBeGreaterThan(100);
+
+    delete server.answers.CONNECT;
+    await runRetryNow(id);
+    await waitForState(id, 'completed');
+    expect(server.emails).toHaveLength(1);
+  });
+
+  it('does not retry after a 5xx answer', async () => {
+    server.answers.RCPT = '550 5.1.1 No such user';
+    const id = await enqueueNotificationEmail(await getEntityManager(), email);
+
+    const job = await waitForState(id, 'failed');
+
+    expect(job.retryCount).toBe(0);
+    expect(server.connections).toBe(1);
+  });
+
+  it('leaves the other queues at the retries docs/adr/0079 allows', async () => {
+    const queues = await getPgBoss().getQueues(Object.values(JobQueues).filter(queue => queue !== JobQueues.NOTIFICATION_EMAIL));
+
+    expect(queues).toHaveLength(Object.values(JobQueues).length - 1);
+    for (const queue of queues) {
+      expect(queue).toMatchObject({ retryLimit: 2, retryDelay: 60, retryBackoff: false });
+    }
+  });
+});

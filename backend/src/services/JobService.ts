@@ -434,10 +434,11 @@ export default class JobService {
   };
 
   /**
-   * Queues not served by `/jobs` or `/jobs/{jobId}`: their jobs have their own endpoints, whose
-   * rules contradict these (docs/adr/0037, 0044).
+   * Queues not served by `/jobs` or `/jobs/{jobId}`. Data Requests and Soil Indexes have their own
+   * endpoints, whose rules contradict these (docs/adr/0037, 0044). A Notification Email's job holds
+   * its recipient's address and has no owner, so anyone with its id could read it.
    */
-  private static readonly QUEUES_NOT_SERVED: string[] = [JobQueues.DATA_REQUESTS, JobQueues.SOIL_INDEXES];
+  private static readonly QUEUES_NOT_SERVED: string[] = [JobQueues.DATA_REQUESTS, JobQueues.SOIL_INDEXES, JobQueues.NOTIFICATION_EMAIL];
 
   getJobs = async (requestData: RequestData): Promise<Job[]> => {
     const subject = subjectOf(requestData);

@@ -39,6 +39,7 @@
 | mime-types | MIT | 3.0.2 |
 | multer | MIT | 2.1.1 |
 | node-object-hash | MIT | 3.1.1 |
+| nodemailer | MIT-0 | 10.6.7 |
 | p-limit | MIT | 7.3.0 |
 | pdfkit | MIT | 0.18.0 |
 | pg | MIT | 8.20.0 |

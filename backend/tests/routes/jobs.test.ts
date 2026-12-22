@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { app } from '../../src/app';
 import { Token } from '../../src/interfaces/Token';
 import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../src/services/PgBoss';
-import { JobQueues, SoilIndexType, StatisticsType } from '../../src/types/enums';
+import { EmailEvent, JobQueues, SoilIndexType, StatisticsType } from '../../src/types/enums';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
 import { log } from '../../src/utils/logger';
 import { getRawTableName, signInternalRequestToken, sleep } from '../../src/utils/utils';
@@ -17,6 +17,7 @@ import * as BulkLoaderModule from '../../src/jobs/bulk-load/BulkLoader';
 import * as RasterLoaderModule from '../../src/jobs/raster-load/RasterLoader';
 import * as SoilExportJobModule from '../../src/jobs/soil-export/soilExportJob';
 import * as FileToDbJobModule from '../../src/jobs/file-to-db/FileToDbJob';
+import { enqueueNotificationEmail } from '../../src/jobs/notification-email/NotificationEmailJob';
 import { VectorFileMetadata } from '../../src/interfaces/File';
 import { addDataMapping, addDataset, addDatasetFileMapping, addFile, addUnpublishedDataset, linkMapping } from '../../src/utils/mock';
 import DatasetEntity from '../../src/entities/Dataset';
@@ -561,6 +562,23 @@ describe('Testing /jobs routes', () => {
         soil_index_type: SoilIndexType.CREA_INDEX,
       });
       expect(res.statusCode).toBe(400);
+    });
+
+    // Its job holds the recipient's address and has no owner, so anyone with its id could read it
+    it('neither accepts a notification-email job nor shows one, even to an admin', async () => {
+      const email = { event: EmailEvent.LOAD_FAILED, to: 'jane@example.com', subject: 'Load failed', body: '<p>It failed.</p>' };
+      const refused = await request(app)
+        .post('/jobs')
+        .set('Authorization', `Bearer ${await getDataAdminToken()}`)
+        .send({ type: JobQueues.NOTIFICATION_EMAIL, ...email });
+      expect(refused.statusCode).toBe(400);
+
+      const id = await enqueueNotificationEmail(await getEntityManager(), email);
+      for (const token of [undefined, await getDataAdminToken()]) {
+        const auth = token ? { Authorization: `Bearer ${token}` } : {};
+        expect((await request(app).get(`/jobs/${id}`).set(auth)).statusCode).toBe(404);
+        expect((await request(app).delete(`/jobs/${id}`).set(auth)).statusCode).toBe(404);
+      }
     });
   });
 

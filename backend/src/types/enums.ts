@@ -45,6 +45,18 @@ export enum JobQueues {
   VERSION_PUBLISH = 'version-publish',
   // Deletes the features and layers no Dataset references any more, left by a reset or discarded Version
   SWEEP_ORPHAN_ROWS = 'sweep-orphan-rows',
+  // Internal: sends one Notification Email to one address. Enqueued by enqueueNotificationEmail only
+  NOTIFICATION_EMAIL = 'notification-email',
+}
+
+/** What the platform can send a Notification Email about. Fixed here: a deployment or Plugin can't add one. */
+export enum EmailEvent {
+  LOAD_FINISHED = 'load-finished',
+  LOAD_FAILED = 'load-failed',
+  USER_REQUEST_ARRIVED = 'user-request-arrived',
+  ACCESS_REQUEST_DECIDED = 'access-request-decided',
+  USER_REQUEST_CLOSED = 'user-request-closed',
+  INVITE_SENT = 'invite-sent',
 }
 
 /**

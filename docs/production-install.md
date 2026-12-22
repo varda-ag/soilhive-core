@@ -237,6 +237,7 @@ For a test server with no public DNS name, use `tls internal` instead: Caddy iss
 
 - **Other backend options** (logging, upload size, export limits, and more): add them to the `backend` service's `environment:`, see [environment configuration](backend/environment-configuration.md) and [backend/.env-example](../backend/.env-example).
 - **Other frontend options** (map tiles token, analytics, feature flags): see [Frontend setup](frontend/setup.md).
+- **Email.** To send Notification Emails, set the `SMTP_*` options on the backend, and `APP_BASE_URL: https://${SOILHIVE_HOST}` as on the frontend, see [environment configuration](backend/environment-configuration.md#email). Keep `SMTP_PASSWORD` in `.env`.
 - **Storage.** Uploaded and exported files are kept in the `storage` volume. To use S3 instead, set `STORAGE_MODE: s3` and the `S3_STORAGE_*` options on the backend.
 - **Your own identity provider.** Remove the `keycloak` service and `caddy`'s dependency on it, and point the backend's `OIDC_*` values at your provider (for providers other than Keycloak, `OIDC_SCOPE: openid email`), see [Authentication](authentication.md). The client and roles it needs are described in [Keycloak setup](keycloak-setup.md).
 - **Map-based filters** are installed after the first start, see [Map based filters](map-based-filters.md).

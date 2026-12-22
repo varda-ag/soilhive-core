@@ -42,6 +42,19 @@ A plugin's frontend calls its own **Plugin Backend** straight from the browser. 
 
 Minting is limited, per process, to 30 tokens a minute per Subject and plugin, and 120 a minute per Subject across all plugins: any well-formed pluginId is accepted.
 
+## Email
+
+**Notification Emails**, the ones the platform sends by itself, go out over SMTP. A deployment can send them only with both `SMTP_HOST` and `APP_BASE_URL` set; without them, everything else works the same.
+
+- `SMTP_HOST`: the mail server.
+- `SMTP_PORT` (default `587`): its port. `465` uses TLS from the start. On any other port, the connection moves to TLS (STARTTLS) before the sign-in.
+- `SMTP_REQUIRE_TLS` (default `true`): refuse a mail server that offers no TLS, before the password or the email is sent. Such a server usually answers with a 5xx, so the emails fail at once and are not retried. Only the value `false` turns the check off: the connection then uses TLS if the server offers it, and otherwise sends everything unencrypted, password included. Use it for Mailpit, or a mail server inside your own network. It doesn't turn off the check of the server's certificate: for one signed by your own authority, point `NODE_EXTRA_CA_CERTS` at that authority's certificate.
+- `SMTP_USER`, `SMTP_PASSWORD` (optional): the sign-in for the mail server. Leave `SMTP_USER` unset for a server that needs none. Keep the password in a secret store.
+- `SMTP_FROM`: the From address of every email, such as `SoilHive <no-reply@soilhive.example>`. It must be one the mail server may send as (SPF/DKIM). Without an address here, every email fails.
+- `APP_BASE_URL`, `APP_BASE_PATH`: the origin and the path the app is served under. Give them the same values as on the frontend (`docs/adr/0084`): the backend builds the links in emails from them, and names the deployment by the host.
+
+Emails are sent by the [`notification-email`](async.md#notification-email) job.
+
 ## HTTP server
 
 - `REQUEST_TIMEOUT_MS` (default `43200000`, 12 hours): how long the server keeps a request open before terminating it (`server.requestTimeout`). Node's own default is 5 minutes, which a large or slow-network file upload can exceed well before the client finishes sending data, failing the request with a 408 rather than a storage or application error.

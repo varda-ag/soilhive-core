@@ -65,6 +65,14 @@ export const setupTestEnv = () => {
     PLUGIN_TOKEN_SECRET: undefined,
     CORE_PUBLIC_URL: undefined,
     PLUGIN_TOKEN_ADMIN_PLUGINS: undefined,
+    APP_BASE_URL: undefined,
+    APP_BASE_PATH: undefined,
+    SMTP_HOST: undefined,
+    SMTP_PORT: undefined,
+    SMTP_REQUIRE_TLS: undefined,
+    SMTP_USER: undefined,
+    SMTP_PASSWORD: undefined,
+    SMTP_FROM: undefined,
     EXPORT_BATCH_SIZE: 100,
   };
   for (const [key, value] of Object.entries(env)) {

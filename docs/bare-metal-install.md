@@ -202,6 +202,19 @@ SELF_SIGNING_SECRET=put-any-random-string-here
 ## (docs/keycloak-setup.md), or every sign-in is refused
 # OIDC_AUDIENCE=soilhive
 
+# ── Notification Emails ───────────────────────────────────────────────────────
+## None is sent while SMTP_HOST or APP_BASE_URL is unset.
+## See docs/backend/environment-configuration.md for full details.
+# SMTP_HOST=smtp.example.org
+# SMTP_PORT=587
+# SMTP_REQUIRE_TLS=true              # false for a mail server with no TLS: the password goes unencrypted
+# SMTP_USER=
+# SMTP_PASSWORD=
+# SMTP_FROM=SoilHive <no-reply@example.org>
+## Where the app is served: the same values as the frontend's APP_BASE_URL and APP_BASE_PATH
+APP_BASE_URL=http://localhost:3000
+# APP_BASE_PATH=/
+
 # ── Storage ───────────────────────────────────────────────────────────────────
 ## local filesystem (default for bare-metal)
 STORAGE_MODE=local

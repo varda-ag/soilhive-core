@@ -638,3 +638,25 @@ Deletes the `features` and `layers` no `dataset_layers` row references any more,
 2. Delete unreferenced `features`, then `layers`, 1 000 per statement, each in its own transaction, skipping rows another transaction has locked.
 
 A load that has just referenced a row in a batch makes that batch fail its foreign key check. The sweep then stops, and the next run retries. Licences aren't swept: they're managed on their own and named by `datasets.licenses`.
+
+---
+
+## `notification-email`
+
+Sends one Notification Email to one address. Queued by the platform only: `POST /jobs` refuses it, and `GET /jobs` and `GET /jobs/{jobId}` don't show it, since the job holds the recipient's address.
+
+Unlike the other jobs, it is queued in the transaction of the action it is about (`enqueueNotificationEmail`), so an email goes out only if the action commits, and always when it does. A failed email never undoes the action.
+
+**Sequence of operations**
+
+1. Stop for good if the deployment can't send email, which takes both `SMTP_HOST` and `APP_BASE_URL` (see [environment configuration](environment-configuration.md#email)).
+2. Put the email's body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
+3. Send it over SMTP.
+
+**On failure**
+- A temporary failure, such as a refused connection or a 4xx answer, is retried up to 29 times: after one to two minutes at first, then with longer waits, up to an hour. That is about a day in all. This is more than ADR 0079 allows the other queues, because the same email goes through once the mail server is back.
+- A 5xx answer is final, with no retry. That includes `535` (wrong sign-in), because trying for a day with a wrong password can get a deployment blocked by its mail server.
+
+Delivery is at least once: if the backend stops after the mail server took an email but before the job was marked done, the email goes out again.
+
+Logs are the only record. Each email sent, retried or given up on is logged with its Email Event, the job id and the masked address (`j•••@example.com`).
