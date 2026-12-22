@@ -158,9 +158,11 @@ export class GdalCLI {
    * count, warning `Progress turned off as fast feature count is not available` on stderr and
    * emitting no bar at all. CSV and XLSX sources fall in that group, so the callback never fires
    * for them; GeoJSON and GPKG sources do report.
+   *
+   * `env` is added to the app's own environment. A secret goes there: a failed command's arguments are logged.
    */
-  static async ogr2ogr(args: string[], onProgress?: GdalProgressCallback): Promise<void> {
-    await GdalCLI.run('ogr2ogr', onProgress ? ['-progress', ...args] : args, onProgress);
+  static async ogr2ogr(args: string[], onProgress?: GdalProgressCallback, env?: NodeJS.ProcessEnv): Promise<void> {
+    await GdalCLI.run('ogr2ogr', onProgress ? ['-progress', ...args] : args, onProgress, undefined, env);
   }
 
   static async warp(src: string, dst: string, args: string[], onProgress?: GdalProgressCallback): Promise<void> {
@@ -270,8 +272,14 @@ export class GdalCLI {
     });
   }
 
-  private static async run(cmd: string, args: string[], onProgress?: GdalProgressCallback, stdin?: string): Promise<string> {
-    const proc = spawn(cmd, args);
+  private static async run(
+    cmd: string,
+    args: string[],
+    onProgress?: GdalProgressCallback,
+    stdin?: string,
+    env?: NodeJS.ProcessEnv,
+  ): Promise<string> {
+    const proc = spawn(cmd, args, { env: { ...process.env, ...env } });
     if (stdin !== undefined) {
       proc.stdin.end(stdin);
     }
@@ -323,17 +331,11 @@ export class GdalCLI {
       throw new Error(`Failed to run ${cmd}: ${getErrorMessage(error)}`);
     }
     if (code !== 0) {
-      const output = GdalCLI.redactPassword(stderr.trim());
-      // The server logs keep the paths, never the database password
-      log.warn('GDAL command failed', { cmd, args: args.map(GdalCLI.redactPassword), code, stderr: output });
-      throw new Error(`${cmd} failed (exit ${code}): ${GdalCLI.redactPaths(output)}`);
+      // The unredacted output is kept in the server logs
+      log.warn('GDAL command failed', { cmd, args, code, stderr: stderr.trim() });
+      throw new Error(`${cmd} failed (exit ${code}): ${GdalCLI.redactPaths(stderr.trim())}`);
     }
     return stdout;
-  }
-
-  /** Hides the password of a `PG:` connection string. */
-  static redactPassword(text: string): string {
-    return text.replace(/password=\S+/g, 'password=***');
   }
 
   private static redactPaths(text: string): string {

@@ -1,7 +1,11 @@
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import FileService from '../../src/services/FileService';
 import { GdalCLI } from '../../src/utils/GdalCLI';
 import { ErrorResponse } from '../../src/utils/error';
+import { log } from '../../src/utils/logger';
 import { StatusCodes } from 'http-status-codes';
 import FileEntity from '../../src/entities/File';
 import { FileMetadata } from '../../src/interfaces/File';
@@ -191,5 +195,37 @@ describe('FileService.fileToDB — JobError surfacing', () => {
     await fileService.fileToDB({ entityManager: makeEntityManager(), entitlements: {} }, 'file-id');
 
     expect(depthSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('FileService.runOgr2ogr', () => {
+  const { POSTGRES_PASSWORD } = process.env;
+
+  afterEach(() => {
+    process.env.POSTGRES_PASSWORD = POSTGRES_PASSWORD;
+    jest.restoreAllMocks();
+  });
+
+  it('keeps a password with spaces out of the arguments, the log and the error of a failed load', async () => {
+    const words = ['made-up', 'two-part', 'secret-tail'];
+    process.env.POSTGRES_PASSWORD = words.join(' ');
+    const ogr2ogr = jest.spyOn(GdalCLI, 'ogr2ogr');
+    const logs = (['info', 'warn', 'error'] as const).map(level => jest.spyOn(log, level).mockImplementation(() => undefined));
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'spaced-password-'));
+    const source = path.join(folder, 'in.csv');
+    fs.writeFileSync(source, 'a,b\n1,2\n');
+
+    try {
+      // Runs the real ogr2ogr: the password reaches the test database whole, which refuses it
+      const error = await (FileService as any).runOgr2ogr(['-f', 'PostgreSQL'], source, 'FTD_GDAL_PARSE_ERROR').catch((e: unknown) => e);
+
+      const lines = logs.flatMap(spy => spy.mock.calls);
+      expect(lines.map(([message]) => message)).toEqual(['Starting ogr2ogr', 'GDAL command failed', 'ogr2ogr failed']);
+      const written = JSON.stringify([ogr2ogr.mock.calls[0]![0], lines, error.detail]);
+      expect(words.filter(word => written.includes(word))).toEqual([]);
+      expect(error).toMatchObject({ code: 'FTD_GDAL_PARSE_ERROR', detail: expect.stringContaining('password authentication failed') });
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

@@ -1348,10 +1348,12 @@ export default class FileService {
     const bundleFile = path.join(__dirname, '..', 'assets', 'global-bundle.pem');
     const sslOpts = `sslmode=verify-full sslrootcert=${bundleFile}`;
     const pgDataset =
-      `PG:host=${process.env.POSTGRES_HOST} port=${process.env.POSTGRES_PORT} user=${process.env.POSTGRES_USER} dbname=${process.env.POSTGRES_DB} password=${await getDBPassword()} ${process.env.POSTGRES_PASSWORD ? '' : sslOpts} schemas=${process.env.POSTGRES_SCHEMA}`.replace(
+      `PG:host=${process.env.POSTGRES_HOST} port=${process.env.POSTGRES_PORT} user=${process.env.POSTGRES_USER} dbname=${process.env.POSTGRES_DB} ${process.env.POSTGRES_PASSWORD ? '' : sslOpts} schemas=${process.env.POSTGRES_SCHEMA}`.replace(
         /\n/g,
         ' ',
       );
+    // Not in pgDataset: arguments are logged, and a password with a space would break the connection string
+    const env = { PGPASSWORD: await getDBPassword() };
 
     log.info('Starting ogr2ogr', {
       source,
@@ -1359,12 +1361,12 @@ export default class FileService {
     });
 
     try {
-      await GdalCLI.ogr2ogr([...ogr2ogrOpts, pgDataset, source]);
+      await GdalCLI.ogr2ogr([...ogr2ogrOpts, pgDataset, source], undefined, env);
     } catch (translateError) {
       const errMsg = getErrorMessage(translateError);
       log.error('ogr2ogr failed', {
         source,
-        target: GdalCLI.redactPassword(pgDataset),
+        target: pgDataset,
         opts: JSON.stringify(ogr2ogrOpts),
         error: errMsg,
       });
