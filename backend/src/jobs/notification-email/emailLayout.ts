@@ -18,7 +18,7 @@ export interface EmailBranding {
 export interface EmailContent {
   event: EmailEvent;
   subject: string;
-  /** HTML. Every value filled into it must already be escaped. */
+  /** HTML, with every value in it escaped (fillTemplate). */
   body: string;
 }
 

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { JobWithMetadata } from 'pg-boss';
 import { NotificationEmailJob } from '../../../src/interfaces/Job';
+import { EMAIL_TEMPLATES } from '../../../src/jobs/notification-email/emailTemplates';
 import { attemptNotificationEmail, enqueueNotificationEmail } from '../../../src/jobs/notification-email/NotificationEmailJob';
 import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
 import { EmailEvent, JobQueues } from '../../../src/types/enums';
@@ -12,8 +13,7 @@ import { SmtpServer, startSmtpServer, useSmtpServer } from '../../smtp-server';
 const email: NotificationEmailJob = {
   event: EmailEvent.LOAD_FAILED,
   to: 'jane.doe@example.com',
-  subject: 'Load failed: Kenya',
-  body: '<p>The load failed.</p>',
+  values: { dataset_name: 'Kenya', dataset_link: 'https://staging.example.org/admin/datasets/kenya', reason: 'The file has <no> rows' },
 };
 
 let server: SmtpServer;
@@ -40,7 +40,7 @@ describe('attemptNotificationEmail', () => {
     error: jest.spyOn(log, 'error').mockImplementation(() => {}),
   });
 
-  it('sends the email in the Email Layout, and logs it', async () => {
+  it("sends the event's Email Template, filled in, in the Email Layout, and logs it", async () => {
     const { info } = spies();
 
     expect(await attempt()).toEqual({ id: 'job-1', status: 'completed' });
@@ -48,6 +48,8 @@ describe('attemptNotificationEmail', () => {
     expect(server.emails).toHaveLength(1);
     expect(server.emails[0]).toMatchObject({ to: ['jane.doe@example.com'] });
     expect(server.emails[0]!.content).toContain('Subject: Load failed: Kenya');
+    // Sent in lines of at most 76 characters, each cut marked by a =
+    expect(server.emails[0]!.content.replaceAll('=\r\n', '')).toContain('The file has &lt;no&gt; rows');
     expect(server.emails[0]!.content).toContain('an Admin Recipient for Load failed');
     expect(info).toHaveBeenCalledWith('Notification Email sent', attributes);
   });
@@ -202,6 +204,20 @@ describe('The notification-email queue', () => {
     await runRetryNow(id);
     await waitForState(id, 'completed');
     expect(server.emails).toHaveLength(1);
+  });
+
+  it('sends a waiting email with the Email Template of today, not the one it was queued with', async () => {
+    server.answers.CONNECT = '421 Busy';
+    const id = await enqueueNotificationEmail(await getEntityManager(), email);
+    expect((await waitForState(id, 'retry')).data).toEqual(email);
+
+    jest.replaceProperty(EMAIL_TEMPLATES, EmailEvent.LOAD_FAILED, { subject: 'Corrected: {{dataset_name}}', body: '<p>{{reason}}</p>' });
+    delete server.answers.CONNECT;
+    await runRetryNow(id);
+    await waitForState(id, 'completed');
+
+    expect(server.emails).toHaveLength(1);
+    expect(server.emails[0]!.content).toContain('Subject: Corrected: Kenya');
   });
 
   it('does not retry after a 5xx answer', async () => {

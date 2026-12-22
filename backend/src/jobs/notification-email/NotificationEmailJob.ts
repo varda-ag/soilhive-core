@@ -9,6 +9,7 @@ import { getErrorMessage } from '../../utils/error';
 import { log } from '../../utils/logger';
 import { maskEmail, maskEmailsIn } from '../../utils/mask-email';
 import { getEmailBranding, renderEmail } from './emailLayout';
+import { EMAIL_TEMPLATES, fillTemplate } from './emailTemplates';
 
 /**
  * Queues a Notification Email in `entityManager`'s transaction, so it goes out only if the action it is about
@@ -33,8 +34,8 @@ export const enqueueNotificationEmail = async (entityManager: EntityManager, ema
  * recorded it, the next Attempt sends it again.
  */
 export const attemptNotificationEmail = async (job: JobWithMetadata<NotificationEmailJob>): Promise<JobResult> => {
-  const { to, ...content } = job.data;
-  const attributes = { event: content.event, job_id: job.id, to: maskEmail(to) };
+  const { event, to, values } = job.data;
+  const attributes = { event, job_id: job.id, to: maskEmail(to) };
   const fail = (error: string, isFinal: boolean): JobResult => {
     if (isFinal) {
       log.error('Notification Email failed', { ...attributes, error });
@@ -48,9 +49,10 @@ export const attemptNotificationEmail = async (job: JobWithMetadata<Notification
     return fail('This deployment is not set up to send email', true);
   }
   try {
-    // Rendered now rather than when queued, so the email shows the logo and colours of today
+    // Written now rather than when queued, so the email has the Email Template, logo and colours of today
+    const content = fillTemplate(EMAIL_TEMPLATES[event], values);
     const branding = await getEmailBranding(await getEntityManager());
-    await sendEmail({ to, subject: content.subject, ...renderEmail(content, branding) });
+    await sendEmail({ to, subject: content.subject, ...renderEmail({ event, ...content }, branding) });
   } catch (error) {
     return fail(maskEmailsIn(getErrorMessage(error), to), isPermanentRejection(error) || job.retryCount >= job.retryLimit);
   }

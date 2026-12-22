@@ -643,15 +643,16 @@ A load that has just referenced a row in a batch makes that batch fail its forei
 
 ## `notification-email`
 
-Sends one Notification Email to one address. Queued by the platform only: `POST /jobs` refuses it, and `GET /jobs` and `GET /jobs/{jobId}` don't show it, since the job holds the recipient's address.
+Sends one Notification Email to one address. The job holds the Email Event and the values for its placeholders, not the finished text, so an email that waits a day still goes out with the Email Template of that moment. Queued by the platform only: `POST /jobs` refuses it, and `GET /jobs` and `GET /jobs/{jobId}` don't show it, since the job holds the recipient's address.
 
 Unlike the other jobs, it is queued in the transaction of the action it is about (`enqueueNotificationEmail`), so an email goes out only if the action commits, and always when it does. A failed email never undoes the action.
 
 **Sequence of operations**
 
 1. Stop for good if the deployment can't send email, which takes both `SMTP_HOST` and `APP_BASE_URL` (see [environment configuration](environment-configuration.md#email)).
-2. Put the email's body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
-3. Send it over SMTP.
+2. Fill in the event's Email Template (`emailTemplates.ts`) with the job's values. They are plain text, and are escaped in the body.
+3. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
+4. Send it over SMTP.
 
 **On failure**
 - A temporary failure, such as a refused connection or a 4xx answer, is retried up to 29 times: after one to two minutes at first, then with longer waits, up to an hour. That is about a day in all. This is more than ADR 0079 allows the other queues, because the same email goes through once the mail server is back.

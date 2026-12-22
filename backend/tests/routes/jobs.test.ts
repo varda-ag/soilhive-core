@@ -19,6 +19,7 @@ import * as SoilExportJobModule from '../../src/jobs/soil-export/soilExportJob';
 import * as FileToDbJobModule from '../../src/jobs/file-to-db/FileToDbJob';
 import { enqueueNotificationEmail } from '../../src/jobs/notification-email/NotificationEmailJob';
 import { VectorFileMetadata } from '../../src/interfaces/File';
+import { NotificationEmailJob } from '../../src/interfaces/Job';
 import { addDataMapping, addDataset, addDatasetFileMapping, addFile, addUnpublishedDataset, linkMapping } from '../../src/utils/mock';
 import DatasetEntity from '../../src/entities/Dataset';
 import DatasetFileMappingEntity from '../../src/entities/DatasetFileMapping';
@@ -566,7 +567,11 @@ describe('Testing /jobs routes', () => {
 
     // Its job holds the recipient's address and has no owner, so anyone with its id could read it
     it('neither accepts a notification-email job nor shows one, even to an admin', async () => {
-      const email = { event: EmailEvent.LOAD_FAILED, to: 'jane@example.com', subject: 'Load failed', body: '<p>It failed.</p>' };
+      const email: NotificationEmailJob = {
+        event: EmailEvent.INVITE_SENT,
+        to: 'jane@example.com',
+        values: { invite_link: 'https://soilhive.example/invites/abc', expires_on: '31 January 2027' },
+      };
       const refused = await request(app)
         .post('/jobs')
         .set('Authorization', `Bearer ${await getDataAdminToken()}`)

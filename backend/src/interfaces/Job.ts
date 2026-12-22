@@ -8,6 +8,7 @@ import type {
   CorrelationMeasure,
   EmailEvent,
 } from '../types/enums';
+import type { EmailValues } from '../jobs/notification-email/emailTemplates';
 import type { AggregationUnit } from '../jobs/runs/types';
 import type { SamplingRange } from '../jobs/soil-indexes/samplingRange';
 import type { IngestionStatus } from '../types/data';
@@ -242,11 +243,8 @@ export interface SoilIndexTilesJob {
   run: string;
 }
 
-/** Enqueued by the platform when an Email Event happens, never by a caller. One job per address. */
-export interface NotificationEmailJob {
-  event: EmailEvent;
-  to: string;
-  subject: string;
-  /** HTML shown inside the Email Layout. Every value filled into it must already be escaped. */
-  body: string;
-}
+/**
+ * Enqueued by the platform when an Email Event happens, never by a caller. One job per address. It holds what happened,
+ * not the finished text: the event's Email Template is filled in when the email is sent.
+ */
+export type NotificationEmailJob = { [Event in EmailEvent]: { event: Event; to: string; values: EmailValues[Event] } }[EmailEvent];
