@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { GdalCLI, type Envelope } from '../../src/utils/GdalCLI';
+import { log } from '../../src/utils/logger';
 import { writableAsset } from '../assets';
 
 const GEOJSON_OGRINFO = JSON.stringify({
@@ -553,5 +554,29 @@ describe('GdalCLI.redactPaths', () => {
 
   it('leaves a bare file name alone', () => {
     expect(redactPaths("ERROR 4: `invalid.geojson' not recognized")).toBe("ERROR 4: `invalid.geojson' not recognized");
+  });
+});
+
+describe('GdalCLI.run failure', () => {
+  const PASSWORDS = {
+    'a lasting password': 'made-up-secret',
+    'an IAM token': 'db.example:5432/?Action=connect&X-Amz-Signature=made-up-secret',
+  };
+
+  it.each(Object.entries(PASSWORDS))('keeps %s out of the log and the error', async (_, password) => {
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const pgDataset = `PG:host=db.example password=${password} schemas=soilhive`;
+
+    // A command that names its connection string as it fails
+    const run = (GdalCLI as any).run('sh', ['-c', 'echo "cannot open $1 for /srv/data/in.csv" >&2; exit 1', 'sh', pgDataset]);
+
+    await expect(run).rejects.toThrow('sh failed (exit 1): cannot open PG:host=db.example password=*** schemas=soilhive for in.csv');
+    expect(warn).toHaveBeenCalledWith('GDAL command failed', {
+      cmd: 'sh',
+      args: ['-c', expect.any(String), 'sh', 'PG:host=db.example password=*** schemas=soilhive'],
+      code: 1,
+      stderr: 'cannot open PG:host=db.example password=*** schemas=soilhive for /srv/data/in.csv',
+    });
+    warn.mockRestore();
   });
 });

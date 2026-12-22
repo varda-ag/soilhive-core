@@ -1364,7 +1364,7 @@ export default class FileService {
       const errMsg = getErrorMessage(translateError);
       log.error('ogr2ogr failed', {
         source,
-        target: pgDataset.replace(/password=\S+/, 'password=***'),
+        target: GdalCLI.redactPassword(pgDataset),
         opts: JSON.stringify(ogr2ogrOpts),
         error: errMsg,
       });

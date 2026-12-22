@@ -323,11 +323,17 @@ export class GdalCLI {
       throw new Error(`Failed to run ${cmd}: ${getErrorMessage(error)}`);
     }
     if (code !== 0) {
-      // The unredacted output is kept in the server logs
-      log.warn('GDAL command failed', { cmd, args, code, stderr: stderr.trim() });
-      throw new Error(`${cmd} failed (exit ${code}): ${GdalCLI.redactPaths(stderr.trim())}`);
+      const output = GdalCLI.redactPassword(stderr.trim());
+      // The server logs keep the paths, never the database password
+      log.warn('GDAL command failed', { cmd, args: args.map(GdalCLI.redactPassword), code, stderr: output });
+      throw new Error(`${cmd} failed (exit ${code}): ${GdalCLI.redactPaths(output)}`);
     }
     return stdout;
+  }
+
+  /** Hides the password of a `PG:` connection string. */
+  static redactPassword(text: string): string {
+    return text.replace(/password=\S+/g, 'password=***');
   }
 
   private static redactPaths(text: string): string {
