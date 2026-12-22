@@ -1693,6 +1693,7 @@
   },
   "smtpServer": {},
   "eventsEnabled": false,
+  "eventsExpiration": 2592000,
   "eventsListeners": [
     "jboss-logging"
   ],

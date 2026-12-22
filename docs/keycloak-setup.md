@@ -90,5 +90,15 @@ Optional, and left off on SoilHive's own deployments for now: to have tokens iss
 ## 12. Test Authentication
 Open the admin page while logged out and click **Log in**. You should be redirected to Keycloak, and back to the admin page after logging in.
 
+## 13. Set an Expiry for Login Events
+Keycloak can save an event for every login, logout and failed login. Each one holds personal data: the user's ID, IP address and often the email they typed. Without an expiry Keycloak keeps them forever, even after the user is deleted.
+
+Keycloak doesn't save login events unless you turn it on. If you do, set an expiry too:
+1. In the menu select "Realm settings", then the "Events" tab and "User events settings"
+2. Turn on **Save events**: the **Expiration** field appears
+3. Set **Expiration**, for example to 30 days, and save
+
+The realm of the [stack from a clone](docker-compose-from-a-clone.md) doesn't save login events, and has a 30-day expiry in case you turn them on. A realm is only imported on first boot, so set the expiry by hand on one you already have.
+
 ## Important: HTTP/HTTPS Considerations
 Keycloak and the application must use the same protocol, or redirects fail: both HTTP (as in the [stack from a clone](docker-compose-from-a-clone.md)), or both HTTPS (as in the [production install](production-install.md), which serves both from one hostname).

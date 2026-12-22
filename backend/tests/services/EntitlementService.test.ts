@@ -768,21 +768,34 @@ describe('EntitlementService', () => {
       });
 
       it.each([
-        ['a flat object instead of an array', { 'dataset-1': [Capability.DOWNLOAD] }],
-        ['an array with a non-object entry', ['dataset-1']],
-        ['an array with an entry whose value is not an array', [{ 'dataset-1': Capability.DOWNLOAD }]],
-        ['a plain string', 'download'],
-        ['null', null],
-      ])('discards the reply and logs an error for %s', async (_description, malformedReply) => {
+        ['a flat object instead of an array', { 'jane@example.com': [Capability.DOWNLOAD] }, 'object'],
+        ['an array with a non-object entry', ['jane@example.com'], 'array whose entry 0 is not a map of capability lists'],
+        [
+          'an array with an entry whose value is not an array',
+          [{ 'dataset-1': [Capability.DOWNLOAD] }, { user: 'jane@example.com' }],
+          'array whose entry 1 is not a map of capability lists',
+        ],
+        ['a plain string', 'jane@example.com', 'string'],
+        ['null', null, 'null'],
+      ])('discards the reply and logs its shape, not its content, for %s', async (_description, malformedReply, shape) => {
         fetchSpy.mockResolvedValue({ ok: true, json: async () => malformedReply } as Response);
 
         const entitlements = await service.callEntitlementsEndpoint(requestData);
 
         expect(entitlements).toEqual({ datasets: {}, configs: {} });
-        expect(errorSpy).toHaveBeenCalledWith(
-          'External entitlements endpoint replied in an unexpected shape, discarding its response',
-          expect.any(Object),
-        );
+        expect(errorSpy).toHaveBeenCalledWith('External entitlements endpoint replied in an unexpected shape, discarding its response', {
+          shape,
+        });
+      });
+
+      it('logs the status of an error reply, not its text', async () => {
+        fetchSpy.mockResolvedValue(new Response('No entitlements for jane@example.com', { status: 404 }));
+
+        await service.callEntitlementsEndpoint(requestData);
+
+        expect(errorSpy).toHaveBeenCalledWith('Failed to fetch entitlements from external endpoint, degrading to local entitlements only', {
+          error: 'status 404',
+        });
       });
 
       it('does not cache the discarded reply', async () => {

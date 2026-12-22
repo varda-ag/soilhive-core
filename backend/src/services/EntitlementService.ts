@@ -96,6 +96,14 @@ const isEntitlementsEntry = (entry: unknown): entry is CapabilityGrants =>
   !Array.isArray(entry) &&
   Object.values(entry as Record<string, unknown>).every(value => Array.isArray(value));
 
+/** What an unexpected reply is, with none of its content: it is about one person, and may name them. */
+const replyShape = (body: unknown): string => {
+  if (Array.isArray(body)) {
+    return `array whose entry ${body.findIndex(entry => !isEntitlementsEntry(entry))} is not a map of capability lists`;
+  }
+  return body === null ? 'null' : typeof body;
+};
+
 /**
  * External entitlement providers are expected to reply with an array of `{slug: capabilities}`
  * entries — one per grant — not a single flat object, for example:
@@ -109,13 +117,13 @@ const isEntitlementsEntry = (entry: unknown): entry is CapabilityGrants =>
  *
  * Adapts that agreed shape into the flat, scoped map used everywhere else (in the example above:
  * `{ "dataset-1": ["preview", "download"], "dataset-2": ["preview"] }`). Anything that doesn't
- * match it is untrusted: log it and discard the whole reply, the same "degrade to local-only"
+ * match it is untrusted: log its shape and discard the whole reply, the same "degrade to local-only"
  * behavior already used for a failed fetch, rather than guessing at a shape nobody has agreed to.
  * Returns `undefined` for a discarded reply, so it is not cached as if it were a valid empty one.
  */
 const parseExternalEntitlements = (body: unknown): CapabilityGrants | undefined => {
   if (!Array.isArray(body) || !body.every(isEntitlementsEntry)) {
-    log.error('External entitlements endpoint replied in an unexpected shape, discarding its response', { body: JSON.stringify(body) });
+    log.error('External entitlements endpoint replied in an unexpected shape, discarding its response', { shape: replyShape(body) });
     return undefined;
   }
   return Object.assign(grantsMap(), ...body);
@@ -423,8 +431,9 @@ export default class EntitlementService {
         },
       });
       if (!response.ok) {
-        const message = await response.text();
-        throw new Error(`status ${response.status}: ${message}`);
+        // Logged below, so without the reply's text, which may name the caller. Cancelled to free the connection
+        await response.body?.cancel();
+        throw new Error(`status ${response.status}`);
       }
       // The external contract stays a flat map, unaffected by this app's own scoping — wrap it
       // under "datasets", the only scope it's ever spoken for (see ADR-0032).

@@ -33,8 +33,8 @@ export default class SignInEmailService {
     );
     const claim = emailClaim(token);
     if (claim && claim !== email) {
-      // If the identity provider drops the claim, this person's Subject changes. Keep emails out of the log.
-      log.warn('The access token email differs from the Sign-in email', { sub, sign_in_email: email ? 'different' : 'none' });
+      // If the identity provider drops the claim, this person's Subject changes
+      log.warn('The access token email differs from the Sign-in email', { sign_in_email: email ? 'different' : 'none' });
     }
     token.signInEmail = email;
     return this.getMe(requestData);

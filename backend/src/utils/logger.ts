@@ -71,6 +71,7 @@ const logger = logs.getLogger('soilhive-core-backend');
 const emit = (severityNumber: SeverityNumber, severityText: string, message: string, attributes?: LogAttributes) =>
   logger.emit({ severityNumber, severityText, body: message, attributes: attributes ?? {} });
 
+// Never log an email or a `sub`: a log line outlives the account it names. Ids such as a job's are enough
 export const log = {
   debug: (message: string, attributes?: LogAttributes) => emit(SeverityNumber.DEBUG, 'DEBUG', message, attributes),
   info: (message: string, attributes?: LogAttributes) => emit(SeverityNumber.INFO, 'INFO', message, attributes),

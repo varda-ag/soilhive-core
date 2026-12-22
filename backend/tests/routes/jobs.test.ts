@@ -6,6 +6,7 @@ import { Token } from '../../src/interfaces/Token';
 import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../src/services/PgBoss';
 import { JobQueues, SoilIndexType, StatisticsType } from '../../src/types/enums';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
+import { log } from '../../src/utils/logger';
 import { getRawTableName, signInternalRequestToken, sleep } from '../../src/utils/utils';
 import { THEME_CONFIG_ID } from '../../src/constants/constants';
 import { JsonStorage } from '../../src/entities/JsonStorage';
@@ -923,5 +924,40 @@ describe('Testing /jobs routes', () => {
         exportSpy.mockRestore();
       }
     });
+  });
+
+  it('logs the id of a job created, joined, listed and cancelled, and never whose it is', async () => {
+    const [sub, email] = ['job-log-sub', 'job-log@example.com'];
+    const auth = { Authorization: `Bearer ${getUserToken(sub, email)}` };
+    // Held, so a worker can't finish the first job before the second request joins it
+    let release: () => void = () => {};
+    const held = new Promise<void>(resolve => (release = resolve));
+    const exportSpy = jest.spyOn(SoilExportJobModule, 'processExportJob').mockImplementation(() => held);
+    const dataset = await addDataset('job-log-ds', [0, 0, 1, 1]);
+    const body = { type: JobQueues.EXPORT, filter_id: uuidv4(), formats: ['csv'], dataset_ids: [dataset.slug] };
+    const spies = (['debug', 'info', 'warn', 'error'] as const).map(level => jest.spyOn(log, level).mockImplementation(() => undefined));
+    try {
+      const { id } = (await request(app).post('/jobs').set(auth).send(body)).body;
+      expect((await request(app).post('/jobs').set(auth).send(body)).body.id).toBe(id);
+      expect((await request(app).get('/jobs').set(auth)).body).toHaveLength(1);
+      expect((await request(app).delete(`/jobs/${id}`).set(auth)).statusCode).toBeLessThan(300);
+
+      const lines = spies.flatMap(spy => spy.mock.calls);
+      expect(lines).toEqual(
+        expect.arrayContaining([
+          ['Job created', { queue: JobQueues.EXPORT, job_id: id }],
+          ['Job joined', { queue: JobQueues.EXPORT, job_id: id }],
+          ['Jobs listed', { count: 1 }],
+          ['Job cancelled', { job_id: id }],
+        ]),
+      );
+      const written = JSON.stringify(lines);
+      expect(written).not.toContain(sub);
+      expect(written).not.toContain(email);
+    } finally {
+      release();
+      spies.forEach(spy => spy.mockRestore());
+      exportSpy.mockRestore();
+    }
   });
 });
