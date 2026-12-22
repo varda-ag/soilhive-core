@@ -111,6 +111,9 @@ export function useDeleteSavedSearch() {
 
   return useMutation({
     mutationFn: (id: string) => api.remove(id),
+    // Off the list at once: if reading it again fails, the list already read is what stays on the page
+    onSuccess: (_, id) =>
+      queryClient.setQueryData<SavedSearchDTO[]>(SAVED_SEARCHES_QUERY_KEY, searches => searches?.filter(search => search.id !== id)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_QUERY_KEY }),
   });
 }
@@ -123,6 +126,11 @@ export function useSavedSearchFilterPanelToggle() {
   return useMutation({
     mutationFn: ({ id, showInFilterPanel }: { id: string; showInFilterPanel: boolean }) =>
       api.update(id, { show_in_filter_panel: showInFilterPanel }),
+    // In the list at once, as for a deletion
+    onSuccess: updated =>
+      queryClient.setQueryData<SavedSearchDTO[]>(SAVED_SEARCHES_QUERY_KEY, searches =>
+        searches?.map(search => (search.id === updated.id ? updated : search)),
+      ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_QUERY_KEY }),
   });
 }

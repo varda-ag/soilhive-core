@@ -5,22 +5,25 @@ import { useApiQuery } from './useApiQuery';
 import { useRaster } from './useRaster';
 import { useSoilProperties } from './useSoilProperties';
 
-/** The names a Filter description needs; undefined until they have loaded. */
+/** The names a Filter description needs; undefined until they have loaded, or failed to. */
 export function useFilterNames(): FilterNames | undefined {
-  const { data: soilProperties, isLoading: areSoilPropertiesLoading } = useSoilProperties();
-  const { allCategories: rasterCategories, isLoading: areRasterCategoriesLoading } = useRaster();
-  const { data: licenses, isLoading: areLicensesLoading } = useApiQuery<License[]>({
+  const { data: soilProperties, isPending: areSoilPropertiesPending } = useSoilProperties();
+  const { allCategories: rasterCategories, isError: isRasterError } = useRaster();
+  const { data: licenses, isPending: areLicensesPending } = useApiQuery<License[]>({
     endpoint: '/licenses',
     method: 'GET',
     queryKey: ['licenses'],
     enabled: true,
   });
 
+  // Pending, not loading: a read waiting for the connection is not "loading", and has no names yet
+  const areRasterCategoriesPending = !rasterCategories && !isRasterError;
+
   return useMemo(() => {
-    if (areSoilPropertiesLoading || areRasterCategoriesLoading || areLicensesLoading) return undefined;
+    if (areSoilPropertiesPending || areRasterCategoriesPending || areLicensesPending) return undefined;
     // A list that failed to load leaves its picks out, and licenses named by id
     return { soilProperties: soilProperties ?? [], rasterCategories: rasterCategories ?? [], licenses: licenses ?? [] };
-  }, [soilProperties, rasterCategories, licenses, areSoilPropertiesLoading, areRasterCategoriesLoading, areLicensesLoading]);
+  }, [soilProperties, rasterCategories, licenses, areSoilPropertiesPending, areRasterCategoriesPending, areLicensesPending]);
 }
 
 /** The Filter description of `criteria`; undefined until they and the names it needs have loaded. */

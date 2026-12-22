@@ -41,8 +41,8 @@ const savedSearch = (
 });
 
 // As React Query gives it, newest first
-const mockList = (data: SavedSearchDTO[] | undefined, { isLoading = false, isError = false } = {}) =>
-  (useSavedSearches as jest.Mock).mockReturnValue({ data, isLoading, isError });
+const mockList = (data: SavedSearchDTO[] | undefined, { isPending = false, isLoadingError = false } = {}) =>
+  (useSavedSearches as jest.Mock).mockReturnValue({ data, isPending, isLoadingError });
 
 describe('useMySavedSearchRows', () => {
   beforeEach(() => {
@@ -98,7 +98,7 @@ describe('useMySavedSearchRows', () => {
   });
 
   it('says the read failed without waiting for the names', () => {
-    mockList(undefined, { isError: true });
+    mockList(undefined, { isLoadingError: true });
     (useFilterNames as jest.Mock).mockReturnValue(undefined);
 
     expect(renderHook(() => useMySavedSearchRows()).result.current).toEqual({ rows: [], isLoading: false, isError: true });

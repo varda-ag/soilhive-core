@@ -36,10 +36,11 @@ const rowOf = (savedSearch: SavedSearchDTO, t: (key: string) => string, names: F
 });
 
 // The signed-in user's own Saved Searches, newest first, each described as the map describes it.
-// Loading until the names of the filters have loaded too.
+// Loading until the names of the filters have loaded too, and while offline with nothing read yet.
+// An error only without a list to show: one already read stays when reading it again fails.
 export function useMySavedSearchRows() {
   const { t } = useTranslation('common');
-  const { data: savedSearches, isLoading, isError } = useSavedSearches();
+  const { data: savedSearches, isPending, isLoadingError } = useSavedSearches();
   const names = useFilterNames();
 
   const rows = useMemo(
@@ -47,5 +48,5 @@ export function useMySavedSearchRows() {
     [savedSearches, names, t],
   );
 
-  return { rows, isLoading: isLoading || (!isError && !names), isError };
+  return { rows, isLoading: isPending || (!isLoadingError && !names), isError: isLoadingError };
 }
