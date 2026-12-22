@@ -105,7 +105,7 @@ describe('attemptNotificationEmail', () => {
 
   it.each(['450 4.2.0', '550 5.1.1'])('never writes the full address to the logs or the job on a %s', async code => {
     const { info, warn, error } = spies();
-    server.answers.RCPT = `${code} <jane.doe@example.com> jane.doe@example.com refused`;
+    server.answers.RCPT = `${code} <jane.doe@example.com> jane.doe@example.com refused, no user jane.doe here`;
 
     const result = await attempt();
 

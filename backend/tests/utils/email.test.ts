@@ -1,3 +1,4 @@
+import net from 'net';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { canSendEmail, isPermanentRejection, sendEmail, warnIfEmailSetupIncomplete } from '../../src/utils/email';
 import { log } from '../../src/utils/logger';
@@ -153,6 +154,17 @@ describe('sendEmail', () => {
     server.answers.AUTH = answer;
 
     expect(isPermanentRejection(await sendError())).toBe(expected);
+  });
+
+  it('gives the server the 10 minutes SMTP allows to confirm an email', async () => {
+    const setTimeout = jest.spyOn(net.Socket.prototype, 'setTimeout');
+
+    await sendEmail(message);
+
+    // The connection has a shorter wait of its own, set first
+    const waits = setTimeout.mock.calls.map(([ms]) => ms).filter(ms => ms > 0);
+    setTimeout.mockRestore();
+    expect(waits.at(-1)).toBeGreaterThanOrEqual(10 * 60_000);
   });
 
   it('takes a server that is down as temporary', async () => {

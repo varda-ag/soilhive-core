@@ -18,9 +18,11 @@ export interface EmailAttachment {
   cid: string;
 }
 
-// Shorter than nodemailer's own (up to 10 minutes): a mail server that stops answering would hold a worker for that long
+// Shorter than nodemailer's own 2 minutes: a mail server that can't be reached would hold a worker for that long
 const CONNECTION_TIMEOUT_MS = 30_000;
-const SOCKET_TIMEOUT_MS = 60_000;
+// How long SMTP gives a server to confirm an email it has been sent (RFC 5321, section 4.5.3.2.6). With less, a slow
+// server has already taken the email when we give up, and each retry sends the same one again
+const SOCKET_TIMEOUT_MS = 10 * 60_000;
 
 /** Whether this deployment can send email. It needs APP_BASE_URL too: every email links to the app. */
 export const canSendEmail = (): boolean => Boolean(process.env.SMTP_HOST && getAppAddress());

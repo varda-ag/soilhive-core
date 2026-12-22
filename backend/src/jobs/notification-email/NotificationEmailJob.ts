@@ -52,7 +52,7 @@ export const attemptNotificationEmail = async (job: JobWithMetadata<Notification
     const branding = await getEmailBranding(await getEntityManager());
     await sendEmail({ to, subject: content.subject, ...renderEmail(content, branding) });
   } catch (error) {
-    return fail(maskEmailsIn(getErrorMessage(error)), isPermanentRejection(error) || job.retryCount >= job.retryLimit);
+    return fail(maskEmailsIn(getErrorMessage(error), to), isPermanentRejection(error) || job.retryCount >= job.retryLimit);
   }
   log.info('Notification Email sent', attributes);
   return { id: job.id, status: 'completed' };
