@@ -440,8 +440,10 @@ export default class EntitlementService {
       const datasets = parseExternalEntitlements(await response.json());
       return datasets && { datasets, configs: {} };
     } catch (error) {
+      // A JSON parse error quotes the reply's text. Checked by name: `instanceof` fails across Jest's realms
+      const isParseError = (error as Error | undefined)?.name === 'SyntaxError';
       log.error('Failed to fetch entitlements from external endpoint, degrading to local entitlements only', {
-        error: getErrorMessage(error),
+        error: isParseError ? 'reply is not valid JSON' : getErrorMessage(error),
       });
       return undefined;
     }

@@ -798,6 +798,17 @@ describe('EntitlementService', () => {
         });
       });
 
+      it('logs that a reply is not JSON, not its text', async () => {
+        fetchSpy.mockResolvedValue(new Response('jane@example.com', { status: 200 }));
+
+        const entitlements = await service.callEntitlementsEndpoint(requestData);
+
+        expect(entitlements).toEqual({ datasets: {}, configs: {} });
+        expect(errorSpy).toHaveBeenCalledWith('Failed to fetch entitlements from external endpoint, degrading to local entitlements only', {
+          error: 'reply is not valid JSON',
+        });
+      });
+
       it('does not cache the discarded reply', async () => {
         fetchSpy.mockResolvedValue(ok(downloadGrants));
 
