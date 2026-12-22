@@ -60,7 +60,7 @@
     "mime-types": "^3.0.2",
     "multer": "^2.0.2",
     "node-object-hash": "^3.1.1",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^10.6.11",
     "p-limit": "^7.3.0",
     "pdfkit": "^0.18.0",
     "pg": "^8.16.3",

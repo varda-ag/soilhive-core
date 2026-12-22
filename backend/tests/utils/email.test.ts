@@ -118,6 +118,13 @@ describe('sendEmail', () => {
     expect(server.emails.flatMap(({ to }) => to)).not.toContain('joe@example.com');
   });
 
+  // nodemailer before 10.6.8 wrote such a domain as another one, xn--acom-0w1b, that anyone could register
+  it('never turns a domain that is not valid into another one', async () => {
+    await sendEmail({ ...message, to: 'jane@a⒈com' }).catch(() => {});
+
+    expect(server.emails.flatMap(({ to }) => to).join()).not.toContain('xn--');
+  });
+
   it.each([
     ['SMTP_HOST', ''],
     ['SMTP_FROM', ''],

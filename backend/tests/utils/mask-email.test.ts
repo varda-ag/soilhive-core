@@ -32,11 +32,25 @@ describe('maskEmailsIn', () => {
     ['"jane doe"@example.com', '550 <"jane doe"@example.com> unknown', '550 <"j•••"@example.com> unknown'],
     ['jane.doe@[10.0.0.1]', '550 <jane.doe@[10.0.0.1]> unknown', '550 <j•••@[10.0.0.1]> unknown'],
     ['a+b@example.com', '550 User a+b unknown', '550 User a••• unknown'],
+    // The server may leave out the tag, the part from the +
+    ['jane.doe+soil@example.com', '550 5.1.1 User jane.doe unknown', '550 5.1.1 User j••• unknown'],
+    ['jane.doe+soil@example.com', '550 <jane.doe+soil@example.com> User jane.doe unknown', '550 <j•••@example.com> User j••• unknown'],
+    ['jane.doe+soil@example.com', '550 jane.doe%2Bsoil%40example.com unknown', '550 j•••%2Bsoil%40example.com unknown'],
+    ['+soil@example.com', '550 unknown', '550 unknown'],
     // Only the whole name, not a longer word that holds it
     ['ann@example.com', '550 Cannot deliver to ann', '550 Cannot deliver to a•••'],
     ['j@example.com', '550 <j@example.com> unknown', '550 <j•••@example.com> unknown'],
     ['no-address', '550 unknown', '550 unknown'],
   ])('masks the name of %s wherever "%s" has it', (recipient, text, expected) => {
     expect(maskEmailsIn(text, recipient)).toBe(expected);
+  });
+
+  // nodemailer takes an answer of up to 1 MB, and nothing else runs while this one is masked
+  it('takes no longer than a moment on a very long answer', () => {
+    const text = `550 ${'a'.repeat(100_000)} jane@example.com`;
+    const start = Date.now();
+
+    expect(maskEmailsIn(text, 'jane@example.com')).toBe(`550 ${'a'.repeat(100_000)} j•••@example.com`);
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 });
