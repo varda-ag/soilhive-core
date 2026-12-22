@@ -145,7 +145,7 @@ export default class JobService {
         const singletonKey = exportKey(data as ExportJob);
         const joined = await this.findExportToJoin(requestData, singletonKey);
         if (joined) {
-          log.info('Job joined', { queue: data.type, job_id: joined.id, created_by: data.created_by });
+          log.info('Job joined', { queue: data.type, job_id: joined.id });
           return { job: joined, joined: true };
         }
         options = { ...options, singletonKey };
@@ -158,7 +158,7 @@ export default class JobService {
     if (!id) {
       throw new ErrorResponse('Failed to create job', StatusCodes.INTERNAL_SERVER_ERROR);
     }
-    log.info('Job created', { queue: data.type, job_id: id, created_by: data.created_by ?? null });
+    log.info('Job created', { queue: data.type, job_id: id });
 
     // Read back by queue rather than through getJobById: a `data-requests` job is enqueued here
     // by DataRequestService, and `/jobs/{jobId}` deliberately does not serve that queue.
@@ -456,7 +456,7 @@ export default class JobService {
     // j.data === null for CLEANUP_ORPHAN_FILES jobs.
     const userJobs = jobs.map(j => this.translateJob(j)).filter(j => j.data?.created_by === subject);
 
-    log.info('Jobs listed', { count: userJobs.length, user: subject });
+    log.info('Jobs listed', { count: userJobs.length });
     return userJobs.map(job => this.prepareJobForResponse(job));
   };
 
@@ -489,7 +489,7 @@ export default class JobService {
     if (subject && job.data.created_by && job.data.created_by !== subject) {
       throw new ErrorResponse('Unauthorized to delete this job', StatusCodes.UNAUTHORIZED);
     }
-    log.info('Job cancelled', { job_id: jobId, user: subject ?? null });
+    log.info('Job cancelled', { job_id: jobId });
     await this.boss.cancel(job.queue, jobId);
   };
 

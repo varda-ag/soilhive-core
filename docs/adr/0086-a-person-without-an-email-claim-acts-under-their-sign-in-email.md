@@ -30,4 +30,4 @@ The identity provider had to put `email` in the access token: without it a perso
 - Where access tokens carry no `email`, a person who calls the API without ever signing in to the app (a script holding their token) acts under their `sub`, apart from their records made in the app.
 - Changing a person's email in the identity provider still removes their access until an admin grants it again.
 - Account Deletion must delete the row, and finds the person's `sub` there. `data_filters.owner` still holds raw `sub`s from before SP-6055.
-- Before removing the claim from a deployment, check the logs for the warning above: each one is a person whose Subject would change.
+- Before removing the claim from a deployment, check the logs for the warning above: if it's there, at least one person's Subject would change. It doesn't name the person, and it repeats on each `PUT /me`, so the number of warnings is not a number of people.

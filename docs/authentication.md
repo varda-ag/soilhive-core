@@ -134,6 +134,9 @@ then needs no `email`, but the id_token does:
   Subject changes from their `sub` to their email at their next sign-in, with the same effect.
 
 **Removing `email` from access tokens.** While the access token carries `email`, the claim wins.
-`PUT /me` logs the warning `The access token email differs from the Sign-in email`, with the
-person's `sub`, for each person whose Subject would change. Check the logs for it before removing
-the claim.
+`PUT /me` logs the warning `The access token email differs from the Sign-in email` for a person
+whose Subject would change. It doesn't say who, since an email or a `sub` must not end up in the
+logs. The app calls `PUT /me` at sign-in, after a renew that brings a new id_token and on page load,
+so one person can cause many warnings: their number is not a number of people. Check the logs for
+the warning before removing the claim. If it's there, at least one person's Subject would change:
+compare the email that the identity provider puts in access tokens with the one in id_tokens.

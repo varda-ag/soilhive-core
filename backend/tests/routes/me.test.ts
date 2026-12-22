@@ -161,7 +161,7 @@ describe('/me in OIDC mode', () => {
     ]);
   });
 
-  it('puts the email claim first, and warns when the Sign-in email differs from it', async () => {
+  it('puts the email claim first, and warns when the Sign-in email differs from it without naming the person', async () => {
     warn.mockClear();
     const token = accessToken({ email: 'jane@example.com' });
     expect((await putMe(token, idToken({ email: 'jane@example.com' }))).body).toEqual({ email: 'jane@example.com' });
@@ -169,14 +169,12 @@ describe('/me in OIDC mode', () => {
 
     expect((await putMe(token, idToken({ email: 'other@example.com' }))).body).toEqual({ email: 'jane@example.com' });
     expect(warn).toHaveBeenCalledWith('The access token email differs from the Sign-in email', {
-      sub: 'jane-sub',
       sign_in_email: 'different',
     });
     expect((await getMe(token)).body).toEqual({ email: 'jane@example.com' });
 
     await putMe(token, idToken());
     expect(warn).toHaveBeenLastCalledWith('The access token email differs from the Sign-in email', {
-      sub: 'jane-sub',
       sign_in_email: 'none',
     });
   });

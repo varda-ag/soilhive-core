@@ -27,4 +27,16 @@ describe('loggingMiddleware', () => {
     expect(info.mock.calls[0]![1]).not.toHaveProperty('soilhive.plugin_id');
     info.mockRestore();
   });
+
+  it.each([
+    ['/downloads/a.zip?token=made-up.token', '/downloads/a.zip?token=***'],
+    ['/downloads/a.zip?filename=b.zip&token=made-up.token&x=1', '/downloads/a.zip?filename=b.zip&token=***&x=1'],
+    ['/datasets?page=2', '/datasets?page=2'],
+  ])('logs %s as %s', (originalUrl, logged) => {
+    const info = finish({ originalUrl });
+    const [message, attrs] = info.mock.calls[0]!;
+    info.mockRestore();
+    expect(message).toContain(`GET ${logged} 200 `);
+    expect(attrs).toMatchObject({ 'url.full': logged });
+  });
 });
