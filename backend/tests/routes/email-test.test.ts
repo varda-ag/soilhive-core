@@ -218,11 +218,8 @@ describe('POST /email-test', () => {
     expect(server.emails).toHaveLength(0);
   });
 
-  it.each([
-    ['the server is down', () => server.close()],
-    ['SMTP_FROM has no address', async () => void (process.env.SMTP_FROM = 'SoilHive')],
-  ])('answers `failed` when %s', async (_, breakIt) => {
-    await breakIt();
+  it('answers `failed` when the server is down', async () => {
+    await server.close();
 
     const res = await send();
 
@@ -231,12 +228,19 @@ describe('POST /email-test', () => {
     expect(server.emails).toHaveLength(0);
   });
 
-  it.each(['SMTP_HOST', 'APP_BASE_URL'])('answers a 409 Conflict when %s is unset', async name => {
-    delete process.env[name];
+  it.each([
+    ['SMTP_HOST', undefined],
+    ['APP_BASE_URL', undefined],
+    ['SMTP_FROM', undefined],
+    ['SMTP_FROM', 'SoilHive'],
+  ])('answers a 409 Conflict that names %s when it is %s', async (name, value) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
 
     const res = await send();
 
     expect(res.statusCode).toBe(StatusCodes.CONFLICT);
+    expect(res.body.detail).toContain(name);
     expect(server.connections).toBe(0);
   });
 

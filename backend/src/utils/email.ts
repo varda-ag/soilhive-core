@@ -28,7 +28,7 @@ const SOCKET_TIMEOUT_MS = 10 * 60_000;
 export const canSendEmail = (): boolean => Boolean(process.env.SMTP_HOST && getAppAddress());
 
 // Without an address in it, nodemailer sends with an empty sender, which looks like a bounce
-const hasFromAddress = (): boolean => Boolean(process.env.SMTP_FROM?.includes('@'));
+export const hasFromAddress = (): boolean => Boolean(process.env.SMTP_FROM?.includes('@'));
 
 /** Once, at startup: SMTP_HOST is set, so emails are expected to go out, but another setting stops them or breaks their links. */
 export const warnIfEmailSetupIncomplete = (): void => {

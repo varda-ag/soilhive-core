@@ -26,7 +26,7 @@ import type {
 import type { EmailEvent } from '../types/enums';
 import { getAppAddress } from '../utils/app-url';
 import { requireEmailSubject } from '../utils/auth';
-import { canSendEmail, errorCodeOf, sendEmail } from '../utils/email';
+import { canSendEmail, errorCodeOf, hasFromAddress, sendEmail } from '../utils/email';
 import { ErrorResponse, getErrorMessage } from '../utils/error';
 import { log } from '../utils/logger';
 import { maskEmail, maskEmailsIn } from '../utils/mask-email';
@@ -40,8 +40,13 @@ const USER_EVENTS = EVENTS.filter((event): event is UserEmailEvent => EMAIL_EVEN
 
 const invalid = (message: string) => new ErrorResponse(message, StatusCodes.BAD_REQUEST);
 
-// An image is content too. `[^<>]` rather than `[^>]`, which takes far too long on a long run of `<`
-const hasContent = (html: string): boolean => html.replace(/<(?!img\b)[^<>]*>|&nbsp;|\s/gi, '') !== '';
+// Whole comments and <style> blocks (one that isn't closed goes on to the end, as in a browser), tags and spaces. Not an
+// image, which is content too. `[^<>]` rather than `[^>]`, which takes far too long on a long run of `<`
+const NOT_CONTENT = /<!--[\s\S]*?(?:-->|$)|<style\b[^<>]*>[\s\S]*?(?:<\/style[^<>]*>|$)|<(?!img\b)[^<>]*>|&nbsp;|&#(?:160|xa0);|\s/gi;
+const hasContent = (html: string): boolean => html.replace(NOT_CONTENT, '') !== '';
+
+// Stricter than the worker, which retries an email while SMTP_FROM holds no address, so it still goes out once that is fixed
+const canSend = (): boolean => canSendEmail() && hasFromAddress();
 
 /** The template as it is saved, once it is known to work for the event. */
 const checkedTemplate = (event: EmailEvent, { subject, body }: EmailTemplate): EmailTemplate => {
@@ -106,7 +111,7 @@ const viewOf = ({ settings, updated_at }: SavedEmailSettings): EmailSettingsView
   ...settings,
   user_events: userEvents(settings.user_events),
   updated_at,
-  can_send: canSendEmail(),
+  can_send: canSend(),
   events: eventViews(),
 });
 
@@ -147,8 +152,11 @@ export default class EmailSettingsService {
 
   /** Sends to the caller at once, past the queue and the main switch, and answers with what the mail server said. */
   sendTest = async (requestData: RequestData, body: EmailSampleBody): Promise<EmailTestResult> => {
-    if (!canSendEmail()) {
-      throw new ErrorResponse("This deployment can't send email: set SMTP_HOST and a usable APP_BASE_URL", StatusCodes.CONFLICT);
+    if (!canSend()) {
+      throw new ErrorResponse(
+        "This deployment can't send email: set SMTP_HOST, an email address in SMTP_FROM and a usable APP_BASE_URL",
+        StatusCodes.CONFLICT,
+      );
     }
     const to = requireEmailSubject(requestData, 'send a test email');
     const { content, branding } = await this.sampleEmail(requestData, body);

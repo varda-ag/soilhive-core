@@ -196,7 +196,9 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     CannotSend:
-      description: This deployment cannot send email. Set SMTP_HOST and a usable APP_BASE_URL.
+      description: >-
+        This deployment cannot send email. Set SMTP_HOST, an email address in SMTP_FROM and a usable
+        APP_BASE_URL.
       content:
         application/json:
           schema:
@@ -350,7 +352,9 @@ components:
           description: When the settings were last saved, or null before the first save
         can_send:
           type: boolean
-          description: Whether this deployment can send email at all
+          description: >-
+            Whether this deployment can send email at all: SMTP_HOST, an email address in SMTP_FROM
+            and a usable APP_BASE_URL are all set
         events:
           type: array
           description: Every Email Event, in the order the settings page lists them
@@ -435,8 +439,7 @@ components:
             - failed
           description: >-
             `sent`: the mail server took the email. `refused`: it answered with an error code.
-            `failed`: it gave no answer or took longer than 10 seconds, or SMTP_FROM holds no email
-            address.
+            `failed`: it gave no answer or took longer than 10 seconds.
         to:
           type: string
           description: The caller's own email. Made up in password mode, so show it with the result

@@ -49,7 +49,7 @@ export interface EmailSettingsView extends EmailSettings {
   user_events: Record<UserEmailEvent, boolean>;
   /** When the settings were last saved, or null before the first save. */
   updated_at: string | null;
-  /** Whether this deployment can send email at all (canSendEmail). */
+  /** Whether this deployment can send email at all: SMTP_HOST, SMTP_FROM and APP_BASE_URL are set and usable. */
   can_send: boolean;
   events: EmailEventView[];
 }

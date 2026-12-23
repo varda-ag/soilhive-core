@@ -119,11 +119,16 @@ describe('Email settings', () => {
       expect(res.body.events[1].default_template.subject).toBe('Load failed: {{dataset_name}}');
     });
 
-    it('can send once a mail server and the app address are set', async () => {
+    it.each([
+      [true, 'SoilHive <no-reply@example.org>'],
+      [false, 'SoilHive'],
+      [false, undefined],
+    ])('says can_send %s with a mail server, the app address and SMTP_FROM %s', async (expected, from) => {
       process.env.SMTP_HOST = 'smtp.example.com';
       process.env.APP_BASE_URL = 'https://app.example.org';
+      if (from !== undefined) process.env.SMTP_FROM = from;
 
-      expect((await read(superAdmin)).body.can_send).toBe(true);
+      expect((await read(superAdmin)).body.can_send).toBe(expected);
     });
   });
 
@@ -169,9 +174,10 @@ describe('Email settings', () => {
       expect((await read(superAdmin)).body.templates).toEqual({ 'invite-sent': invite });
     });
 
-    it('takes a body that is only an image', async () => {
-      const body = '<p><img src="https://example.org/banner.png" alt="Load failed"></p>';
-
+    it.each([
+      ['a body that is only an image', '<p><img src="https://example.org/banner.png" alt="Load failed"></p>'],
+      ['text after CSS and comments', '<!-- <style> --><style>/* <p> */ p{color:red}</style><!-- <p>Old</p> -->Failed'],
+    ])('takes %s', async (_, body) => {
       const res = await save(superAdmin, { ...SETTINGS, templates: { 'load-failed': template('Failed', body) } });
 
       expect(res.statusCode).toBe(StatusCodes.OK);
@@ -276,6 +282,10 @@ describe('Email settings', () => {
       ['an unclosed placeholder', withTemplate('Failed', '<p>{{reason</p>'), 'unclosed placeholders: {{'],
       ['a blank subject', withTemplate('   '), 'the subject is blank'],
       ['an empty editor body', withTemplate('Failed', '<p><br></p>'), 'the body has no content'],
+      ['a body with only CSS', withTemplate('Failed', '<style>p{color:red}</style><p><br></p>'), 'the body has no content'],
+      ['a body with only CSS that is not closed', withTemplate('Failed', '<p></p><style>p{color:red}'), 'the body has no content'],
+      ['a body with only a comment', withTemplate('Failed', '<!-- <p>Old</p><img src="a.png"> --><p></p>'), 'the body has no content'],
+      ['a body with only spaces', withTemplate('Failed', '<p>&nbsp;&#160;&#xA0;\u00a0 </p>'), 'the body has no content'],
     ])('refuses %s', async (_, change, problem) => {
       const detail = await expectRefused({ ...SETTINGS, enabled: false, ...change });
 
