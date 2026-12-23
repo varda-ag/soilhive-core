@@ -1264,6 +1264,8 @@ describe('Testing /data-filters routes', () => {
         .expect(StatusCodes.NO_CONTENT);
 
       expect(res.headers['cache-control']).toBe('private, max-age=300');
+      // Else the browser would answer another user from its cache
+      expect(res.headers['vary']).toContain('Authorization');
     });
 
     describe('which layer it draws, and for whom', () => {
@@ -1394,6 +1396,8 @@ describe('Testing /data-filters routes', () => {
         expect(detail.headers['content-type']).toContain('application/vnd.mapbox-vector-tile');
         expect(detail.headers['content-encoding']).toBe('gzip');
         expect(detail.headers['cache-control']).toBe('private, max-age=300');
+        expect(detail.headers['vary']).toContain('Authorization');
+        expect(detail.headers['vary']).toContain('Accept-Encoding');
         const [feature] = decodeLayer(detail.body);
         expect(feature!.properties).toMatchObject({ feature_id: first.id, count: 1, value: expect.any(Number) });
         const cells = decodeLayer(world.body);

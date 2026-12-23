@@ -305,7 +305,7 @@ export const createMockContext = (overrides: Partial<PluginContext> = {}): Plugi
     type: 'vector',
     tiles: [`soilhive-filter-layer://data-filters/${encodeURIComponent(filterId)}/layers/${encodeURIComponent(layerId)}/tiles/{z}/{x}/{y}`],
     minzoom: 0,
-    maxzoom: 14,
+    maxzoom: 16,
   }),
   fetchFilterLayerTile: () => Promise.resolve(new ArrayBuffer(0)),
   metadataUrl: datasetId => `https://local.preview/datasets/${datasetId}`,

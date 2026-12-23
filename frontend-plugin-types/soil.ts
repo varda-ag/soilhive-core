@@ -10,6 +10,7 @@ export interface PluginSoilProperty {
   parent_property_id?: string;
   category_id: string;
   original_units_of_measurement: Record<string, string>;
+  classes?: Record<string, { label: string }> | null; // keyed by integer code; null when the property is not categorical
 }
 
 export interface PluginSoilPropertyCategory {

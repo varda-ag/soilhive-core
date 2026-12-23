@@ -12,7 +12,8 @@ export function filterLayerTileSource(filterId: string, layerId: string): Plugin
     type: 'vector',
     tiles: [`${PREFIX}data-filters/${encodeURIComponent(filterId)}/layers/${encodeURIComponent(layerId)}/tiles/{z}/{x}/{y}`],
     minzoom: 0,
-    maxzoom: 14,
+    // A raster tile is 64 squares a side, so a square is about 10 m at zoom 16, and 38 m at 14.
+    maxzoom: 16,
   };
 }
 

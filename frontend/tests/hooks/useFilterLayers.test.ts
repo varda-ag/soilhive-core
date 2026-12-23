@@ -52,6 +52,19 @@ describe('useFilterLayers', () => {
     expect(queryOptions().enabled).toBe(false);
   });
 
+  it('encodes the filter id, so it cannot name another endpoint', () => {
+    renderHook(() => useFilterLayers('../datasets?x='));
+
+    expect(queryOptions().endpoint).toBe('/data-filters/..%2Fdatasets%3Fx%3D/layers');
+  });
+
+  it.each(['.', '..'])('refuses the filter id %s without a request, as an error', filterId => {
+    const { result } = renderHook(() => useFilterLayers(filterId));
+
+    expect(queryOptions().enabled).toBe(false);
+    expect(result.current).toEqual({ data: undefined, isLoading: false, isError: true });
+  });
+
   it('returns the layers as a PluginQueryResult', () => {
     useApiQueryMock.mockReturnValue({ data: [LAYER], isLoading: false, isError: true, refetch: jest.fn() });
 

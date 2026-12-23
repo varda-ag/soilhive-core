@@ -16,6 +16,7 @@ import useNotifications from 'hooks/useNotifications';
 import { useDataFilterQuery } from 'hooks/useDataFilterQuery';
 import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import { useRaster } from 'hooks/useRaster';
+import { useSoilProperties } from 'hooks/useSoilProperties';
 import { usePluginDataRequest, usePluginDataRequestDelete, usePluginDataRequestSubmit } from 'hooks/usePluginDataRequest';
 import { useSoilIndexScore, useSoilIndexTileSource } from 'hooks/useSoilIndexTiles';
 import { usePluginSoilIndex, usePluginSoilIndexDelete, usePluginSoilIndexes, usePluginSoilIndexSubmit } from 'hooks/usePluginSoilIndex';
@@ -165,6 +166,23 @@ describe('usePluginContext', () => {
     const { result } = renderHook(() => usePluginContext());
 
     expect(result.current.usePluginAccess).toBe(usePluginAccess);
+  });
+
+  it('gives plugins the classes of a categorical Soil Property', () => {
+    const texture = {
+      id: 'usda_texture',
+      property_name: 'USDA texture',
+      property_acronym: 'TEX',
+      category_id: 'physical',
+      original_units_of_measurement: {},
+      classes: { '1': { label: 'Clay' }, '3': { label: 'Sandy Clay' } },
+    };
+    (useSoilProperties as jest.Mock).mockReturnValue({ data: [texture], isLoading: false, isError: false });
+
+    const { result: context } = renderHook(() => usePluginContext());
+    const { result } = renderHook(() => context.current.useSoilProperties());
+
+    expect(result.current.data?.[0].classes).toEqual({ '1': { label: 'Clay' }, '3': { label: 'Sandy Clay' } });
   });
 
   it('maps useFilter to a PluginQueryResult, never leaking the owner', () => {

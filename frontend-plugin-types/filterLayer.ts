@@ -34,7 +34,8 @@ export type PluginFilterLayer = PluginRasterFilterLayer | PluginVectorFilterLaye
 export type PluginFilterLayerTileLayer = 'values';
 
 // Properties of a feature in the 'values' layer. value is always present; the rest only on vector features.
-// count, min and max describe the averaged observations.
+// count, min and max describe the averaged observations. When the layer's Soil Property has
+// classes (PluginSoilProperty), a vector value is a mean of class codes: it is a class only when min and max are equal.
 export interface PluginFilterLayerTileFeature {
   value: number;
   min?: number;

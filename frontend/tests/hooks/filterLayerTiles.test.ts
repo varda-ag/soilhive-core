@@ -106,7 +106,7 @@ describe('filterLayerTileSource', () => {
       type: 'vector',
       tiles: ['soilhive-filter-layer://data-filters/f1/layers/ds-a%3Aph%3Ah2o/tiles/{z}/{x}/{y}'],
       minzoom: 0,
-      maxzoom: 14,
+      maxzoom: 16,
     });
   });
 
