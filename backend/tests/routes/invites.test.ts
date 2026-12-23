@@ -82,6 +82,7 @@ describe('Invites', () => {
 
     it('refuses an Invite that grants read on email-settings, even to a super-admin, and stores none', async () => {
       const manager = await getEntityManager();
+      const beforeTheFirstSave = await createInvite(adminToken, { grants: { configs: { 'email-settings': ['read'] } } });
       await manager.getRepository('JsonStorage').save({ id: 'email-settings', data: { admin_recipients: [] } });
       const countInvites = async () => (await manager.query(`SELECT count(*)::int AS n FROM invites`))[0].n;
       const before = await countInvites();
@@ -89,6 +90,8 @@ describe('Invites', () => {
       const res = await createInvite(adminToken, { grants: { configs: { 'email-settings': ['read'] } } });
 
       expect(res.statusCode).toBe(StatusCodes.FORBIDDEN);
+      // The same answer, so it doesn't tell whether the settings were ever saved
+      expect([beforeTheFirstSave.statusCode, beforeTheFirstSave.body.detail]).toEqual([StatusCodes.FORBIDDEN, res.body.detail]);
       expect(await countInvites()).toBe(before);
     });
 

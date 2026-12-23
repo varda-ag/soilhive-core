@@ -262,13 +262,13 @@ describe('POST /email-test', () => {
     expect(written).not.toContain(CALLER);
   });
 
-  it('gives the mail server a minute, as the caller is waiting', async () => {
+  it('gives the mail server 10 seconds, less than the 15 a gateway gives the request', async () => {
     const sendEmail = jest.spyOn(emailUtils, 'sendEmail');
 
     const res = await send();
 
     expect(res.body.result).toBe('sent');
-    expect(sendEmail).toHaveBeenCalledWith(expect.anything(), { timeoutMs: 60_000 });
+    expect(sendEmail).toHaveBeenCalledWith(expect.anything(), { timeoutMs: 10_000 });
   });
 
   it('holds no transaction while it waits for the mail server', async () => {

@@ -4,7 +4,12 @@ import { JsonStorage } from '../entities/JsonStorage';
 import { RequestData } from '../interfaces/RequestData';
 import { EMAIL_EVENTS, sampleValues } from '../jobs/notification-email/emailEvents';
 import { getEmailBranding, renderEmail, renderPreview, SAMPLE_APP, type EmailContent } from '../jobs/notification-email/emailLayout';
-import { currentTemplate, readEmailSettings } from '../jobs/notification-email/emailSettings';
+import {
+  currentTemplate,
+  readEmailSettings,
+  readSavedEmailSettings,
+  type SavedEmailSettings,
+} from '../jobs/notification-email/emailSettings';
 import { DEFAULT_EMAIL_TEMPLATES, fillTemplate, findUnknownPlaceholders } from '../jobs/notification-email/emailTemplates';
 import type {
   AdminRecipient,
@@ -12,6 +17,7 @@ import type {
   EmailPreview,
   EmailSampleBody,
   EmailSettings,
+  EmailSettingsBody,
   EmailSettingsView,
   EmailTemplate,
   EmailTestResult,
@@ -25,8 +31,9 @@ import { ErrorResponse, getErrorMessage } from '../utils/error';
 import { log } from '../utils/logger';
 import { maskEmail, maskEmailsIn } from '../utils/mask-email';
 
-// Nobody retries a test and the caller is waiting, so it needs no long wait for a slow server
-const TEST_TIMEOUT_MS = 60_000;
+// Below the 15 seconds a gateway often gives a request (Envoy's default). After that, the caller gets the gateway's
+// error and never what went wrong with the mail server
+const TEST_TIMEOUT_MS = 10_000;
 
 const EVENTS = Object.keys(EMAIL_EVENTS) as EmailEvent[];
 const USER_EVENTS = EVENTS.filter((event): event is UserEmailEvent => EMAIL_EVENTS[event].audience === 'user');
@@ -92,19 +99,23 @@ const eventViews = (): EmailEventView[] =>
     };
   });
 
-const viewOf = (settings: EmailSettings): EmailSettingsView => ({
+const viewOf = ({ settings, updated_at }: SavedEmailSettings): EmailSettingsView => ({
   ...settings,
   user_events: userEvents(settings.user_events),
+  updated_at,
   can_send: canSendEmail(),
   events: eventViews(),
 });
 
 /** What super-admins set for Notification Emails, and a look at what those emails will be. */
 export default class EmailSettingsService {
-  getSettings = async (requestData: RequestData): Promise<EmailSettingsView> => viewOf(await readEmailSettings(requestData.entityManager));
+  getSettings = async ({ entityManager }: RequestData): Promise<EmailSettingsView> => viewOf(await readSavedEmailSettings(entityManager));
 
-  /** Replaces the settings as a whole, so an event left out of `templates` goes back to its default. */
-  saveSettings = async (requestData: RequestData, body: EmailSettings): Promise<EmailSettingsView> => {
+  /**
+   * Replaces the settings as a whole, so an event left out of `templates` goes back to its default. With `updated_at`,
+   * only the settings of that time: a save from a page opened earlier would bring back an address removed since.
+   */
+  saveSettings = async ({ entityManager }: RequestData, body: EmailSettingsBody): Promise<EmailSettingsView> => {
     const settings: EmailSettings = {
       enabled: body.enabled,
       admin_recipients: recipientsOf(body.admin_recipients),
@@ -116,10 +127,14 @@ export default class EmailSettingsService {
         ]),
       ),
     };
-    await requestData.entityManager
-      .getRepository(JsonStorage)
-      .upsert([{ id: EMAIL_SETTINGS_CONFIG_ID, data: settings, deleted_at: null }], ['id']);
-    return viewOf(settings);
+    // Saves wait for each other, so two at once can't both find the settings unchanged. Not a lock on the row: the
+    // first save has none yet
+    await entityManager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [EMAIL_SETTINGS_CONFIG_ID]);
+    if (body.updated_at !== undefined && body.updated_at !== (await readSavedEmailSettings(entityManager)).updated_at) {
+      throw new ErrorResponse('The email settings were changed since they were read. Read them again before saving', StatusCodes.CONFLICT);
+    }
+    await entityManager.getRepository(JsonStorage).upsert([{ id: EMAIL_SETTINGS_CONFIG_ID, data: settings, deleted_at: null }], ['id']);
+    return viewOf(await readSavedEmailSettings(entityManager));
   };
 
   preview = async (requestData: RequestData, body: EmailSampleBody): Promise<EmailPreview> => {

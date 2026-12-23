@@ -51,6 +51,7 @@ services:
       PLUGIN_TOKEN_SECRET: quickstart-demo-plugin-token-secret-not-for-real-use
       CORE_PUBLIC_URL: http://localhost:4001/api/v1
       LOCAL_STORAGE_ROOT_FOLDER: /app/storage
+      JSON_PAYLOAD_LIMIT: 4MB
       APP_BASE_URL: http://localhost:3000
     volumes:
       - storage:/app/storage

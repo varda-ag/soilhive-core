@@ -49,6 +49,11 @@ paths:
         Recipient's address is stored in lowercase, and the same address twice is a 400 Bad Request.
         So is a template with a blank subject, a body with no content, or a placeholder its event
         does not have.
+
+
+        Send back the `updated_at` that the read gave: if someone saved since, the answer is a 409
+        Conflict and nothing is saved. Without it, the save goes ahead whatever is stored, as when
+        restoring what POST /configs-export gave.
       tags:
         - email-settings
       security:
@@ -72,6 +77,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/SettingsChanged'
 
   /email-preview:
     post:
@@ -119,6 +126,12 @@ paths:
 
 
         The answer is a 200 OK whether or not the mail server took the email: `result` says which.
+        It comes within about 10 seconds.
+
+
+        In password mode the caller has no real address: `to` is `super-admin@localhost`. A `sent`
+        then shows that the mail server takes emails from this deployment, but the email reaches
+        nobody, unless a test server such as Mailpit catches it.
       tags:
         - email-settings
       security:
@@ -154,7 +167,7 @@ paths:
                   value:
                     result: failed
                     to: admin@example.com
-                    answer: Connection timeout
+                    answer: The mail server took longer than 10 seconds
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -176,6 +189,12 @@ components:
       $ref: '../src/openapi.yaml#/components/responses/Unauthorized'
     Forbidden:
       $ref: '../src/openapi.yaml#/components/responses/Forbidden'
+    SettingsChanged:
+      description: Someone saved the settings since the `updated_at` in the body. Nothing is saved.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     CannotSend:
       description: This deployment cannot send email. Set SMTP_HOST and a usable APP_BASE_URL.
       content:
@@ -292,6 +311,11 @@ components:
           $ref: '#/components/schemas/UserEventSwitches'
         templates:
           $ref: '#/components/schemas/EmailTemplates'
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: That of the settings this save starts from, as the read gave it
 
     EmailSettingsView:
       type: object
@@ -300,6 +324,7 @@ components:
         - admin_recipients
         - user_events
         - templates
+        - updated_at
         - can_send
         - events
       properties:
@@ -318,6 +343,11 @@ components:
                 - invite-sent
         templates:
           $ref: '#/components/schemas/EmailTemplates'
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the settings were last saved, or null before the first save
         can_send:
           type: boolean
           description: Whether this deployment can send email at all
@@ -405,11 +435,11 @@ components:
             - failed
           description: >-
             `sent`: the mail server took the email. `refused`: it answered with an error code.
-            `failed`: it gave no answer or took longer than a minute, or SMTP_FROM holds no email
+            `failed`: it gave no answer or took longer than 10 seconds, or SMTP_FROM holds no email
             address.
         to:
           type: string
-          description: The caller's own email
+          description: The caller's own email. Made up in password mode, so show it with the result
         answer:
           type: string
           description: What the mail server answered, or what went wrong

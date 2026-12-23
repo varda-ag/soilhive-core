@@ -19,7 +19,7 @@ export interface AdminRecipient {
   events: AdminEmailEvent[];
 }
 
-/** The `email-settings` config item, and the body of `PUT /email-settings`, which replaces it as a whole. */
+/** The `email-settings` config item, which `PUT /email-settings` replaces as a whole. */
 export interface EmailSettings {
   /** The main switch, "Send Notification Emails". */
   enabled: boolean;
@@ -28,6 +28,12 @@ export interface EmailSettings {
   user_events: Partial<Record<UserEmailEvent, boolean>>;
   /** Only the Email Templates admins have changed. An event left out uses its default. */
   templates: Partial<Record<EmailEvent, EmailTemplate>>;
+}
+
+/** The body of `PUT /email-settings`. */
+export interface EmailSettingsBody extends EmailSettings {
+  /** That of the settings this save starts from. With it, a save over newer settings is refused. */
+  updated_at?: string | null;
 }
 
 /** What the settings page needs to know about an Email Event. The same in every deployment. */
@@ -41,6 +47,8 @@ export interface EmailEventView {
 
 export interface EmailSettingsView extends EmailSettings {
   user_events: Record<UserEmailEvent, boolean>;
+  /** When the settings were last saved, or null before the first save. */
+  updated_at: string | null;
   /** Whether this deployment can send email at all (canSendEmail). */
   can_send: boolean;
   events: EmailEventView[];
@@ -60,7 +68,7 @@ export interface EmailPreview {
 }
 
 export interface EmailTestResult {
-  /** `refused` when the mail server said no, `failed` when it gave no answer or took longer than a minute. */
+  /** `refused` when the mail server said no, `failed` when it gave no answer or took longer than 10 seconds. */
   result: 'sent' | 'refused' | 'failed';
   to: string;
   /** What the mail server answered, or what went wrong. */

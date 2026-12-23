@@ -100,6 +100,7 @@ describe('Email settings', () => {
 
       expect(res.statusCode).toBe(StatusCodes.OK);
       expect(settingsOf(res.body)).toEqual({ enabled: false, admin_recipients: [], user_events: ALL_OFF, templates: {} });
+      expect(res.body.updated_at).toBeNull();
       expect(res.body.can_send).toBe(false);
     });
 
@@ -143,7 +144,7 @@ describe('Email settings', () => {
       const res = await save(superAdmin, settingsOf(before));
 
       expect(res.statusCode).toBe(StatusCodes.OK);
-      expect(res.body).toEqual(before);
+      expect(res.body).toEqual({ ...before, updated_at: expect.any(String) });
       expect(await stored()).toStrictEqual(SETTINGS);
     });
 
@@ -194,6 +195,46 @@ describe('Email settings', () => {
       };
       expect(settingsOf(res.body)).toEqual(expected);
       expect(await stored()).toEqual(expected);
+    });
+  });
+
+  describe('a save from settings read earlier', () => {
+    const LEFT = { email: 'left@example.com', events: [EmailEvent.USER_REQUEST_ARRIVED as const] };
+    const withLeft: EmailSettings = { ...SETTINGS, admin_recipients: [LEFT, ...SETTINGS.admin_recipients] };
+
+    it('goes ahead while nobody saved since, the first save included', async () => {
+      const first = await save(superAdmin, { ...SETTINGS, updated_at: null });
+      const second = await save(superAdmin, { ...withLeft, updated_at: first.body.updated_at });
+
+      expect([first.statusCode, second.statusCode]).toEqual([StatusCodes.OK, StatusCodes.OK]);
+      expect(second.body.updated_at > first.body.updated_at).toBe(true);
+      expect((await read(superAdmin)).body).toEqual(second.body);
+      expect(await stored()).toStrictEqual(withLeft);
+    });
+
+    it('is a 409 Conflict once someone saved, and does not bring back a removed address', async () => {
+      const { updated_at } = (await save(superAdmin, withLeft)).body;
+      await save(superAdmin, { ...SETTINGS, updated_at });
+
+      const res = await save(superAdmin, { ...withLeft, enabled: false, updated_at });
+
+      expect(res.statusCode).toBe(StatusCodes.CONFLICT);
+      expect(await stored()).toStrictEqual(SETTINGS);
+    });
+
+    it('lets only one of two first saves through', async () => {
+      const both = await Promise.all([SETTINGS, withLeft].map(body => save(superAdmin, { ...body, updated_at: null })));
+
+      expect(both.map(res => res.statusCode).sort()).toEqual([StatusCodes.OK, StatusCodes.CONFLICT]);
+      const kept = both.find(res => res.statusCode === StatusCodes.OK)!;
+      expect(await stored()).toStrictEqual(settingsOf(kept.body));
+    });
+
+    it('goes ahead without updated_at, as when restoring a backup', async () => {
+      await save(superAdmin, withLeft);
+
+      expect((await save(superAdmin, SETTINGS)).statusCode).toBe(StatusCodes.OK);
+      expect(await stored()).toStrictEqual(SETTINGS);
     });
   });
 
@@ -250,6 +291,7 @@ describe('Email settings', () => {
       ['a template for an unknown event', { templates: { 'load-started': template('Started') } }],
       ['an unknown key', { can_send: true }],
       ['enabled as a string', { enabled: 'true' }],
+      ['an updated_at that is not a time', { updated_at: 'yesterday' }],
     ])('refuses %s', async (_, change) => {
       await expectRefused({ ...SETTINGS, enabled: false, ...change });
     });
