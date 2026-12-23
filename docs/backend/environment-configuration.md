@@ -53,7 +53,7 @@ Minting is limited, per process, to 30 tokens a minute per Subject and plugin, a
 - `SMTP_FROM`: the From address of every email, such as `SoilHive <no-reply@soilhive.example>`. It must be one the mail server may send as (SPF/DKIM). Without an address here, every email fails.
 - `APP_BASE_URL`, `APP_BASE_PATH`: the origin and the path the app is served under. Give them the same values as on the frontend (`docs/adr/0084`): the backend builds the links in emails from them, and names the deployment by the host.
 
-Emails are sent by the [`notification-email`](async.md#notification-email) job.
+Emails are sent by the [`notification-email`](async.md#notification-email) job. A super-admin can check these settings with `POST /email-test`, which sends a sample email to their own address and returns the mail server's answer. `GET /email-settings` says in `can_send` whether this deployment can send email.
 
 ## HTTP server
 

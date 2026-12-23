@@ -1,0 +1,414 @@
+openapi: 3.0.3
+info:
+  title: Email Settings API
+  version: 1.0.0
+  description: >-
+    Super-admins choose which Notification Emails the deployment sends, who the Admin Recipients
+    are and what each Email Template says, and try a template with sample values. Stored as the
+    `email-settings` config item, which the generic config routes refuse to every caller. Merged
+    into openapi.yaml at startup, and complete on its own.
+servers:
+  - url: /api/v1
+  - url: /
+tags:
+  - name: email-settings
+    description: Which Notification Emails are sent, to whom and what they say
+
+paths:
+  /email-settings:
+    get:
+      x-eov-operation-handler: controllers/email-settings
+      x-eov-operation-id: getEmailSettings
+      x-plugin-token-denied: true
+      summary: The email settings, with what the settings page needs to know about each Email Event
+      description: >-
+        Super-admins only. Before the first save, everything is off, there is no Admin Recipient
+        and every event uses its default Email Template.
+      tags:
+        - email-settings
+      security:
+        - bearerAuth: [super-admin]
+      responses:
+        '200':
+          description: The email settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailSettingsView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      x-eov-operation-handler: controllers/email-settings
+      x-eov-operation-id: putEmailSettings
+      summary: Save the email settings
+      description: >-
+        Super-admins only. Replaces the settings as a whole. An event left out of `templates` goes
+        back to its default Email Template. A subject is saved trimmed and on one line. An Admin
+        Recipient's address is stored in lowercase, and the same address twice is a 400 Bad Request.
+        So is a template with a blank subject, a body with no content, or a placeholder its event
+        does not have.
+      tags:
+        - email-settings
+      security:
+        - bearerAuth: [super-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailSettings'
+      responses:
+        '200':
+          description: The email settings as saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailSettingsView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /email-preview:
+    post:
+      x-eov-operation-handler: controllers/email-settings
+      x-eov-operation-id: previewEmail
+      summary: An event's email filled with sample values
+      description: >-
+        Super-admins only. Saves and sends nothing. `html` is the whole email as a mail client gets
+        it, with the logo inside it as a data: URI. It holds HTML that an admin wrote, so show it in
+        a sandboxed iframe. The template is checked as on a save, else a 400 Bad Request. Works on a
+        deployment that cannot send email yet.
+      tags:
+        - email-settings
+      security:
+        - bearerAuth: [super-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailSampleBody'
+      responses:
+        '200':
+          description: The email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /email-test:
+    post:
+      x-eov-operation-handler: controllers/email-settings
+      x-eov-operation-id: sendTestEmail
+      summary: Send an event's email, filled with sample values, to the caller
+      description: >-
+        Super-admins only. Sends at once to the caller's own email, also when Notification Emails
+        are off. A caller whose sign-in has no email gets a 403 Forbidden with `email_required`.
+        The template is checked as on a save, else a 400 Bad Request.
+
+
+        The answer is a 200 OK whether or not the mail server took the email: `result` says which.
+      tags:
+        - email-settings
+      security:
+        - bearerAuth: [super-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailSampleBody'
+      responses:
+        '200':
+          description: What happened to the test email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailTestResult'
+              examples:
+                sent:
+                  summary: The mail server took the email
+                  value:
+                    result: sent
+                    to: admin@example.com
+                    answer: 250 2.0.0 Ok queued
+                refused:
+                  summary: The mail server answered with an error
+                  value:
+                    result: refused
+                    to: admin@example.com
+                    answer: 'Invalid login: 535 5.7.8 Authentication failed'
+                failed:
+                  summary: The mail server gave no answer
+                  value:
+                    result: failed
+                    to: admin@example.com
+                    answer: Connection timeout
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/CannotSend'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../src/openapi.yaml#/components/securitySchemes/bearerAuth'
+
+  responses:
+    BadRequest:
+      $ref: '../src/openapi.yaml#/components/responses/BadRequest'
+    Unauthorized:
+      $ref: '../src/openapi.yaml#/components/responses/Unauthorized'
+    Forbidden:
+      $ref: '../src/openapi.yaml#/components/responses/Forbidden'
+    CannotSend:
+      description: This deployment cannot send email. Set SMTP_HOST and a usable APP_BASE_URL.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      $ref: '../src/openapi.yaml#/components/schemas/ErrorResponse'
+
+    EmailEvent:
+      type: string
+      enum:
+        - load-finished
+        - load-failed
+        - user-request-arrived
+        - access-request-decided
+        - user-request-closed
+        - invite-sent
+
+    EmailTemplate:
+      type: object
+      additionalProperties: false
+      required:
+        - subject
+        - body
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Plain text, with placeholders written as `{{name}}`
+        body:
+          type: string
+          minLength: 1
+          maxLength: 100000
+          description: HTML, with placeholders written as `{{name}}`
+
+    AdminRecipient:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - events
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        events:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - load-finished
+              - load-failed
+              - user-request-arrived
+          description: The events this address gets; may be empty
+
+    UserEventSwitches:
+      type: object
+      additionalProperties: false
+      description: One switch for each event that goes to the person it is about; a missing one is off
+      properties:
+        access-request-decided:
+          type: boolean
+        user-request-closed:
+          type: boolean
+        invite-sent:
+          type: boolean
+
+    EmailTemplates:
+      type: object
+      additionalProperties: false
+      description: >-
+        Only the Email Templates admins have changed, by event. An event left out uses its default.
+      properties:
+        load-finished:
+          $ref: '#/components/schemas/EmailTemplate'
+        load-failed:
+          $ref: '#/components/schemas/EmailTemplate'
+        user-request-arrived:
+          $ref: '#/components/schemas/EmailTemplate'
+        access-request-decided:
+          $ref: '#/components/schemas/EmailTemplate'
+        user-request-closed:
+          $ref: '#/components/schemas/EmailTemplate'
+        invite-sent:
+          $ref: '#/components/schemas/EmailTemplate'
+
+    AdminRecipients:
+      type: array
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/AdminRecipient'
+
+    EmailSettings:
+      type: object
+      additionalProperties: false
+      required:
+        - enabled
+        - admin_recipients
+        - user_events
+        - templates
+      properties:
+        enabled:
+          type: boolean
+          description: The main switch, "Send Notification Emails"
+        admin_recipients:
+          $ref: '#/components/schemas/AdminRecipients'
+        user_events:
+          $ref: '#/components/schemas/UserEventSwitches'
+        templates:
+          $ref: '#/components/schemas/EmailTemplates'
+
+    EmailSettingsView:
+      type: object
+      required:
+        - enabled
+        - admin_recipients
+        - user_events
+        - templates
+        - can_send
+        - events
+      properties:
+        enabled:
+          type: boolean
+          description: The main switch, "Send Notification Emails"
+        admin_recipients:
+          $ref: '#/components/schemas/AdminRecipients'
+        user_events:
+          allOf:
+            - $ref: '#/components/schemas/UserEventSwitches'
+            - type: object
+              required:
+                - access-request-decided
+                - user-request-closed
+                - invite-sent
+        templates:
+          $ref: '#/components/schemas/EmailTemplates'
+        can_send:
+          type: boolean
+          description: Whether this deployment can send email at all
+        events:
+          type: array
+          description: Every Email Event, in the order the settings page lists them
+          items:
+            $ref: '#/components/schemas/EmailEventView'
+
+    EmailEventView:
+      type: object
+      required:
+        - event
+        - name
+        - audience
+        - placeholders
+        - default_template
+      properties:
+        event:
+          $ref: '#/components/schemas/EmailEvent'
+        name:
+          type: string
+          description: The name the settings page and the email's footer show
+        audience:
+          type: string
+          enum:
+            - admin
+            - user
+          description: >-
+            `admin` goes to the Admin Recipients that chose it, `user` to the person it is about
+        placeholders:
+          type: array
+          description: What the event's template can use
+          items:
+            type: object
+            required:
+              - name
+              - description
+            properties:
+              name:
+                type: string
+                description: Written in a template as `{{name}}`
+              description:
+                type: string
+        default_template:
+          $ref: '#/components/schemas/EmailTemplate'
+
+    EmailSampleBody:
+      type: object
+      description: >-
+        `template` is one not saved yet. Without it, the event's current template is used.
+      additionalProperties: false
+      required:
+        - event
+      properties:
+        event:
+          $ref: '#/components/schemas/EmailEvent'
+        template:
+          $ref: '#/components/schemas/EmailTemplate'
+
+    EmailPreview:
+      type: object
+      required:
+        - subject
+        - html
+      properties:
+        subject:
+          type: string
+        html:
+          type: string
+          description: The whole email, with the logo inside it
+
+    EmailTestResult:
+      type: object
+      required:
+        - result
+        - to
+        - answer
+      properties:
+        result:
+          type: string
+          enum:
+            - sent
+            - refused
+            - failed
+          description: >-
+            `sent`: the mail server took the email. `refused`: it answered with an error code.
+            `failed`: it gave no answer, or SMTP_FROM holds no email address.
+        to:
+          type: string
+          description: The caller's own email
+        answer:
+          type: string
+          description: What the mail server answered, or what went wrong

@@ -9,7 +9,8 @@ import { getErrorMessage } from '../../utils/error';
 import { log } from '../../utils/logger';
 import { maskEmail, maskEmailsIn } from '../../utils/mask-email';
 import { getEmailBranding, renderEmail } from './emailLayout';
-import { EMAIL_TEMPLATES, fillTemplate } from './emailTemplates';
+import { currentTemplate, readEmailSettings } from './emailSettings';
+import { fillTemplate } from './emailTemplates';
 
 /**
  * Queues a Notification Email in `entityManager`'s transaction, so it goes out only if the action it is about
@@ -50,8 +51,9 @@ export const attemptNotificationEmail = async (job: JobWithMetadata<Notification
   }
   try {
     // Written now rather than when queued, so the email has the Email Template, logo and colours of today
-    const content = fillTemplate(EMAIL_TEMPLATES[event], values);
-    const branding = await getEmailBranding(await getEntityManager());
+    const entityManager = await getEntityManager();
+    const content = fillTemplate(currentTemplate(await readEmailSettings(entityManager), event), values);
+    const branding = await getEmailBranding(entityManager);
     await sendEmail({ to, subject: content.subject, ...renderEmail({ event, ...content }, branding) });
   } catch (error) {
     return fail(maskEmailsIn(getErrorMessage(error), to), isPermanentRejection(error) || job.retryCount >= job.retryLimit);

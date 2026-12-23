@@ -56,3 +56,7 @@ divergent bootstrap paths open at once.
   written again by a Privileged caller.
 - `GET /configs/{configId}/entitlements` keeps its existing lack of a first-access bypass (ADR
   0051) — unaffected by this change.
+- **Amended (SP-6161):** the `email-settings` item holds people's addresses, so the generic config
+  routes, their Entitlements and Invites refuse it to every caller, whatever grants exist
+  (`RESERVED_CONFIG_IDS`). It is read and saved through `GET` and `PUT /email-settings`, which check
+  the super-admin scope. `POST /configs-export`, also super-admin only, still includes it.

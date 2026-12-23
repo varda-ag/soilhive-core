@@ -22,6 +22,10 @@ const skipTokenRoutes = /^(\/api\/v1)?\/(\.well-known\/|plugins\/[^/]+\/token$)/
 // transaction of its own for the insert.
 const skipUploadRoutes = /^(\/api\/v1)?\/(files|frontend\/logo)\/?$/;
 
+// A test email waits for the mail server, for up to a minute or so, and only reads. It runs on the
+// pool's default manager too, so no connection or transaction is held meanwhile.
+const skipEmailTest = /^(\/api\/v1)?\/email-test\/?$/;
+
 export const transactionMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   // Every request gets a disconnect signal, not just endpoints that currently borrow pooled
   // connections (see runCancelableQuery/ADR 0036): it costs one extra `res.on('close', ...)`
@@ -41,7 +45,10 @@ export const transactionMiddleware = async (req: Request, res: Response, next: N
 
   const dataSource = await getDataSource();
 
-  if ((req.method === 'POST' && skipUploadRoutes.test(req.path)) || (req.method === 'GET' && skipFilterLayerTiles.test(req.path))) {
+  if (
+    (req.method === 'POST' && (skipUploadRoutes.test(req.path) || skipEmailTest.test(req.path))) ||
+    (req.method === 'GET' && skipFilterLayerTiles.test(req.path))
+  ) {
     req.customData = req.customData || ({ entityManager: dataSource.manager, signal } as typeof req.customData);
     return next();
   }

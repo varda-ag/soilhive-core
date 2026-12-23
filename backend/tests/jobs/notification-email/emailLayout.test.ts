@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { FRONTEND_LOGO_CONFIG_ID, THEME_CONFIG_ID } from '../../../src/constants/constants';
 import { JsonStorage } from '../../../src/entities/JsonStorage';
-import { getEmailBranding, renderEmail } from '../../../src/jobs/notification-email/emailLayout';
+import { getEmailBranding, renderEmail, renderPreview } from '../../../src/jobs/notification-email/emailLayout';
 import FileService from '../../../src/services/FileService';
 import { EmailEvent } from '../../../src/types/enums';
 import { getEntityManager } from '../../../src/utils/data-source';
@@ -73,6 +73,40 @@ describe('renderEmail', () => {
     delete process.env.APP_BASE_URL;
 
     expect(() => renderEmail(content, branding)).toThrow('APP_BASE_URL');
+  });
+});
+
+describe('renderPreview', () => {
+  const dataUri = `data:image/png;base64,${PNG.toString('base64')}`;
+
+  it('shows the logo from a data: URI, and no cid: is left', () => {
+    const html = renderPreview(content, { ...branding, logo: PNG });
+
+    expect(html).toContain(`<img src="${dataUri}" alt="staging.example.org"`);
+    expect(html).not.toContain('cid:');
+  });
+
+  it('puts the logo in once, however often the body names it', () => {
+    const html = renderPreview({ ...content, body: '<img src="cid:logo">'.repeat(3) }, { ...branding, logo: PNG });
+
+    expect(html.split(dataUri)).toHaveLength(2);
+    expect(html).toContain('<img src="cid:logo">'.repeat(3));
+  });
+
+  it('is the same HTML as renderEmail, apart from the logo', () => {
+    const preview = renderPreview(content, { ...branding, logo: PNG });
+    const { html } = renderEmail(content, { ...branding, logo: PNG });
+
+    expect(preview.replace(dataUri, 'cid:logo')).toBe(html);
+  });
+
+  it('works with no APP_BASE_URL, and names soilhive.example in the footer', () => {
+    delete process.env.APP_BASE_URL;
+
+    const html = renderPreview({ ...content, event: EmailEvent.LOAD_FAILED }, branding);
+
+    expect(html).toContain("You get this because you're an Admin Recipient for Load failed on soilhive.example.");
+    expect(html).toContain('href="https://soilhive.example/admin/notification-emails"');
   });
 });
 

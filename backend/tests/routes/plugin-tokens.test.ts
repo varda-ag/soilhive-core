@@ -402,6 +402,8 @@ describe('Plugin tokens', () => {
       '/configs/{configId}/entitlements',
       '/data-filters',
       '/datasets/{datasetId}/entitlements',
+      // The Admin Recipients' addresses
+      '/email-settings',
       '/files/{fileId}/download',
       '/files/{fileId}/measurement-types',
       // Recipients' emails and who redeemed, as the entitlements reads list other Subjects
