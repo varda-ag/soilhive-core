@@ -17,7 +17,7 @@ import { fillTemplate } from './emailTemplates';
 const preferencesService = new PreferencesService();
 
 /**
- * Queues a Notification Email in `entityManager`'s transaction, so it goes out only if the action it is about
+ * Queues a Notification Email in `entityManager`'s transaction, so there is a job only if the action it is about
  * commits, and always when it does. JobService.createJob can't do that: pg-boss inserts its jobs on a connection
  * of its own. With a manager that has no transaction open, the job is queued at once. Returns the job's id.
  */

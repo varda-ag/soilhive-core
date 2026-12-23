@@ -135,6 +135,18 @@ describe('attemptNotificationEmail', () => {
     },
   );
 
+  it('retries, and sends nothing, while it cannot read whether the person turned them off', async () => {
+    spies();
+    const dataSource = await getDataSource();
+    await dataSource.query('ALTER TABLE preferences RENAME TO preferences_away');
+    try {
+      expect((await attempt(0, userEmails[0]!)).status).toBe('failed');
+      expect(server.connections).toBe(0);
+    } finally {
+      await dataSource.query('ALTER TABLE preferences_away RENAME TO preferences');
+    }
+  });
+
   it('leaves a temporary failure to a retry', async () => {
     const { warn, error } = spies();
     server.answers.RCPT = '450 4.2.0 <jane.doe@example.com>: Greylisted';

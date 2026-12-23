@@ -645,7 +645,7 @@ A load that has just referenced a row in a batch makes that batch fail its forei
 
 Sends one Notification Email to one address. The job holds the Email Event and the values for its placeholders, not the finished text, so an email that waits a day still goes out with the Email Template of that moment. Queued by the platform only: `POST /jobs` refuses it, and `GET /jobs` and `GET /jobs/{jobId}` don't show it, since the job holds the recipient's address.
 
-Unlike the other jobs, it is queued in the transaction of the action it is about (`enqueueNotificationEmail`), so an email goes out only if the action commits, and always when it does. A failed email never undoes the action.
+Unlike the other jobs, it is queued in the transaction of the action it is about (`enqueueNotificationEmail`), so there is a job only if the action commits, and always when it does. A failed email never undoes the action.
 
 **Sequence of operations**
 
