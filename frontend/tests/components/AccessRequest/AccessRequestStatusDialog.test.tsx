@@ -51,7 +51,7 @@ describe('AccessRequestStatusDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to profile page' }));
 
-    expect(navigate).toHaveBeenCalledWith('/profile');
+    expect(navigate).toHaveBeenCalledWith('/profile/data-requests');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

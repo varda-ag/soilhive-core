@@ -38,19 +38,21 @@ describe('ProfileSidebar', () => {
     jest.clearAllMocks();
   });
 
-  // No My Profile yet: its page has no backend (SP-6151)
-  it("lists the user's pages under Data, the open one marked, then Logout", () => {
+  it("lists the user's pages under Personal settings and Data, the open one marked, then Logout", () => {
     renderSidebar();
 
     const links = screen.getAllByTestId('sh-profile-sidebarlink');
     expect(links.map(link => [link.querySelector('.LinkTitle')?.textContent, link.getAttribute('href')])).toEqual([
+      ['My Profile', '/profile/my-profile'],
       ['My saved searches', '/profile/saved-searches'],
       ['My data requests', '/profile/data-requests'],
     ]);
+    expect(screen.getByTestId('sh-profile-sidebarlinks-personal-settings')).toHaveAccessibleName('Personal settings');
     expect(screen.getByTestId('sh-profile-sidebarlinks-data')).toHaveAccessibleName('Data');
     // A tab of the requests keeps their item marked
-    expect(links[1]).toHaveClass('Active');
+    expect(links[2]).toHaveClass('Active');
     expect(links[0]).not.toHaveClass('Active');
+    expect(links[1]).not.toHaveClass('Active');
     expect(screen.getByTestId('sh-profile-sidebar-logout')).toHaveTextContent('Logout');
   });
 
