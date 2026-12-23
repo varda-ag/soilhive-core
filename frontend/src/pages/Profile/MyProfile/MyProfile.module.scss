@@ -1,0 +1,52 @@
+@import 'styles/variables/breakpoints';
+
+// Its own page and card, not ProfilePage.module.scss: this page differs a little from the others
+
+.MyProfile {
+  min-height: 100%;
+  padding: 2.5rem 1.5rem 3rem;
+  background-color: var(--color-bg-admin);
+
+  @media (max-width: $bp-mobile-max) {
+    padding: 1rem 0.75rem 2rem;
+  }
+}
+
+.Card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 1114px;
+  padding: 1.5rem 2rem 4.375rem;
+  background-color: var(--color-neutral-white);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow-interface);
+
+  @media (max-width: $bp-mobile-max) {
+    padding: 1.25rem 1rem;
+  }
+}
+
+.Title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-black);
+}
+
+.Fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 47.375rem;
+
+  .Field {
+    background: var(--color-neutral-light);
+
+    // A read-only TextInput disables its input
+    > input:disabled {
+      background: transparent;
+    }
+  }
+}

@@ -100,14 +100,14 @@
 
 .Name {
   overflow: hidden;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .Area {
-  font-size: 0.625rem;
+  font-size: var(--font-size-xs);
   color: var(--color-neutral-dark-600);
 }
 

@@ -5,6 +5,7 @@ import { useClickAway } from 'react-use';
 
 import BookmarkIcon from 'assets/icons/bookmark-outline-icon.svg?react';
 import ServerIcon from 'assets/icons/server-icon.svg?react';
+import UserIcon from 'assets/icons/user-icon.svg?react';
 import { SideMenu, type SideMenuSection } from 'components/SideMenu/SideMenu';
 import useDevice from 'hooks/useDevice';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
@@ -35,6 +36,11 @@ export function ProfileSidebar() {
 
   const sections = useMemo(
     (): SideMenuSection[] => [
+      {
+        key: 'personal-settings',
+        title: t('menu.sections.personal_settings'),
+        items: [{ url: PROFILE_PATHS.MY_PROFILE, title: t('menu.my_profile'), Icon: UserIcon }],
+      },
       {
         key: 'data',
         title: t('menu.sections.data'),

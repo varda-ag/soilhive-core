@@ -21,6 +21,7 @@ export const PROFILE_ROUTE = '/profile';
 
 // The user's own pages, in the order of the profile menu
 export const PROFILE_ROUTES = {
+  MY_PROFILE: 'my-profile',
   SAVED_SEARCHES: 'saved-searches',
   DATA_REQUESTS: 'data-requests',
 };
@@ -32,6 +33,7 @@ export const DATA_REQUESTS_ROUTES = {
 };
 
 export const PROFILE_PATHS = {
+  MY_PROFILE: `${PROFILE_ROUTE}/${PROFILE_ROUTES.MY_PROFILE}`,
   SAVED_SEARCHES: `${PROFILE_ROUTE}/${PROFILE_ROUTES.SAVED_SEARCHES}`,
   DATA_REQUESTS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}`,
   DATA_REQUESTS_PRIVATE_DATASETS: `${PROFILE_ROUTE}/${PROFILE_ROUTES.DATA_REQUESTS}/${DATA_REQUESTS_ROUTES.PRIVATE_DATASETS}`,
