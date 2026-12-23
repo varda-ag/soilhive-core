@@ -26,6 +26,10 @@ export const DEFAULT_EMAIL_TEMPLATES = Object.fromEntries(Object.values(EmailEve
 // An editor may write a space as &nbsp;, as Quill's getSemanticHTML does with every one
 const PLACEHOLDER = /\{\{(?:\s|&nbsp;)*(\w+)(?:\s|&nbsp;)*\}\}/g;
 
+// One that isn't closed goes on to the end, as in a browser. `[^<>]` rather than `[^>]`, which takes far too long on
+// a long run of `<style`
+const STYLE_BLOCK = /<style\b[^<>]*>[\s\S]*?(?:<\/style|$)/gi;
+
 /**
  * Puts the values in a template's placeholders: escaped in the body, with their line breaks kept, and on one line in
  * the subject. A placeholder without a value, such as a typo, stays as it is.
@@ -39,9 +43,14 @@ export const fillTemplate = ({ subject, body }: EmailTemplate, values: Record<st
   };
 };
 
-/** Each part of the text that looks like a placeholder but isn't one of the event's, a lone `{{` or `}}` included. */
+/**
+ * Each part of the text that looks like a placeholder but isn't one of the event's, a lone `{{` or `}}` included. A
+ * lone `}}` in a <style> block is left out: CSS often ends with one, as in `@media print{p{color:red}}`.
+ */
 export const findUnknownPlaceholders = (event: EmailEvent, text: string): string[] => {
   // A space, as taking a placeholder out could join the braces around it
-  const rest = text.replace(PLACEHOLDER, (placeholder, name) => (hasPlaceholder(event, name) ? ' ' : placeholder));
+  const rest = text
+    .replace(PLACEHOLDER, (placeholder, name) => (hasPlaceholder(event, name) ? ' ' : placeholder))
+    .replace(STYLE_BLOCK, css => css.replace(/\{\{[^{}]*\}\}|\}/g, part => (part === '}' ? ' ' : part)));
   return [...new Set(rest.match(/\{\{(?!\{)(?:[^{}]*\}\})?|\}\}/g))];
 };

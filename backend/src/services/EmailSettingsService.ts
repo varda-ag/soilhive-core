@@ -68,6 +68,9 @@ const checkedTemplate = (event: EmailEvent, { subject, body }: EmailTemplate): E
   return { subject: line, body };
 };
 
+/** As a number, so the same time written in another way is equal. Null, before the first save, stays null. */
+const timeOf = (time: string | null) => time && Date.parse(time);
+
 const userEvents = (switches: EmailSettings['user_events']) =>
   Object.fromEntries(USER_EVENTS.map(event => [event, switches[event] ?? false])) as Record<UserEmailEvent, boolean>;
 
@@ -130,7 +133,7 @@ export default class EmailSettingsService {
     // Saves wait for each other, so two at once can't both find the settings unchanged. Not a lock on the row: the
     // first save has none yet
     await entityManager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [EMAIL_SETTINGS_CONFIG_ID]);
-    if (body.updated_at !== undefined && body.updated_at !== (await readSavedEmailSettings(entityManager)).updated_at) {
+    if (body.updated_at !== undefined && timeOf(body.updated_at) !== timeOf((await readSavedEmailSettings(entityManager)).updated_at)) {
       throw new ErrorResponse('The email settings were changed since they were read. Read them again before saving', StatusCodes.CONFLICT);
     }
     await entityManager.getRepository(JsonStorage).upsert([{ id: EMAIL_SETTINGS_CONFIG_ID, data: settings, deleted_at: null }], ['id']);

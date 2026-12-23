@@ -1,5 +1,6 @@
 import { FRONTEND_ROUTES } from '../../constants/frontendRoutes';
 import { EmailEvent } from '../../types/enums';
+import { INVITE_DEFAULT_DAYS } from '../../types/Invites';
 
 /**
  * The placeholders each Email Event's template can use, and what goes in them. Plain text, never HTML: fillTemplate
@@ -38,6 +39,10 @@ const DATASET_PLACEHOLDERS: Record<'dataset_name' | 'dataset_link', Placeholder>
     sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.ADMIN_DATASET}/soils-of-kenya-uganda`,
   },
 };
+
+/** The day an Invite made now expires, such as "31 January 2027". */
+const sampleExpiry = (): string =>
+  new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(Date.now() + INVITE_DEFAULT_DAYS * 24 * 60 * 60 * 1000);
 
 /** Every Email Event, in the order the settings page lists them. */
 export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
@@ -97,7 +102,7 @@ export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
     audience: 'user',
     placeholders: {
       invite_link: { description: 'The link that redeems the Invite', sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.INVITE}#sample` },
-      expires_on: { description: 'The last day the Invite works', sample: () => '31 January 2027' },
+      expires_on: { description: 'The last day the Invite works', sample: sampleExpiry },
     },
   },
 };

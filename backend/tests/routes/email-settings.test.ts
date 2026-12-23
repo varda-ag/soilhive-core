@@ -212,6 +212,22 @@ describe('Email settings', () => {
       expect(await stored()).toStrictEqual(withLeft);
     });
 
+    it('goes ahead with the same time written in another way', async () => {
+      const { updated_at } = (await save(superAdmin, SETTINGS)).body;
+
+      const res = await save(superAdmin, { ...withLeft, updated_at: updated_at.replace('Z', '000+00:00') });
+
+      expect(res.statusCode).toBe(StatusCodes.OK);
+      expect(await stored()).toStrictEqual(withLeft);
+    });
+
+    it('is a 409 Conflict with null once there are saved settings', async () => {
+      await save(superAdmin, SETTINGS);
+
+      expect((await save(superAdmin, { ...withLeft, updated_at: null })).statusCode).toBe(StatusCodes.CONFLICT);
+      expect(await stored()).toStrictEqual(SETTINGS);
+    });
+
     it('is a 409 Conflict once someone saved, and does not bring back a removed address', async () => {
       const { updated_at } = (await save(superAdmin, withLeft)).body;
       await save(superAdmin, { ...SETTINGS, updated_at });
