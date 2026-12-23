@@ -219,7 +219,7 @@ For an "upload via a button" flow instead of drag-and-drop, use the `onUploadCli
 
 ## Using host data and hooks (`PluginContext`)
 
-Your exposed page component receives a `context: PluginContext` prop, typed through `frontend-plugin-types` (synced in as described above). It gives you access to host data and hooks: theme colors, soil data queries, coverage and filter queries, stored filters by id, the logged-in user, your plugin's own persisted config, dataset metadata URLs, and a client for your plugin's own backend.
+Your exposed page component receives a `context: PluginContext` prop, typed through `frontend-plugin-types` (synced in as described above). It gives you access to host data and hooks: theme colors, soil data queries, coverage and filter queries, stored filters by id, a filter's Filter Layers and their map tiles, the logged-in user, your plugin's own persisted config, dataset metadata URLs, and a client for your plugin's own backend.
 
 See `frontend-plugin-example/src/components/ProviderComponent.tsx` for a full example that uses every field. See [Module Federation § Building a remote module](./module-federation.md#building-a-remote-module) for the exact export shape the host expects: named exports `pluginId`, `name`, `route`, `type`, and `Page`, plus an optional `requiresAuth`, `LoginPage` and `checksAccess`.
 
@@ -585,6 +585,83 @@ const SoilIndexLayer: React.FC<{ context: PluginContext; runId: string }> = ({ c
 ```
 
 This draws scored points and cells, which are points at every zoom. If the Run scores polygons, add a `fill` layer filtered on `['==', ['geometry-type'], 'Polygon']` for them, and filter this one on `['==', ['geometry-type'], 'Point']`.
+
+### Showing a filter's layers on a map
+
+A **Filter Layer** is one Raster Layer, or one vector Dataset's Soil Property and procedure, inside a stored Filter (see `CONTEXT.md` and ADR 0091). Four optional members cover them. They are undefined on a host older than this feature, so check them first.
+
+- `context.useFilterLayers(filterId)` lists the Filter Layers of a stored Filter (`PluginFilterLayer[]`). `data_type` tells a raster layer from a vector one. Pass `undefined` to skip fetching. It never toasts: show your own error when `isError` is true.
+- `context.useProcedures()` lists every procedure (`PluginProcedure[]`). Use it to show a readable name for a layer's `procedure`, which is a slug. It never toasts. A host can have `useFilterLayers` but not `useProcedures`, so check each one, and show the slug when there is no name.
+- `context.filterLayerTileSource(filterId, layerId)` returns a MapLibre vector source, ready to spread into `<Source>`. Its tile URLs use the `soilhive-filter-layer://` scheme, so MapLibre cannot fetch them by itself. It is a plain function, not a hook.
+- `context.fetchFilterLayerTile(url, signal)` fetches one of those tiles. Register it once per page with `maplibregl.addProtocol`, not once per map or per layer: MapLibre keeps one global handler per scheme, shared by every map on the page, so a map or layer that removes it on unmount breaks the others. Mount the register step in your plugin's root, not inside a map. It resolves to the tile's bytes, or to an empty buffer for an empty tile. It rejects a `403` and every URL that is not a Filter Layer tile.
+
+The tiles have one source-layer, `values` (`PluginFilterLayerTileFeature`). Every feature has a `value`. A raster tile is a grid of squares, each with the pixel value at its centre. The tiles stop at zoom 16, where a square is about 10 m wide at the equator; closer than that, MapLibre enlarges them. A vector feature is one Feature and year: `value` is the mean of its matching Observations, and it also has `min`, `max`, `count`, `year`, `min_depth`, `max_depth` and `licenses`. Below zoom 10, each vector feature is a point that summarises one year of a grid cell, as Soil Index tiles do. Colour `value` in the style, so a class change needs no new requests.
+
+The values of a categorical Soil Property, such as USDA texture, are class codes. To know if a layer has them, find its `soil_property` in `context.useSoilProperties()`: `classes` gives the label of each code, and is null or empty when the property is not categorical. On a vector layer, `value` is then a mean of codes, so do not draw it as a class when `min` and `max` differ: the mean of 1 (Clay) and 3 (Sandy Clay) is 2, a class that nobody measured. Give those features a neutral colour, for example `['case', ['==', ['get', 'min'], ['get', 'max']], classColour, '#999999']`, where `classColour` is your own expression on `value`. Below zoom 10 a grid cell averages many Features, so more of them mix classes.
+
+A private Dataset's tiles need the user's `preview` grant. The host sends each tile request to the core with the user's own token, so your plugin never holds it (ADR 0095). A signed-out user gets a `403` for these tiles, and MapLibre skips them.
+
+```tsx
+import { useEffect } from 'react';
+import maplibregl from 'maplibre-gl';
+import { Layer, Source } from 'react-map-gl/maplibre';
+import type { PluginContext, PluginFilterLayerTileProtocol } from 'frontend-plugin-types';
+
+const PROTOCOL: PluginFilterLayerTileProtocol = 'soilhive-filter-layer';
+
+// Registers the scheme once per page. MapLibre keeps one global handler per scheme, so mount this once in your plugin's root, not per map or per layer.
+const FilterLayerProtocol: React.FC<{ context: PluginContext }> = ({ context }) => {
+  useEffect(() => {
+    const fetchTile = context.fetchFilterLayerTile;
+    if (!fetchTile) return;
+    maplibregl.addProtocol(PROTOCOL, (params, abort) => fetchTile(params.url, abort.signal).then(data => ({ data })));
+    return () => maplibregl.removeProtocol(PROTOCOL);
+  }, [context]);
+  return null;
+};
+
+const FilterLayer: React.FC<{ context: PluginContext; filterId: string; layerId: string }> = ({ context, filterId, layerId }) => {
+  if (!context.filterLayerTileSource) return null;
+  const id = `filter-layer-${layerId}`;
+  return (
+    <Source id={id} {...context.filterLayerTileSource(filterId, layerId)}>
+      {/* Raster squares and polygons. */}
+      <Layer
+        id={`${id}-polygons`}
+        type="fill"
+        source-layer="values"
+        filter={['==', ['geometry-type'], 'Polygon']}
+        paint={{ 'fill-color': ['step', ['get', 'value'], '#d73027', 5.5, '#fee08b', 7, '#1a9850'] }}
+      />
+      {/* Points and grid cells. Without the filter, a circle is drawn at every corner of a polygon. */}
+      <Layer
+        id={`${id}-points`}
+        type="circle"
+        source-layer="values"
+        filter={['==', ['geometry-type'], 'Point']}
+        paint={{ 'circle-color': ['step', ['get', 'value'], '#d73027', 5.5, '#fee08b', 7, '#1a9850'], 'circle-radius': 4 }}
+      />
+    </Source>
+  );
+};
+
+// Rendered inside SoilhiveMap's children. It needs FilterLayerProtocol mounted in the plugin's root.
+const FilterLayerMap: React.FC<{ context: PluginContext; filterId: string; layerIds: string[] }> = ({ context, filterId, layerIds }) => (
+  <>
+    {layerIds.map(layerId => (
+      <FilterLayer key={layerId} context={context} filterId={filterId} layerId={layerId} />
+    ))}
+  </>
+);
+
+// The plugin's root: one FilterLayerProtocol for every map on the page.
+const PluginRoot: React.FC<{ context: PluginContext; children: React.ReactNode }> = ({ context, children }) => (
+  <>
+    <FilterLayerProtocol context={context} />
+    {children}
+  </>
+);
+```
 
 ### Checking who may use your plugin
 

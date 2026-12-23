@@ -46,6 +46,8 @@ export const getDataFilterLayerTile = async (req: Request, res: Response) => {
   });
   // Private: a tile of a private Dataset is for this caller only. Short: Bulk Loads and Purges change it (docs/adr/0090).
   res.set('Cache-Control', 'private, max-age=300');
+  // The URL does not name the caller, so a browser must not reuse the tile for another user, or after a sign-out
+  res.vary('Authorization');
   await sendTile(req, res, data);
 };
 

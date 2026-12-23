@@ -10,6 +10,7 @@ export interface PluginSoilProperty {
   parent_property_id?: string;
   category_id: string;
   original_units_of_measurement: Record<string, string>;
+  classes?: Record<string, { label: string }> | null; // keyed by integer code; null when the property is not categorical
 }
 
 export interface PluginSoilPropertyCategory {
@@ -18,6 +19,19 @@ export interface PluginSoilPropertyCategory {
   category_name: string;
   category_acronym: string;
   description?: string;
+}
+
+// How a value was measured. A part with no value is left out.
+export interface PluginProcedure {
+  id: string; // slug, as in PluginFilterLayer.procedure
+  technique: string | null;
+  sample_pretreatment?: string;
+  laboratory_method?: string;
+  extractant_concentration?: string;
+  extraction_ratio?: string;
+  extraction_base?: string;
+  measurement_procedure?: string;
+  limit_of_detection?: string;
 }
 
 export interface PluginRasterFilterCategory {

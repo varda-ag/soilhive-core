@@ -15,8 +15,10 @@ import type {
 import type { PluginDataset } from './dataset';
 import type { PluginDataRequest, PluginDataRequestResult, PluginDataRequestSubmission } from './dataRequest';
 import type { PluginDataFilterInput, PluginFilteredData, PluginStoredDataFilter } from './filter';
+import type { PluginFilterLayer } from './filterLayer';
 import type { PluginNotificationsResult } from './notification';
 import type {
+  PluginProcedure,
   PluginRasterFilterCategory,
   PluginSoilDataParameters,
   PluginSoilDataResult,
@@ -36,6 +38,7 @@ export * from './common';
 export * from './map';
 export * from './theme';
 export * from './filter';
+export * from './filterLayer';
 export * from './soil';
 export * from './dataset';
 export * from './dataRequest';
@@ -123,6 +126,14 @@ export interface PluginContext {
   // when nothing is hovered; a grid cell's id reads as nothing hovered, as a cell has no score of
   // its own. Debounced by the host, and fetched at most once per score.
   useSoilIndexScore: (runId: string | undefined, scoreId: number | undefined) => PluginQueryResult<PluginSoilIndexScore>;
+  // The Filter Layers a stored Filter matches; undefined id = do not fetch. Undefined on an older host.
+  useFilterLayers?: (filterId: string | undefined) => PluginQueryResult<PluginFilterLayer[]>;
+  // Every procedure, e.g. to name a Filter Layer's procedure slug. Undefined on an older host.
+  useProcedures?: () => PluginQueryResult<PluginProcedure[]>;
+  // A Filter Layer's tiles as a MapLibre vector source, with soilhive-filter-layer:// URLs. Undefined on an older host.
+  filterLayerTileSource?: (filterId: string, layerId: string) => PluginVectorTileSource;
+  // Fetches one soilhive-filter-layer:// tile with the user's token and rejects any other URL (ADR 0095).
+  fetchFilterLayerTile?: (url: string, signal?: AbortSignal) => Promise<ArrayBuffer>;
   // Absolute URL of a dataset's metadata page. Provided by the host because the
   // origin comes from its runtime configuration, which a remote plugin cannot read.
   metadataUrl: (datasetId: string) => string;

@@ -44,6 +44,9 @@ import { usePluginDataRequest, usePluginDataRequestDelete, usePluginDataRequestS
 import { useSoilIndexScore, useSoilIndexTileSource } from './useSoilIndexTiles';
 import { usePluginSoilIndex, usePluginSoilIndexDelete, usePluginSoilIndexes, usePluginSoilIndexSubmit } from './usePluginSoilIndex';
 import { usePluginApi } from './usePluginApi';
+import { useFilterLayers } from './useFilterLayers';
+import { useProcedures } from './useProcedures';
+import { fetchFilterLayerTile, filterLayerTileSource } from './filterLayerTiles';
 import { metadataUrl } from 'configuration/routes';
 
 function usePluginTheme(): PluginQueryResult<PluginTheme> {
@@ -186,9 +189,14 @@ export function usePluginContext(): PluginContext {
       // Already plugin-shaped: they return PluginContext's own types.
       useSoilIndexTileSource,
       useSoilIndexScore,
+      useFilterLayers,
+      useProcedures,
       // A plain function, not a hook: plugins call it while rendering a dataset
       // row, so it must not add a hook to their render order.
       metadataUrl,
+      // Plain functions too: MapLibre calls fetchFilterLayerTile outside React.
+      filterLayerTileSource,
+      fetchFilterLayerTile,
       useNotifications: usePluginNotifications,
       // Already plugin-shaped, like the tile hooks above.
       usePluginApi,
