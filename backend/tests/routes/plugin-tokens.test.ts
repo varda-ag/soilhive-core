@@ -408,6 +408,8 @@ describe('Plugin tokens', () => {
       '/invites',
       // The caller's email: no Plugin Backend needs it (docs/adr/0086)
       '/me',
+      // The user's own choices, which no Plugin Backend needs
+      '/me/preferences',
       '/model-runner-registrations',
       '/model-runners/{runnerId}/claims/{claimId}/inputs',
       '/model-runners/{runnerId}/claims/{claimId}/units',

@@ -124,8 +124,8 @@ then needs no `email`, but the id_token does:
 - The id_token must carry `email` (`OIDC_SCOPE` above), its `aud` must be `OIDC_CLIENT_ID`, and its
   `iss` is checked as an access token's is.
 - If it carries none, the person's Subject is their `sub`: grants to emails never match them, and
-  Invites and Access Requests answer 403 with `email_required`. The admin console warns on the
-  dataset settings page.
+  Invites, Access Requests and `/me/preferences` answer 403 Forbidden with `email_required`. The
+  admin console warns on the dataset settings page.
 - A person who calls the API without ever signing in to the app (a script holding their token)
   acts under their `sub`, unless the access token carries `email`.
 - A person whose email changes in the identity provider gets the new one as their Subject at their

@@ -30,7 +30,7 @@ const LOGO_CID = 'logo';
 const LOGO_HEIGHT = 47;
 
 // The Email Events Admin Recipients get, as the footer names them. The others go to the person they are about
-const ADMIN_EVENT_NAMES: Partial<Record<EmailEvent, string>> = {
+export const ADMIN_EVENT_NAMES: Partial<Record<EmailEvent, string>> = {
   [EmailEvent.LOAD_FINISHED]: 'Load finished',
   [EmailEvent.LOAD_FAILED]: 'Load failed',
   [EmailEvent.USER_REQUEST_ARRIVED]: 'User Request arrived',

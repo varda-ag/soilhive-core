@@ -16,6 +16,27 @@ const email: NotificationEmailJob = {
   values: { dataset_name: 'Kenya', dataset_link: 'https://staging.example.org/admin/datasets/kenya', reason: 'The file has <no> rows' },
 };
 
+const userEmails: NotificationEmailJob[] = [
+  {
+    event: EmailEvent.ACCESS_REQUEST_DECIDED,
+    to: 'jane.doe@example.com',
+    values: { decisions: 'Kenya: approved', request_link: 'https://staging.example.org/profile/data-requests' },
+  },
+  {
+    event: EmailEvent.USER_REQUEST_CLOSED,
+    to: 'jane.doe@example.com',
+    values: { request_kind: 'More data', admin_message: 'Done', request_link: 'https://staging.example.org/profile/data-requests' },
+  },
+  {
+    event: EmailEvent.INVITE_SENT,
+    to: 'jane.doe@example.com',
+    values: { invite_link: 'https://staging.example.org/invite#token', expires_on: '31 January 2027' },
+  },
+];
+
+const turnOffEmails = async (subject: string) =>
+  (await getDataSource()).query(`INSERT INTO preferences (subject, data) VALUES ($1, '{"notification_emails": false}')`, [subject]);
+
 let server: SmtpServer;
 
 beforeEach(async () => {
@@ -30,8 +51,8 @@ afterEach(async () => {
 
 describe('attemptNotificationEmail', () => {
   const RETRY_LIMIT = 29;
-  const attempt = (retryCount = 0) =>
-    attemptNotificationEmail({ id: 'job-1', data: email, retryCount, retryLimit: RETRY_LIMIT } as JobWithMetadata<NotificationEmailJob>);
+  const attempt = (retryCount = 0, data = email) =>
+    attemptNotificationEmail({ id: 'job-1', data, retryCount, retryLimit: RETRY_LIMIT } as JobWithMetadata<NotificationEmailJob>);
   const attributes = { event: 'load-failed', job_id: 'job-1', to: 'j•••@example.com' };
 
   const spies = () => ({
@@ -53,6 +74,43 @@ describe('attemptNotificationEmail', () => {
     expect(server.emails[0]!.content).toContain('an Admin Recipient for Load failed');
     expect(info).toHaveBeenCalledWith('Notification Email sent', attributes);
   });
+
+  it.each(userEmails)('sends no $event email to a person who turned them off, and logs it', async data => {
+    const { info, warn, error } = spies();
+    await turnOffEmails('jane.doe@example.com');
+
+    expect(await attempt(0, data)).toEqual({ id: 'job-1', status: 'completed' });
+
+    expect(server.connections).toBe(0);
+    expect(info).toHaveBeenCalledWith('Notification Email not sent, as the person turned these emails off', {
+      ...attributes,
+      event: data.event,
+    });
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it.each(userEmails)('sends the $event email while only someone else turned them off', async data => {
+    spies();
+    await turnOffEmails('joe@example.com');
+
+    expect((await attempt(0, data)).status).toBe('completed');
+
+    expect(server.emails).toHaveLength(1);
+    expect(server.emails[0]!.content.replaceAll('=\r\n', '')).toContain('/profile/emails');
+  });
+
+  it.each([EmailEvent.LOAD_FINISHED, EmailEvent.LOAD_FAILED, EmailEvent.USER_REQUEST_ARRIVED])(
+    'still sends the %s email to an Admin Recipient who turned off their own',
+    async event => {
+      spies();
+      await turnOffEmails('jane.doe@example.com');
+
+      expect((await attempt(0, { ...email, event } as NotificationEmailJob)).status).toBe('completed');
+
+      expect(server.emails).toHaveLength(1);
+    },
+  );
 
   it('leaves a temporary failure to a retry', async () => {
     const { warn, error } = spies();
@@ -218,6 +276,19 @@ describe('The notification-email queue', () => {
 
     expect(server.emails).toHaveLength(1);
     expect(server.emails[0]!.content).toContain('Subject: Corrected: Kenya');
+  });
+
+  it('does not send a waiting email once the person has turned them off', async () => {
+    server.answers.CONNECT = '421 Busy';
+    const id = await enqueueNotificationEmail(await getEntityManager(), userEmails[0]!);
+    await waitForState(id, 'retry');
+
+    await turnOffEmails('jane.doe@example.com');
+    delete server.answers.CONNECT;
+    await runRetryNow(id);
+    await waitForState(id, 'completed');
+
+    expect(server.emails).toHaveLength(0);
   });
 
   it('does not retry after a 5xx answer', async () => {
