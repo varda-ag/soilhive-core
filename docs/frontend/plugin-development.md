@@ -623,10 +623,20 @@ const FilterLayer: React.FC<{ context: PluginContext; filterId: string; layerId:
   const id = `filter-layer-${layerId}`;
   return (
     <Source id={id} {...context.filterLayerTileSource(filterId, layerId)}>
+      {/* Raster squares and polygons. */}
       <Layer
-        id={id}
+        id={`${id}-polygons`}
+        type="fill"
+        source-layer="values"
+        filter={['==', ['geometry-type'], 'Polygon']}
+        paint={{ 'fill-color': ['step', ['get', 'value'], '#d73027', 5.5, '#fee08b', 7, '#1a9850'] }}
+      />
+      {/* Points and grid cells. Without the filter, a circle is drawn at every corner of a polygon. */}
+      <Layer
+        id={`${id}-points`}
         type="circle"
         source-layer="values"
+        filter={['==', ['geometry-type'], 'Point']}
         paint={{ 'circle-color': ['step', ['get', 'value'], '#d73027', 5.5, '#fee08b', 7, '#1a9850'], 'circle-radius': 4 }}
       />
     </Source>
