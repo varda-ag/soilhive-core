@@ -2,7 +2,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { Dialog } from 'components/Dialog/Dialog';
-import { PROFILE_ROUTE } from 'configuration/routes';
+import { PROFILE_PATHS } from 'configuration/routes';
 import AlarmBellIcon from 'assets/icons/color-alarm-bell-icon.svg?react';
 import LockCircleIcon from 'assets/icons/color-lock-circle-icon.svg?react';
 
@@ -24,7 +24,7 @@ export function AccessRequestStatusDialog({ status, datasetName, onClose }: Prop
   const isSent = status === 'sent';
 
   const goToProfile = () => {
-    navigate(PROFILE_ROUTE);
+    navigate(PROFILE_PATHS.DATA_REQUESTS);
     onClose();
   };
 

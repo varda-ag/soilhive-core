@@ -1,11 +1,22 @@
 {
     "menu": {
         "sections": {
+            "personal_settings": "Personal settings",
             "data": "Data"
         },
+        "my_profile": "My Profile",
         "saved_searches": "My saved searches",
         "data_requests": "My data requests",
         "logout": "Logout"
+    },
+    "my_profile": {
+        "personal_data": {
+            "title": "My personal data",
+            "name": "My name",
+            "surname": "My surname",
+            "company": "My company / Institution",
+            "email": "My email"
+        }
     },
     "saved_searches": {
         "title": "My saved searches",

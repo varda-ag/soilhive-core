@@ -7,6 +7,7 @@ import { ProfileSidebar } from 'components/Profile/ProfileSidebar/ProfileSidebar
 import { SignInPrompt } from 'components/SignInPrompt/SignInPrompt';
 import { PROFILE_ROUTE, PROFILE_ROUTES } from 'configuration/routes';
 import { DataRequests } from './DataRequests/DataRequests';
+import { MyProfile } from './MyProfile/MyProfile';
 import { SavedSearches } from './SavedSearches/SavedSearches';
 
 import styles from './Profile.module.scss';
@@ -31,9 +32,10 @@ export function Profile() {
       <ProfileSidebar />
       <main className={styles.Content}>
         <Routes>
-          {/* The requests, not the first item of the menu: "Go to profile page" after an access
-              request, in core and in plugins, sends people here to see its status */}
-          <Route index element={<Navigate to={PROFILE_ROUTES.DATA_REQUESTS} replace />} />
+          {/* The first item of the menu (SP-6202). "Go to profile page" after an access request
+              links to the requests by their own address to show its status */}
+          <Route index element={<Navigate to={PROFILE_ROUTES.MY_PROFILE} replace />} />
+          <Route path={PROFILE_ROUTES.MY_PROFILE} element={<MyProfile />} />
           <Route path={PROFILE_ROUTES.SAVED_SEARCHES} element={<SavedSearches />} />
           <Route path={`${PROFILE_ROUTES.DATA_REQUESTS}/*`} element={<DataRequests />} />
           <Route path="*" element={<Navigate to={PROFILE_ROUTE} replace />} />
