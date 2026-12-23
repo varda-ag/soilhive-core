@@ -8,7 +8,7 @@ import type {
   CorrelationMeasure,
   EmailEvent,
 } from '../types/enums';
-import type { EmailValues } from '../jobs/notification-email/emailTemplates';
+import type { EmailValues } from '../jobs/notification-email/emailEvents';
 import type { AggregationUnit } from '../jobs/runs/types';
 import type { SamplingRange } from '../jobs/soil-indexes/samplingRange';
 import type { IngestionStatus } from '../types/data';

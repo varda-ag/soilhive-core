@@ -1,6 +1,6 @@
 import net from 'net';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { canSendEmail, isPermanentRejection, sendEmail, warnIfEmailSetupIncomplete } from '../../src/utils/email';
+import { canSendEmail, errorCodeOf, isPermanentRejection, sendEmail, warnIfEmailSetupIncomplete } from '../../src/utils/email';
 import { log } from '../../src/utils/logger';
 import { SmtpServer, startSmtpServer, useSmtpServer } from '../smtp-server';
 
@@ -172,6 +172,31 @@ describe('sendEmail', () => {
     const waits = setTimeout.mock.calls.map(([ms]) => ms).filter(ms => ms > 0);
     setTimeout.mockRestore();
     expect(waits.at(-1)).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+
+  it('returns the answer of the mail server once it has taken the email', async () => {
+    expect(await sendEmail(message)).toBe('250 Taken');
+  });
+
+  it.each([
+    ['never answers', Infinity],
+    ['takes its time over every answer', 80],
+  ])('gives up after the time it is given on a server that %s, and hangs up', async (_, delay) => {
+    const slow = net.createServer(socket => {
+      const reply = (text: string) => setTimeout(() => socket.write(`${text}\r\n`), delay);
+      socket.on('error', () => {});
+      socket.on('data', () => delay < Infinity && reply('250 OK'));
+      socket.write('220 slow ESMTP\r\n');
+    });
+    await new Promise<void>(resolve => slow.listen(0, '127.0.0.1', resolve));
+    process.env.SMTP_PORT = String((slow.address() as net.AddressInfo).port);
+
+    const error = await sendEmail(message, { timeoutMs: 200 }).catch(error => error);
+
+    // Never settles if the client keeps the connection open
+    await new Promise(resolve => slow.close(resolve));
+    expect(error).toMatchObject({ message: 'The mail server took longer than 0.2 seconds' });
+    expect(errorCodeOf(error)).toBeUndefined();
   });
 
   it('takes a server that is down as temporary', async () => {

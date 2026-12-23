@@ -7,6 +7,12 @@ export const EVERYONE = 'everyone';
 export const FRONTEND_LOGO_CONFIG_ID = 'frontend-logo';
 export const THEME_CONFIG_ID = 'theme';
 export const CSV_HASHES_CONFIG_ID = 'vocabulary-csv-hashes';
+export const EMAIL_SETTINGS_CONFIG_ID = 'email-settings';
+/**
+ * Config items with endpoints of their own. The generic ones (`/configs`, their Entitlements and Invites) refuse them
+ * to every caller, so no grant, not even EVERYONE's, can open them.
+ */
+export const RESERVED_CONFIG_IDS: ReadonlySet<string> = new Set([EMAIL_SETTINGS_CONFIG_ID]);
 /**
  * Matches the `plugin:${pluginId}:${id}` config id convention `usePluginConfig`
  * (frontend/src/hooks/usePluginConfig.ts) already uses for every plugin-owned config, capturing

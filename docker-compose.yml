@@ -51,6 +51,8 @@ services:
       POSTGRES_PASSWORD: dbpass
       POSTGRES_SCHEMA: soilhive
       SELF_SIGNING_SECRET: quickstart-demo-signing-secret
+      # Express takes 100 kB by default, too little for long Email Templates or legal pages
+      JSON_PAYLOAD_LIMIT: 4MB
       # Plugin tokens, for plugins that call their own backend (docs/adr/0065)
       PLUGIN_TOKEN_SECRET: quickstart-demo-plugin-token-secret-not-for-real-use
       CORE_PUBLIC_URL: http://localhost:4001/api/v1

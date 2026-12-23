@@ -6,7 +6,7 @@ import { AuthConfig, OIDCConfig } from '../interfaces/AuthConfig';
 import { StatusCodes } from 'http-status-codes';
 import { PublicStorageConfig, StorageConfig } from '../interfaces/StorageConfig';
 import assert from 'assert';
-import { EVERYONE, FRONTEND_LOGO_CONFIG_ID, PLUGIN_CONFIG_ID_PATTERN } from '../constants/constants';
+import { EVERYONE, FRONTEND_LOGO_CONFIG_ID, PLUGIN_CONFIG_ID_PATTERN, RESERVED_CONFIG_IDS } from '../constants/constants';
 import { RequestData } from '../interfaces/RequestData';
 import { getSubject, isPrivilegedCaller } from '../utils/auth';
 import EntitlementService, { configForbidden, hasConfigKind } from './EntitlementService';
@@ -121,6 +121,10 @@ export default class ConfigService {
   // gets retried by React Query's default retry, which a fresh, not-yet-created plugin: config
   // (the common case, since nobody holds a grant on it yet) would otherwise hit on every load.
   getConfig = async (requestData: RequestData, id: string): Promise<any> => {
+    // Before the read, so the answer doesn't tell whether it was ever saved
+    if (RESERVED_CONFIG_IDS.has(id)) {
+      throw configForbidden(id, Capability.READ);
+    }
     const repo = requestData.entityManager.getRepository(JsonStorage);
     const data = await this.readConfigRow(repo, id);
     entitlementService.assertConfig(requestData, id, Capability.READ);
@@ -206,6 +210,7 @@ export default class ConfigService {
   };
 
   // Export keeps the bare `{ [id]: data }` shape, so exported files still import (ADR 0063).
+  // The email settings are kept in: only a super-admin exports, so a backup is complete. PUT /email-settings restores them.
   exportConfigs = async (repo: Repository<JsonStorage>): Promise<any> => {
     const rows = await repo.find();
     return Object.fromEntries(rows.map(r => [r.id, r.data]));

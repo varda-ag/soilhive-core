@@ -650,7 +650,7 @@ Unlike the other jobs, it is queued in the transaction of the action it is about
 **Sequence of operations**
 
 1. Stop for good if the deployment can't send email, which takes both `SMTP_HOST` and `APP_BASE_URL` (see [environment configuration](environment-configuration.md#email)).
-2. Fill in the event's Email Template (`emailTemplates.ts`) with the job's values. They are plain text, and are escaped in the body.
+2. Take the event's Email Template: the one saved in the email settings, else the default, a file in `backend/src/assets/email-templates/`. Fill it in with the job's values, which are plain text and are escaped in the body.
 3. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
 4. Send it over SMTP.
 

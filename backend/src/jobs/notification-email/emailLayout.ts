@@ -4,10 +4,11 @@ import { FRONTEND_ROUTES } from '../../constants/frontendRoutes';
 import { JsonStorage } from '../../entities/JsonStorage';
 import FileService from '../../services/FileService';
 import { EmailEvent } from '../../types/enums';
-import { getAppAddress } from '../../utils/app-url';
+import { AppAddress, getAppAddress } from '../../utils/app-url';
 import { EmailAttachment } from '../../utils/email';
 import { getErrorMessage } from '../../utils/error';
 import { log } from '../../utils/logger';
+import { EMAIL_EVENTS } from './emailEvents';
 
 /** What Look and Feel sets that an email shows. */
 export interface EmailBranding {
@@ -29,12 +30,8 @@ const LOGO_CID = 'logo';
 // As tall as in the app's header
 const LOGO_HEIGHT = 47;
 
-// The Email Events Admin Recipients get, as the footer names them. The others go to the person they are about
-const ADMIN_EVENT_NAMES: Partial<Record<EmailEvent, string>> = {
-  [EmailEvent.LOAD_FINISHED]: 'Load finished',
-  [EmailEvent.LOAD_FAILED]: 'Load failed',
-  [EmailEvent.USER_REQUEST_ARRIVED]: 'User Request arrived',
-};
+/** Stands in for the app in a preview on a deployment with no usable APP_BASE_URL. */
+export const SAMPLE_APP: AppAddress = { host: 'soilhive.example', baseUrl: 'https://soilhive.example' };
 
 const HTML_ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -69,9 +66,9 @@ const logoAttachment = (logo: Buffer | null): EmailAttachment | null => {
 
 const footer = (event: EmailEvent, host: string, baseUrl: string): string => {
   const link = (path: string, text: string) => `<a href="${escapeHtml(`${baseUrl}${path}`)}" style="color:#595959;">${text}</a>`;
-  const adminEvent = ADMIN_EVENT_NAMES[event];
-  return adminEvent
-    ? `You get this because you're an Admin Recipient for ${adminEvent} on ${escapeHtml(host)}. A super-admin can take you off the list in ${link(FRONTEND_ROUTES.NOTIFICATION_EMAILS, 'Notification Emails')}.`
+  const { name, audience } = EMAIL_EVENTS[event];
+  return audience === 'admin'
+    ? `You get this because you're an Admin Recipient for ${name} on ${escapeHtml(host)}. A super-admin can take you off the list in ${link(FRONTEND_ROUTES.NOTIFICATION_EMAILS, 'Notification Emails')}.`
     : `You get this because of a request you made, or an Invite sent to you, on ${escapeHtml(host)}. ${link(FRONTEND_ROUTES.PROFILE_EMAILS, 'Turn off these emails')}.`;
 };
 
@@ -83,8 +80,8 @@ const footer = (event: EmailEvent, host: string, baseUrl: string): string => {
 export const renderEmail = (
   { event, subject, body }: EmailContent,
   { primaryColor, logo }: EmailBranding,
+  app: AppAddress | undefined = getAppAddress(),
 ): { html: string; attachments: EmailAttachment[] } => {
-  const app = getAppAddress();
   if (!app) {
     throw new Error('APP_BASE_URL is unset, or it or APP_BASE_PATH is unusable');
   }
@@ -125,4 +122,12 @@ export const renderEmail = (
   </body>
 </html>`;
   return { html, attachments: attachment ? [attachment] : [] };
+};
+
+/** The email as a browser can show it: `cid:logo` works only in an email, so the logo goes inside the HTML. */
+export const renderPreview = (content: EmailContent, branding: EmailBranding): string => {
+  const { html, attachments } = renderEmail(content, branding, getAppAddress() ?? SAMPLE_APP);
+  const [logo] = attachments;
+  // Only the first, the header's own: a body full of them would make the answer as many times larger
+  return logo ? html.replace(`src="cid:${LOGO_CID}"`, `src="data:${logo.contentType};base64,${logo.content.toString('base64')}"`) : html;
 };

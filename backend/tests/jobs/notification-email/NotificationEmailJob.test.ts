@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { JobWithMetadata } from 'pg-boss';
+import { EMAIL_SETTINGS_CONFIG_ID } from '../../../src/constants/constants';
+import { JsonStorage } from '../../../src/entities/JsonStorage';
 import { NotificationEmailJob } from '../../../src/interfaces/Job';
-import { EMAIL_TEMPLATES } from '../../../src/jobs/notification-email/emailTemplates';
 import { attemptNotificationEmail, enqueueNotificationEmail } from '../../../src/jobs/notification-email/NotificationEmailJob';
 import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
 import { EmailEvent, JobQueues } from '../../../src/types/enums';
@@ -17,6 +18,11 @@ const email: NotificationEmailJob = {
 };
 
 let server: SmtpServer;
+
+const saveTemplates = async (templates: Record<string, { subject: string; body: string }>) =>
+  (await getEntityManager())
+    .getRepository(JsonStorage)
+    .save({ id: EMAIL_SETTINGS_CONFIG_ID, data: { enabled: false, admin_recipients: [], user_events: {}, templates } });
 
 beforeEach(async () => {
   server = await startSmtpServer();
@@ -52,6 +58,23 @@ describe('attemptNotificationEmail', () => {
     expect(server.emails[0]!.content.replaceAll('=\r\n', '')).toContain('The file has &lt;no&gt; rows');
     expect(server.emails[0]!.content).toContain('an Admin Recipient for Load failed');
     expect(info).toHaveBeenCalledWith('Notification Email sent', attributes);
+  });
+
+  it('sends the Email Template saved in the settings, with the values escaped', async () => {
+    await saveTemplates({ [EmailEvent.LOAD_FAILED]: { subject: 'Saved: {{dataset_name}}', body: '<p>Why: {{reason}}</p>' } });
+
+    expect((await attempt()).status).toBe('completed');
+
+    expect(server.emails[0]!.content).toContain('Subject: Saved: Kenya');
+    expect(server.emails[0]!.content.replaceAll('=\r\n', '')).toContain('Why: The file has &lt;no&gt; rows');
+  });
+
+  it('sends the default for an event with no saved template, while another event has one', async () => {
+    await saveTemplates({ [EmailEvent.LOAD_FINISHED]: { subject: 'Finished: {{dataset_name}}', body: '<p>Done</p>' } });
+
+    expect((await attempt()).status).toBe('completed');
+
+    expect(server.emails[0]!.content).toContain('Subject: Load failed: Kenya');
   });
 
   it('leaves a temporary failure to a retry', async () => {
@@ -206,18 +229,18 @@ describe('The notification-email queue', () => {
     expect(server.emails).toHaveLength(1);
   });
 
-  it('sends a waiting email with the Email Template of today, not the one it was queued with', async () => {
+  it('sends a waiting email with the template saved after it was queued', async () => {
     server.answers.CONNECT = '421 Busy';
     const id = await enqueueNotificationEmail(await getEntityManager(), email);
     expect((await waitForState(id, 'retry')).data).toEqual(email);
 
-    jest.replaceProperty(EMAIL_TEMPLATES, EmailEvent.LOAD_FAILED, { subject: 'Corrected: {{dataset_name}}', body: '<p>{{reason}}</p>' });
+    await saveTemplates({ [EmailEvent.LOAD_FAILED]: { subject: 'Saved later: {{dataset_name}}', body: '<p>{{reason}}</p>' } });
     delete server.answers.CONNECT;
     await runRetryNow(id);
     await waitForState(id, 'completed');
 
     expect(server.emails).toHaveLength(1);
-    expect(server.emails[0]!.content).toContain('Subject: Corrected: Kenya');
+    expect(server.emails[0]!.content).toContain('Subject: Saved later: Kenya');
   });
 
   it('does not retry after a 5xx answer', async () => {

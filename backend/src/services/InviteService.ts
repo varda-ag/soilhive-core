@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { In } from 'typeorm';
+import { RESERVED_CONFIG_IDS } from '../constants/constants';
 import InviteEntity from '../entities/Invite';
 import InviteRedemptionEntity from '../entities/InviteRedemption';
 import { JsonStorage } from '../entities/JsonStorage';
@@ -251,7 +252,8 @@ export default class InviteService {
     const existing = new Set(rows.map(row => row.id));
     const checked = grantsMap();
     for (const key of keys) {
-      if (!existing.has(key)) {
+      // A reserved id goes on to its 403 Forbidden, so the answer doesn't tell whether it was ever saved
+      if (!existing.has(key) && !RESERVED_CONFIG_IDS.has(key)) {
         throw new ErrorResponse(`Config '${key}' not found`, StatusCodes.NOT_FOUND);
       }
       entitlementService.assertConfig(requestData, key, Capability.WRITE);
