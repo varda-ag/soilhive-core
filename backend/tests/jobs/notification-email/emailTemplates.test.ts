@@ -20,7 +20,7 @@ describe('DEFAULT_EMAIL_TEMPLATES', () => {
 });
 
 describe('findUnknownPlaceholders', () => {
-  it.each(['{{dataset_name}} and {{reason}}', '{{ dataset_name }}', '{{{dataset_name}}}'])(
+  it.each(['{{dataset_name}} and {{reason}}', '{{ dataset_name }}', '{{&nbsp;dataset_name&nbsp;}}', '{{{dataset_name}}}'])(
     'gives nothing for the known placeholders in %s',
     text => {
       expect(findUnknownPlaceholders(EmailEvent.LOAD_FAILED, text)).toEqual([]);
@@ -39,7 +39,7 @@ describe('findUnknownPlaceholders', () => {
     expect(findUnknownPlaceholders(EmailEvent.LOAD_FINISHED, text)).toEqual(expected);
   });
 
-  it.each(['{{', '{{a'])('stays fast on 100,000 characters of %s', text => {
+  it.each(['{{', '{{a', '{{&nbsp;'])('stays fast on 100,000 characters of %s', text => {
     const long = text.repeat(Math.ceil(100_000 / text.length));
     const start = Date.now();
 
@@ -68,6 +68,12 @@ describe('fillTemplate', () => {
 
   it('takes a value as it is, even one that looks like a placeholder or a replacement pattern', () => {
     expect(fillTemplate(template, { name: '{{reason}} $& $1', reason: 'secret' }).subject).toBe('Failed: {{reason}} $& $1');
+  });
+
+  it('fills a placeholder with the spaces an editor writes as &nbsp;', () => {
+    expect(fillTemplate({ subject: 'Failed', body: '<p>In&nbsp;{{&nbsp;name&nbsp;}}</p>' }, { name: 'Kenya' }).body).toBe(
+      '<p>In&nbsp;Kenya</p>',
+    );
   });
 
   it.each(['{{typo}}', '{{constructor}}', '{{}}', '{name}'])('leaves %s as it is, which no value belongs to', text => {

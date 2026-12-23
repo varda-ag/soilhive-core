@@ -60,7 +60,7 @@ export interface EmailPreview {
 }
 
 export interface EmailTestResult {
-  /** `refused` when the mail server said no, `failed` when it gave no answer. */
+  /** `refused` when the mail server said no, `failed` when it gave no answer or took longer than a minute. */
   result: 'sent' | 'refused' | 'failed';
   to: string;
   /** What the mail server answered, or what went wrong. */

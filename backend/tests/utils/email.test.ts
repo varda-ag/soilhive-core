@@ -178,31 +178,24 @@ describe('sendEmail', () => {
     expect(await sendEmail(message)).toBe('250 Taken');
   });
 
-  it('gives the socket the shorter wait it is asked for', async () => {
-    const setTimeout = jest.spyOn(net.Socket.prototype, 'setTimeout');
-
-    await sendEmail(message, { socketTimeoutMs: 5_000 });
-
-    const waits = setTimeout.mock.calls.map(([ms]) => ms).filter(ms => ms > 0);
-    setTimeout.mockRestore();
-    expect(waits.at(-1)).toBe(5_000);
-  });
-
-  it('fails after the socket wait when the server takes the connection but never answers', async () => {
-    const silent = net.createServer(socket => {
+  it.each([
+    ['never answers', Infinity],
+    ['takes its time over every answer', 80],
+  ])('gives up after the time it is given on a server that %s, and hangs up', async (_, delay) => {
+    const slow = net.createServer(socket => {
+      const reply = (text: string) => setTimeout(() => socket.write(`${text}\r\n`), delay);
       socket.on('error', () => {});
-      // Reads what it gets, so it sees the client hang up
-      socket.resume();
-      socket.write('220 silent ESMTP\r\n');
+      socket.on('data', () => delay < Infinity && reply('250 OK'));
+      socket.write('220 slow ESMTP\r\n');
     });
-    await new Promise<void>(resolve => silent.listen(0, '127.0.0.1', resolve));
-    process.env.SMTP_PORT = String((silent.address() as net.AddressInfo).port);
+    await new Promise<void>(resolve => slow.listen(0, '127.0.0.1', resolve));
+    process.env.SMTP_PORT = String((slow.address() as net.AddressInfo).port);
 
-    const error = await sendEmail(message, { socketTimeoutMs: 200 }).catch(error => error);
+    const error = await sendEmail(message, { timeoutMs: 200 }).catch(error => error);
 
     // Never settles if the client keeps the connection open
-    await new Promise(resolve => silent.close(resolve));
-    expect(error).toMatchObject({ code: 'ETIMEDOUT' });
+    await new Promise(resolve => slow.close(resolve));
+    expect(error).toMatchObject({ message: 'The mail server took longer than 0.2 seconds' });
     expect(errorCodeOf(error)).toBeUndefined();
   });
 

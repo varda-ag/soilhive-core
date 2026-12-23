@@ -23,7 +23,8 @@ export const DEFAULT_EMAIL_TEMPLATES = Object.fromEntries(Object.values(EmailEve
   EmailTemplate
 >;
 
-const PLACEHOLDER = /\{\{\s*(\w+)\s*\}\}/g;
+// An editor may write a space as &nbsp;, as Quill's getSemanticHTML does with every one
+const PLACEHOLDER = /\{\{(?:\s|&nbsp;)*(\w+)(?:\s|&nbsp;)*\}\}/g;
 
 /**
  * Puts the values in a template's placeholders: escaped in the body, with their line breaks kept, and on one line in

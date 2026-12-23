@@ -35,6 +35,8 @@ paths:
             `configs` and `dashboards` the response also gives it `read` and `write` on every config
             that is not deleted, on top of its grants. For `datasets` a Privileged caller gets only the
             grants it holds.
+
+            `email-settings` is left out of the response for every caller.
       responses:
         '200':
           description: List of user entitlements for the requested scope

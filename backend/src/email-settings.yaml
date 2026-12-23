@@ -405,7 +405,8 @@ components:
             - failed
           description: >-
             `sent`: the mail server took the email. `refused`: it answered with an error code.
-            `failed`: it gave no answer, or SMTP_FROM holds no email address.
+            `failed`: it gave no answer or took longer than a minute, or SMTP_FROM holds no email
+            address.
         to:
           type: string
           description: The caller's own email

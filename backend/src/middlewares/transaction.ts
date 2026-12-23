@@ -22,7 +22,7 @@ const skipTokenRoutes = /^(\/api\/v1)?\/(\.well-known\/|plugins\/[^/]+\/token$)/
 // transaction of its own for the insert.
 const skipUploadRoutes = /^(\/api\/v1)?\/(files|frontend\/logo)\/?$/;
 
-// A test email waits for the mail server, for up to a minute or so, and only reads. It runs on the
+// A test email waits for the mail server, for up to a minute, and only reads. It runs on the
 // pool's default manager too, so no connection or transaction is held meanwhile.
 const skipEmailTest = /^(\/api\/v1)?\/email-test\/?$/;
 

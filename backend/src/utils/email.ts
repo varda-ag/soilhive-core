@@ -21,8 +21,7 @@ export interface EmailAttachment {
 // Shorter than nodemailer's own 2 minutes: a mail server that can't be reached would hold a worker for that long
 const CONNECTION_TIMEOUT_MS = 30_000;
 // How long SMTP gives a server to confirm an email it has been sent (RFC 5321, section 4.5.3.2.6). With less, a slow
-// server has already taken the email when we give up, and each retry sends the same one again. Give a shorter one only
-// when nobody retries and someone is waiting, as with a test email
+// server has already taken the email when we give up, and each retry sends the same one again
 const SOCKET_TIMEOUT_MS = 10 * 60_000;
 
 /** Whether this deployment can send email. It needs APP_BASE_URL too: every email links to the app. */
@@ -49,11 +48,10 @@ export const warnIfEmailSetupIncomplete = (): void => {
  * Sends one email over SMTP, and returns the mail server's answer once it has taken it. Check canSendEmail first.
  * Port 465 uses TLS from the start, any other port moves to it before the sign-in. A server that can't is refused,
  * unless SMTP_REQUIRE_TLS is `false`: any other value keeps the check, so a typo never sends the password in plain text.
+ * `timeoutMs` limits the whole send, not each answer. Give it only when nobody retries and someone is waiting: the
+ * server may have taken the email by then.
  */
-export const sendEmail = async (
-  { to, ...message }: EmailMessage,
-  { socketTimeoutMs = SOCKET_TIMEOUT_MS }: { socketTimeoutMs?: number } = {},
-): Promise<string> => {
+export const sendEmail = async ({ to, ...message }: EmailMessage, { timeoutMs }: { timeoutMs?: number } = {}): Promise<string> => {
   const { SMTP_HOST, SMTP_PORT, SMTP_REQUIRE_TLS, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
   if (!SMTP_HOST) {
     // nodemailer would try localhost
@@ -68,12 +66,21 @@ export const sendEmail = async (
     requireTLS: SMTP_REQUIRE_TLS !== 'false',
     connectionTimeout: CONNECTION_TIMEOUT_MS,
     greetingTimeout: CONNECTION_TIMEOUT_MS,
-    socketTimeout: socketTimeoutMs,
+    socketTimeout: SOCKET_TIMEOUT_MS,
     ...(SMTP_USER && { auth: { user: SMTP_USER, pass: SMTP_PASSWORD ?? '' } }),
   });
-  // An address object, since nodemailer reads a string as a list of addresses
-  const { response } = await transport.sendMail({ ...message, from: SMTP_FROM!, to: { name: '', address: to } });
-  return response;
+  const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+  try {
+    // An address object, since nodemailer reads a string as a list of addresses
+    const { response } = await transport.sendMail({ ...message, from: SMTP_FROM!, to: { name: '', address: to }, signal });
+    return response;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'EABORT') {
+      // nodemailer's own text doesn't say why
+      throw new Error(`The mail server took longer than ${timeoutMs! / 1000} seconds`, { cause: error });
+    }
+    throw error;
+  }
 };
 
 /** The 4xx or 5xx the mail server answered with, or undefined when it gave no answer. */

@@ -26,7 +26,7 @@ import { log } from '../utils/logger';
 import { maskEmail, maskEmailsIn } from '../utils/mask-email';
 
 // Nobody retries a test and the caller is waiting, so it needs no long wait for a slow server
-const TEST_SOCKET_TIMEOUT_MS = 30_000;
+const TEST_TIMEOUT_MS = 60_000;
 
 const EVENTS = Object.keys(EMAIL_EVENTS) as EmailEvent[];
 const USER_EVENTS = EVENTS.filter((event): event is UserEmailEvent => EMAIL_EVENTS[event].audience === 'user');
@@ -137,7 +137,7 @@ export default class EmailSettingsService {
     const message = { to, subject: content.subject, ...renderEmail(content, branding) };
     const attributes = { event: body.event, to: maskEmail(to) };
     try {
-      const answer = await sendEmail(message, { socketTimeoutMs: TEST_SOCKET_TIMEOUT_MS });
+      const answer = await sendEmail(message, { timeoutMs: TEST_TIMEOUT_MS });
       log.info('Test Notification Email sent', attributes);
       return { result: 'sent', to, answer };
     } catch (error) {
