@@ -5,6 +5,7 @@ import { JsonStorage } from '../entities/JsonStorage';
 import UserRequestEntity from '../entities/UserRequest';
 import UserRequestItemEntity from '../entities/UserRequestItem';
 import { RequestData } from '../interfaces/RequestData';
+import { enqueueUserRequestArrived } from '../jobs/notification-email/adminEmailEvents';
 import { IngestionStatus } from '../types/data';
 import { Capability } from '../types/enums';
 import {
@@ -163,6 +164,11 @@ export default class UserRequestService {
         throw error;
       }
     }
+    await enqueueUserRequestArrived(
+      manager,
+      kind,
+      datasets.map(({ name }) => name),
+    );
     return (await this.views(requestData, [request], false))[0]!;
   };
 

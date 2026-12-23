@@ -1,4 +1,4 @@
-import { PgBoss, Job, JobResult, JobWithMetadata, QueueOptions, QueuePolicy, StopOptions } from 'pg-boss';
+import { PgBoss, Job, JobResult, JobWithMetadata, QueuePolicy, StopOptions, UpdateQueueOptions } from 'pg-boss';
 import { getDBPassword, getSSL } from '../utils/db-credentials';
 import {
   BulkLoadJob,
@@ -16,6 +16,7 @@ import {
   VersionDiscardJob,
   VersionPublishJob,
   NotificationEmailJob,
+  AdminEmailEventJob,
 } from '../interfaces/Job';
 import { JobQueues } from '../types/enums';
 import { PG_BOSS_SCHEMA } from '../utils/pgBossSchema';
@@ -44,11 +45,19 @@ import { getEntityManager } from '../utils/data-source';
 import { getErrorMessage } from '../utils/error';
 import { bumpCacheEpoch } from '../utils/cache-epoch';
 import { refreshDaiStats } from '../data-layer/DaiStats';
+import { DATASET_LOAD_QUEUES } from '../data-layer/DatasetJobs';
 import { processRefreshDaiStats } from '../jobs/refresh-dai-stats/RefreshDaiStatsJob';
 import { processDataRequest } from '../jobs/data-requests/DataRequestJob';
 import { processSoilIndex } from '../jobs/soil-indexes/SoilIndexJob';
 import { processSoilIndexTiles } from '../jobs/soil-index-tiles/SoilIndexTilesJob';
 import { processRasterFilterInstall } from '../jobs/raster-filter-install/RasterFilterInstaller';
+import {
+  attemptAdminEmailEvent,
+  attemptFailedLoad,
+  enqueueLoadFinished,
+  type FailedLoadJob,
+  type LoadJob,
+} from '../jobs/notification-email/adminEmailEvents';
 import { attemptNotificationEmail } from '../jobs/notification-email/NotificationEmailJob';
 import { getEntity } from '../utils/slugs';
 import DatasetEntity from '../entities/Dataset';
@@ -97,7 +106,12 @@ const setupQueues = async () => {
     // Without this a worker that dies (OOM kill, node eviction) leaves its job in `active` until `expireInSeconds` (24h) elapses
     heartbeatSeconds: 300,
   };
-  const ownOptions: Partial<Record<JobQueues, QueueOptions>> = {
+  // pg-boss copies a load there as it fails it for good, whatever ended it. runJob can't tell: it never sees the end of
+  // a load whose last Attempt was interrupted, such as one that runs out of memory every time
+  const deadLetter = JobQueues.FAILED_LOADS;
+  const ownOptions: Partial<Record<JobQueues, UpdateQueueOptions>> = {
+    [JobQueues.BULK_LOAD]: { deadLetter },
+    [JobQueues.RASTER_LOAD]: { deadLetter },
     // Retries more than docs/adr/0079 allows, and any failure but a permanent rejection (attemptNotificationEmail):
     // most are a mail server that is down or busy, and the same email goes through once it is back. The wait
     // grows from a minute or two to an hour, so 29 retries last about a day
@@ -110,10 +124,9 @@ const setupQueues = async () => {
     // Keyed by File in JobService
     [JobQueues.LONG_STAGE]: 'singleton',
   };
+  // ownOptions come with the update: a deadLetter must name a queue that exists
   await Promise.all(
-    Object.values(JobQueues).map(queue =>
-      boss.createQueue(queue, { ...options, ...ownOptions[queue], ...(policies[queue] && { policy: policies[queue] }) }),
-    ),
+    Object.values(JobQueues).map(queue => boss.createQueue(queue, { ...options, ...(policies[queue] && { policy: policies[queue] }) })),
   );
   await Promise.all(Object.values(JobQueues).map(queue => boss.updateQueue(queue, { ...options, ...ownOptions[queue] })));
   log.info('PgBoss queues created', { queues: Object.values(JobQueues) });
@@ -235,6 +248,9 @@ export const runAttempt = async <T>(
   }
   try {
     await runJob(queue, job, processor);
+    if (DATASET_LOAD_QUEUES.includes(queue)) {
+      await enqueueLoadFinished(job as JobWithMetadata<unknown> as JobWithMetadata<LoadJob>);
+    }
     return { id: job.id, status: 'completed' };
   } catch (error) {
     return { id: job.id, status: 'deadletter', output: error };
@@ -306,8 +322,13 @@ const setupWorkers = async () => {
   await work<VersionPublishJob>(JobQueues.VERSION_PUBLISH, options, job => processVersionPublish(job));
   // One sweep at a time per node: it only frees space, and SKIP LOCKED already keeps nodes apart
   await work<object>(JobQueues.SWEEP_ORPHAN_ROWS, { ...options, localConcurrency: 1 }, () => processSweepOrphanRows());
-  // Settles by rules of its own: see its queue's options in setupQueues
-  await workAttempts<NotificationEmailJob>(JobQueues.NOTIFICATION_EMAIL, options, job => attemptNotificationEmail(job));
+  // Both settle by rules of their own, see setupQueues: here a failure other than an Interruption is retried too
+  await workAttempts<NotificationEmailJob | AdminEmailEventJob>(JobQueues.NOTIFICATION_EMAIL, options, job =>
+    'to' in job.data
+      ? attemptNotificationEmail(job as JobWithMetadata<NotificationEmailJob>)
+      : attemptAdminEmailEvent(job as JobWithMetadata<AdminEmailEventJob>),
+  );
+  await workAttempts<FailedLoadJob>(JobQueues.FAILED_LOADS, options, job => attemptFailedLoad(job));
   log.info('PgBoss workers registered', { queues: Object.values(JobQueues) });
 };
 

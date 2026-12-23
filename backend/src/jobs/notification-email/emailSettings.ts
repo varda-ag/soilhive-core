@@ -1,7 +1,7 @@
 import { EntityManager } from 'typeorm';
 import { EMAIL_SETTINGS_CONFIG_ID } from '../../constants/constants';
 import { JsonStorage } from '../../entities/JsonStorage';
-import type { EmailSettings, EmailTemplate } from '../../types/EmailSettings';
+import type { AdminEmailEvent, EmailSettings, EmailTemplate } from '../../types/EmailSettings';
 import type { EmailEvent } from '../../types/enums';
 import { DEFAULT_EMAIL_TEMPLATES } from './emailTemplates';
 
@@ -25,6 +25,10 @@ export const readSavedEmailSettings = async (entityManager: EntityManager): Prom
 
 export const readEmailSettings = async (entityManager: EntityManager): Promise<EmailSettings> =>
   (await readSavedEmailSettings(entityManager)).settings;
+
+/** The addresses of the Admin Recipients that chose the event. None while the main switch is off. */
+export const adminAddressesFor = ({ enabled, admin_recipients }: EmailSettings, event: AdminEmailEvent): string[] =>
+  enabled ? admin_recipients.filter(({ events }) => events.includes(event)).map(({ email }) => email) : [];
 
 /** The event's Email Template as it is now: the admins' own, else the default. */
 export const currentTemplate = (settings: EmailSettings, event: EmailEvent): EmailTemplate =>

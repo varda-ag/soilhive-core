@@ -9,7 +9,9 @@ export const FRONTEND_ROUTES = {
   PROFILE_EMAILS: '/profile/emails',
   // Followed by the Dataset's id
   ADMIN_DATASET: '/admin/datasets/edit',
+  ADMIN_USER_REQUESTS: '/admin/user-requests',
   ADMIN_ACCESS_REQUESTS: '/admin/user-requests/private-datasets',
+  ADMIN_MORE_DATA_REQUESTS: '/admin/user-requests/additional-data',
   PROFILE_ACCESS_REQUESTS: '/profile/data-requests/private-datasets',
   PROFILE_MORE_DATA_REQUESTS: '/profile/data-requests/additional-data',
   // Followed by # and the Invite's token. Not built yet: openapi.yaml names it (InviteCreated)

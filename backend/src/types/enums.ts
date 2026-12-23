@@ -45,8 +45,10 @@ export enum JobQueues {
   VERSION_PUBLISH = 'version-publish',
   // Deletes the features and layers no Dataset references any more, left by a reset or discarded Version
   SWEEP_ORPHAN_ROWS = 'sweep-orphan-rows',
-  // Internal: sends one Notification Email to one address. Enqueued by enqueueNotificationEmail only
+  // Internal: tells the Admin Recipients about one Email Event, or sends one Notification Email to one address
   NOTIFICATION_EMAIL = 'notification-email',
+  // Internal: where pg-boss copies a Bulk Load or Raster Load that failed for good (setupQueues), to email about it
+  FAILED_LOADS = 'failed-loads',
 }
 
 /** What the platform can send a Notification Email about. Fixed here: a deployment or Plugin can't add one. */

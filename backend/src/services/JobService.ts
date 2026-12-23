@@ -436,9 +436,15 @@ export default class JobService {
   /**
    * Queues not served by `/jobs` or `/jobs/{jobId}`. Data Requests and Soil Indexes have their own
    * endpoints, whose rules contradict these (docs/adr/0037, 0044). A Notification Email's job holds
-   * its recipient's address and has no owner, so anyone with its id could read it.
+   * its recipient's address and has no owner, so anyone with its id could read it. A failed load's
+   * copy would list that load twice.
    */
-  private static readonly QUEUES_NOT_SERVED: string[] = [JobQueues.DATA_REQUESTS, JobQueues.SOIL_INDEXES, JobQueues.NOTIFICATION_EMAIL];
+  private static readonly QUEUES_NOT_SERVED: string[] = [
+    JobQueues.DATA_REQUESTS,
+    JobQueues.SOIL_INDEXES,
+    JobQueues.NOTIFICATION_EMAIL,
+    JobQueues.FAILED_LOADS,
+  ];
 
   getJobs = async (requestData: RequestData): Promise<Job[]> => {
     const subject = subjectOf(requestData);

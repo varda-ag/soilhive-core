@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { EMAIL_SETTINGS_CONFIG_ID } from '../../../src/constants/constants';
 import { JsonStorage } from '../../../src/entities/JsonStorage';
-import { currentTemplate, readEmailSettings } from '../../../src/jobs/notification-email/emailSettings';
+import { adminAddressesFor, currentTemplate, readEmailSettings } from '../../../src/jobs/notification-email/emailSettings';
 import { DEFAULT_EMAIL_TEMPLATES } from '../../../src/jobs/notification-email/emailTemplates';
 import type { EmailSettings } from '../../../src/types/EmailSettings';
 import { EmailEvent } from '../../../src/types/enums';
@@ -32,6 +32,17 @@ describe('readEmailSettings', () => {
     await repo.softDelete({ id: EMAIL_SETTINGS_CONFIG_ID });
 
     expect(await readEmailSettings(await getEntityManager())).toEqual(OFF);
+  });
+});
+
+describe('adminAddressesFor', () => {
+  it('gives the addresses that chose the event', () => {
+    expect(adminAddressesFor(saved, EmailEvent.LOAD_FAILED)).toEqual(['ops@example.com']);
+    expect(adminAddressesFor(saved, EmailEvent.LOAD_FINISHED)).toEqual([]);
+  });
+
+  it('gives none while the main switch is off', () => {
+    expect(adminAddressesFor({ ...saved, enabled: false }, EmailEvent.LOAD_FAILED)).toEqual([]);
   });
 });
 
