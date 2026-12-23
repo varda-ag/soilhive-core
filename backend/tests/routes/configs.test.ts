@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach } from '@jest/globals';
 import request from 'supertest';
 import { app } from '../../src/app';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
-import { getSuperAdminToken, getUserToken } from '../helper';
+import { getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
 import { IncomingHttpHeaders } from 'http';
 import { EVERYONE } from '../../src/constants/constants';
 import { addDataset } from '../../src/utils/mock';
@@ -424,6 +424,88 @@ describe('Testing GET /configs routes', () => {
     const res = await request(app).get('/configs').query({ ids: 'doesnotexist1,doesnotexist2' });
     expect(res.statusCode).toBe(200);
     expect(res.body).toStrictEqual({});
+  });
+});
+
+describe('Testing /configs/email-settings, which has its own endpoints', () => {
+  const ID = 'email-settings';
+  const stored = { admin_recipients: [{ email: 'jane@example.com', events: [] }] };
+  const path = `/configs/${ID}`;
+  let superAdminToken: string;
+  let dataAdminToken: string;
+  const callers = {
+    'a signed-out caller': (): IncomingHttpHeaders => ({}),
+    'a plain user': (): IncomingHttpHeaders => ({ Authorization: `Bearer ${getUserToken('reader-id', 'reader@example.com')}` }),
+    'a data admin': (): IncomingHttpHeaders => ({ Authorization: `Bearer ${dataAdminToken}` }),
+    'a super-admin': (): IncomingHttpHeaders => ({ Authorization: `Bearer ${superAdminToken}` }),
+  };
+  type Caller = keyof typeof callers;
+
+  const send = (method: 'GET' | 'PUT' | 'DELETE', headers: IncomingHttpHeaders) => {
+    switch (method) {
+      case 'GET':
+        return request(app).get(path).set(headers);
+      case 'PUT':
+        return request(app).put(path).set(headers).send({ admin_recipients: [] });
+      case 'DELETE':
+        return request(app).delete(path).set(headers);
+    }
+  };
+
+  beforeAll(async () => {
+    superAdminToken = await getSuperAdminToken();
+    dataAdminToken = await getDataAdminToken();
+  });
+
+  it('GET is a 403 Forbidden before the first save too', async () => {
+    await grantConfigCapability(EVERYONE, ID, ['read', 'write']);
+    const res = await request(app).get(path);
+    expect(res.statusCode).toBe(403);
+    expect(await getTestConfigFromDBById(ID)).toBeNull();
+  });
+
+  describe('once saved, with EVERYONE holding read and write', () => {
+    beforeEach(async () => {
+      await (await getDataSource()).getRepository('JsonStorage').save({ id: ID, data: stored });
+      await grantConfigCapability(EVERYONE, ID, ['read', 'write']);
+    });
+
+    it.each<['GET' | 'PUT' | 'DELETE', Caller, number]>([
+      ['GET', 'a signed-out caller', 403],
+      ['GET', 'a plain user', 403],
+      ['GET', 'a data admin', 403],
+      ['GET', 'a super-admin', 403],
+      ['PUT', 'a signed-out caller', 401],
+      ['PUT', 'a plain user', 403],
+      ['PUT', 'a data admin', 403],
+      ['PUT', 'a super-admin', 403],
+      ['DELETE', 'a signed-out caller', 401],
+      ['DELETE', 'a plain user', 403],
+      ['DELETE', 'a data admin', 403],
+      ['DELETE', 'a super-admin', 403],
+    ])('%s by %s answers %i and leaves the row unchanged', async (method, caller, status) => {
+      const res = await send(method, callers[caller]());
+      expect(res.statusCode).toBe(status);
+      expect(JSON.stringify(res.body)).not.toContain('jane@example.com');
+      expect((await getTestConfigFromDBById(ID))!.data).toStrictEqual(stored);
+    });
+
+    it('GET /configs?ids leaves it out and still returns the other id', async () => {
+      const theme = { mode: 'dark' };
+      await (await getDataSource()).getRepository('JsonStorage').save({ id: 'theme', data: theme });
+      const res = await request(app)
+        .get('/configs')
+        .query({ ids: `${ID},theme` })
+        .set(callers['a super-admin']());
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toStrictEqual({ theme: savedConfig(theme) });
+    });
+
+    it('POST /configs-export as a super-admin includes it', async () => {
+      const res = await request(app).post('/configs-export').set(callers['a super-admin']());
+      expect(res.statusCode).toBe(200);
+      expect(res.body[ID]).toStrictEqual(stored);
+    });
   });
 });
 

@@ -7,4 +7,11 @@ export const FRONTEND_ROUTES = {
   NOTIFICATION_EMAILS: '/admin/notification-emails',
   // Where a person turns off the emails about their own requests and Invites. Not built yet: SP-6165 adds it
   PROFILE_EMAILS: '/profile/emails',
+  // Followed by the Dataset's id
+  ADMIN_DATASET: '/admin/datasets/edit',
+  ADMIN_ACCESS_REQUESTS: '/admin/user-requests/private-datasets',
+  PROFILE_ACCESS_REQUESTS: '/profile/data-requests/private-datasets',
+  PROFILE_MORE_DATA_REQUESTS: '/profile/data-requests/additional-data',
+  // Followed by # and the Invite's token. Not built yet: openapi.yaml names it (InviteCreated)
+  INVITE: '/invite',
 } as const;

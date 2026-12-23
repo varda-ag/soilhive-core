@@ -6,7 +6,7 @@ import EntitlementService, { resetEntitlementsCache } from '../../src/services/E
 import { Capability } from '../../src/types/enums';
 import { getEntityManager } from '../../src/utils/data-source';
 import { addSyntheticData, syntheticDataOptions } from '../../src/utils/mock';
-import { getDataAdminToken, getUserToken } from '../helper';
+import { getDataAdminToken, getSuperAdminToken, getUserToken } from '../helper';
 import DatasetService from '../../src/services/DatasetService';
 import { Token } from '../../src/interfaces/Token';
 
@@ -525,5 +525,60 @@ describe('Testing entitlements routes', () => {
     // Clean up
     delete process.env.ENTITLEMENTS_ENDPOINT;
     callEntitlementsEndpointSpy.mockRestore();
+  });
+});
+
+describe('Testing the email-settings config item, which has its own endpoints', () => {
+  const ID = 'email-settings';
+  const path = `/configs/${ID}/entitlements`;
+  let superAdminToken: string;
+
+  beforeAll(async () => {
+    superAdminToken = await getSuperAdminToken();
+  });
+
+  const configGrantRows = async () => {
+    const manager = await getEntityManager();
+    return manager.query(`SELECT id FROM entitlements WHERE data->'configs'->>$1 IS NOT NULL`, [ID]);
+  };
+
+  it.each(['GET', 'PUT'] as const)('%s /configs/email-settings/entitlements is a 403 Forbidden for a super-admin', async method => {
+    const payload = { everyone: ['read', 'write'], 'admin@example.com': ['write'] };
+    const req = method === 'GET' ? request(app).get(path) : request(app).put(path).send(payload);
+
+    const res = await req.set('Authorization', `Bearer ${superAdminToken}`);
+
+    expect(res.statusCode).toBe(StatusCodes.FORBIDDEN);
+    expect(await configGrantRows()).toEqual([]);
+  });
+
+  describe('GET /entitlements?scope=configs', () => {
+    beforeEach(async () => {
+      const manager = await getEntityManager();
+      await manager.query(
+        `INSERT INTO entitlements (id, data) VALUES ('everyone', '{"configs": {"${ID}": ["read", "write"], "theme": ["read"]}}')`,
+      );
+      await manager.getRepository('JsonStorage').save([
+        { id: ID, data: { admin_recipients: [] } },
+        { id: 'theme', data: {} },
+      ]);
+    });
+
+    it('leaves email-settings out for a plain user, and still lists the other config item', async () => {
+      const userToken = getUserToken('grant-holder-id', 'grant-holder@example.com');
+
+      const res = await request(app).get('/entitlements').query({ scope: 'configs' }).set('Authorization', `Bearer ${userToken}`);
+
+      expect(res.statusCode).toBe(StatusCodes.OK);
+      expect(res.body).toEqual({ theme: ['read'] });
+    });
+
+    it('leaves email-settings out for a super-admin, and still lists the other config item', async () => {
+      const res = await request(app).get('/entitlements').query({ scope: 'configs' }).set('Authorization', `Bearer ${superAdminToken}`);
+
+      expect(res.statusCode).toBe(StatusCodes.OK);
+      expect(res.body).toHaveProperty('theme');
+      expect(res.body).not.toHaveProperty(ID);
+    });
   });
 });

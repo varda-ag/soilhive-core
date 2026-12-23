@@ -28,7 +28,7 @@ const SOCKET_TIMEOUT_MS = 10 * 60_000;
 export const canSendEmail = (): boolean => Boolean(process.env.SMTP_HOST && getAppAddress());
 
 // Without an address in it, nodemailer sends with an empty sender, which looks like a bounce
-const hasFromAddress = (): boolean => Boolean(process.env.SMTP_FROM?.includes('@'));
+export const hasFromAddress = (): boolean => Boolean(process.env.SMTP_FROM?.includes('@'));
 
 /** Once, at startup: SMTP_HOST is set, so emails are expected to go out, but another setting stops them or breaks their links. */
 export const warnIfEmailSetupIncomplete = (): void => {
@@ -45,11 +45,13 @@ export const warnIfEmailSetupIncomplete = (): void => {
 };
 
 /**
- * Sends one email over SMTP, and returns once the mail server has taken it. Check canSendEmail first.
+ * Sends one email over SMTP, and returns the mail server's answer once it has taken it. Check canSendEmail first.
  * Port 465 uses TLS from the start, any other port moves to it before the sign-in. A server that can't is refused,
  * unless SMTP_REQUIRE_TLS is `false`: any other value keeps the check, so a typo never sends the password in plain text.
+ * `timeoutMs` limits the whole send, not each answer. Give it only when nobody retries and someone is waiting: the
+ * server may have taken the email by then.
  */
-export const sendEmail = async ({ to, ...message }: EmailMessage): Promise<void> => {
+export const sendEmail = async ({ to, ...message }: EmailMessage, { timeoutMs }: { timeoutMs?: number } = {}): Promise<string> => {
   const { SMTP_HOST, SMTP_PORT, SMTP_REQUIRE_TLS, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
   if (!SMTP_HOST) {
     // nodemailer would try localhost
@@ -67,12 +69,28 @@ export const sendEmail = async ({ to, ...message }: EmailMessage): Promise<void>
     socketTimeout: SOCKET_TIMEOUT_MS,
     ...(SMTP_USER && { auth: { user: SMTP_USER, pass: SMTP_PASSWORD ?? '' } }),
   });
-  // An address object, since nodemailer reads a string as a list of addresses
-  await transport.sendMail({ ...message, from: SMTP_FROM!, to: { name: '', address: to } });
+  const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+  try {
+    // An address object, since nodemailer reads a string as a list of addresses
+    const { response } = await transport.sendMail({ ...message, from: SMTP_FROM!, to: { name: '', address: to }, signal });
+    return response;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'EABORT') {
+      // nodemailer's own text doesn't say why
+      throw new Error(`The mail server took longer than ${timeoutMs! / 1000} seconds`, { cause: error });
+    }
+    throw error;
+  }
+};
+
+/** The 4xx or 5xx the mail server answered with, or undefined when it gave no answer. */
+export const errorCodeOf = (error: unknown): number | undefined => {
+  const code = (error as { responseCode?: unknown } | undefined)?.responseCode;
+  return typeof code === 'number' ? code : undefined;
 };
 
 /** Whether the mail server refused for good: any 5xx answer, wrong credentials (535) included. */
 export const isPermanentRejection = (error: unknown): boolean => {
-  const code = (error as { responseCode?: unknown } | undefined)?.responseCode;
-  return typeof code === 'number' && code >= 500 && code < 600;
+  const code = errorCodeOf(error);
+  return code !== undefined && code >= 500 && code < 600;
 };

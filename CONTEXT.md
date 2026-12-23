@@ -441,7 +441,7 @@ A deployment's link to one **Plugin**: the address it is loaded from, whether it
 _Avoid_: Plugin config, plugin settings (both read as a plugin **Config item**), registration, installation
 
 **Config item**:
-A JSON document the platform stores under a freeform id chosen by whoever first writes it, belonging either to the host or to one **Plugin** (see **Plugin Namespace**). It has no **Visibility**; every read and write consults its **Entitlements**. What the deployment reports about its own auth and storage setup is *not* a config item: that comes from the environment, is never stored, has no id and consults no Entitlement.
+A JSON document the platform stores under a freeform id chosen by whoever first writes it, belonging either to the host or to one **Plugin** (see **Plugin Namespace**). It has no **Visibility**; every read and write consults its **Entitlements**, except `email-settings`, which holds people's addresses and is read and changed only by a caller with the super-admin scope, whatever Entitlements exist. What the deployment reports about its own auth and storage setup is *not* a config item: that comes from the environment, is never stored, has no id and consults no Entitlement.
 _Avoid_: Config bare (see Flagged ambiguities), setting, preference
 
 **Plugin Namespace**:
@@ -570,6 +570,8 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Run**, **Export** or **Data Request** is one job however many **Attempts** it takes, and keeps its id across them
 - Only an **Interruption** earns another **Attempt**; any other failure is final. A **Notification Email** is the exception: it gets more Attempts, for up to about a day, unless the mail server refuses it for good
 - A **Notification Email** is sent only if the action it is about is saved, and one that fails never undoes that action
+- Only a caller with the super-admin scope reads or changes the main switch, the **Admin Recipients**, the user-side switches and the **Email Templates**; a caller with only the data-admin scope can't, even if their address is an Admin Recipient
+- An **Email Template** can name only its own **Email Event**'s placeholders; one with any other can't be saved
 - A person who turned off their **Notification Emails** gets none about their own requests and **Invites**, not even one already waiting to be sent, but still gets those sent to them as an **Admin Recipient**
 - **Ingestion Status**, **Visibility** and **Entitlement** are three independent attributes of a Dataset: the first decides whether it exists for a non-privileged caller, the other two decide what that caller may do with its data
 

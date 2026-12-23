@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { LRUCache } from 'lru-cache';
 import { In } from 'typeorm';
-import { EVERYONE, PLUGIN_CONFIG_ID_PATTERN } from '../constants/constants';
+import { EVERYONE, PLUGIN_CONFIG_ID_PATTERN, RESERVED_CONFIG_IDS } from '../constants/constants';
 import { EntitlementsEntity } from '../entities/Entitlements';
 import { RequestData } from '../interfaces/RequestData';
 import { ConfigKind, EntitlementScope, type Entitlements, type CapabilityGrants, type RequestScope } from '../types/Entitlements';
@@ -137,7 +137,12 @@ const grantsConfig = (capabilities: Capability[] | undefined, capability: Capabi
 
 /** The config gates' 403. */
 export const configForbidden = (key: string, capability: Capability.READ | Capability.WRITE): ErrorResponse =>
-  new ErrorResponse(`User does not have ${capability} entitlement for config ${key}`, StatusCodes.FORBIDDEN);
+  new ErrorResponse(
+    RESERVED_CONFIG_IDS.has(key)
+      ? `Config ${key} has endpoints of its own, and can't be reached through /configs`
+      : `User does not have ${capability} entitlement for config ${key}`,
+    StatusCodes.FORBIDDEN,
+  );
 
 export default class EntitlementService {
   private entitiesToEntitlements = (entities: EntitlementsEntity[], scope: EntitlementScope, slugs: string[]): CapabilityGrants => {
@@ -269,7 +274,12 @@ export default class EntitlementService {
     const isConfigScope = scope === EntitlementScope.CONFIGS || isConfigKind(scope);
     const entitlements =
       isConfigScope && isPrivilegedCaller(requestData.token) ? await this.addReadWriteOnEveryConfig(requestData, grants) : grants;
-    return this.selectByScope(entitlements, scope);
+    const visible = this.selectByScope(entitlements, scope);
+    // Config scopes only: a Dataset may have the same name as a reserved id
+    if (isConfigScope) {
+      RESERVED_CONFIG_IDS.forEach(id => delete visible[id]);
+    }
+    return visible;
   };
 
   private addReadWriteOnEveryConfig = async (requestData: RequestData, entitlements: Entitlements): Promise<Entitlements> => {
@@ -454,7 +464,8 @@ export default class EntitlementService {
    * access, so `ConfigService.getConfigs` can filter with it.
    */
   canConfig = (requestData: RequestData, key: string, capability: Capability.READ | Capability.WRITE): boolean =>
-    isPrivilegedCaller(requestData.token) || grantsConfig(requestData.entitlements[EntitlementScope.CONFIGS]?.[key], capability);
+    !RESERVED_CONFIG_IDS.has(key) &&
+    (isPrivilegedCaller(requestData.token) || grantsConfig(requestData.entitlements[EntitlementScope.CONFIGS]?.[key], capability));
 
   assertConfig = (requestData: RequestData, key: string, capability: Capability.READ | Capability.WRITE): void => {
     if (!this.canConfig(requestData, key, capability)) {

@@ -35,6 +35,8 @@ paths:
             `configs` and `dashboards` the response also gives it `read` and `write` on every config
             that is not deleted, on top of its grants. For `datasets` a Privileged caller gets only the
             grants it holds.
+
+            `email-settings` is left out of the response for every caller.
       responses:
         '200':
           description: List of user entitlements for the requested scope
@@ -462,6 +464,7 @@ paths:
         `preview` on each private Dataset in the stored value's top-level `datasets` array, and
         each of those Datasets must exist; otherwise nothing is written (ADR-0079). A first-access
         insert has no stored value and is not checked.
+        `email-settings` is refused to every caller, with a 403 Forbidden.
       tags:
         - configs
       security:
@@ -496,6 +499,7 @@ paths:
         caller; an anonymous caller relies solely on an EVERYONE grant. For a `dashboards` Config
         Kind id, a non-privileged caller also needs `preview` on each private Dataset in the
         top-level `datasets` array, and each of those Datasets must exist (ADR-0079).
+        `email-settings` is refused to every caller, with a 403 Forbidden.
       tags:
         - configs
       responses:
@@ -528,6 +532,7 @@ paths:
         first-access an id. Also destroys every data request and soil index run attached to the
         config and, for a plugin:{pluginId}:{id} config, every subject's entitlements on it, so only
         a privileged caller can write that id again.
+        `email-settings` is refused to every caller, with a 403 Forbidden.
       tags:
         - configs
       security:
@@ -558,6 +563,7 @@ paths:
         leaves out soilIndexRunId and adds `datasets_blocked: true`; the id is still listed. A
         dashboard EVERYONE holds a grant on adds `shared_with_everyone: true` (ADR-0083). GET
         /configs/{configId} and POST /configs-export return the full value (ADR-0079).
+        `email-settings` is left out of the response for every caller.
       tags:
         - configs
       parameters:
@@ -595,6 +601,8 @@ paths:
       x-eov-operation-handler: controllers/configs
       x-eov-operation-id: exportConfigs
       summary: Exports all configuration items
+      description: >-
+        `email-settings` is included, and is restored through PUT /email-settings.
       tags:
         - configs
       security:
@@ -1858,6 +1866,7 @@ paths:
         non-admin caller holds neither READ nor WRITE, so this always 403s. That 403 means
         "unclaimed", not "denied" — a caller intending to self-claim a plugin:{pluginId}:{id} config
         should attempt PUT (which does have the bypass) rather than treat this 403 as final.
+        `email-settings` is refused to every caller, with a 403 Forbidden.
       tags:
         - configs
       security:
@@ -1892,6 +1901,7 @@ paths:
         No first-access bypass: first access to a fresh plugin:{pluginId}:{id} config now happens
         through PUT /configs/{configId} itself (its own conflict-detecting insert self-grants the
         winner WRITE in the same request), not through this endpoint. Keys are Subjects: one containing `@` is stored trimmed and in lowercase, and keys that become the same have their capabilities merged (docs/adr/0085). The response shows what was stored.
+        `email-settings` is refused to every caller, with a 403 Forbidden.
       tags:
         - configs
       security:

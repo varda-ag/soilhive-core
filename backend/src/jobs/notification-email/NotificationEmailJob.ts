@@ -9,8 +9,10 @@ import { canSendEmail, isPermanentRejection, sendEmail } from '../../utils/email
 import { getErrorMessage } from '../../utils/error';
 import { log } from '../../utils/logger';
 import { maskEmail, maskEmailsIn } from '../../utils/mask-email';
-import { ADMIN_EVENT_NAMES, getEmailBranding, renderEmail } from './emailLayout';
-import { EMAIL_TEMPLATES, fillTemplate } from './emailTemplates';
+import { EMAIL_EVENTS } from './emailEvents';
+import { getEmailBranding, renderEmail } from './emailLayout';
+import { currentTemplate, readEmailSettings } from './emailSettings';
+import { fillTemplate } from './emailTemplates';
 
 const preferencesService = new PreferencesService();
 
@@ -54,12 +56,12 @@ export const attemptNotificationEmail = async (job: JobWithMetadata<Notification
   try {
     const entityManager = await getEntityManager();
     // Asked now rather than when queued, so turning these emails off also stops the ones still waiting
-    if (!ADMIN_EVENT_NAMES[event] && (await preferencesService.hasTurnedOffEmails(entityManager, to))) {
+    if (EMAIL_EVENTS[event].audience === 'user' && (await preferencesService.hasTurnedOffEmails(entityManager, to))) {
       log.info('Notification Email not sent, as the person turned these emails off', attributes);
       return { id: job.id, status: 'completed' };
     }
     // Written now rather than when queued, so the email has the Email Template, logo and colours of today
-    const content = fillTemplate(EMAIL_TEMPLATES[event], values);
+    const content = fillTemplate(currentTemplate(await readEmailSettings(entityManager), event), values);
     const branding = await getEmailBranding(entityManager);
     await sendEmail({ to, subject: content.subject, ...renderEmail({ event, ...content }, branding) });
   } catch (error) {
