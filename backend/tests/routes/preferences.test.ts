@@ -10,6 +10,9 @@ const read = (token: string) => request(app).get('/me/preferences').set('Authori
 const change = (token: string, body: object) => request(app).patch('/me/preferences').set('Authorization', `Bearer ${token}`).send(body);
 
 const rows = async () => (await getDataSource()).query(`SELECT subject, data FROM preferences ORDER BY subject`);
+/** Saves a key no request can send yet, as a later version would, to show what a change does to the other keys. */
+const saveOtherKey = async (subject: string) =>
+  (await getDataSource()).query(`INSERT INTO preferences (subject, data) VALUES ($1, '{"other_key": "kept"}')`, [subject]);
 const hasTurnedOffEmails = async (email: string) => new PreferencesService().hasTurnedOffEmails(await getEntityManager(), email);
 
 describe('/me/preferences', () => {
@@ -31,21 +34,26 @@ describe('/me/preferences', () => {
   });
 
   it('changes the keys in the body and keeps the others', async () => {
-    const first = await change(jane, { job_role: 'farmer' });
+    await saveOtherKey('jane@example.com');
+
+    const first = await change(jane, { notification_emails: false });
     expect(first.statusCode).toBe(StatusCodes.OK);
-    // A key left out is not filled in with its default
-    expect(first.body).toEqual({ job_role: 'farmer' });
+    expect(first.body).toEqual({ other_key: 'kept', notification_emails: false });
 
-    const second = await change(jane, { notification_emails: false });
-    expect(second.statusCode).toBe(StatusCodes.OK);
-    expect(second.body).toEqual({ job_role: 'farmer', notification_emails: false });
+    expect((await change(jane, { notification_emails: true })).body).toEqual({ other_key: 'kept', notification_emails: true });
+    expect((await read(jane)).body).toEqual({ other_key: 'kept', notification_emails: true });
+  });
 
-    expect((await change(jane, { job_role: 'researcher' })).body).toEqual({ job_role: 'researcher', notification_emails: false });
-    expect((await read(jane)).body).toEqual({ job_role: 'researcher', notification_emails: false });
+  it('fills in no default for a key left out', async () => {
+    expect((await change(jane, {})).body).toEqual({});
+    expect(await hasTurnedOffEmails('jane@example.com')).toBe(false);
+
+    await change(jane, { notification_emails: false });
+    expect((await change(jane, {})).body).toEqual({ notification_emails: false });
   });
 
   it('records when they last changed', async () => {
-    await change(jane, { job_role: 'farmer' });
+    await change(jane, { notification_emails: true });
     await (await getDataSource()).query(`UPDATE preferences SET created_at = '2026-01-01Z', updated_at = '2026-01-01Z'`);
 
     await change(jane, { notification_emails: false });
@@ -58,13 +66,13 @@ describe('/me/preferences', () => {
 
   it("keeps each person's own, under their email", async () => {
     await change(jane, { notification_emails: false });
-    await change(joe, { job_role: 'agronomist' });
+    await change(joe, { notification_emails: true });
 
     expect((await read(jane)).body).toEqual({ notification_emails: false });
-    expect((await read(joe)).body).toEqual({ job_role: 'agronomist' });
+    expect((await read(joe)).body).toEqual({ notification_emails: true });
     expect(await rows()).toEqual([
       { subject: 'jane@example.com', data: { notification_emails: false } },
-      { subject: 'joe@example.com', data: { job_role: 'agronomist' } },
+      { subject: 'joe@example.com', data: { notification_emails: true } },
     ]);
   });
 
@@ -77,42 +85,18 @@ describe('/me/preferences', () => {
     expect(await hasTurnedOffEmails('jane@example.com')).toBe(false);
   });
 
-  it('leaves emails on for a person who only gave their job role', async () => {
-    await change(jane, { job_role: 'other' });
-
-    expect(await hasTurnedOffEmails('jane@example.com')).toBe(false);
-  });
-
-  it.each(['researcher', 'farmer', 'agronomist', 'government', 'private_sector', 'other'])('takes the job role %s', async job_role => {
-    const res = await change(jane, { job_role });
-
-    expect(res.statusCode).toBe(StatusCodes.OK);
-    expect(res.body).toEqual({ job_role });
-  });
-
-  it('clears the job role with null', async () => {
-    await change(jane, { job_role: 'government', notification_emails: false });
-
-    const res = await change(jane, { job_role: null });
-
-    expect(res.statusCode).toBe(StatusCodes.OK);
-    expect(res.body).toEqual({ job_role: null, notification_emails: false });
-  });
-
   it.each([
     ['an unknown key', { language: 'en' }],
     ['an unknown key next to a known one', { notification_emails: true, language: 'en' }],
-    ['a switch that is text', { notification_emails: 'false' }],
+    ['a switch that is text', { notification_emails: 'true' }],
     ['a switch that is null', { notification_emails: null }],
-    ['a job role not on the list', { job_role: 'astronaut' }],
-    ['a job role by its label', { job_role: 'Farmer' }],
-    ['a list', [{ notification_emails: false }]],
+    ['a list', [{ notification_emails: true }]],
   ])('refuses %s, and changes nothing', async (_case, body) => {
-    await change(jane, { job_role: 'farmer' });
+    await change(jane, { notification_emails: false });
 
     expect((await change(jane, body)).statusCode).toBe(StatusCodes.BAD_REQUEST);
 
-    expect((await read(jane)).body).toEqual({ job_role: 'farmer' });
+    expect((await read(jane)).body).toEqual({ notification_emails: false });
   });
 
   it("keeps another tab's change, made at the same time", async () => {
@@ -121,12 +105,12 @@ describe('/me/preferences', () => {
     await otherTab.connect();
     await otherTab.startTransaction();
     try {
-      await otherTab.query(`INSERT INTO preferences (subject, data) VALUES ('jane@example.com', '{"job_role": "farmer"}')`);
+      await otherTab.query(`INSERT INTO preferences (subject, data) VALUES ('jane@example.com', '{"other_key": "kept"}')`);
       const thisTab = change(jane, { notification_emails: false }).then(res => res);
       await waitForBlockedInsert();
       await otherTab.commitTransaction();
 
-      expect((await thisTab).body).toEqual({ job_role: 'farmer', notification_emails: false });
+      expect((await thisTab).body).toEqual({ other_key: 'kept', notification_emails: false });
     } finally {
       if (otherTab.isTransactionActive) await otherTab.rollbackTransaction();
       await otherTab.release();

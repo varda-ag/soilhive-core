@@ -1,6 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-/** What each person chose for themselves, by Subject: their job role, and whether they get emails about their requests. */
+/** What each person chose for themselves, by Subject, such as whether they get emails about their requests. */
 export class Preferences1798000000000 implements MigrationInterface {
   name = 'Preferences1798000000000';
 

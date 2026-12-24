@@ -105,12 +105,8 @@ The email a person's identity provider gave the app the last time they signed in
 _Avoid_: Registration, registered email (registration is the identity provider's sign-up), user, user table, profile (the frontend's id_token profile)
 
 **Preference**:
-Something a person chooses for themselves and can change at any time, such as their **Job role** or whether they get the **Notification Emails** about their own requests and **Invites**. Held under their **Subject**. One they never set has a default. Data that points at other records, such as a **Saved Search**, is not one.
+Something a person chooses for themselves and can change at any time, such as whether they get the **Notification Emails** about their own requests and **Invites**. Held under their **Subject**. One they never set has a default. Data that points at other records, such as a **Saved Search**, is not one.
 _Avoid_: Setting, option, profile (the frontend's id_token profile)
-
-**Job role**:
-What a person says their work is, picked from a fixed list: a **Preference**, empty until they answer. It gives no rights, unlike the scopes that make a **Privileged caller**.
-_Avoid_: Role on its own (an **Entitlement**'s avoided name), access role, profession
 
 **Password-grant token**:
 The access token the platform issues itself to a person who signs in with a password, on a deployment in password auth mode — the only platform-issued token other systems verify as a person's own, its key published apart from the **Plugin token**'s.
