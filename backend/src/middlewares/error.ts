@@ -2,6 +2,9 @@ import { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 
 export const errorMiddleware = async (err: any, req: Request, res: Response, _: NextFunction) => {
+  // The caller hung up: nobody to answer. Often the query that transactionMiddleware refuses from then on
+  if (res.destroyed && !res.writableEnded) return;
+
   // Customize errors into RFC 7807 problem format
   // Standard members come last, so an extension cannot replace them
   const problemDetails = {

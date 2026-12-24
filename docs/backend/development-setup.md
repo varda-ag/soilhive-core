@@ -42,6 +42,8 @@ if (res.statusCode >= 200 && res.statusCode < 400) {
 }
 ```
 
+It is also rolled back when the caller disconnects before the response. The request's code may still be running then, so its next query is refused with an error. Work that does not go through `req.customData.entityManager`, such as most queued jobs or a file in storage, is not undone.
+
 As an example, let's say we want to add a `Location` to the database:
 
 ```
