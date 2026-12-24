@@ -222,6 +222,23 @@ describe('A User Request of another kind', () => {
   });
 });
 
+it("saves and emails an admin's message that ends in half an emoji", async () => {
+  const access = await askForBoth();
+  const suggestion = await ask({ kind: 'suggestion' });
+  const cut = 'Thank you \ud83d';
+
+  const decided = await decide(access, [{ dataset: kenya.slug, approve: true, reason: cut }]).expect(200);
+  const closed = await close(suggestion, cut).expect(200);
+
+  const whole = 'Thank you \ufffd';
+  expect([decided.body.items[1].reason, closed.body.reason]).toEqual([whole, whole]);
+  expect((await emailJobs()).map(({ data }) => data.values)).toEqual([
+    expect.objectContaining({ decisions: `Kenya: approved\n${whole}` }),
+    expect.objectContaining({ admin_message: whole }),
+  ]);
+  await settle();
+});
+
 it("never puts the requester's own text in an email or its job", async () => {
   await decide(await askForBoth(), [{ dataset: kenya.slug, approve: true }]).expect(200);
   await close(await ask({ kind: 'more_data', requested_data: 'Clay', location_name: 'Nakuru', organisation_website: 'wur.nl' })).expect(
@@ -296,7 +313,7 @@ describe('An Invite', () => {
   it.each([
     ['still holds write', ['read', 'write'], 1, 200],
     ['no longer holds write', ['read'], 0, 403],
-  ])('is emailed late only if its creator, not an admin, %s', async (_label, capabilities, emails, status) => {
+  ])('whose creator, not an admin, %s by the time its waiting email can go out', async (_label, capabilities, emails, status) => {
     const id = 'plugin:dashboards:dashboards:bob';
     await request(app).put(`/configs/${id}`).set('Authorization', `Bearer ${bobToken}`).send({ title: 'Dashboard' }).expect(200);
     server.answers.CONNECT = '421 Busy';
@@ -358,7 +375,11 @@ describe('Without an email', () => {
     await close(suggestion).expect(200);
     expect((await invite().expect(201)).body.email_status).toBe('not_set_up');
 
-    expect((await emailJobs()).map(({ data }) => data.event)).toEqual([ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED]);
+    for (let i = 0; i < 50 && !(await emailJobs()).every(({ state }) => state === 'retry'); i++) await sleep(200);
+    expect((await emailJobs()).map(({ state, data }) => [data.event, state])).toEqual([
+      [ACCESS_REQUEST_DECIDED, 'retry'],
+      [USER_REQUEST_CLOSED, 'retry'],
+    ]);
   });
 
   it.each([

@@ -109,7 +109,7 @@ export const enqueueUserRequestClosed = (
     request_link: `${baseUrl}${REQUEST_ROUTES[kind]}`,
   }));
 
-/** Call it in the transaction that creates the Invite: only its hash is stored, so the link can't be written later. */
+/** Call it in the transaction that creates the Invite, which keeps only the token's hash: the link can't be written later. */
 export const enqueueInviteSent = (
   entityManager: EntityManager,
   { id, recipient, token, expires_at }: { id: string; recipient: string; token: string; expires_at: string },

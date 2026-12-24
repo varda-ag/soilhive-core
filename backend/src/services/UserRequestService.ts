@@ -77,6 +77,12 @@ const textOf = (value: string | undefined, field: string, required: boolean): st
   return trimmed || null;
 };
 
+/**
+ * The admin's message to the requester, trimmed, or null when blank. Half an emoji, as left by a client that cuts a text
+ * at a fixed length, becomes �, as it does in the column: the email's job is JSON, and Postgres refuses it there.
+ */
+const messageOf = (reason: string | undefined): string | null => reason?.toWellFormed().trim() || null;
+
 /** Admins open it as a link, so only http(s) with a dotted host; a bare domain gets `https://`. */
 const websiteOf = (value: string | undefined): string | null => {
   const trimmed = value?.trim();
@@ -230,7 +236,7 @@ export default class UserRequestService {
         throw invalid('An approval grants what was asked for, or less');
       }
       const slug = granted ? await this.lockApprovableDataset(requestData, item.dataset_id) : null;
-      const message = decision.reason?.trim() || null;
+      const message = messageOf(decision.reason);
       // A raw UPDATE resolves to [rows, rowCount] (TypeORM's postgres driver)
       const [, updated]: [unknown, number] = await manager.query(
         `UPDATE user_request_items
@@ -260,7 +266,7 @@ export default class UserRequestService {
     if (request.status !== 'pending') {
       throw conflict(request.status === 'withdrawn' ? 'Its requester withdrew this request' : 'This request is already closed');
     }
-    const message = reason?.trim() || null;
+    const message = messageOf(reason);
     await requestData.entityManager.query(
       `UPDATE user_requests SET status = 'finished', reason = $2, closed_by = $3, closed_at = now(), updated_at = now() WHERE id = $1`,
       [id, message, getSubject(requestData)],
