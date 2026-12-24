@@ -282,7 +282,7 @@ const link = `${window.location.origin}${window.location.pathname}#invite=${toke
 - `reusable` left out means single use: the first person who redeems it uses it up.
 - `expiresInDays` is 1 to 30, 7 when left out.
 - `recipient` limits it to the person signed in with that email, and can't go with `reusable`.
-- The token comes back only here: the Invite keeps only its hash, so the same link can't be read again. Put it in the fragment (`#...`), so servers never log it.
+- The token comes back only here: the backend keeps only its hash, so the same link can't be read again. Put it in the fragment (`#...`), so servers never log it.
 
 When the link is opened, redeem the token with `context.useInviteRedeem()` before you read the config. `mutateAsync` resolves once the user's grants and config reads are refetched, so the read that follows sees the new access:
 

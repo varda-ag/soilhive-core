@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
-import { EntityManager, In } from 'typeorm';
+import { In } from 'typeorm';
 import { RESERVED_CONFIG_IDS } from '../constants/constants';
 import InviteEntity from '../entities/Invite';
 import InviteRedemptionEntity from '../entities/InviteRedemption';
@@ -62,8 +62,7 @@ const toView = (invite: InviteEntity, redemptions: InviteRedemptionEntity[]): In
 
 /** Invites: Entitlements held back until someone redeems them (docs/adr/0081, 0082). */
 export default class InviteService {
-  /** Emails nobody: whoever calls it does, in the same transaction (see controllers/invites.ts). */
-  createInvite = async (requestData: RequestData, body: InviteCreateBody): Promise<Omit<InviteCreated, 'email_status'>> => {
+  createInvite = async (requestData: RequestData, body: InviteCreateBody): Promise<InviteCreated> => {
     const grants = await this.checkGrants(requestData, body.grants);
     const recipient = body.recipient?.trim() ? normalizeSubject(body.recipient) : null;
     const reusable = body.reusable ?? false;
@@ -118,8 +117,8 @@ export default class InviteService {
     if (invite.recipient) {
       this.assertRecipient(subject, invite.recipient);
     }
-    if (!(await this.creatorCanStillShare(requestData, invite))) {
-      throw new ErrorResponse('This Invite no longer works: whoever created it can no longer share what it grants', StatusCodes.FORBIDDEN);
+    if (!invite.created_by_privileged) {
+      await this.assertCreatorStillHolds(requestData, invite);
     }
     const grants = await this.lockGrants(requestData, invite);
     await manager.createQueryBuilder().insert().into(InviteRedemptionEntity).values({ invite_id: invite.id, subject }).orIgnore().execute();
@@ -180,15 +179,6 @@ export default class InviteService {
     }
     const invites = (await query.getMany()).filter(invite => this.isVisible(requestData, invite));
     return this.withRedemptions(requestData, invites);
-  };
-
-  /**
-   * Whether the Invite still works for its recipient, by the rules of redeemInvite: not withdrawn, left with nothing to
-   * grant, used up or expired, and its creator can still share what it grants.
-   */
-  isRedeemable = async (entityManager: EntityManager, id: string): Promise<boolean> => {
-    const invite = await entityManager.getRepository(InviteEntity).findOneBy({ id });
-    return invite !== null && statusOf(invite) === 'pending' && this.creatorCanStillShare({ entityManager, entitlements: {} }, invite);
   };
 
   withdrawInvite = async (requestData: RequestData, id: string): Promise<void> => {
@@ -299,16 +289,15 @@ export default class InviteService {
   };
 
   /** A non-admin creator's config grants hold only while they still hold `write` on each. */
-  private creatorCanStillShare = async (requestData: RequestData, invite: InviteEntity): Promise<boolean> => {
-    if (invite.created_by_privileged) {
-      return true;
-    }
+  private assertCreatorStillHolds = async (requestData: RequestData, invite: InviteEntity): Promise<void> => {
     for (const key of keysOf(invite.grants, EntitlementScope.CONFIGS)) {
       if (!(await entitlementService.holdsConfig(requestData, invite.created_by, key, Capability.WRITE))) {
-        return false;
+        throw new ErrorResponse(
+          'This Invite no longer works: whoever created it can no longer share what it grants',
+          StatusCodes.FORBIDDEN,
+        );
       }
     }
-    return true;
   };
 
   /** Its creator, and whoever could have created it (docs/adr/0082). */

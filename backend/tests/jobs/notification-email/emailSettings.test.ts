@@ -11,7 +11,7 @@ const OFF: EmailSettings = { enabled: false, admin_recipients: [], user_events: 
 const saved: EmailSettings = {
   enabled: true,
   admin_recipients: [{ email: 'ops@example.com', events: [EmailEvent.LOAD_FAILED] }],
-  user_events: { [EmailEvent.INVITE_SENT]: true },
+  user_events: { [EmailEvent.USER_REQUEST_CLOSED]: true },
   templates: { [EmailEvent.LOAD_FAILED]: { subject: 'Failed: {{dataset_name}}', body: '<p>{{reason}}</p>' } },
 };
 

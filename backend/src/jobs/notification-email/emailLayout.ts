@@ -69,7 +69,7 @@ const footer = (event: EmailEvent, host: string, baseUrl: string): string => {
   const { name, audience } = EMAIL_EVENTS[event];
   return audience === 'admin'
     ? `You get this because you're an Admin Recipient for ${name} on ${escapeHtml(host)}. A super-admin can take you off the list in ${link(FRONTEND_ROUTES.NOTIFICATION_EMAILS, 'Notification Emails')}.`
-    : `You get this because of a request you made, or an Invite sent to you, on ${escapeHtml(host)}. ${link(FRONTEND_ROUTES.PROFILE_EMAILS, 'Turn off these emails')}.`;
+    : `You get this because of a request you made on ${escapeHtml(host)}. ${link(FRONTEND_ROUTES.PROFILE_EMAILS, 'Turn off these emails')}.`;
 };
 
 /**

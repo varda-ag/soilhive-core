@@ -114,11 +114,8 @@ const setupQueues = async () => {
     [JobQueues.RASTER_LOAD]: { deadLetter },
     // Retries more than docs/adr/0079 allows, and any failure but a permanent rejection (attemptNotificationEmail):
     // most are a mail server that is down or busy, and the same email goes through once it is back. The wait
-    // grows from a minute or two to an hour, so 29 retries last about a day.
-    // A job that ended is deleted a day later, or up to two as pg-boss looks once a day: it holds a person's address,
-    // and an Invite's link with its token, which is stored nowhere else. Not sooner, as the job of a load's Email Event
-    // is what keeps the load from having a second one (enqueueAdminEvent)
-    [JobQueues.NOTIFICATION_EMAIL]: { retryLimit: 29, retryBackoff: true, retryDelayMax: 60 * 60, deleteAfterSeconds: 60 * 60 * 24 },
+    // grows from a minute or two to an hour, so 29 retries last about a day
+    [JobQueues.NOTIFICATION_EMAIL]: { retryLimit: 29, retryBackoff: true, retryDelayMax: 60 * 60 },
   };
   const boss = getPgBoss();
   // A policy is set only when its queue is created: updateQueue cannot change it

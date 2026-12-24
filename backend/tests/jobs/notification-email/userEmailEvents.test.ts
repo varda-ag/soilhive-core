@@ -6,7 +6,7 @@ import DatasetEntity from '../../../src/entities/Dataset';
 import { JsonStorage } from '../../../src/entities/JsonStorage';
 import type { NotificationEmailJob } from '../../../src/interfaces/Job';
 import * as NotificationEmailJobModule from '../../../src/jobs/notification-email/NotificationEmailJob';
-import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
+import { initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
 import type { EmailSettings } from '../../../src/types/EmailSettings';
 import { EmailEvent, JobQueues } from '../../../src/types/enums';
 import { getDataSource, getEntityManager } from '../../../src/utils/data-source';
@@ -16,7 +16,7 @@ import { sleep } from '../../../src/utils/utils';
 import { getSuperAdminToken, getUserToken } from '../../helper';
 import { SmtpServer, startSmtpServer, useSmtpServer } from '../../smtp-server';
 
-const { ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED, INVITE_SENT } = EmailEvent;
+const { ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED } = EmailEvent;
 
 const JANE = 'jane@example.com';
 const ABOUT_JANE = { message: 'For my thesis', requester_name: 'Jane Doe', country: 'NL', organisation: 'Wageningen University' };
@@ -25,7 +25,6 @@ const PROFILE = 'https://staging.example.org/profile/data-requests';
 let server: SmtpServer;
 let adminToken: string;
 let janeToken: string;
-let bobToken: string;
 let kenya: DatasetEntity;
 let ghana: DatasetEntity;
 
@@ -35,7 +34,7 @@ const saveSettings = async (settings: Partial<EmailSettings> = {}) =>
     data: {
       enabled: true,
       admin_recipients: [],
-      user_events: { [ACCESS_REQUEST_DECIDED]: true, [USER_REQUEST_CLOSED]: true, [INVITE_SENT]: true },
+      user_events: { [ACCESS_REQUEST_DECIDED]: true, [USER_REQUEST_CLOSED]: true },
       templates: {},
       ...settings,
     },
@@ -61,18 +60,6 @@ const settle = async () => {
   throw new Error(`Still unfinished: ${JSON.stringify(await emailJobs())}`);
 };
 
-/** Until the mail server turned it away, so it waits for a retry. */
-const waitForRetry = async () => {
-  for (let i = 0; i < 50 && (await emailJobs())[0]?.state !== 'retry'; i++) await sleep(200);
-};
-const sendWaiting = async () => {
-  delete server.answers.CONNECT;
-  await getPgBoss()
-    .getDb()
-    .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.job SET start_after = now() WHERE name = $1`, [JobQueues.NOTIFICATION_EMAIL]);
-  await settle();
-};
-
 // Sent in lines of at most 76 characters, each cut marked by a =, and any = written =3D
 const textOf = (index: number) => server.emails[index]!.content.replaceAll('=\r\n', '').replaceAll('=3D', '=');
 
@@ -84,14 +71,11 @@ const askForBoth = () => ask({ kind: 'access', datasets: [kenya.slug, ghana.slug
 const decide = (id: string, decisions: object[]) => post(`/user-requests/${id}/decisions`, adminToken, { decisions });
 const close = (id: string, reason?: string) => post(`/user-requests/${id}/close`, adminToken, { reason });
 const withdraw = (id: string) => request(app).delete(`/user-requests/${id}`).set('Authorization', `Bearer ${janeToken}`);
-const invite = (body: object = {}) =>
-  post('/invites', adminToken, { grants: { datasets: { [kenya.slug]: ['preview'] } }, recipient: JANE, ...body });
 
 beforeAll(async () => {
   // Ahead of useSmtpServer, as making a token resets the environment
   adminToken = await getSuperAdminToken();
   janeToken = getUserToken('jane-sub', JANE);
-  bobToken = getUserToken('bob-sub', 'bob@example.com');
   await (await getDataSource()).query(`DROP SCHEMA IF EXISTS ${PG_BOSS_SCHEMA} CASCADE;`);
   await initPgBoss();
 });
@@ -253,90 +237,8 @@ it("never puts the requester's own text in an email or its job", async () => {
   }
 });
 
-describe('An Invite', () => {
-  it('sends its recipient a link that redeems it', async () => {
-    const { body } = await invite({ recipient: 'Jane@Example.com', expires_in_days: 3 }).expect(201);
-    await settle();
-
-    expect(body.email_status).toBe('queued');
-    expect(server.emails.map(({ to }) => to)).toEqual([[JANE]]);
-    const token = /href="https:\/\/staging\.example\.org\/invite#([^"]+)"/.exec(textOf(0))?.[1];
-    expect(token).toBe(body.token);
-    const lastDay = new Date(body.expires_at).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
-    expect(textOf(0)).toContain(`The invite expires on ${lastDay}.`);
-    await post('/invites/redeem', janeToken, { token: token! }).expect(200);
-  });
-
-  it('that names nobody sends nothing, and says so', async () => {
-    const { body } = await invite({ recipient: undefined }).expect(201);
-
-    expect(body.email_status).toBe('no_recipient');
-    expect(await emailJobs()).toEqual([]);
-  });
-
-  describe('whose email waits for the mail server', () => {
-    const CONFIG = 'plugin:dashboards:dashboards:1';
-    const asAdmin = { Authorization: '' };
-
-    beforeEach(async () => {
-      asAdmin.Authorization = `Bearer ${adminToken}`;
-      await request(app).put(`/configs/${CONFIG}`).set(asAdmin).send({ title: 'Dashboard' }).expect(200);
-    });
-
-    it.each<[string, (sent: { id: string; token: string }) => Promise<unknown>, number]>([
-      ['is still good', async () => null, 1],
-      ['is withdrawn', ({ id }) => request(app).delete(`/invites/${id}`).set(asAdmin).expect(204), 0],
-      ['has nothing left to grant', () => request(app).delete(`/configs/${CONFIG}`).set(asAdmin).expect(204), 0],
-      ['is used', ({ token }) => post('/invites/redeem', janeToken, { token }).expect(200), 0],
-      [
-        'has expired',
-        async ({ id }) => (await getDataSource()).query(`UPDATE invites SET expires_at = now() - interval '1 minute' WHERE id = $1`, [id]),
-        0,
-      ],
-    ])('and that %s by then', async (_label, change, emails) => {
-      const info = jest.spyOn(log, 'info').mockImplementation(() => {});
-      server.answers.CONNECT = '421 Busy';
-      const { body } = await invite({ grants: { configs: { [CONFIG]: ['read'] } } }).expect(201);
-      await waitForRetry();
-
-      await change(body);
-      await sendWaiting();
-
-      expect(server.emails).toHaveLength(emails);
-      const skipped = info.mock.calls.filter(([message]) => message === 'Notification Email not sent, as the Invite no longer works');
-      expect(skipped.map(([, attributes]) => attributes)).toEqual(
-        emails ? [] : [{ event: INVITE_SENT, job_id: expect.any(String), to: 'j•••@example.com' }],
-      );
-    });
-  });
-
-  it.each([
-    ['still holds write', ['read', 'write'], 1, 200],
-    ['no longer holds write', ['read'], 0, 403],
-  ])('whose creator, not an admin, %s by the time its waiting email can go out', async (_label, capabilities, emails, status) => {
-    const id = 'plugin:dashboards:dashboards:bob';
-    await request(app).put(`/configs/${id}`).set('Authorization', `Bearer ${bobToken}`).send({ title: 'Dashboard' }).expect(200);
-    server.answers.CONNECT = '421 Busy';
-    const { body } = await post('/invites', bobToken, { grants: { configs: { [id]: ['read'] } }, recipient: JANE }).expect(201);
-    await waitForRetry();
-
-    const entitlements = { 'bob@example.com': capabilities };
-    await request(app).put(`/configs/${id}/entitlements`).set('Authorization', `Bearer ${adminToken}`).send(entitlements).expect(200);
-    await sendWaiting();
-
-    expect(server.emails).toHaveLength(emails);
-    await post('/invites/redeem', janeToken, { token: body.token }).expect(status);
-  });
-
-  it('that is refused sends nothing', async () => {
-    await invite({ reusable: true }).expect(400);
-
-    expect(await emailJobs()).toEqual([]);
-  });
-});
-
 describe('Without an email', () => {
-  const ON = { [ACCESS_REQUEST_DECIDED]: true, [USER_REQUEST_CLOSED]: true, [INVITE_SENT]: true };
+  const ON = { [ACCESS_REQUEST_DECIDED]: true, [USER_REQUEST_CLOSED]: true };
 
   it.each<[string, string, () => Promise<unknown>]>([
     ['the person turned them off', 'turned_off_by_recipient', () => turnOffEmails(JANE)],
@@ -349,7 +251,7 @@ describe('Without an email', () => {
     ],
     ['the deployment has no mail server', 'not_set_up', async () => delete process.env.SMTP_HOST],
     ['the deployment has no address for its links', 'not_set_up', async () => delete process.env.APP_BASE_URL],
-  ])('all three are still done when %s, and the Invite says why', async (_label, status, arrange) => {
+  ])('both are still done when %s, and the log says why', async (_label, status, arrange) => {
     const access = await askForBoth();
     const suggestion = await ask({ kind: 'suggestion' });
     await arrange();
@@ -357,23 +259,19 @@ describe('Without an email', () => {
 
     expect((await decide(access, [{ dataset: kenya.slug, approve: true }]).expect(200)).body.items[1].status).toBe('approved');
     expect((await close(suggestion, 'Done').expect(200)).body.status).toBe('finished');
-    expect((await invite().expect(201)).body).toMatchObject({ status: 'pending', email_status: status });
 
     expect(await emailJobs()).toEqual([]);
     const lines = info.mock.calls.filter(([message]) => message === 'Notification Email not queued').map(([, attributes]) => attributes);
-    expect(lines).toEqual(
-      [ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED, INVITE_SENT].map(event => ({ event, to: 'j•••@example.com', reason: status })),
-    );
+    expect(lines).toEqual([ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED].map(event => ({ event, to: 'j•••@example.com', reason: status })));
   });
 
-  it('an Invite says so when the deployment has no sender address, while the others wait for it to be fixed', async () => {
+  it('both wait while the deployment has no sender address, as that can be fixed', async () => {
     const access = await askForBoth();
     const suggestion = await ask({ kind: 'suggestion' });
     process.env.SMTP_FROM = 'SoilHive';
 
     await decide(access, [{ dataset: kenya.slug, approve: true }]).expect(200);
     await close(suggestion).expect(200);
-    expect((await invite().expect(201)).body.email_status).toBe('not_set_up');
 
     for (let i = 0; i < 50 && !(await emailJobs()).every(({ state }) => state === 'retry'); i++) await sleep(200);
     expect((await emailJobs()).map(({ state, data }) => [data.event, state])).toEqual([
@@ -383,20 +281,17 @@ describe('Without an email', () => {
   });
 
   it.each([
-    ['Access Request decided', ACCESS_REQUEST_DECIDED, 0],
-    ['User Request closed', USER_REQUEST_CLOSED, 1],
-    ['Invite sent', INVITE_SENT, 2],
-  ])('the switch of %s stops that one only', async (_name, event, position) => {
+    ['Access Request decided', ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED],
+    ['User Request closed', USER_REQUEST_CLOSED, ACCESS_REQUEST_DECIDED],
+  ])('the switch of %s stops that one only', async (_name, off, other) => {
     const access = await askForBoth();
     const suggestion = await ask({ kind: 'suggestion' });
-    await saveSettings({ user_events: { ...ON, [event]: false } });
+    await saveSettings({ user_events: { ...ON, [off]: false } });
 
     await decide(access, [{ dataset: kenya.slug, approve: true }]).expect(200);
     await close(suggestion).expect(200);
-    await invite().expect(201);
 
-    const events = [ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED, INVITE_SENT];
-    expect((await emailJobs()).map(({ data }) => data.event)).toEqual(events.toSpliced(position, 1));
+    expect((await emailJobs()).map(({ data }) => data.event)).toEqual([other]);
     await settle();
   });
 });
@@ -431,15 +326,6 @@ describe.each([
     await close(id, 'Done').expect(500);
 
     expect(await count(`user_requests WHERE status = 'pending'`)).toBe(1);
-    expect(await emailJobs()).toEqual([]);
-  });
-
-  it('for an Invite', async () => {
-    breakQueue();
-
-    await invite().expect(500);
-
-    expect(await count('invites')).toBe(0);
     expect(await emailJobs()).toEqual([]);
   });
 });

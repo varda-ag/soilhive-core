@@ -6,13 +6,6 @@ export type AdminEmailEvent = EmailEvent.LOAD_FINISHED | EmailEvent.LOAD_FAILED 
 /** The Email Events that go to the person they are about. */
 export type UserEmailEvent = Exclude<EmailEvent, AdminEmailEvent>;
 
-/**
- * What became of the email about a user-side event. `queued` isn't sent yet: the mail server may still refuse it. The
- * others say why there is none: the deployment can't send email, admins have the event or all emails off, or the person
- * turned off their own.
- */
-export type UserEmailOutcome = 'queued' | 'not_set_up' | 'turned_off_by_admin' | 'turned_off_by_recipient';
-
 /** An Email Event's subject line and body, with its placeholders written as `{{name}}`. */
 export interface EmailTemplate {
   /** Plain text. */

@@ -381,7 +381,7 @@ export interface InviteCreateBody {
   expires_in_days?: number;
 }
 
-// The token comes back only once, on creation: the Invite keeps only its hash.
+// The token comes back only once, on creation: the backend keeps only its hash.
 export interface InviteCreated {
   id: string;
   token: string;

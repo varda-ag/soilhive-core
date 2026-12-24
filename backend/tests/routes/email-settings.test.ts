@@ -29,14 +29,14 @@ const template = (subject: string, body = '<p>The load failed.</p>') => ({ subje
 const SETTINGS: EmailSettings = {
   enabled: true,
   admin_recipients: [{ email: 'ops@example.com', events: [EmailEvent.LOAD_FINISHED, EmailEvent.LOAD_FAILED] }],
-  user_events: { 'access-request-decided': true, 'user-request-closed': false, 'invite-sent': true },
+  user_events: { 'access-request-decided': false, 'user-request-closed': true },
   templates: {
     'load-failed': template('Failed: {{dataset_name}}', '<p>{{reason}}</p><p><a href="{{dataset_link}}">Open</a></p>'),
-    'invite-sent': template('Come in', '<p>{{invite_link}} until {{ expires_on }}</p>'),
+    'user-request-closed': template('Closed', '<p>{{request_kind}}: {{ admin_message }}</p>'),
   },
 };
 
-const ALL_OFF = { 'access-request-decided': false, 'user-request-closed': false, 'invite-sent': false };
+const ALL_OFF = { 'access-request-decided': false, 'user-request-closed': false };
 
 const EVENTS = [
   ['load-finished', 'Load finished', 'admin', ['dataset_name', 'dataset_link']],
@@ -44,7 +44,6 @@ const EVENTS = [
   ['user-request-arrived', 'User Request arrived', 'admin', ['request_kind', 'dataset_names', 'request_link']],
   ['access-request-decided', 'Access Request decided', 'user', ['decisions', 'request_link']],
   ['user-request-closed', 'User Request closed', 'user', ['request_kind', 'admin_message', 'request_link']],
-  ['invite-sent', 'Invite sent', 'user', ['invite_link', 'expires_on']],
 ] as const;
 
 describe('Email settings', () => {
@@ -104,7 +103,7 @@ describe('Email settings', () => {
       expect(res.body.can_send).toBe(false);
     });
 
-    it('lists the six events in order, with their placeholders and default templates', async () => {
+    it('lists the five events in order, with their placeholders and default templates', async () => {
       const res = await read(superAdmin);
 
       expect(res.body.events).toEqual(
@@ -166,12 +165,12 @@ describe('Email settings', () => {
 
     it('puts back the default of an event left out of templates, and only that one', async () => {
       await save(superAdmin, SETTINGS);
-      const { 'invite-sent': invite } = SETTINGS.templates;
+      const { 'user-request-closed': closed } = SETTINGS.templates;
 
-      const res = await save(superAdmin, { ...SETTINGS, templates: { 'invite-sent': invite } });
+      const res = await save(superAdmin, { ...SETTINGS, templates: { 'user-request-closed': closed } });
 
-      expect(res.body.templates).toEqual({ 'invite-sent': invite });
-      expect((await read(superAdmin)).body.templates).toEqual({ 'invite-sent': invite });
+      expect(res.body.templates).toEqual({ 'user-request-closed': closed });
+      expect((await read(superAdmin)).body.templates).toEqual({ 'user-request-closed': closed });
     });
 
     it.each([
@@ -188,7 +187,7 @@ describe('Email settings', () => {
       const res = await save(superAdmin, {
         enabled: false,
         admin_recipients: [{ email: 'Ops.Team@Example.COM', events: [] }],
-        user_events: { 'invite-sent': true },
+        user_events: { 'user-request-closed': true },
         templates: { 'load-failed': template('  Load failed:\n\t {{dataset_name}}  ') },
       });
 
@@ -196,7 +195,7 @@ describe('Email settings', () => {
       const expected: EmailSettings = {
         enabled: false,
         admin_recipients: [{ email: 'ops.team@example.com', events: [] }],
-        user_events: { ...ALL_OFF, 'invite-sent': true },
+        user_events: { ...ALL_OFF, 'user-request-closed': true },
         templates: { 'load-failed': template('Load failed: {{dataset_name}}') },
       };
       expect(settingsOf(res.body)).toEqual(expected);
@@ -278,7 +277,7 @@ describe('Email settings', () => {
 
     it.each<[string, object, string]>([
       ['a placeholder typo in the subject', withTemplate('Failed: {{typo}}'), '{{typo}}'],
-      ["another event's placeholder", withTemplate('Failed', '<p>{{invite_link}}</p>'), '{{invite_link}}'],
+      ["another event's placeholder", withTemplate('Failed', '<p>{{admin_message}}</p>'), '{{admin_message}}'],
       ['an unclosed placeholder', withTemplate('Failed', '<p>{{reason</p>'), 'unclosed placeholders: {{'],
       ['a blank subject', withTemplate('   '), 'the subject is blank'],
       ['an empty editor body', withTemplate('Failed', '<p><br></p>'), 'the body has no content'],
@@ -313,7 +312,7 @@ describe('Email settings', () => {
     it.each<[string, object]>([
       ['an address that is not one', withRecipients(recipient('not-an-address'))],
       ['two addresses in one string', withRecipients(recipient('one@example.com, two@example.com'))],
-      ['a user-side event for an Admin Recipient', withRecipients(recipient('ops@example.com', ['invite-sent']))],
+      ['a user-side event for an Admin Recipient', withRecipients(recipient('ops@example.com', ['user-request-closed']))],
       ['a template for an unknown event', { templates: { 'load-started': template('Started') } }],
       ['an unknown key', { can_send: true }],
       ['enabled as a string', { enabled: 'true' }],

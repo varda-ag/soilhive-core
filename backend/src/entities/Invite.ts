@@ -11,7 +11,7 @@ export default class InviteEntity extends BaseTable {
   @PrimaryColumn('uuid', { default: () => 'uuidv7()' })
   id: string;
 
-  /** sha256 of the token in the link. The token itself is never in this table (docs/adr/0082). */
+  /** sha256 of the token in the link; the token itself is never stored. */
   @Column({ type: 'text', unique: true })
   token_hash: string;
 

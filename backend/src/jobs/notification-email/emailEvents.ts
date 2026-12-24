@@ -1,7 +1,6 @@
 import { FRONTEND_ROUTES } from '../../constants/frontendRoutes';
 import type { AdminEmailEvent } from '../../types/EmailSettings';
 import { EmailEvent } from '../../types/enums';
-import { INVITE_DEFAULT_DAYS } from '../../types/Invites';
 import type { UserRequestKind } from '../../types/UserRequests';
 
 /**
@@ -19,7 +18,6 @@ export interface EmailValues {
    */
   [EmailEvent.ACCESS_REQUEST_DECIDED]: { decisions: string; request_link: string };
   [EmailEvent.USER_REQUEST_CLOSED]: { request_kind: string; admin_message: string; request_link: string };
-  [EmailEvent.INVITE_SENT]: { invite_link: string; expires_on: string };
 }
 
 /** What `request_kind` says. */
@@ -52,13 +50,6 @@ const DATASET_PLACEHOLDERS: Record<'dataset_name' | 'dataset_link', Placeholder>
     sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.ADMIN_DATASET}/soils-of-kenya-uganda`,
   },
 };
-
-/** The day in UTC, such as "31 January 2027". */
-export const formatDay = (date: Date | number): string =>
-  new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(date);
-
-/** The day an Invite made now expires. */
-const sampleExpiry = (): string => formatDay(Date.now() + INVITE_DEFAULT_DAYS * 24 * 60 * 60 * 1000);
 
 /** Every Email Event, in the order the settings page lists them. */
 export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
@@ -114,14 +105,6 @@ export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
         description: "The address of the person's request",
         sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.PROFILE_MORE_DATA_REQUESTS}`,
       },
-    },
-  },
-  [EmailEvent.INVITE_SENT]: {
-    name: 'Invite sent',
-    audience: 'user',
-    placeholders: {
-      invite_link: { description: 'The link that redeems the Invite', sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.INVITE}#sample` },
-      expires_on: { description: 'The last day the Invite works', sample: sampleExpiry },
     },
   },
 };

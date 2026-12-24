@@ -18,8 +18,6 @@ const email: NotificationEmailJob = {
   values: { dataset_name: 'Kenya', dataset_link: 'https://staging.example.org/admin/datasets/kenya', reason: 'The file has <no> rows' },
 };
 
-const INVITE_ID = '01a2a7cf-0000-7000-8000-000000000001';
-
 const userEmails: NotificationEmailJob[] = [
   {
     event: EmailEvent.ACCESS_REQUEST_DECIDED,
@@ -30,12 +28,6 @@ const userEmails: NotificationEmailJob[] = [
     event: EmailEvent.USER_REQUEST_CLOSED,
     to: 'jane.doe@example.com',
     values: { request_kind: 'More data', admin_message: 'Done', request_link: 'https://staging.example.org/profile/data-requests' },
-  },
-  {
-    event: EmailEvent.INVITE_SENT,
-    to: 'jane.doe@example.com',
-    values: { invite_link: 'https://staging.example.org/invite#token', expires_on: '31 January 2027' },
-    invite_id: INVITE_ID,
   },
 ];
 
@@ -50,7 +42,7 @@ const saveSettings = async (settings: Partial<EmailSettings> = {}) =>
     data: {
       enabled: true,
       admin_recipients: [{ email: email.to, events: [EmailEvent.LOAD_FAILED] }],
-      user_events: { [EmailEvent.ACCESS_REQUEST_DECIDED]: true, [EmailEvent.USER_REQUEST_CLOSED]: true, [EmailEvent.INVITE_SENT]: true },
+      user_events: { [EmailEvent.ACCESS_REQUEST_DECIDED]: true, [EmailEvent.USER_REQUEST_CLOSED]: true },
       templates: {},
       ...settings,
     },
@@ -62,13 +54,6 @@ beforeEach(async () => {
   server = await startSmtpServer();
   useSmtpServer(server);
   await saveSettings();
-  await (
-    await getDataSource()
-  ).query(
-    `INSERT INTO invites (id, token_hash, grants, recipient, expires_at, created_by, created_by_privileged)
-     VALUES ($1, 'hash', '{}', 'jane.doe@example.com', now() + interval '7 days', 'admin@example.com', true)`,
-    [INVITE_ID],
-  );
 });
 
 afterEach(async () => {
@@ -138,18 +123,13 @@ describe('attemptNotificationEmail', () => {
   });
 
   it('does not look for a person in the list of Admin Recipients, but asks the main switch', async () => {
-    const invite: NotificationEmailJob = {
-      event: EmailEvent.INVITE_SENT,
-      to: 'someone@example.com',
-      values: { invite_link: 'https://staging.example.org/invite#abc', expires_on: '31 January 2027' },
-      invite_id: INVITE_ID,
-    };
+    const closed: NotificationEmailJob = { ...userEmails[1]!, to: 'someone@example.com' };
 
-    await attempt(0, invite);
+    await attempt(0, closed);
     expect(server.emails).toHaveLength(1);
 
     await saveSettings({ enabled: false });
-    await attempt(0, invite);
+    await attempt(0, closed);
     expect(server.emails).toHaveLength(1);
   });
 
@@ -402,30 +382,6 @@ describe('The notification-email queue', () => {
 
     expect(job.retryCount).toBe(0);
     expect(server.connections).toBe(1);
-  });
-
-  it('deletes an email a day after it ended, as it may hold the link of an Invite', async () => {
-    const id = await enqueueNotificationEmail(await getEntityManager(), userEmails[2]!);
-    await waitForState(id, 'completed');
-    const endedHoursAgo = (hours: number) =>
-      getPgBoss()
-        .getDb()
-        .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.job SET completed_on = now() - $2 * interval '1 hour' WHERE id = $1`, [id, hours]);
-    // pg-boss looks once a day, unless told that it never did
-    const cleanUp = async () => {
-      await getPgBoss()
-        .getDb()
-        .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.queue SET maintain_on = NULL WHERE name = $1`, [JobQueues.NOTIFICATION_EMAIL]);
-      await getPgBoss().supervise(JobQueues.NOTIFICATION_EMAIL);
-    };
-
-    await endedHoursAgo(23);
-    await cleanUp();
-    expect(await findJob(id)).toBeDefined();
-
-    await endedHoursAgo(25);
-    await cleanUp();
-    expect(await findJob(id)).toBeUndefined();
   });
 
   it('leaves the other queues at the retries docs/adr/0079 allows', async () => {
