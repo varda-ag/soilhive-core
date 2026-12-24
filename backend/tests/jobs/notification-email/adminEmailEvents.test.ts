@@ -461,6 +461,19 @@ describe('the failed-loads queue', () => {
     expect(sentTo()).toEqual(['all@example.com', 'failures@example.com', 'loads@example.com']);
   });
 
+  it.each([
+    ['the monitor', { value: { message: 'job timed out' } }],
+    ['the live worker', { name: 'Error', message: 'handler execution exceeded 86399s' }],
+  ])('says that a load ran too long when %s ended it', async (_, output) => {
+    const dataset = await addUnpublishedDataset('Kenya', [0, 0, 1, 1]);
+    const job = { id: '01a2a386-78fb-7d94-b32c-696538ccc23f', data: { dataset_id: dataset.slug }, retryCount: 0, output };
+
+    await attemptFailedLoad(job as unknown as JobWithMetadata<FailedLoadJob>);
+    await settle();
+
+    expect(textOf(0)).toContain('The job ran for longer than allowed and was stopped.');
+  });
+
   it('is not shown to the admin whose load it copies', async () => {
     const auth = { Authorization: `Bearer ${await getDataAdminToken()}` };
     jest.spyOn(BulkLoaderModule, 'processBulkLoad').mockRejectedValue(new JobError('BL_RECORD_WRITE_FAILED'));

@@ -647,6 +647,40 @@ describe('User Requests of the other kinds', () => {
     expect((await send({ kind: 'suggestion' })).statusCode).toBe(StatusCodes.CREATED);
   });
 
+  describe('the limit of 20 requests in 24 hours', () => {
+    const addWithdrawn = async (count: number) =>
+      (await getEntityManager()).query(
+        `INSERT INTO user_requests (kind, requested_by, status) SELECT 'suggestion', $1, 'withdrawn' FROM generate_series(1, $2::int)`,
+        [JANE, count],
+      );
+
+    it('counts withdrawn requests, over every kind, per Subject', async () => {
+      await addWithdrawn(19);
+      const { id } = (await send({ kind: 'suggestion' }).expect(StatusCodes.CREATED)).body;
+      await request(app).delete(`/user-requests/${id}`).set(auth(janeToken)).expect(StatusCodes.NO_CONTENT);
+
+      const access = { kind: 'access', datasets: [secret.slug], capabilities: ['preview'], ...ABOUT_REQUESTER };
+      for (const body of [{ kind: 'suggestion' }, { kind: 'more_data' }, access]) {
+        const refused = await send(body);
+        expect(refused.statusCode).toBe(StatusCodes.TOO_MANY_REQUESTS);
+        expect(refused.body.detail).toContain('in the last 24 hours');
+      }
+      expect(await mine()).toHaveLength(20);
+      await send({ kind: 'suggestion' }, getUserToken('joe-sub', 'joe@example.com')).expect(StatusCodes.CREATED);
+
+      await (await getEntityManager()).query(`UPDATE user_requests SET created_at = created_at - interval '24 hours'`);
+      await send(access).expect(StatusCodes.CREATED);
+    });
+
+    it('lets only one of two requests of different kinds sent at once take the last place', async () => {
+      await addWithdrawn(19);
+
+      const sent = await Promise.all([send({ kind: 'suggestion' }), send({ kind: 'more_data' })]);
+
+      expect(sent.map(res => res.statusCode).sort()).toEqual([StatusCodes.CREATED, StatusCodes.TOO_MANY_REQUESTS]);
+    });
+  });
+
   it('closes with a message the requester sees, once', async () => {
     const { id } = (await send({ kind: 'suggestion' })).body;
 

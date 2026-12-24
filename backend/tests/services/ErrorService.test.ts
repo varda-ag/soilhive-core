@@ -93,6 +93,7 @@ describe('ErrorService.getDatasetErrors', () => {
     ['pg-boss shut down while active', 'QUEUE_HEARTBEAT_TIMEOUT'],
     ['perJobResults handler must resolve with an array of job results', 'QUEUE_HEARTBEAT_TIMEOUT'],
     ['job timed out', 'QUEUE_JOB_TIMED_OUT'],
+    ['handler execution exceeded 86399s', 'QUEUE_JOB_TIMED_OUT'],
   ])('surfaces a pg-boss reap (%s) that left nothing in data.errors', async (raw, code) => {
     const service = new ErrorService();
     const rows = [{ dataset_id: 'ds-4', errors: null, output_message: raw }];
@@ -101,7 +102,7 @@ describe('ErrorService.getDatasetErrors', () => {
     expect(result[0]!.errors[0]!.message).not.toBe(raw);
   });
 
-  it('passes the reap messages to the query', async () => {
+  it('passes the reap messages to the query, as LIKE patterns', async () => {
     const service = new ErrorService();
     const entityManager = makeEntityManager([]);
     await service.getDatasetErrors({ entityManager, entitlements: {} });
@@ -111,8 +112,10 @@ describe('ErrorService.getDatasetErrors', () => {
         'pg-boss shut down while active',
         'perJobResults handler must resolve with an array of job results',
         'job timed out',
+        'handler execution exceeded %',
       ],
     ]);
+    expect(entityManager.query.mock.calls[0]![0]).toContain('LIKE ANY($1::text[])');
   });
 
   it("reads a shutdown's plain string value, not only the monitor's nested message", async () => {

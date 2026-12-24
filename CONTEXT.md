@@ -532,6 +532,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - An admin may add a message to each decision on an **Access Request**, an approval as well as a denial, and its requester sees it
 - A **Subject** has at most one pending **Access Request** per **Dataset**, and a pending Access Request never expires
 - A **Subject** has at most ten pending **User Requests** of each other kind, and these never expire either
+- A **Subject** sends at most twenty **User Requests** in any 24 hours, over all kinds, withdrawn ones included, because each one may email the **Admin Recipients**
 - Every **User Request** carries its requester's message, except one for more data, which carries what data it asks for and may say why. An **Access Request** also carries what they said about themselves: their name, their country and their organisation; the other kinds carry these only if given, and any kind carries the organisation's website only if given. Nothing checks them against the identity provider
 - Withdrawing an **Invite** takes back nothing already redeemed: an **Entitlement** does not record how it was granted, so taking access back is always done on the Entitlements themselves
 - An **Invite** is redeemed whole or not at all. Its config item grants hold only while its creator still holds `write` on those items; its **Dataset** grants, made by a **Privileged caller**, do not depend on the creator afterwards

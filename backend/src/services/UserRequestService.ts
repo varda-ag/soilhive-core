@@ -11,6 +11,7 @@ import { Capability } from '../types/enums';
 import {
   ACCESS_REQUEST_CAPABILITIES,
   USER_REQUEST_MAX_PENDING,
+  USER_REQUEST_MAX_PER_DAY,
   type AccessRequestDecision,
   type UserRequestCreateBody,
   type UserRequestItemStatus,
@@ -126,6 +127,7 @@ export default class UserRequestService {
     };
     const datasets = await this.datasetsOf(requestData, body, capabilities);
 
+    await this.assertBelowDailyLimit(requestData, subject);
     if (kind === 'access') {
       await this.assertNonePending(requestData, subject, datasets);
     } else {
@@ -360,11 +362,26 @@ export default class UserRequestService {
     }
   };
 
-  private assertBelowCap = async (requestData: RequestData, subject: string, kind: OtherKind): Promise<void> => {
+  /** Counts withdrawn requests too, so withdrawing one doesn't make room for another, which may email the admins again. */
+  private assertBelowDailyLimit = async (requestData: RequestData, subject: string): Promise<void> => {
     const manager = requestData.entityManager;
-    // So two requests sent at once can't both pass the count
-    await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`user-requests:${subject}:${kind}`]);
-    const [row]: { pending: number }[] = await manager.query(
+    // So two requests sent at once can't both pass this count, nor assertBelowCap's
+    await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`user-requests:${subject}`]);
+    const [row]: { sent: number }[] = await manager.query(
+      `SELECT count(*)::int AS sent FROM user_requests WHERE requested_by = $1 AND created_at > now() - interval '24 hours'`,
+      [subject],
+    );
+    if (row!.sent >= USER_REQUEST_MAX_PER_DAY) {
+      throw new ErrorResponse(
+        `You already sent ${USER_REQUEST_MAX_PER_DAY} requests in the last 24 hours: try again later`,
+        StatusCodes.TOO_MANY_REQUESTS,
+      );
+    }
+  };
+
+  /** Call it after assertBelowDailyLimit, which takes the lock. */
+  private assertBelowCap = async (requestData: RequestData, subject: string, kind: OtherKind): Promise<void> => {
+    const [row]: { pending: number }[] = await requestData.entityManager.query(
       `SELECT count(*)::int AS pending FROM user_requests WHERE requested_by = $1 AND kind = $2 AND status = 'pending'`,
       [subject, kind],
     );

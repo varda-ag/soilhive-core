@@ -493,14 +493,17 @@ export const UNEXPECTED_JOB_ERROR_CODE = 'UNEXPECTED_ERROR';
 // or that were still running when the process stopped, without running our code, so nothing lands in data.errors.
 // These raw strings in the job's output are the only explanation: here we map them to a code in JOB_ERROR_MESSAGES.
 const INTERRUPTED = 'QUEUE_HEARTBEAT_TIMEOUT';
+const TIMED_OUT = 'QUEUE_JOB_TIMED_OUT';
 const QUEUE_REAP_CODES: Record<string, string> = {
   'job heartbeat timeout': INTERRUPTED,
   'pg-boss shut down while active': INTERRUPTED,
   // pg-boss fails a job again after a shutdown: failWip's abort resolves the handler's race with nothing,
   // and this overwrites the shutdown message. Our handler always returns an array, so only a shutdown sends it.
   'perJobResults handler must resolve with an array of job results': INTERRUPTED,
-  'job timed out': 'QUEUE_JOB_TIMED_OUT',
+  'job timed out': TIMED_OUT,
 };
+// The same expiry when the worker is alive: its own timer ends the job first, and the message goes on with the seconds
+const IN_PROCESS_EXPIRY = 'handler execution exceeded ';
 
 // The raw output messages of an Interruption: the only failures that are retried (docs/adr/0079)
 export const INTERRUPTION_MESSAGES = Object.keys(QUEUE_REAP_CODES).filter(message => QUEUE_REAP_CODES[message] === INTERRUPTED);
@@ -513,11 +516,12 @@ export const outputMessage = (output: unknown): string | undefined => {
   return typeof raw === 'string' ? raw : undefined;
 };
 
-// The raw output messages pg-boss writes when it reaps a job
-export const QUEUE_REAP_MESSAGES = Object.keys(QUEUE_REAP_CODES);
+// SQL LIKE patterns for the raw output messages that queueReapCode knows
+export const QUEUE_REAP_PATTERNS = [...Object.keys(QUEUE_REAP_CODES), `${IN_PROCESS_EXPIRY}%`];
 
 // The error code for a pg-boss reap, or undefined when the message is not one
-export const queueReapCode = (message: string): string | undefined => QUEUE_REAP_CODES[message];
+export const queueReapCode = (message: string): string | undefined =>
+  message.startsWith(IN_PROCESS_EXPIRY) ? TIMED_OUT : QUEUE_REAP_CODES[message];
 
 const interpolate = (template: string, params: Record<string, unknown>): string =>
   template.replace(/\{(\w+)\}/g, (_, key) => (params[key] !== undefined ? String(params[key]) : `{${key}}`));

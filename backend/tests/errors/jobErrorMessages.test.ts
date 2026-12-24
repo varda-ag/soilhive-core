@@ -29,6 +29,7 @@ describe('translateQueueMessage', () => {
     'pg-boss shut down while active',
     'perJobResults handler must resolve with an array of job results',
     'job timed out',
+    'handler execution exceeded 86399s',
   ])('replaces the raw queue string %s', raw => {
     const result = translateQueueMessage(raw);
     expect(result).not.toBe(raw);
@@ -41,6 +42,10 @@ describe('translateQueueMessage', () => {
       expect(translateQueueMessage(raw)).toBe(translateQueueMessage('job heartbeat timeout'));
     },
   );
+
+  it('shows an expiry the same way whether the monitor or the live worker ended the job', () => {
+    expect(translateQueueMessage('handler execution exceeded 86399s')).toBe(translateQueueMessage('job timed out'));
+  });
 
   it('leaves anything that is not a reap message untouched', () => {
     expect(translateQueueMessage('ENOENT: no such file or directory')).toBe('ENOENT: no such file or directory');
