@@ -75,38 +75,52 @@ export const transactionMiddleware = async (req: Request, res: Response, next: N
   };
 
   await queryRunner.startTransaction();
-  req.customData = req.customData || { entityManager: queryRunner.manager, signal };
 
-  if (req.method === 'GET') {
-    res.on('close', async () => {
-      if (!res.writableEnded) await cancelBackend();
-      try {
-        await queryRunner.rollbackTransaction();
-      } finally {
-        await queryRunner.release();
-      }
-    });
-
-    return next();
-  }
-
+  const runQuery = queryRunner.query.bind(queryRunner);
   let cleaned = false;
 
-  const cleanup = async (shouldCommit: boolean) => {
+  // Never rejects: nothing waits for it in the 'close' listener below, so a rejection would stop the process.
+  const cleanup = async (shouldCommit: boolean, cancelRunningQuery = false) => {
     if (cleaned) return;
     cleaned = true;
     try {
       if (shouldCommit) {
         await queryRunner.commitTransaction();
       } else {
-        await queryRunner.rollbackTransaction();
+        // The handler may still be running: its caller hung up, or one of several things it does at once
+        // failed. A query it sends after the ROLLBACK would be saved on its own, on a connection that may
+        // already serve another request, so every query is refused from here on. Those sent before are
+        // ahead of the ROLLBACK in the connection's queue.
+        queryRunner.query = async () => {
+          throw new Error('Query refused: the request was rolled back, because it failed or its caller disconnected');
+        };
+        if (cancelRunningQuery) await cancelBackend();
+        // Not rollbackTransaction(): inside a nested transaction, that only goes back to its savepoint
+        await runQuery('ROLLBACK');
       }
     } catch {
-      await queryRunner.rollbackTransaction();
+      // The connection is lost, or the COMMIT failed: the transaction is over either way
     } finally {
       await queryRunner.release();
     }
   };
+
+  // The caller hung up while the transaction was being opened: 'close' has fired already
+  if (res.destroyed) {
+    await cleanup(false);
+    return;
+  }
+
+  // Every GET ends here. For the others it is the safety net: if the connection closes before res.end is
+  // ever called (e.g. client disconnect, or a route that never responds) always roll back so we never
+  // leave an open transaction.
+  res.on('close', () => cleanup(false, !res.writableEnded));
+
+  req.customData = req.customData || { entityManager: queryRunner.manager, signal };
+
+  if (req.method === 'GET') {
+    return next();
+  }
 
   // --- Intercept res.write / res.end so the commit finishes before any bytes
   //     leave the server.  All writes are buffered; once the commit (or
@@ -130,7 +144,7 @@ export const transactionMiddleware = async (req: Request, res: Response, next: N
 
     cleanup(shouldCommit)
       .catch(() => {
-        // cleanup already rolls back in its own catch; nothing extra to do
+        // cleanup has already ended the transaction; nothing extra to do
       })
       .finally(() => {
         // Restore originals so the replay goes straight to the socket
@@ -157,16 +171,6 @@ export const transactionMiddleware = async (req: Request, res: Response, next: N
     startFlush();
     return res;
   };
-
-  // --- Safety net: if the connection closes before res.end is ever called
-  //     (e.g. client disconnect, or a route that never responds) always roll
-  //     back so we never leave an open transaction. ---
-  res.on('close', async () => {
-    if (!cleaned) {
-      if (!res.writableEnded) await cancelBackend();
-      await cleanup(false);
-    }
-  });
 
   next();
 };
