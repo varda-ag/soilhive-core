@@ -61,7 +61,7 @@ A dataset is either vector or raster, never both. The first file you upload deci
 
 **Coordinate Reference System**
 
-After upload, the portal shows the coordinate reference system it read from each file, and asks you to supply one where it could not read any. Where the CRS comes from, whether you can override it, and whether the data is reprojected all differ between the two kinds of data:
+After upload, the portal shows the coordinate reference system it read from each file, and asks you to supply one where it could not read any. When you pick one for a file, you can apply it at once to all the others that have none. Where the CRS comes from, whether you can override it, and whether the data is reprojected all differ between the two kinds of data:
 
 - Vector data is always reprojected to EPSG:4326 (WGS 84) on load. See [Vector: coordinate reference system](1a-loading-vector-data.md#coordinate-reference-system).
 - Raster data is kept in whatever CRS it arrives in, and is only reprojected where a specific output needs it. See [Raster: coordinate reference system](1b-loading-raster-data.md#coordinate-reference-system).

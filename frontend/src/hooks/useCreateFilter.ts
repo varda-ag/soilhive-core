@@ -41,6 +41,7 @@ export function useCreateFilter() {
   // Picked by the user for a multiband raster; a single band needs no choice
   const [band, setBand] = useState<number | null>(null);
   const latestCrsSelection = useRef(0);
+  const crsRequest = useRef<Promise<unknown> | null>(null); // In flight
   // Set while the file is being handed to a new filter, which then owns it
   const isInstallingRef = useRef(false);
   const isUnmountedRef = useRef(false);
@@ -100,29 +101,45 @@ export function useCreateFilter() {
     [handleFilesUpload],
   );
 
-  const handleCrsChange = useCallback(
-    (_id: string, crs: string) => {
-      updateFilterFile({ crs });
-    },
-    [updateFilterFile],
-  );
-
-  // Saved on selection, as in the soil data step, so the map preview shows where the chosen CRS puts the file
+  // Saved on selection, as in the soil data step, so the map preview shows where the chosen CRS puts the file.
+  // An empty `crs` removes the saved one.
   const handleCrsSelect = useCallback(
     async (id: string, crs: string) => {
-      const epsg = epsgCode(crs);
+      const epsg = crs === '' ? null : epsgCode(crs);
       if (epsg === undefined) return;
       const selection = ++latestCrsSelection.current;
       updateFilterFile({ crs, georeferenceWgs84: undefined });
-      try {
-        const updated = await saveFileCrs({ epsg });
+      // One request at a time, so that the last choice is also the last one stored
+      if (crsRequest.current) {
+        await crsRequest.current.catch(() => undefined);
+        // saveFileCrs saves to the current file, which may have replaced this one
         if (latestCrsSelection.current !== selection || filterFileRef.current?.id !== id) return;
-        updateFilterFile({ suppliedCrs: `EPSG:${epsg}`, georeferenceWgs84: updated?.metadata?.georeference_wgs84 });
+      }
+      try {
+        const saving = saveFileCrs({ epsg });
+        crsRequest.current = saving;
+        const updated = await saving;
+        if (latestCrsSelection.current !== selection || filterFileRef.current?.id !== id) return;
+        updateFilterFile({
+          suppliedCrs: epsg === null ? undefined : `EPSG:${epsg}`,
+          georeferenceWgs84: updated?.metadata?.georeference_wgs84,
+        });
       } catch {
-        // Already notified
+        // Already notified. A failed removal shows the saved CRS again
+        if (epsg === null && latestCrsSelection.current === selection) updateFilterFile({ crs: null });
+      } finally {
+        crsRequest.current = null;
       }
     },
     [saveFileCrs, updateFilterFile],
+  );
+
+  const handleCrsChange = useCallback(
+    (id: string, crs: string | null) => {
+      updateFilterFile({ crs });
+      if (crs === '' && (filterFile?.suppliedCrs || crsRequest.current)) handleCrsSelect(id, crs);
+    },
+    [filterFile?.suppliedCrs, handleCrsSelect, updateFilterFile],
   );
 
   const removeFile = useCallback(
@@ -159,6 +176,7 @@ export function useCreateFilter() {
     !!annotatedFile &&
     !annotatedFile.error &&
     uploadingFiles.length === 0 &&
+    annotatedFile.crs !== '' &&
     (!!annotatedFile.inferredCrs || !!annotatedFile.suppliedCrs || !!annotatedFile.hasCustomCrs) &&
     (!isBandRequired || band !== null) &&
     isFormValid &&

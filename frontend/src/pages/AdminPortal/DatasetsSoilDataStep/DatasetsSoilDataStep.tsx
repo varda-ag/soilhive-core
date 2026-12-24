@@ -36,6 +36,9 @@ export function DatasetsSoilDataStep() {
     removalToConfirm,
     confirmRemoval,
     cancelRemoval,
+    crsSharing,
+    confirmCrsSharing,
+    cancelCrsSharing,
     handlePrevious,
     handleSaveAndContinueLater,
     handleContinue,
@@ -105,6 +108,7 @@ export function DatasetsSoilDataStep() {
       <Dialog
         visible={removalToConfirm !== null}
         header={t('datasets.soil_data.remove_loaded_raster_modal.title')}
+        className={styles.SmallDialog}
         primaryText={t('datasets.soil_data.remove_loaded_raster_modal.confirm')}
         secondaryText={t('datasets.soil_data.remove_loaded_raster_modal.cancel')}
         onPrimary={confirmRemoval}
@@ -115,6 +119,19 @@ export function DatasetsSoilDataStep() {
             count: soilDataFiles.filter(f => removalToConfirm?.includes(f.id) && f.isLoaded && f.isRaster).length,
           })}
         </p>
+      </Dialog>
+
+      <Dialog
+        visible={crsSharing?.status === 'asking' || crsSharing?.status === 'saving'}
+        header={t('datasets.soil_data.share_crs_modal.title')}
+        className={styles.SmallDialog}
+        primaryText={t('datasets.soil_data.share_crs_modal.confirm')}
+        secondaryText={t('datasets.soil_data.share_crs_modal.cancel')}
+        isLoading={crsSharing?.status === 'saving'}
+        onPrimary={confirmCrsSharing}
+        onSecondary={cancelCrsSharing}
+      >
+        <p>{t('datasets.soil_data.share_crs_modal.message', { count: crsSharing?.fileIds.length ?? 0, crs: crsSharing?.crs })}</p>
       </Dialog>
 
       <div className={styles.Footer}>

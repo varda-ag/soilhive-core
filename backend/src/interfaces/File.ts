@@ -36,6 +36,7 @@ export type CrsSource = 'inferred' | 'supplied';
 
 interface GeoreferenceMetadata {
   crs_source?: CrsSource; // Absent on files that predate it: read as 'inferred'
+  inferred_epsg?: number; // The file's own code while `epsg` is a supplied one. Put back when that is removed
   georeference?: Georeference | null; // In the file's own CRS. null: none found; absent: never extracted
   georeference_wgs84?: Georeference; // Absent while the CRS is unknown, or when a corner does not reproject. Longitudes go past ±180° for a file crossing the antimeridian
 }
@@ -100,5 +101,5 @@ export interface ExtractedFilePath {
 }
 
 export interface PatchFileInput {
-  epsg?: number;
+  epsg?: number | null; // null removes a supplied one
 }

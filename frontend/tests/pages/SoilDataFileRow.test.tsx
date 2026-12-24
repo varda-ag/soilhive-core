@@ -183,6 +183,50 @@ describe('SoilDataFileRow', () => {
     expect(onCrsChange).not.toHaveBeenCalled();
   });
 
+  it('does not open the CRS list when a closing dialog gives the focus back', () => {
+    render(
+      <>
+        <SoilDataFileRow
+          soilDataFile={mockFile}
+          onCrsChange={onCrsChange}
+          onCrsSelect={onCrsSelect}
+          onRemove={onRemove}
+          crsOptions={mockCrsOptions}
+        />
+        <div role="dialog">
+          <button data-testid="in-dialog" />
+        </div>
+      </>,
+    );
+    const input = screen.getByRole('combobox');
+    const panel = () => document.querySelector('.p-autocomplete-panel');
+
+    fireEvent.blur(input, { relatedTarget: screen.getByTestId('in-dialog') });
+    fireEvent.focus(input);
+    expect(panel()).not.toBeInTheDocument();
+
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it('stays empty once erased, though the backend still holds a CRS', () => {
+    render(
+      <SoilDataFileRow
+        soilDataFile={{ ...mockFile, crs: '', suppliedCrs: 'EPSG:4326' }}
+        onCrsChange={onCrsChange}
+        onCrsSelect={onCrsSelect}
+        onRemove={onRemove}
+        crsOptions={mockCrsOptions}
+      />,
+    );
+
+    const input = screen.getByRole('combobox');
+    expect(input).toHaveValue('');
+    fireEvent.blur(input);
+    expect(onCrsChange).not.toHaveBeenCalled();
+  });
+
   it('clears a half-typed crs on blur, leaving the detected one to show through', () => {
     const fileWithInferred = { ...mockFile, crs: 'INVALID', inferredCrs: 'EPSG:4326' };
 
@@ -201,7 +245,7 @@ describe('SoilDataFileRow', () => {
 
     // Cleared rather than overwritten with the detected value: `crs` records a user choice, and
     // the field falls back to the detected CRS on its own.
-    expect(onCrsChange).toHaveBeenCalledWith('file-123', '');
+    expect(onCrsChange).toHaveBeenCalledWith('file-123', null);
   });
 
   describe('detected CRS', () => {
@@ -311,6 +355,24 @@ describe('SoilDataFileRow', () => {
 
     expect(screen.getByRole('combobox')).toHaveValue('EPSG:25832 - ETRS89 / UTM zone 32N');
     expect(screen.getByRole('combobox')).not.toBeDisabled();
+  });
+
+  it.each([
+    ['locks the CRS of a loaded file', { crs: null, suppliedCrs: 'EPSG:25832' }, true],
+    ['lets a loaded file without a CRS be given one', { crs: null, suppliedCrs: undefined }, false],
+    ['keeps the field editable after giving it one', { crs: 'EPSG:4326 - WGS 84', suppliedCrs: 'EPSG:4326' }, false],
+  ])('%s', (_, crsFields, isDisabled) => {
+    render(
+      <SoilDataFileRow
+        soilDataFile={{ ...mockFile, ...crsFields, isLoaded: true }}
+        onCrsChange={onCrsChange}
+        onCrsSelect={onCrsSelect}
+        onRemove={onRemove}
+        crsOptions={mockCrsOptions}
+      />,
+    );
+
+    expect((screen.getByRole('combobox') as HTMLInputElement).disabled).toBe(isDisabled);
   });
 
   describe('map preview', () => {

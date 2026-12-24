@@ -104,7 +104,7 @@ function TwoExpandedRows({ onAdditionalResourcesChange }: { onAdditionalResource
       {COLUMNS.map(column => (
         <section key={column} data-column={column}>
           <RasterMappingRowDetails
-            columnName={column}
+            rowId={column}
             details={EMPTY_DETAILS}
             detailOptions={DETAIL_OPTIONS}
             referencePeriodStart={null}
@@ -116,9 +116,9 @@ function TwoExpandedRows({ onAdditionalResourcesChange }: { onAdditionalResource
             onReferencePeriodStartChange={jest.fn()}
             onReferencePeriodStopChange={jest.fn()}
             onLayerDescriptionChange={jest.fn()}
-            onAdditionalResourcesChange={(columnName, value) => {
-              onAdditionalResourcesChange(columnName, value);
-              setResources(prev => ({ ...prev, [columnName]: value }));
+            onAdditionalResourcesChange={(rowId, value) => {
+              onAdditionalResourcesChange(rowId, value);
+              setResources(prev => ({ ...prev, [rowId]: value }));
             }}
           />
         </section>

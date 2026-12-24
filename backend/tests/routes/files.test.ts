@@ -316,6 +316,24 @@ describe('Testing /files routes (local storage)', () => {
         expect(Math.abs(lon)).toBeLessThan(0.001);
         expect(Math.abs(lat)).toBeLessThan(0.001);
       }
+
+      const removedRes = await request(app).patch(`/files/${res.body.id}`).set(dataAdminAuthHeader).send({ epsg: null });
+      expect(removedRes.statusCode).toBe(StatusCodes.OK);
+      // Read again, so that what is checked is what was stored: the CRS read from the file is back
+      const { body: stored } = await request(app).get(`/files/${res.body.id}`).set(dataAdminAuthHeader);
+      expect(stored.metadata).toEqual(res.body.metadata);
+    });
+
+    it('refuses to remove the CRS of a loaded file', async () => {
+      const file = await addFile('loaded_crs.csv');
+      const metadata = { is_raster: false, epsg: 32632, crs_source: 'supplied' } as FileEntity['metadata'];
+      await (await getDataSource()).getRepository(FileEntity).update({ id: file.id }, { status: IngestionStatus.LOADED, metadata });
+
+      const res = await request(app).patch(`/files/${file.slug}`).set(dataAdminAuthHeader).send({ epsg: null });
+
+      expect(res.statusCode).toBe(StatusCodes.CONFLICT);
+      const { body: stored } = await request(app).get(`/files/${file.slug}`).set(dataAdminAuthHeader);
+      expect(stored.metadata).toEqual(metadata);
     });
   });
 

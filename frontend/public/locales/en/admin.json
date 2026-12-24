@@ -339,6 +339,13 @@
                 "confirm": "Remove",
                 "cancel": "Cancel"
             },
+            "share_crs_modal": {
+                "title": "Apply to the other files?",
+                "message_one": "Another file has no CRS. Do you want to use {{crs}} for it too?",
+                "message_other": "{{count}} other files have no CRS. Do you want to use {{crs}} for all of them?",
+                "confirm": "Apply to all",
+                "cancel": "Only this file"
+            },
             "map_preview": {
                 "button": "Map preview",
                 "header": "Map preview - {{name}}",

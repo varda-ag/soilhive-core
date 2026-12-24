@@ -73,7 +73,7 @@ All files within the same dataset must share an identical field structure (the s
 
 SoilHive stores all vector data in EPSG:4326 (WGS 84). If your file uses a different CRS, the platform reprojects it automatically on load.
 
-For most formats the CRS is read from the file itself and shown to you as read-only. You only need to pick one manually when the system could not determine it, which is typically the case for CSV and XLSX, where the CRS isn't embedded anywhere. Picking a code overrides whatever was detected, so a file whose CRS was recorded incorrectly can be corrected here.
+For most formats the CRS is read from the file itself and shown to you as read-only. You only need to pick one manually when the system could not determine it, which is typically the case for CSV and XLSX, where the CRS isn't embedded anywhere. Picking a code overrides whatever was detected, so a file whose CRS was recorded incorrectly can be corrected here. To remove a code you picked, erase the field. Once the file is loaded, its CRS is locked.
 
 ---
 
