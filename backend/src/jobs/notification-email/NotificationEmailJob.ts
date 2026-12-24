@@ -11,7 +11,7 @@ import { log } from '../../utils/logger';
 import { maskEmail, maskEmailsIn } from '../../utils/mask-email';
 import { isAdminEvent } from './emailEvents';
 import { getEmailBranding, renderEmail } from './emailLayout';
-import { adminAddressesFor, currentTemplate, readEmailSettings } from './emailSettings';
+import { adminAddressesFor, currentTemplate, isUserEventOn, readEmailSettings } from './emailSettings';
 import { fillTemplate } from './emailTemplates';
 
 const preferencesService = new PreferencesService();
@@ -66,9 +66,10 @@ export const attemptNotificationEmail = async (job: JobWithMetadata<Notification
   try {
     const entityManager = await getEntityManager();
     const settings = await readEmailSettings(entityManager);
-    // All asked now rather than when queued, as an email can wait a day for its mail server: turning emails off, taking
-    // an Admin Recipient off the list, or a person turning off their own also stops the ones still waiting
-    if (!settings.enabled || (isAdminEvent(event) && !adminAddressesFor(settings, event).includes(to))) {
+    // All asked now, whatever was asked when it was queued, as an email can wait a day for its mail server: turning
+    // emails or an event off, taking an Admin Recipient off the list, or a person turning off their own also stops the
+    // ones still waiting
+    if (!(isAdminEvent(event) ? adminAddressesFor(settings, event).includes(to) : isUserEventOn(settings, event))) {
       log.info('Notification Email not sent, as it was turned off', attributes);
       return { id: job.id, status: 'completed' };
     }

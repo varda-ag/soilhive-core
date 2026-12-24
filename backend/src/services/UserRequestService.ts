@@ -6,6 +6,7 @@ import UserRequestEntity from '../entities/UserRequest';
 import UserRequestItemEntity from '../entities/UserRequestItem';
 import { RequestData } from '../interfaces/RequestData';
 import { enqueueUserRequestArrived } from '../jobs/notification-email/adminEmailEvents';
+import { enqueueAccessRequestDecided, enqueueUserRequestClosed, type DatasetDecision } from '../jobs/notification-email/userEmailEvents';
 import { IngestionStatus } from '../types/data';
 import { Capability } from '../types/enums';
 import {
@@ -218,6 +219,7 @@ export default class UserRequestService {
     const capabilities = request.capabilities ?? [];
     const items = await this.items(requestData, [id]);
     const decidedBy = getSubject(requestData);
+    const decided: DatasetDecision[] = [];
     for (const decision of decisions) {
       const item = items.find(candidate => candidate.dataset_slug === decision.dataset);
       if (!item) {
@@ -228,19 +230,13 @@ export default class UserRequestService {
         throw invalid('An approval grants what was asked for, or less');
       }
       const slug = granted ? await this.lockApprovableDataset(requestData, item.dataset_id) : null;
+      const message = decision.reason?.trim() || null;
       // A raw UPDATE resolves to [rows, rowCount] (TypeORM's postgres driver)
       const [, updated]: [unknown, number] = await manager.query(
         `UPDATE user_request_items
          SET status = $3, granted = $4::jsonb, reason = $5, decided_by = $6, decided_at = now()
          WHERE request_id = $1 AND dataset_id = $2 AND status = 'pending'`,
-        [
-          id,
-          item.dataset_id,
-          decision.approve ? 'approved' : 'denied',
-          granted ? JSON.stringify(granted) : null,
-          decision.reason?.trim() || null,
-          decidedBy,
-        ],
+        [id, item.dataset_id, decision.approve ? 'approved' : 'denied', granted ? JSON.stringify(granted) : null, message, decidedBy],
       );
       if (updated === 0) {
         throw conflict(`'${item.dataset_name}' was already decided`);
@@ -248,8 +244,10 @@ export default class UserRequestService {
       if (granted && slug) {
         await entitlementService.grantTo(requestData, request.requested_by, { datasets: { [slug]: granted } });
       }
+      decided.push({ dataset_name: item.dataset_name, approved: decision.approve, message });
     }
     await this.settleAccessStatus(requestData, [id]);
+    await enqueueAccessRequestDecided(manager, request.requested_by, decided);
     return this.viewForAdmins(requestData, id);
   };
 
@@ -262,10 +260,12 @@ export default class UserRequestService {
     if (request.status !== 'pending') {
       throw conflict(request.status === 'withdrawn' ? 'Its requester withdrew this request' : 'This request is already closed');
     }
+    const message = reason?.trim() || null;
     await requestData.entityManager.query(
       `UPDATE user_requests SET status = 'finished', reason = $2, closed_by = $3, closed_at = now(), updated_at = now() WHERE id = $1`,
-      [id, reason?.trim() || null, getSubject(requestData)],
+      [id, message, getSubject(requestData)],
     );
+    await enqueueUserRequestClosed(requestData.entityManager, request.requested_by, request.kind, message);
     return this.viewForAdmins(requestData, id);
   };
 

@@ -1,3 +1,4 @@
+import type { UserEmailOutcome } from './EmailSettings';
 import { EntitlementScope, type Entitlements } from './Entitlements';
 import { Capability } from './enums';
 
@@ -39,7 +40,11 @@ export interface InviteView {
   redemptions: InviteRedemption[];
 }
 
+/** Whether the Invite's recipient gets it by email, and if not, why. */
+export type InviteEmailStatus = UserEmailOutcome | 'no_recipient';
+
 /** Only returned once, on creation: the token is never stored, only its hash. */
 export interface InviteCreated extends InviteView {
   token: string;
+  email_status: InviteEmailStatus;
 }

@@ -12,8 +12,10 @@ export const FRONTEND_ROUTES = {
   ADMIN_USER_REQUESTS: '/admin/user-requests',
   ADMIN_ACCESS_REQUESTS: '/admin/user-requests/private-datasets',
   ADMIN_MORE_DATA_REQUESTS: '/admin/user-requests/additional-data',
+  PROFILE_REQUESTS: '/profile/data-requests',
   PROFILE_ACCESS_REQUESTS: '/profile/data-requests/private-datasets',
   PROFILE_MORE_DATA_REQUESTS: '/profile/data-requests/additional-data',
-  // Followed by # and the Invite's token. Not built yet: openapi.yaml names it (InviteCreated)
+  // Followed by # and the Invite's token. Not built yet: openapi.yaml names it (InviteCreated). Until it is, the app
+  // opens the map instead and the token is lost, so an emailed Invite can't be redeemed
   INVITE: '/invite',
 } as const;

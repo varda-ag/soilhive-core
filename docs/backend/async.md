@@ -660,12 +660,24 @@ A job holds no finished text, so an email that waits a day still goes out with t
 
 A load sends at most one Email Event, when it ends: an Interruption that earns another Attempt (ADR 0079) sends nothing. Nor does a load that was cancelled.
 
-A user request queues its Email Event in the transaction that saves it (`sendToEmailQueue`), unlike the other jobs, so there is a job only if the request is saved, and always when it is. A failed email never undoes the request, nor a load.
+**What sends an email to the person it is about** (`userEmailEvents.ts`)
+
+| Email Event | When |
+| --- | --- |
+| Access Request decided | An admin decided datasets of an access request: one email per call, with each dataset, its outcome and the admin's message. |
+| User Request closed | An admin closed a request of any other kind. It has the admin's message. |
+| Invite sent | An Invite that names a recipient was created. The answer to `POST /invites` says in `email_status` whether the email was queued, and if not, why. |
+
+A withdrawal sends nothing. No email has the requester's own text.
+
+There is one person to write to, so the email's own job is queued at once, but only if the deployment can send email, the main switch and the event's switch are on, and the person hasn't turned these emails off. An Invite's also needs an address in `SMTP_FROM`, as its creator is told at once whether the email goes out. The others wait for that to be fixed.
+
+An action queues its job in the transaction that saves it (`sendToEmailQueue`), unlike the other jobs, so there is a job only if the action is saved, and always when it is. A failed email never undoes the action, nor a load.
 
 **Sequence of operations, for one email**
 
 1. Stop for good if the deployment can't send email, which takes both `SMTP_HOST` and `APP_BASE_URL` (see [environment configuration](environment-configuration.md#email)).
-2. Stop, with the job done, if emails were turned off since it was queued: the main switch is off, or the address is an Admin Recipient's that no longer gets the event. The log says so.
+2. Stop, with the job done, if emails were turned off since it was queued: the main switch or the event's switch is off, or the address is an Admin Recipient's that no longer gets the event. The log says so.
 3. For an email about a person's own request or Invite, stop here if that person has turned these emails off (`notification_emails` in `PATCH /me/preferences`). The job counts as done, and the log says why nothing was sent. An Admin Recipient's emails skip this step.
 4. Take the event's Email Template: the one saved in the email settings, else the default, a file in `backend/src/assets/email-templates/`. Fill it in with the job's values, which are plain text and are escaped in the body.
 5. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
@@ -676,6 +688,8 @@ A user request queues its Email Event in the transaction that saves it (`sendToE
 - A 5xx answer is final, with no retry. That includes `535` (wrong sign-in), because trying for a day with a wrong password can get a deployment blocked by its mail server.
 
 Delivery is at least once: if the backend stops after the mail server took an email but before the job was marked done, the email goes out again. If it stops just after making the jobs of one Email Event, everyone gets that email twice.
+
+A job is deleted one to two days after it ends, not seven or more as on the other queues (`deleteAfterSeconds` in `PgBoss.ts`). It holds the person's address, and an Invite's link holds its token, which the `invites` table has only as a hash.
 
 Logs are the only record. Each email sent, retried, given up on or turned off, by an admin or by its recipient, is logged with its Email Event, the job id and the masked address (`j•••@example.com`), and each Email Event for the Admin Recipients with how many emails it made.
 

@@ -1985,7 +1985,8 @@ paths:
         Holds back grants until someone redeems the returned token. The creator may include only
         what they could grant directly: `write` on each config item, and admin rights for any
         Dataset. The token is returned once and never stored (docs/adr/0082). With a `recipient`,
-        only the person with that email can redeem it (docs/adr/0081).
+        only the person with that email can redeem it (docs/adr/0081), and they get the link by
+        email if `email_status` in the answer is `queued`.
       tags:
         - invites
       security:
@@ -5935,12 +5936,29 @@ components:
         - type: object
           required:
             - token
+            - email_status
           properties:
             token:
               type: string
               description: >-
                 Returned only here. The link carries it in its fragment (`/invite#<token>`), so no
                 server logs it.
+            email_status:
+              type: string
+              enum:
+                - queued
+                - no_recipient
+                - not_set_up
+                - turned_off_by_admin
+                - turned_off_by_recipient
+              description: >-
+                Whether the Invite was emailed to its recipient, and if not, why. With any value but
+                `queued` no email goes out, so the creator has to share the link. `queued`: the email
+                is on its way, though the mail server may still refuse it. `no_recipient`: the
+                Invite names nobody. `not_set_up`: this deployment can't send email.
+                `turned_off_by_admin`: a super-admin has all emails, or those about Invites, off.
+                `turned_off_by_recipient`: the recipient turned off the emails about their own
+                requests and Invites.
 
     DataAvailabilityIndex:
       type: object

@@ -47,7 +47,7 @@ const saveSettings = async (settings: Partial<EmailSettings> = {}) =>
     data: {
       enabled: true,
       admin_recipients: [{ email: email.to, events: [EmailEvent.LOAD_FAILED] }],
-      user_events: {},
+      user_events: { [EmailEvent.ACCESS_REQUEST_DECIDED]: true, [EmailEvent.USER_REQUEST_CLOSED]: true, [EmailEvent.INVITE_SENT]: true },
       templates: {},
       ...settings,
     },
@@ -140,6 +140,18 @@ describe('attemptNotificationEmail', () => {
     await saveSettings({ enabled: false });
     await attempt(0, invite);
     expect(server.emails).toHaveLength(1);
+  });
+
+  it.each(userEmails)('sends no $event email still waiting once admins turned that event off, and logs it', async data => {
+    const { info, error } = spies();
+    const others = Object.fromEntries(userEmails.map(({ event }) => [event, event !== data.event]));
+    await saveSettings({ user_events: others });
+
+    expect(await attempt(3, data)).toEqual({ id: 'job-1', status: 'completed' });
+
+    expect(server.connections).toBe(0);
+    expect(info).toHaveBeenCalledWith('Notification Email not sent, as it was turned off', { ...attributes, event: data.event });
+    expect(error).not.toHaveBeenCalled();
   });
 
   it.each(userEmails)('sends no $event email to a person who turned them off, and logs it', async data => {
@@ -379,6 +391,30 @@ describe('The notification-email queue', () => {
 
     expect(job.retryCount).toBe(0);
     expect(server.connections).toBe(1);
+  });
+
+  it('deletes an email a day after it ended, as it may hold the link of an Invite', async () => {
+    const id = await enqueueNotificationEmail(await getEntityManager(), userEmails[2]!);
+    await waitForState(id, 'completed');
+    const endedHoursAgo = (hours: number) =>
+      getPgBoss()
+        .getDb()
+        .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.job SET completed_on = now() - $2 * interval '1 hour' WHERE id = $1`, [id, hours]);
+    // pg-boss looks once a day, unless told that it never did
+    const cleanUp = async () => {
+      await getPgBoss()
+        .getDb()
+        .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.queue SET maintain_on = NULL WHERE name = $1`, [JobQueues.NOTIFICATION_EMAIL]);
+      await getPgBoss().supervise(JobQueues.NOTIFICATION_EMAIL);
+    };
+
+    await endedHoursAgo(23);
+    await cleanUp();
+    expect(await findJob(id)).toBeDefined();
+
+    await endedHoursAgo(25);
+    await cleanUp();
+    expect(await findJob(id)).toBeUndefined();
   });
 
   it('leaves the other queues at the retries docs/adr/0079 allows', async () => {

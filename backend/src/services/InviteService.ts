@@ -62,7 +62,8 @@ const toView = (invite: InviteEntity, redemptions: InviteRedemptionEntity[]): In
 
 /** Invites: Entitlements held back until someone redeems them (docs/adr/0081, 0082). */
 export default class InviteService {
-  createInvite = async (requestData: RequestData, body: InviteCreateBody): Promise<InviteCreated> => {
+  /** Emails nobody: whoever calls it does, in the same transaction (see controllers/invites.ts). */
+  createInvite = async (requestData: RequestData, body: InviteCreateBody): Promise<Omit<InviteCreated, 'email_status'>> => {
     const grants = await this.checkGrants(requestData, body.grants);
     const recipient = body.recipient?.trim() ? normalizeSubject(body.recipient) : null;
     const reusable = body.reusable ?? false;
