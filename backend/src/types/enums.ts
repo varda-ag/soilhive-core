@@ -58,7 +58,6 @@ export enum EmailEvent {
   USER_REQUEST_ARRIVED = 'user-request-arrived',
   ACCESS_REQUEST_DECIDED = 'access-request-decided',
   USER_REQUEST_CLOSED = 'user-request-closed',
-  INVITE_SENT = 'invite-sent',
 }
 
 /**

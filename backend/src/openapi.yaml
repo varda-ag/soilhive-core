@@ -3899,8 +3899,7 @@ components:
         notification_emails:
           type: boolean
           description: >-
-            Whether the person gets the Notification Emails about their own requests and Invites.
-            Absent means true. It never stops the emails an Admin Recipient gets.
+            Whether the person gets the Notification Emails about their own requests. Absent means true. It never stops the emails an Admin Recipient gets.
 
     ErrorResponse:
       type: object

@@ -110,6 +110,9 @@ Notes:
   otherwise share one Subject.
 - `email_verified` is not consulted anywhere, in either token. The identity provider is trusted to
   issue truthful emails; see `docs/adr/0022-identity-is-the-subject-not-the-token-sub.md`.
+  Notification Emails about a person's own requests go to that email too. If the provider lets
+  people change theirs without checking it, the names of the datasets they asked for and the
+  admin's message can reach someone else's mailbox.
 - Redeeming an Invite and making an Access Request need a person whose Subject is their email, so
   that what they grant is keyed by that email. A machine caller can't use either flow. See
   `docs/adr/0081-invites-and-access-requests-need-a-subject-that-is-an-email.md`.

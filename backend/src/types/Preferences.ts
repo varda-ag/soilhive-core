@@ -1,6 +1,6 @@
 /** What a person chose for themselves. A key they never set is absent. openapi.yaml says which keys and values are allowed. */
 export interface Preferences {
-  /** Whether they get the Notification Emails about their own requests and Invites. */
+  /** Whether they get the Notification Emails about their own requests. */
   notification_emails?: boolean;
 }
 

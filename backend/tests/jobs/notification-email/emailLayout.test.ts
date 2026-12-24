@@ -58,12 +58,12 @@ describe('renderEmail', () => {
     expect(html).toContain('href="https://staging.example.org/app/admin/notification-emails"');
   });
 
-  it.each([EmailEvent.ACCESS_REQUEST_DECIDED, EmailEvent.USER_REQUEST_CLOSED, EmailEvent.INVITE_SENT])(
+  it.each([EmailEvent.ACCESS_REQUEST_DECIDED, EmailEvent.USER_REQUEST_CLOSED])(
     'tells a person why they get %s, and where to stop it',
     event => {
       const { html } = renderEmail({ ...content, event }, branding);
 
-      expect(html).toContain('You get this because of a request you made, or an Invite sent to you, on staging.example.org.');
+      expect(html).toContain('You get this because of a request you made on staging.example.org.');
       expect(html).toContain('href="https://staging.example.org/app/profile/emails"');
       expect(html).not.toContain('Admin Recipient');
     },

@@ -105,7 +105,7 @@ The email a person's identity provider gave the app the last time they signed in
 _Avoid_: Registration, registered email (registration is the identity provider's sign-up), user, user table, profile (the frontend's id_token profile)
 
 **Preference**:
-Something a person chooses for themselves and can change at any time, such as whether they get the **Notification Emails** about their own requests and **Invites**. Held under their **Subject**. One they never set has a default. Data that points at other records, such as a **Saved Search**, is not one.
+Something a person chooses for themselves and can change at any time, such as whether they get the **Notification Emails** about their own requests. Held under their **Subject**. One they never set has a default. Data that points at other records, such as a **Saved Search**, is not one.
 _Avoid_: Setting, option, profile (the frontend's id_token profile)
 
 **Password-grant token**:
@@ -569,10 +569,12 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Notification Email** is sent only if the action it is about is saved, and one that fails never undoes that action
 - A **Bulk Load** or **Raster Load** has at most one **Email Event**, when it ends: Load finished if it had a File to load, or Load failed once no **Attempt** is left. An **Interruption** that earns another Attempt has none, nor has a load that was cancelled
 - An email to an **Admin Recipient** about a **User Request** names its kind and its Datasets, never who made it or what they wrote
+- An **Access Request** has one **Email Event** each time an admin decides some of its **Datasets**, with all those Datasets in it; a **User Request** of any other kind has one when an admin closes it. The email goes to the person who made the request and may carry the admin's message, never the requester's own text. A withdrawal has none
+- An **Invite** has no **Email Event**: whoever creates it shares the link
 - Only a caller with the super-admin scope reads or changes the main switch, the **Admin Recipients**, the user-side switches and the **Email Templates**; a caller with only the data-admin scope can't, even if their address is an Admin Recipient
 - An **Email Template** can name only its own **Email Event**'s placeholders; one with any other can't be saved
-- A person who turned off their **Notification Emails** gets none about their own requests and **Invites**, not even one already waiting to be sent, but still gets those sent to them as an **Admin Recipient**
-- Turning off the main switch, or taking an **Admin Recipient** off the list, also stops the **Notification Emails** still waiting to be sent
+- A person who turned off their **Notification Emails** gets none about their own requests, not even one already waiting to be sent, but still gets those sent to them as an **Admin Recipient**
+- Turning off the main switch or a user-side **Email Event**, or taking an **Admin Recipient** off the list, also stops the **Notification Emails** still waiting to be sent
 - **Ingestion Status**, **Visibility** and **Entitlement** are three independent attributes of a Dataset: the first decides whether it exists for a non-privileged caller, the other two decide what that caller may do with its data
 
 ## Example dialogue

@@ -1,7 +1,6 @@
 import { FRONTEND_ROUTES } from '../../constants/frontendRoutes';
 import type { AdminEmailEvent } from '../../types/EmailSettings';
 import { EmailEvent } from '../../types/enums';
-import { INVITE_DEFAULT_DAYS } from '../../types/Invites';
 import type { UserRequestKind } from '../../types/UserRequests';
 
 /**
@@ -13,10 +12,12 @@ export interface EmailValues {
   [EmailEvent.LOAD_FAILED]: { dataset_name: string; dataset_link: string; reason: string };
   /** Never who made the request or what they wrote: an Admin Recipient may not be allowed to read it. */
   [EmailEvent.USER_REQUEST_ARRIVED]: { request_kind: string; dataset_names: string; request_link: string };
-  /** `decisions` has one line for each Dataset decided, then the admin's message if there is one. */
+  /**
+   * `decisions` has one line for each Dataset decided, then the admin's message if there is one. Datasets that got
+   * different messages are apart, with an empty line between them.
+   */
   [EmailEvent.ACCESS_REQUEST_DECIDED]: { decisions: string; request_link: string };
   [EmailEvent.USER_REQUEST_CLOSED]: { request_kind: string; admin_message: string; request_link: string };
-  [EmailEvent.INVITE_SENT]: { invite_link: string; expires_on: string };
 }
 
 /** What `request_kind` says. */
@@ -49,10 +50,6 @@ const DATASET_PLACEHOLDERS: Record<'dataset_name' | 'dataset_link', Placeholder>
     sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.ADMIN_DATASET}/soils-of-kenya-uganda`,
   },
 };
-
-/** The day an Invite made now expires, such as "31 January 2027". */
-const sampleExpiry = (): string =>
-  new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(Date.now() + INVITE_DEFAULT_DAYS * 24 * 60 * 60 * 1000);
 
 /** Every Email Event, in the order the settings page lists them. */
 export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
@@ -108,14 +105,6 @@ export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
         description: "The address of the person's request",
         sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.PROFILE_MORE_DATA_REQUESTS}`,
       },
-    },
-  },
-  [EmailEvent.INVITE_SENT]: {
-    name: 'Invite sent',
-    audience: 'user',
-    placeholders: {
-      invite_link: { description: 'The link that redeems the Invite', sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.INVITE}#sample` },
-      expires_on: { description: 'The last day the Invite works', sample: sampleExpiry },
     },
   },
 };
