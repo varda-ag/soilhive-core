@@ -3173,6 +3173,12 @@ paths:
                 $ref: '#/components/schemas/FileDescriptor'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: epsg is null and the file is already loaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       x-eov-operation-handler: controllers/files
       x-eov-operation-id: deleteFile
@@ -4232,7 +4238,7 @@ components:
         epsg:
           type: number
           nullable: true
-          description: EPSG code of the spatial file. null removes one set this way before, and puts back the CRS read from the file, if any.
+          description: EPSG code of the spatial file. null removes one set this way before, and puts back the CRS read from the file, if any. Refused with 409 once the file is loaded.
 
     FilterCriteria:
       type: object

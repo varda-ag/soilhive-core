@@ -12,6 +12,7 @@ import mime from 'mime-types';
 import ConfigService from '../services/ConfigService';
 import { JsonStorage } from '../entities/JsonStorage';
 import { PatchFileInput } from '../interfaces/File';
+import { IngestionStatus } from '../types/data';
 import { LongRoleColumns } from '../types/DataMapping';
 import { PROCEDURE_FIELDS } from '../utils/longFormat';
 
@@ -113,6 +114,9 @@ export const updateFile = async (req: Request, res: Response) => {
   if (input.epsg) {
     file.metadata = await FileService.withSuppliedCrs(file.metadata, input.epsg);
   } else if (input.epsg === null && file.metadata) {
+    if (file.status === IngestionStatus.LOADED) {
+      throw new ErrorResponse(`File '${file.slug}' is already loaded, so its CRS can't be removed`, StatusCodes.CONFLICT);
+    }
     file.metadata = await FileService.withoutSuppliedCrs(file.metadata);
   }
   const result = await fileService.updateFile(req.customData, fileId! as string, file);

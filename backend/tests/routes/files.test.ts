@@ -323,6 +323,18 @@ describe('Testing /files routes (local storage)', () => {
       const { body: stored } = await request(app).get(`/files/${res.body.id}`).set(dataAdminAuthHeader);
       expect(stored.metadata).toEqual(res.body.metadata);
     });
+
+    it('refuses to remove the CRS of a loaded file', async () => {
+      const file = await addFile('loaded_crs.csv');
+      const metadata = { is_raster: false, epsg: 32632, crs_source: 'supplied' } as FileEntity['metadata'];
+      await (await getDataSource()).getRepository(FileEntity).update({ id: file.id }, { status: IngestionStatus.LOADED, metadata });
+
+      const res = await request(app).patch(`/files/${file.slug}`).set(dataAdminAuthHeader).send({ epsg: null });
+
+      expect(res.statusCode).toBe(StatusCodes.CONFLICT);
+      const { body: stored } = await request(app).get(`/files/${file.slug}`).set(dataAdminAuthHeader);
+      expect(stored.metadata).toEqual(metadata);
+    });
   });
 
   describe('POST /files — multer fileSize limit (Subtask 3, end-to-end)', () => {
