@@ -58,13 +58,14 @@ const datasetValues = ({ name, slug }: DatasetEntity, baseUrl: string): EmailVal
 });
 
 /**
- * Whether this Attempt still has its job. It doesn't once the job was cancelled, or was given to another Attempt while
- * this one, still alive, had stopped checking in (docs/adr/0079).
+ * Whether the load counts as done once this Attempt ends. It doesn't when the job was cancelled, or waits for its next
+ * Attempt. Which Attempt runs doesn't matter: pg-boss completes a job by its id alone, so an Attempt that lost its job
+ * while still alive also completes the one that runs now (docs/adr/0079), and nothing is queued after that.
  */
-const stillHolds = async (entityManager: EntityManager, { id, name, retryCount }: JobWithMetadata<unknown>): Promise<boolean> => {
+const completesJob = async (entityManager: EntityManager, { id, name }: JobWithMetadata<unknown>): Promise<boolean> => {
   const rows: unknown[] = await entityManager.query(
-    `SELECT 1 FROM ${PG_BOSS_SCHEMA}.job WHERE name = $1 AND id = $2 AND state = 'active' AND retry_count = $3`,
-    [name, id, retryCount],
+    `SELECT 1 FROM ${PG_BOSS_SCHEMA}.job WHERE name = $1 AND id = $2 AND state = 'active'`,
+    [name, id],
   );
   return rows.length > 0;
 };
@@ -75,7 +76,7 @@ export const enqueueLoadFinished = async (job: JobWithMetadata<LoadJob>): Promis
     const entityManager = await getEntityManager();
     const dataset = await findDataset(entityManager, job.data.dataset_id);
     // A Raster Load that only removes layers leaves a PUBLISHED Dataset PUBLISHED: it loaded nothing
-    if (dataset.status === IngestionStatus.LOADED && (await stillHolds(entityManager, job))) {
+    if (dataset.status === IngestionStatus.LOADED && (await completesJob(entityManager, job))) {
       await enqueueAdminEvent(entityManager, EmailEvent.LOAD_FINISHED, baseUrl => datasetValues(dataset, baseUrl), job.id);
     }
   } catch (error) {

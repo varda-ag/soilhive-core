@@ -161,12 +161,12 @@ describe('a load', () => {
     expect(JSON.stringify(await emailJobs())).not.toContain('chk_secret');
   });
 
-  const waitForRetry = async (id: string) => {
+  const waitForState = async (id: string, state: 'retry' | 'completed') => {
     for (let i = 0; i < 100; i++) {
-      if ((await getPgBoss().findJobs(JobQueues.BULK_LOAD, { id }))[0]?.state === 'retry') return;
+      if ((await getPgBoss().findJobs(JobQueues.BULK_LOAD, { id }))[0]?.state === state) return;
       await sleep(100);
     }
-    throw new Error('Never left to a retry');
+    throw new Error(`Never reached the state ${state}`);
   };
 
   it('that is interrupted sends nothing until a later Attempt finishes, then one email', async () => {
@@ -178,7 +178,7 @@ describe('a load', () => {
     });
 
     const id = await load();
-    await waitForRetry(id);
+    await waitForState(id, 'retry');
     // Longer than a worker takes to pick up a job
     await sleep(3000);
     expect(await emailJobs()).toEqual([]);
@@ -213,13 +213,54 @@ describe('a load', () => {
     loader.mockImplementationOnce(nextAttempt);
 
     const id = await load();
-    await waitForRetry(id);
+    await waitForState(id, 'retry');
     await startRetryNow(id);
     await settle();
 
     expect(loader).toHaveBeenCalledTimes(2);
     expect(sentTo()).toEqual(addresses);
     expect(textOf(0)).toContain(`Subject: ${subject}`);
+  });
+
+  // pg-boss completes a job by its id alone, so the late Attempt completes the one the next Attempt is running
+  it.each([
+    ['finishes too', async () => {}],
+    [
+      'fails',
+      async () => {
+        throw new JobError('BL_RAW_TABLE_NOT_FOUND');
+      },
+    ],
+  ])('that finishes after losing its job, while the next one runs, sends one Load finished email when that one %s', async (_label, end) => {
+    let finishFirst = () => {};
+    let finishSecond = () => {};
+    const loader = LOADERS[JobQueues.BULK_LOAD]();
+    loader.mockImplementationOnce(async job => {
+      const wait = new Promise<void>(resolve => (finishFirst = resolve));
+      await interrupt(job.id);
+      await wait;
+      await setStatus(IngestionStatus.LOADED);
+    });
+    loader.mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => (finishSecond = resolve));
+      await end();
+    });
+
+    const id = await load();
+    await waitForState(id, 'retry');
+    await startRetryNow(id);
+    for (let i = 0; i < 100 && loader.mock.calls.length < 2; i++) await sleep(100);
+    finishFirst();
+    await waitForState(id, 'completed');
+    finishSecond();
+    // Longer than a worker takes to pick up a job
+    await sleep(3000);
+    await settle();
+
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(sentTo()).toEqual(['all@example.com', 'loads@example.com']);
+    expect(textOf(0)).toContain('Subject: Load finished');
+    expect(await countOf(JobQueues.FAILED_LOADS)).toBe(0);
   });
 
   it('sends one email when its worker dies after queueing it, so that the load runs again', async () => {
@@ -234,7 +275,7 @@ describe('a load', () => {
     });
 
     const id = await load();
-    await waitForRetry(id);
+    await waitForState(id, 'retry');
     await startRetryNow(id);
     await settle();
 
