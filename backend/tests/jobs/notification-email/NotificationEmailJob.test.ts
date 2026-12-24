@@ -18,6 +18,8 @@ const email: NotificationEmailJob = {
   values: { dataset_name: 'Kenya', dataset_link: 'https://staging.example.org/admin/datasets/kenya', reason: 'The file has <no> rows' },
 };
 
+const INVITE_ID = '01a2a7cf-0000-7000-8000-000000000001';
+
 const userEmails: NotificationEmailJob[] = [
   {
     event: EmailEvent.ACCESS_REQUEST_DECIDED,
@@ -33,6 +35,7 @@ const userEmails: NotificationEmailJob[] = [
     event: EmailEvent.INVITE_SENT,
     to: 'jane.doe@example.com',
     values: { invite_link: 'https://staging.example.org/invite#token', expires_on: '31 January 2027' },
+    invite_id: INVITE_ID,
   },
 ];
 
@@ -59,6 +62,13 @@ beforeEach(async () => {
   server = await startSmtpServer();
   useSmtpServer(server);
   await saveSettings();
+  await (
+    await getDataSource()
+  ).query(
+    `INSERT INTO invites (id, token_hash, grants, recipient, expires_at, created_by, created_by_privileged)
+     VALUES ($1, 'hash', '{}', 'jane.doe@example.com', now() + interval '7 days', 'admin@example.com', true)`,
+    [INVITE_ID],
+  );
 });
 
 afterEach(async () => {
@@ -132,6 +142,7 @@ describe('attemptNotificationEmail', () => {
       event: EmailEvent.INVITE_SENT,
       to: 'someone@example.com',
       values: { invite_link: 'https://staging.example.org/invite#abc', expires_on: '31 January 2027' },
+      invite_id: INVITE_ID,
     };
 
     await attempt(0, invite);

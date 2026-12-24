@@ -12,10 +12,8 @@ const inviteService = new InviteService();
  */
 export const createInvite = async (req: Request, res: Response) => {
   const invite = await inviteService.createInvite(req.customData, req.body);
-  const { recipient, token, expires_at } = invite;
-  const email_status = recipient
-    ? await enqueueInviteSent(req.customData.entityManager, recipient, token, new Date(expires_at))
-    : 'no_recipient';
+  const { recipient } = invite;
+  const email_status = recipient ? await enqueueInviteSent(req.customData.entityManager, { ...invite, recipient }) : 'no_recipient';
   res.status(StatusCodes.CREATED).json({ ...invite, email_status } satisfies InviteCreated);
 };
 

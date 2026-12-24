@@ -258,4 +258,8 @@ export type AdminEmailEventJob = { [Event in AdminEmailEvent]: { event: Event; v
  * Enqueued by the platform when an Email Event happens, never by a caller. One job per address. It holds what happened,
  * not the finished text: the event's Email Template is filled in when the email is sent.
  */
-export type NotificationEmailJob = { [Event in EmailEvent]: { event: Event; to: string; values: EmailValues[Event] } }[EmailEvent];
+export type NotificationEmailJob = {
+  [Event in EmailEvent]: { event: Event; to: string; values: EmailValues[Event] } & (Event extends EmailEvent.INVITE_SENT
+    ? { invite_id: string }
+    : unknown);
+}[EmailEvent];

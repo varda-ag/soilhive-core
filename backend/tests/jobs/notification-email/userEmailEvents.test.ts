@@ -6,11 +6,12 @@ import DatasetEntity from '../../../src/entities/Dataset';
 import { JsonStorage } from '../../../src/entities/JsonStorage';
 import type { NotificationEmailJob } from '../../../src/interfaces/Job';
 import * as NotificationEmailJobModule from '../../../src/jobs/notification-email/NotificationEmailJob';
-import { initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
+import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
 import type { EmailSettings } from '../../../src/types/EmailSettings';
 import { EmailEvent, JobQueues } from '../../../src/types/enums';
 import { getDataSource, getEntityManager } from '../../../src/utils/data-source';
 import { addDataset } from '../../../src/utils/mock';
+import { log } from '../../../src/utils/logger';
 import { sleep } from '../../../src/utils/utils';
 import { getSuperAdminToken, getUserToken } from '../../helper';
 import { SmtpServer, startSmtpServer, useSmtpServer } from '../../smtp-server';
@@ -240,6 +241,46 @@ describe('An Invite', () => {
 
     expect(body.email_status).toBe('no_recipient');
     expect(await emailJobs()).toEqual([]);
+  });
+
+  describe('whose email waits for the mail server', () => {
+    const CONFIG = 'plugin:dashboards:dashboards:1';
+    const asAdmin = { Authorization: '' };
+
+    beforeEach(async () => {
+      asAdmin.Authorization = `Bearer ${adminToken}`;
+      await request(app).put(`/configs/${CONFIG}`).set(asAdmin).send({ title: 'Dashboard' }).expect(200);
+    });
+
+    it.each<[string, (sent: { id: string; token: string }) => Promise<unknown>, number]>([
+      ['is still good', async () => null, 1],
+      ['is withdrawn', ({ id }) => request(app).delete(`/invites/${id}`).set(asAdmin).expect(204), 0],
+      ['has nothing left to grant', () => request(app).delete(`/configs/${CONFIG}`).set(asAdmin).expect(204), 0],
+      ['is used', ({ token }) => post('/invites/redeem', janeToken, { token }).expect(200), 0],
+      [
+        'has expired',
+        async ({ id }) => (await getDataSource()).query(`UPDATE invites SET expires_at = now() - interval '1 minute' WHERE id = $1`, [id]),
+        0,
+      ],
+    ])('and that %s by then', async (_label, change, emails) => {
+      const info = jest.spyOn(log, 'info').mockImplementation(() => {});
+      server.answers.CONNECT = '421 Busy';
+      const { body } = await invite({ grants: { configs: { [CONFIG]: ['read'] } } }).expect(201);
+      for (let i = 0; i < 50 && (await emailJobs())[0]?.state !== 'retry'; i++) await sleep(200);
+
+      await change(body);
+      delete server.answers.CONNECT;
+      await getPgBoss()
+        .getDb()
+        .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.job SET start_after = now() WHERE name = $1`, [JobQueues.NOTIFICATION_EMAIL]);
+      await settle();
+
+      expect(server.emails).toHaveLength(emails);
+      const skipped = info.mock.calls.filter(([message]) => message === 'Notification Email not sent, as the Invite no longer works');
+      expect(skipped.map(([, attributes]) => attributes)).toEqual(
+        emails ? [] : [{ event: INVITE_SENT, job_id: expect.any(String), to: 'j•••@example.com' }],
+      );
+    });
   });
 
   it('that is refused sends nothing', async () => {

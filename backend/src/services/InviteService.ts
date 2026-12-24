@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
-import { In } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { RESERVED_CONFIG_IDS } from '../constants/constants';
 import InviteEntity from '../entities/Invite';
 import InviteRedemptionEntity from '../entities/InviteRedemption';
@@ -180,6 +180,12 @@ export default class InviteService {
     }
     const invites = (await query.getMany()).filter(invite => this.isVisible(requestData, invite));
     return this.withRedemptions(requestData, invites);
+  };
+
+  /** Whether the Invite still works: not withdrawn, left with nothing to grant, used up or expired. */
+  isPending = async (entityManager: EntityManager, id: string): Promise<boolean> => {
+    const invite = await entityManager.getRepository(InviteEntity).findOneBy({ id });
+    return invite !== null && statusOf(invite) === 'pending';
   };
 
   withdrawInvite = async (requestData: RequestData, id: string): Promise<void> => {

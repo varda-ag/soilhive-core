@@ -40,6 +40,7 @@ const enqueueUserEvent = async <Event extends UserEmailEvent>(
   event: Event,
   to: string,
   valuesFor: (baseUrl: string) => EmailValues[Event],
+  inviteId?: string,
 ): Promise<UserEmailOutcome> => {
   const app = getAppAddress();
   if (!app || !canSendEmail()) {
@@ -51,7 +52,8 @@ const enqueueUserEvent = async <Event extends UserEmailEvent>(
   if (await preferencesService.hasTurnedOffEmails(entityManager, to)) {
     return 'turned_off_by_recipient';
   }
-  await enqueueNotificationEmail(entityManager, { event, to, values: valuesFor(app.baseUrl) } as NotificationEmailJob);
+  const values = valuesFor(app.baseUrl);
+  await enqueueNotificationEmail(entityManager, { event, to, values, ...(inviteId && { invite_id: inviteId }) } as NotificationEmailJob);
   return 'queued';
 };
 
@@ -95,17 +97,16 @@ export const enqueueUserRequestClosed = (
 /** Call it in the transaction that creates the Invite: only its hash is stored, so the link can't be written later. */
 export const enqueueInviteSent = async (
   entityManager: EntityManager,
-  recipient: string,
-  token: string,
-  expiresAt: Date,
+  { id, recipient, token, expires_at }: { id: string; recipient: string; token: string; expires_at: string },
 ): Promise<UserEmailOutcome> => {
   // The other emails are queued anyway, and wait up to a day for SMTP_FROM to be fixed. This one's creator is told now
   // whether to share the link by hand
   if (!hasFromAddress()) {
     return 'not_set_up';
   }
-  return enqueueUserEvent(entityManager, EmailEvent.INVITE_SENT, recipient, baseUrl => ({
+  const valuesFor = (baseUrl: string) => ({
     invite_link: `${baseUrl}${FRONTEND_ROUTES.INVITE}#${token}`,
-    expires_on: formatDay(expiresAt),
-  }));
+    expires_on: formatDay(new Date(expires_at)),
+  });
+  return enqueueUserEvent(entityManager, EmailEvent.INVITE_SENT, recipient, valuesFor, id);
 };

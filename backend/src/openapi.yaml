@@ -1984,9 +1984,10 @@ paths:
       description: >-
         Holds back grants until someone redeems the returned token. The creator may include only
         what they could grant directly: `write` on each config item, and admin rights for any
-        Dataset. The token is returned once and never stored (docs/adr/0082). With a `recipient`,
-        only the person with that email can redeem it (docs/adr/0081), and they get the link by
-        email if `email_status` in the answer is `queued`.
+        Dataset. The token is returned once, and the Invite keeps only its hash (docs/adr/0082).
+        With a `recipient`, only the person with that email can redeem it (docs/adr/0081), and they
+        get the link by email if `email_status` in the answer is `queued`. The email's job then
+        holds the link, with its token, until it is deleted, one to two days after it ends.
       tags:
         - invites
       security:
