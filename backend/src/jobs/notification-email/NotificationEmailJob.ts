@@ -79,7 +79,7 @@ export const attemptNotificationEmail = async (job: JobWithMetadata<Notification
       log.info('Notification Email not sent, as the person turned these emails off', attributes);
       return { id: job.id, status: 'completed' };
     }
-    if (job.data.event === EmailEvent.INVITE_SENT && !(await inviteService.isPending(entityManager, job.data.invite_id))) {
+    if (job.data.event === EmailEvent.INVITE_SENT && !(await inviteService.isRedeemable(entityManager, job.data.invite_id))) {
       log.info('Notification Email not sent, as the Invite no longer works', attributes);
       return { id: job.id, status: 'completed' };
     }

@@ -118,8 +118,8 @@ export default class InviteService {
     if (invite.recipient) {
       this.assertRecipient(subject, invite.recipient);
     }
-    if (!invite.created_by_privileged) {
-      await this.assertCreatorStillHolds(requestData, invite);
+    if (!(await this.creatorCanStillShare(requestData, invite))) {
+      throw new ErrorResponse('This Invite no longer works: whoever created it can no longer share what it grants', StatusCodes.FORBIDDEN);
     }
     const grants = await this.lockGrants(requestData, invite);
     await manager.createQueryBuilder().insert().into(InviteRedemptionEntity).values({ invite_id: invite.id, subject }).orIgnore().execute();
@@ -182,10 +182,13 @@ export default class InviteService {
     return this.withRedemptions(requestData, invites);
   };
 
-  /** Whether the Invite still works: not withdrawn, left with nothing to grant, used up or expired. */
-  isPending = async (entityManager: EntityManager, id: string): Promise<boolean> => {
+  /**
+   * Whether the Invite still works for its recipient, by the rules of redeemInvite: not withdrawn, left with nothing to
+   * grant, used up or expired, and its creator can still share what it grants.
+   */
+  isRedeemable = async (entityManager: EntityManager, id: string): Promise<boolean> => {
     const invite = await entityManager.getRepository(InviteEntity).findOneBy({ id });
-    return invite !== null && statusOf(invite) === 'pending';
+    return invite !== null && statusOf(invite) === 'pending' && this.creatorCanStillShare({ entityManager, entitlements: {} }, invite);
   };
 
   withdrawInvite = async (requestData: RequestData, id: string): Promise<void> => {
@@ -296,15 +299,16 @@ export default class InviteService {
   };
 
   /** A non-admin creator's config grants hold only while they still hold `write` on each. */
-  private assertCreatorStillHolds = async (requestData: RequestData, invite: InviteEntity): Promise<void> => {
+  private creatorCanStillShare = async (requestData: RequestData, invite: InviteEntity): Promise<boolean> => {
+    if (invite.created_by_privileged) {
+      return true;
+    }
     for (const key of keysOf(invite.grants, EntitlementScope.CONFIGS)) {
       if (!(await entitlementService.holdsConfig(requestData, invite.created_by, key, Capability.WRITE))) {
-        throw new ErrorResponse(
-          'This Invite no longer works: whoever created it can no longer share what it grants',
-          StatusCodes.FORBIDDEN,
-        );
+        return false;
       }
     }
+    return true;
   };
 
   /** Its creator, and whoever could have created it (docs/adr/0082). */

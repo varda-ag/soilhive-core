@@ -7,6 +7,8 @@ import { EmailEvent } from '../../types/enums';
 import type { UserRequestKind } from '../../types/UserRequests';
 import { getAppAddress } from '../../utils/app-url';
 import { canSendEmail, hasFromAddress } from '../../utils/email';
+import { log } from '../../utils/logger';
+import { maskEmail } from '../../utils/mask-email';
 import { formatDay, REQUEST_KIND_NAMES, type EmailValues } from './emailEvents';
 import { isUserEventOn, readEmailSettings } from './emailSettings';
 import { enqueueNotificationEmail } from './NotificationEmailJob';
@@ -30,10 +32,27 @@ export interface DatasetDecision {
   message: string | null;
 }
 
+/** Why no email about the event goes to the person, or undefined when one does. */
+const reasonNotToSend = async (
+  entityManager: EntityManager,
+  event: UserEmailEvent,
+  to: string,
+): Promise<Exclude<UserEmailOutcome, 'queued'> | undefined> => {
+  // The other emails are queued without SMTP_FROM too, and wait up to a day for it to be fixed. An Invite's creator is
+  // told now whether to share the link by hand
+  if (!canSendEmail() || (event === EmailEvent.INVITE_SENT && !hasFromAddress())) {
+    return 'not_set_up';
+  }
+  if (!isUserEventOn(await readEmailSettings(entityManager), event)) {
+    return 'turned_off_by_admin';
+  }
+  return (await preferencesService.hasTurnedOffEmails(entityManager, to)) ? 'turned_off_by_recipient' : undefined;
+};
+
 /**
- * Queues an Email Event's email to the one person it is about, in `entityManager`'s transaction. The worker asks all of
- * this again before it sends. It is asked here too so that an Invite's creator hears that no email goes out, and
- * so that no job holds a person's address, or an Invite's link, for nothing.
+ * Queues an Email Event's email to the one person it is about, in `entityManager`'s transaction. The worker asks again
+ * before it sends. It is asked here too so that an Invite's creator hears that no email goes out, and so that no job
+ * holds a person's address, or an Invite's link, for nothing. The log is then the only record that there was none.
  */
 const enqueueUserEvent = async <Event extends UserEmailEvent>(
   entityManager: EntityManager,
@@ -42,17 +61,13 @@ const enqueueUserEvent = async <Event extends UserEmailEvent>(
   valuesFor: (baseUrl: string) => EmailValues[Event],
   inviteId?: string,
 ): Promise<UserEmailOutcome> => {
-  const app = getAppAddress();
-  if (!app || !canSendEmail()) {
-    return 'not_set_up';
+  const reason = await reasonNotToSend(entityManager, event, to);
+  if (reason) {
+    log.info('Notification Email not queued', { event, to: maskEmail(to), reason });
+    return reason;
   }
-  if (!isUserEventOn(await readEmailSettings(entityManager), event)) {
-    return 'turned_off_by_admin';
-  }
-  if (await preferencesService.hasTurnedOffEmails(entityManager, to)) {
-    return 'turned_off_by_recipient';
-  }
-  const values = valuesFor(app.baseUrl);
+  // canSendEmail has checked that there is an address
+  const values = valuesFor(getAppAddress()!.baseUrl);
   await enqueueNotificationEmail(entityManager, { event, to, values, ...(inviteId && { invite_id: inviteId }) } as NotificationEmailJob);
   return 'queued';
 };
@@ -95,15 +110,10 @@ export const enqueueUserRequestClosed = (
   }));
 
 /** Call it in the transaction that creates the Invite: only its hash is stored, so the link can't be written later. */
-export const enqueueInviteSent = async (
+export const enqueueInviteSent = (
   entityManager: EntityManager,
   { id, recipient, token, expires_at }: { id: string; recipient: string; token: string; expires_at: string },
 ): Promise<UserEmailOutcome> => {
-  // The other emails are queued anyway, and wait up to a day for SMTP_FROM to be fixed. This one's creator is told now
-  // whether to share the link by hand
-  if (!hasFromAddress()) {
-    return 'not_set_up';
-  }
   const valuesFor = (baseUrl: string) => ({
     invite_link: `${baseUrl}${FRONTEND_ROUTES.INVITE}#${token}`,
     expires_on: formatDay(new Date(expires_at)),

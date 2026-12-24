@@ -672,13 +672,13 @@ A withdrawal sends nothing. No email has the requester's own text.
 
 There is one person to write to, so the email's own job is queued at once, but only if the deployment can send email, the main switch and the event's switch are on, and the person hasn't turned these emails off. An Invite's also needs an address in `SMTP_FROM`, as its creator is told at once whether the email goes out. The others wait for that to be fixed.
 
-An action queues its job in the transaction that saves it (`sendToEmailQueue`), unlike the other jobs, so there is a job only if the action is saved, and always when it is. A failed email never undoes the action, nor a load.
+An action queues its job in the transaction that saves it (`sendToEmailQueue`), unlike the other jobs, so an action that isn't saved leaves no job, and one that is saved can't lose its job on the way. A failed email never undoes the action, nor a load.
 
 **Sequence of operations, for one email**
 
 1. Stop for good if the deployment can't send email, which takes both `SMTP_HOST` and `APP_BASE_URL` (see [environment configuration](environment-configuration.md#email)).
 2. Stop, with the job done, if emails were turned off since it was queued: the main switch or the event's switch is off, or the address is an Admin Recipient's that no longer gets the event. The log says so.
-3. For an email about a person's own request or Invite, stop here if that person has turned these emails off (`notification_emails` in `PATCH /me/preferences`). The job counts as done, and the log says why nothing was sent. An Admin Recipient's emails skip this step. An Invite's email also stops here, with its own line in the log, if the Invite no longer works: it was withdrawn, used up, has expired or has nothing left to grant.
+3. For an email about a person's own request or Invite, stop here if that person has turned these emails off (`notification_emails` in `PATCH /me/preferences`). The job counts as done, and the log says why nothing was sent. An Admin Recipient's emails skip this step. An Invite's email also stops here, with its own line in the log, if the Invite no longer works: it was withdrawn, used up, has expired or has nothing left to grant, or its creator, who isn't an admin, can no longer share what it grants.
 4. Take the event's Email Template: the one saved in the email settings, else the default, a file in `backend/src/assets/email-templates/`. Fill it in with the job's values, which are plain text and are escaped in the body.
 5. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
 6. Send it over SMTP.
@@ -691,7 +691,7 @@ Delivery is at least once: if the backend stops after the mail server took an em
 
 A job is deleted one to two days after it ends, not seven or more as on the other queues (`deleteAfterSeconds` in `PgBoss.ts`). It holds the person's address, and an Invite's link holds its token, which the `invites` table has only as a hash.
 
-Logs are the only record. Each email sent, retried, given up on or turned off, by an admin or by its recipient, is logged with its Email Event, the job id and the masked address (`j•••@example.com`), and each Email Event for the Admin Recipients with how many emails it made.
+Logs are the only record. Each email sent, retried, given up on or turned off, by an admin or by its recipient, is logged with its Email Event, the job id and the masked address (`j•••@example.com`), and each Email Event for the Admin Recipients with how many emails it made. An email to a person that is never queued, because it can't be sent or was already turned off, is logged with the reason and no job id.
 
 ---
 

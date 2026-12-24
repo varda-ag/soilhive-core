@@ -188,8 +188,8 @@ paths:
         asked for or fewer, and only on a Dataset still published, private and not archived:
         otherwise it is a 409, and the Dataset can still be denied. The admin's `reason` goes with
         an approval or a denial and is shown to the requester. A Dataset already decided is a 409.
-        The requester gets one email for the call, with every Dataset in it, unless a super-admin
-        or they themselves turned it off.
+        The requester gets one email for the call, with every Dataset in it, if a super-admin
+        turned these emails on and the requester hasn't turned theirs off.
       tags:
         - user-requests
       security:
@@ -238,8 +238,8 @@ paths:
       description: >-
         Finishes a pending request of any kind but `access`, which is finished by deciding its
         Datasets instead (a 400). The admin's `reason` is shown to the requester. One no longer
-        pending is a 409. The requester gets an email with the `reason`, unless a super-admin or
-        they themselves turned it off.
+        pending is a 409. The requester gets an email with the `reason`, if a super-admin turned
+        these emails on and the requester hasn't turned theirs off.
       tags:
         - user-requests
       security:

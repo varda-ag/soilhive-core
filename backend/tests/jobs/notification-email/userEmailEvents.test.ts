@@ -25,6 +25,7 @@ const PROFILE = 'https://staging.example.org/profile/data-requests';
 let server: SmtpServer;
 let adminToken: string;
 let janeToken: string;
+let bobToken: string;
 let kenya: DatasetEntity;
 let ghana: DatasetEntity;
 
@@ -60,6 +61,18 @@ const settle = async () => {
   throw new Error(`Still unfinished: ${JSON.stringify(await emailJobs())}`);
 };
 
+/** Until the mail server turned it away, so it waits for a retry. */
+const waitForRetry = async () => {
+  for (let i = 0; i < 50 && (await emailJobs())[0]?.state !== 'retry'; i++) await sleep(200);
+};
+const sendWaiting = async () => {
+  delete server.answers.CONNECT;
+  await getPgBoss()
+    .getDb()
+    .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.job SET start_after = now() WHERE name = $1`, [JobQueues.NOTIFICATION_EMAIL]);
+  await settle();
+};
+
 // Sent in lines of at most 76 characters, each cut marked by a =, and any = written =3D
 const textOf = (index: number) => server.emails[index]!.content.replaceAll('=\r\n', '').replaceAll('=3D', '=');
 
@@ -78,6 +91,7 @@ beforeAll(async () => {
   // Ahead of useSmtpServer, as making a token resets the environment
   adminToken = await getSuperAdminToken();
   janeToken = getUserToken('jane-sub', JANE);
+  bobToken = getUserToken('bob-sub', 'bob@example.com');
   await (await getDataSource()).query(`DROP SCHEMA IF EXISTS ${PG_BOSS_SCHEMA} CASCADE;`);
   await initPgBoss();
 });
@@ -266,14 +280,10 @@ describe('An Invite', () => {
       const info = jest.spyOn(log, 'info').mockImplementation(() => {});
       server.answers.CONNECT = '421 Busy';
       const { body } = await invite({ grants: { configs: { [CONFIG]: ['read'] } } }).expect(201);
-      for (let i = 0; i < 50 && (await emailJobs())[0]?.state !== 'retry'; i++) await sleep(200);
+      await waitForRetry();
 
       await change(body);
-      delete server.answers.CONNECT;
-      await getPgBoss()
-        .getDb()
-        .executeSql(`UPDATE ${PG_BOSS_SCHEMA}.job SET start_after = now() WHERE name = $1`, [JobQueues.NOTIFICATION_EMAIL]);
-      await settle();
+      await sendWaiting();
 
       expect(server.emails).toHaveLength(emails);
       const skipped = info.mock.calls.filter(([message]) => message === 'Notification Email not sent, as the Invite no longer works');
@@ -281,6 +291,24 @@ describe('An Invite', () => {
         emails ? [] : [{ event: INVITE_SENT, job_id: expect.any(String), to: 'j•••@example.com' }],
       );
     });
+  });
+
+  it.each([
+    ['still holds write', ['read', 'write'], 1, 200],
+    ['no longer holds write', ['read'], 0, 403],
+  ])('is emailed late only if its creator, not an admin, %s', async (_label, capabilities, emails, status) => {
+    const id = 'plugin:dashboards:dashboards:bob';
+    await request(app).put(`/configs/${id}`).set('Authorization', `Bearer ${bobToken}`).send({ title: 'Dashboard' }).expect(200);
+    server.answers.CONNECT = '421 Busy';
+    const { body } = await post('/invites', bobToken, { grants: { configs: { [id]: ['read'] } }, recipient: JANE }).expect(201);
+    await waitForRetry();
+
+    const entitlements = { 'bob@example.com': capabilities };
+    await request(app).put(`/configs/${id}/entitlements`).set('Authorization', `Bearer ${adminToken}`).send(entitlements).expect(200);
+    await sendWaiting();
+
+    expect(server.emails).toHaveLength(emails);
+    await post('/invites/redeem', janeToken, { token: body.token }).expect(status);
   });
 
   it('that is refused sends nothing', async () => {
@@ -308,12 +336,17 @@ describe('Without an email', () => {
     const access = await askForBoth();
     const suggestion = await ask({ kind: 'suggestion' });
     await arrange();
+    const info = jest.spyOn(log, 'info').mockImplementation(() => {});
 
     expect((await decide(access, [{ dataset: kenya.slug, approve: true }]).expect(200)).body.items[1].status).toBe('approved');
     expect((await close(suggestion, 'Done').expect(200)).body.status).toBe('finished');
     expect((await invite().expect(201)).body).toMatchObject({ status: 'pending', email_status: status });
 
     expect(await emailJobs()).toEqual([]);
+    const lines = info.mock.calls.filter(([message]) => message === 'Notification Email not queued').map(([, attributes]) => attributes);
+    expect(lines).toEqual(
+      [ACCESS_REQUEST_DECIDED, USER_REQUEST_CLOSED, INVITE_SENT].map(event => ({ event, to: 'j•••@example.com', reason: status })),
+    );
   });
 
   it('an Invite says so when the deployment has no sender address, while the others wait for it to be fixed', async () => {
