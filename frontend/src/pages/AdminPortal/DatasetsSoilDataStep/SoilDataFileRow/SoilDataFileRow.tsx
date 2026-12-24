@@ -72,6 +72,7 @@ export function SoilDataFileRow({
     extraFields,
     georeferenceWgs84,
     isUngeoreferencedRaster,
+    isLoaded,
   } = soilDataFile;
   const [filteredCrs, setFilteredCrs] = useState<string[]>([]);
   const [diffOpen, setDiffOpen] = useState(false);
@@ -83,6 +84,8 @@ export function SoilDataFileRow({
 
   const isCustomCrsRaster = !!isRaster && !!hasCustomCrs;
   const isReadOnly = !!inferredCrs || isCustomCrsRaster;
+  // The data was loaded with it. A loaded file without a CRS can still be given one, as the step needs it
+  const isLockedByLoad = !!isLoaded && !!suppliedCrs && crs === null;
 
   const allCrsOptions = useMemo(() => crsOptions.map(o => `EPSG:${o.code} - ${o.name}`), [crsOptions]);
 
@@ -173,7 +176,7 @@ export function SoilDataFileRow({
             panelClassName={styles.CrsPanel}
             panelStyle={crsPanelWidth === undefined ? undefined : { width: crsPanelWidth }}
             dropdown={false}
-            disabled={isReadOnly || isUngeoreferencedRaster}
+            disabled={isReadOnly || isUngeoreferencedRaster || isLockedByLoad}
             onFocus={handleFocus}
             onBlur={handleBlur}
           />

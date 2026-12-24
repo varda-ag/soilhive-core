@@ -357,6 +357,24 @@ describe('SoilDataFileRow', () => {
     expect(screen.getByRole('combobox')).not.toBeDisabled();
   });
 
+  it.each([
+    ['locks the CRS of a loaded file', { crs: null, suppliedCrs: 'EPSG:25832' }, true],
+    ['lets a loaded file without a CRS be given one', { crs: null, suppliedCrs: undefined }, false],
+    ['keeps the field editable after giving it one', { crs: 'EPSG:4326 - WGS 84', suppliedCrs: 'EPSG:4326' }, false],
+  ])('%s', (_, crsFields, isDisabled) => {
+    render(
+      <SoilDataFileRow
+        soilDataFile={{ ...mockFile, ...crsFields, isLoaded: true }}
+        onCrsChange={onCrsChange}
+        onCrsSelect={onCrsSelect}
+        onRemove={onRemove}
+        crsOptions={mockCrsOptions}
+      />,
+    );
+
+    expect((screen.getByRole('combobox') as HTMLInputElement).disabled).toBe(isDisabled);
+  });
+
   describe('map preview', () => {
     const corners: [[number, number], [number, number], [number, number], [number, number]] = [
       [9, 46],

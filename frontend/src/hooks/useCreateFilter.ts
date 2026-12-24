@@ -41,6 +41,7 @@ export function useCreateFilter() {
   // Picked by the user for a multiband raster; a single band needs no choice
   const [band, setBand] = useState<number | null>(null);
   const latestCrsSelection = useRef(0);
+  const crsRequest = useRef<Promise<unknown> | null>(null); // In flight
   // Set while the file is being handed to a new filter, which then owns it
   const isInstallingRef = useRef(false);
   const isUnmountedRef = useRef(false);
@@ -108,8 +109,16 @@ export function useCreateFilter() {
       if (epsg === undefined) return;
       const selection = ++latestCrsSelection.current;
       updateFilterFile({ crs, georeferenceWgs84: undefined });
+      // One request at a time, so that the last choice is also the last one stored
+      if (crsRequest.current) {
+        await crsRequest.current.catch(() => undefined);
+        // saveFileCrs saves to the current file, which may have replaced this one
+        if (latestCrsSelection.current !== selection || filterFileRef.current?.id !== id) return;
+      }
       try {
-        const updated = await saveFileCrs({ epsg });
+        const saving = saveFileCrs({ epsg });
+        crsRequest.current = saving;
+        const updated = await saving;
         if (latestCrsSelection.current !== selection || filterFileRef.current?.id !== id) return;
         updateFilterFile({
           suppliedCrs: epsg === null ? undefined : `EPSG:${epsg}`,
@@ -118,6 +127,8 @@ export function useCreateFilter() {
       } catch {
         // Already notified. A failed removal shows the saved CRS again
         if (epsg === null && latestCrsSelection.current === selection) updateFilterFile({ crs: null });
+      } finally {
+        crsRequest.current = null;
       }
     },
     [saveFileCrs, updateFilterFile],
@@ -126,7 +137,7 @@ export function useCreateFilter() {
   const handleCrsChange = useCallback(
     (id: string, crs: string | null) => {
       updateFilterFile({ crs });
-      if (crs === '' && filterFile?.suppliedCrs) handleCrsSelect(id, crs);
+      if (crs === '' && (filterFile?.suppliedCrs || crsRequest.current)) handleCrsSelect(id, crs);
     },
     [filterFile?.suppliedCrs, handleCrsSelect, updateFilterFile],
   );

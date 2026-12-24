@@ -135,6 +135,7 @@ export function useDatasetsSoilData() {
   );
 
   const latestCrsSelection = useRef<Record<string, number>>({});
+  const crsRequests = useRef<Record<string, Promise<FileDescriptor | null>>>({}); // In flight, by file id
 
   // Saved on selection rather than on Continue, so the map preview shows where the chosen CRS puts the file.
   // An empty `crs` removes the saved one.
@@ -145,19 +146,32 @@ export function useDatasetsSoilData() {
       const selection = (latestCrsSelection.current[id] ?? 0) + 1;
       latestCrsSelection.current[id] = selection;
       updateSoilDataFile(id, { crs, georeferenceWgs84: undefined });
+      // One request at a time per file, so that the last choice is also the last one stored
+      const previousRequest = crsRequests.current[id];
+      if (previousRequest) {
+        await previousRequest.catch(() => undefined);
+        if (latestCrsSelection.current[id] !== selection) return;
+      }
       try {
-        const updated: FileDescriptor | null = await request({
+        const crsRequest: Promise<FileDescriptor | null> = request({
           url: `${BACKEND_BASE_URL}/files/${id}`,
           method: 'PATCH',
           body: { epsg },
           showErrorNotification: true,
         });
-        if (latestCrsSelection.current[id] !== selection) return;
+        crsRequests.current[id] = crsRequest;
+        const updated = await crsRequest;
+        const suppliedCrs = epsg === null ? undefined : `EPSG:${epsg}`;
+        if (latestCrsSelection.current[id] !== selection) {
+          // A later choice is waiting. If it fails, this is the one the backend holds
+          updateSoilDataFile(id, { suppliedCrs });
+          return;
+        }
         const metadata = updated?.metadata;
         // With the chosen CRS removed, the one read from the file, if any, is back
         const isInferredBack = epsg === null && (!!metadata?.epsg || hasCustomCrs(metadata));
         updateSoilDataFile(id, {
-          suppliedCrs: epsg === null ? undefined : `EPSG:${epsg}`,
+          suppliedCrs,
           georeferenceWgs84: metadata?.georeference_wgs84,
           ...(isInferredBack && {
             crs: null,
@@ -168,6 +182,8 @@ export function useDatasetsSoilData() {
       } catch {
         // Already notified. handleSave retries a selection; a failed removal shows the saved CRS again
         if (epsg === null && latestCrsSelection.current[id] === selection) updateSoilDataFile(id, { crs: null });
+      } finally {
+        delete crsRequests.current[id];
       }
     },
     [request, updateSoilDataFile],
@@ -176,7 +192,8 @@ export function useDatasetsSoilData() {
   const handleCrsChange = useCallback(
     (id: string, crs: string | null) => {
       updateSoilDataFile(id, { crs });
-      if (crs === '' && soilDataFiles.some(f => f.id === id && f.suppliedCrs)) saveCrs(id, crs);
+      const isSavedOrSaving = !!crsRequests.current[id] || soilDataFiles.some(f => f.id === id && f.suppliedCrs);
+      if (crs === '' && isSavedOrSaving) saveCrs(id, crs);
     },
     [saveCrs, soilDataFiles, updateSoilDataFile],
   );
@@ -205,17 +222,32 @@ export function useDatasetsSoilData() {
   const cancelCrsSharing = useCallback(() => setCrsSharing(prev => prev && { ...prev, status: 'declined' }), []);
 
   // Load all files that are already in the backend
-  const { data: existingFiles, isLoading: isLoadingFiles } = useApiQuery<FileDescriptor[]>({
+  const {
+    data: existingFiles,
+    isLoading: isLoadingFiles,
+    isFetching: isFetchingFiles,
+  } = useApiQuery<FileDescriptor[]>({
     endpoint: `/datasets/${datasetId}/files`,
     method: 'GET',
     queryKey: ['datasets', datasetId, 'files'],
     enabled: !!datasetId,
   });
 
+  // Saves made here don't show in the cached lists, so the next visit loads them again. Marked stale only
+  // on leaving: a refetch during the visit replaces the list on screen, and drops the uploads not saved yet
+  useEffect(
+    () => () => {
+      queryClient.invalidateQueries({ queryKey: ['datasets', datasetId, 'files'], refetchType: 'none' });
+      queryClient.invalidateQueries({ queryKey: ['datasets', datasetId, 'dataset-file-mapping'], refetchType: 'none' });
+    },
+    [queryClient, datasetId],
+  );
+
   // A file needs a CRS: an EPSG code, chosen or detected. Also block while an upload is still in flight.
   // Previous saves too: an empty list is fine to save, but not before the saved files have loaded,
-  // or it would save that empty list and reset the dataset's raster type
-  const isPreviousEnabled = existingFiles !== undefined && uploadingFiles.length === 0 && annotatedFiles.every(f => hasCrs(f) && !f.error);
+  // or it would save that empty list and reset the dataset's raster type. A list being loaded again may be out of date
+  const isPreviousEnabled =
+    existingFiles !== undefined && !isFetchingFiles && uploadingFiles.length === 0 && annotatedFiles.every(f => hasCrs(f) && !f.error);
   const isContinueEnabled = isPreviousEnabled && annotatedFiles.length > 0;
 
   useEffect(() => {
@@ -352,14 +384,7 @@ export function useDatasetsSoilData() {
       const epsg = epsgCode(f.crs);
       return epsg !== undefined && `EPSG:${epsg}` !== f.suppliedCrs && f.crs !== f.inferredCrs;
     });
-    await inBatches(filesWithUnsavedCrs, f =>
-      request({
-        url: `${BACKEND_BASE_URL}/files/${f.id}`,
-        method: 'PATCH',
-        body: { epsg: epsgCode(f.crs) },
-        showErrorNotification: true,
-      }),
-    );
+    await inBatches(filesWithUnsavedCrs, f => saveCrs(f.id, f.crs!));
 
     const updatedDataset = await updateDataset({ gis_datatype: isRaster ? GISDataType.RASTER : null });
 
@@ -377,7 +402,7 @@ export function useDatasetsSoilData() {
     soilDataFiles,
     createJob,
     createFileMapping,
-    request,
+    saveCrs,
     queryClient,
     resetChanges,
     isRaster,

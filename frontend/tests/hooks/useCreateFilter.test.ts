@@ -190,6 +190,38 @@ describe('useCreateFilter', () => {
       expect(result.current.isInstallEnabled).toBe(false);
     });
 
+    it('removes a CRS erased while its save is still running', async () => {
+      let resolveSave!: (file: unknown) => void;
+      saveFileCrs.mockImplementationOnce(() => new Promise(resolve => (resolveSave = resolve)));
+      saveFileCrs.mockResolvedValueOnce({ id: 'file-1', metadata: {} });
+      const { result } = renderHook(() => useCreateFilter());
+      await uploaded(makeFile({ inferredCrs: undefined }));
+
+      act(() => void result.current.handleCrsSelect('file-1', 'EPSG:4326 - WGS 84'));
+      act(() => result.current.handleCrsChange('file-1', ''));
+      expect(saveFileCrs).toHaveBeenCalledTimes(1);
+
+      await act(async () => resolveSave({ metadata: { georeference_wgs84: { type: 'Polygon' } } }));
+
+      expect(saveFileCrs.mock.calls).toEqual([[{ epsg: 4326 }], [{ epsg: null }]]);
+      expect(result.current.filterFile).toMatchObject({ crs: '', suppliedCrs: undefined, georeferenceWgs84: undefined });
+    });
+
+    it('drops a waiting removal once the file is replaced', async () => {
+      let resolveSave!: (file: unknown) => void;
+      saveFileCrs.mockImplementationOnce(() => new Promise(resolve => (resolveSave = resolve)));
+      const { result } = renderHook(() => useCreateFilter());
+      await uploaded(makeFile({ inferredCrs: undefined }));
+      act(() => void result.current.handleCrsSelect('file-1', 'EPSG:4326 - WGS 84'));
+      act(() => result.current.handleCrsChange('file-1', ''));
+
+      await uploaded(makeFile({ id: 'file-2' }));
+      await act(async () => resolveSave({ metadata: {} }));
+
+      expect(saveFileCrs).toHaveBeenCalledTimes(1);
+      expect(result.current.filterFile).toMatchObject({ id: 'file-2', crs: null, inferredCrs: 'EPSG:4326' });
+    });
+
     it('ignores a selection without an EPSG code', async () => {
       const { result } = renderHook(() => useCreateFilter());
 
