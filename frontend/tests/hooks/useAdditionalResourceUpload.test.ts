@@ -34,7 +34,7 @@ function buildXhrMock(): XhrMock {
     onreadystatechange: null,
     readyState: XMLHttpRequest.DONE,
     status: 200,
-    responseText: JSON.stringify({ id: 'file-123', name: 'manual.pdf' }),
+    responseText: JSON.stringify({ files: [{ id: 'file-123', name: 'manual.pdf' }], skipped: [] }),
   };
 }
 

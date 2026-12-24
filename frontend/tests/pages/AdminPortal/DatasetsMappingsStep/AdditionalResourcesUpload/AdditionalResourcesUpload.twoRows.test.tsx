@@ -73,7 +73,7 @@ function installFakeXhr() {
       complete() {
         xhr.readyState = originalXhr.DONE;
         xhr.status = 200;
-        xhr.responseText = JSON.stringify({ id, name: sentFile?.name });
+        xhr.responseText = JSON.stringify({ files: [{ id, name: sentFile?.name }], skipped: [] });
         xhr.onreadystatechange?.();
       },
     };

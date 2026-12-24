@@ -33,7 +33,7 @@ export function useAdditionalResourceUpload(onFileUploaded: (resource: { file_id
         xhr.onreadystatechange = () => {
           if (xhr.readyState === XMLHttpRequest.DONE) {
             if (xhr.status >= 200 && xhr.status < 300) {
-              const response = JSON.parse(xhr.responseText);
+              const [response] = JSON.parse(xhr.responseText).files;
               resolve({ id: response.id, name: response.name ?? file.name });
             } else if (xhr.status === 0) {
               reject(new Error(t('datasets.soil_data.network_error')));

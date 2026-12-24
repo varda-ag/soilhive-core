@@ -4,6 +4,7 @@ export interface SoilDataFile {
   id: string; // Populated from POST /files response
   file: File | null;
   name: string;
+  sizeBytes?: number; // Its own size when it comes from a ZIP: `file` is then the ZIP
   progress: number;
   crs: string | null; // What the user typed or chose in this visit: null when untouched, '' once erased
   inferredCrs?: string | null; // Inferred from the backend response after upload

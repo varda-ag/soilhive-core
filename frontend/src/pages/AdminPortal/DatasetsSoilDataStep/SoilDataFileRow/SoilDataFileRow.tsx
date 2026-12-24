@@ -62,6 +62,7 @@ export function SoilDataFileRow({
   const {
     id,
     name,
+    sizeBytes,
     file,
     crs,
     inferredCrs,
@@ -130,7 +131,7 @@ export function SoilDataFileRow({
         <div className={styles.FileInfo}>
           <div className={styles.FileName}>{name}</div>
           <div className={styles.FileSize}>
-            {formatFileSize(file?.size)}
+            {formatFileSize(sizeBytes ?? file?.size)}
             {isRaster && showNoData && (
               <span className={styles.NoData}>
                 {t('datasets.soil_data.nodata', {
