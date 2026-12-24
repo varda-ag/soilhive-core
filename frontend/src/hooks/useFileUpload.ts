@@ -7,8 +7,9 @@ import { useStorageConfig } from './useStorageConfig';
 import { formatUploadSize } from 'utilities/formatUploadSize';
 import { hasCustomCrs } from 'utilities/crs';
 import { georeferenceOf } from 'utilities/georeference';
+import { inBatches } from 'utilities/inBatches';
 import type { SoilDataFile } from '../types/soilDataFile';
-import type { FileRasterBandDescriptor } from 'types/backend';
+import type { FilesUploadResponse } from 'types/backend';
 
 // A cloud-only file (e.g. OneDrive with its app closed) can't be read, and XHR
 // would report that as a network error. Reading one byte fails fast instead.
@@ -21,7 +22,10 @@ async function isReadable(file: File): Promise<boolean> {
   }
 }
 
-export function useFileUpload(onFileUploaded: (file: SoilDataFile) => void, allowedExtensions: string[] = ALLOWED_EXTENSIONS) {
+export function useFileUpload(
+  onFileUploaded: (file: SoilDataFile) => void | Promise<void>,
+  allowedExtensions: string[] = ALLOWED_EXTENSIONS,
+) {
   const { t } = useTranslation('admin');
   const { storageConfig } = useStorageConfig();
   const maxUploadSizeMB = storageConfig?.maxUploadSizeMB;
@@ -29,20 +33,11 @@ export function useFileUpload(onFileUploaded: (file: SoilDataFile) => void, allo
   const [uploadingFiles, setUploadingFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<Record<string, number[]>>({});
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
+  // One message per ZIP with files that were left out
+  const [uploadWarnings, setUploadWarnings] = useState<string[]>([]);
 
   const uploadFile = useCallback(
-    (
-      file: File,
-    ): Promise<
-      {
-        id: string;
-        crs?: string;
-        hasCustomCrs: boolean;
-        fieldNames?: string[];
-        isRaster?: boolean;
-        rasterBands?: FileRasterBandDescriptor[];
-      } & ReturnType<typeof georeferenceOf>
-    > => {
+    (file: File): Promise<FilesUploadResponse> => {
       return new Promise((resolve, reject) => {
         const formData = new FormData();
         formData.append('file', file);
@@ -58,17 +53,7 @@ export function useFileUpload(onFileUploaded: (file: SoilDataFile) => void, allo
         xhr.onreadystatechange = () => {
           if (xhr.readyState === XMLHttpRequest.DONE) {
             if (xhr.status >= 200 && xhr.status < 300) {
-              // Parse response to build string CRS from EPSG code
-              const response = JSON.parse(xhr.responseText);
-              resolve({
-                id: response.id,
-                crs: response.metadata?.epsg ? `EPSG:${response.metadata.epsg}` : undefined,
-                hasCustomCrs: hasCustomCrs(response.metadata),
-                fieldNames: response.metadata?.field_names as string[] | undefined,
-                isRaster: response.metadata?.is_raster === true,
-                rasterBands: response.metadata?.raster_bands as FileRasterBandDescriptor[] | undefined,
-                ...georeferenceOf(response.metadata),
-              });
+              resolve(JSON.parse(xhr.responseText));
             } else if (xhr.status === 0) {
               // Network failure
               reject(new Error(t('datasets.soil_data.network_error')));
@@ -100,6 +85,7 @@ export function useFileUpload(onFileUploaded: (file: SoilDataFile) => void, allo
     async (files: FileList | File[] | null) => {
       if (!files || files.length === 0) return;
       setUploadErrors([]);
+      setUploadWarnings([]);
 
       const fileArray = Array.from(files);
       const validFiles: File[] = [];
@@ -129,31 +115,30 @@ export function useFileUpload(onFileUploaded: (file: SoilDataFile) => void, allo
         validFiles.map(async file => {
           try {
             if (!(await isReadable(file))) throw new Error(t('datasets.soil_data.file_not_readable'));
-            const {
-              id,
-              crs,
-              hasCustomCrs: isCustomCrs,
-              fieldNames,
-              isRaster,
-              rasterBands,
-              georeferenceWgs84,
-              isUngeoreferencedRaster,
-            } = await uploadFile(file);
-            // `crs` stays null on upload: it means "the user chose this"
-            onFileUploaded({
-              id,
-              file,
-              name: file.name,
-              crs: null,
-              inferredCrs: crs,
-              hasCustomCrs: isCustomCrs,
-              fieldNames,
-              isRaster,
-              rasterBands,
-              georeferenceWgs84,
-              isUngeoreferencedRaster,
-              progress: 100,
-            });
+            const { files: uploaded, skipped } = await uploadFile(file);
+            if (skipped.length > 0) {
+              const names = skipped.join(', ');
+              const warning = t('datasets.soil_data.files_left_out', { zip: file.name, count: skipped.length, names });
+              setUploadWarnings(prev => [...prev, warning]);
+            }
+            // A ZIP of several sources comes back as one File per source, named after its path in the ZIP
+            await inBatches(uploaded, ({ id, name, metadata }) =>
+              onFileUploaded({
+                id,
+                file,
+                name: file.name.toLowerCase().endsWith('.zip') ? name : file.name,
+                sizeBytes: metadata?.size_bytes,
+                // Null on upload: it means "the user chose this"
+                crs: null,
+                inferredCrs: metadata?.epsg ? `EPSG:${metadata.epsg}` : undefined,
+                hasCustomCrs: hasCustomCrs(metadata),
+                fieldNames: metadata && !metadata.is_raster ? metadata.field_names : undefined,
+                isRaster: metadata?.is_raster === true,
+                rasterBands: metadata?.is_raster ? metadata.raster_bands : undefined,
+                ...georeferenceOf(metadata),
+                progress: 100,
+              }),
+            );
           } catch (err) {
             const message = err instanceof Error && err.message ? err.message : t('datasets.soil_data.upload_error');
             setUploadErrors(prev => [...prev, `${file.name}: ${message}`]);
@@ -167,5 +152,5 @@ export function useFileUpload(onFileUploaded: (file: SoilDataFile) => void, allo
     [uploadFile, onFileUploaded, t, maxUploadSizeMB, allowedExtensions],
   );
 
-  return { fileInputRef, uploadingFiles, uploadProgress, uploadErrors, handleFiles };
+  return { fileInputRef, uploadingFiles, uploadProgress, uploadErrors, uploadWarnings, handleFiles };
 }

@@ -124,7 +124,14 @@ export function useDatasetsSoilData() {
     [deleteFileAndMapping, setIsRaster],
   );
 
-  const { fileInputRef, uploadingFiles, uploadProgress, uploadErrors, handleFiles: handleFilesUpload } = useFileUpload(onFileUploaded);
+  const {
+    fileInputRef,
+    uploadingFiles,
+    uploadProgress,
+    uploadErrors,
+    uploadWarnings,
+    handleFiles: handleFilesUpload,
+  } = useFileUpload(onFileUploaded);
 
   const handleFiles = useCallback(
     (files: FileList | File[] | null) => {
@@ -262,6 +269,7 @@ export function useDatasetsSoilData() {
           id: f.id,
           file: null,
           name: f.name,
+          sizeBytes: f.metadata?.size_bytes,
           crs: null, // manually added by user
           inferredCrs: isSupplied ? undefined : savedCrs,
           suppliedCrs: isSupplied ? savedCrs : undefined,
@@ -429,6 +437,7 @@ export function useDatasetsSoilData() {
     uploadingFiles,
     uploadErrors:
       discardedCount > 0 ? [...uploadErrors, t('datasets.soil_data.mixed_format_error', { count: discardedCount })] : uploadErrors,
+    uploadWarnings,
     uploadProgress,
     crsOptions,
     isPreviousEnabled,

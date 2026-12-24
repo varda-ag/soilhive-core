@@ -68,6 +68,21 @@ describe('SoilDataFileRow', () => {
     jest.clearAllMocks();
   });
 
+  it('shows the own size of a file from a ZIP, not that of the ZIP', () => {
+    render(
+      <SoilDataFileRow
+        soilDataFile={{ ...mockFile, sizeBytes: 2048 }}
+        onCrsChange={onCrsChange}
+        onCrsSelect={onCrsSelect}
+        onRemove={onRemove}
+        crsOptions={mockCrsOptions}
+      />,
+    );
+
+    expect(screen.getByText('2.0 Kb')).toBeInTheDocument();
+    expect(screen.queryByText('1.0 Mb')).not.toBeInTheDocument();
+  });
+
   it('renders file name and formatted file size correctly', () => {
     render(
       <SoilDataFileRow

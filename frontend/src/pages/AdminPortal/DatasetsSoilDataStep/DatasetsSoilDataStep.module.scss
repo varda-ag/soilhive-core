@@ -39,6 +39,16 @@
   }
 }
 
+// ─── Upload warnings ──────────────────────────────────────────────────────────
+
+.UploadWarning {
+  // It names every file left out of a ZIP, which can be hundreds
+  max-height: 6rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+}
+
 // ─── File list ────────────────────────────────────────────────────────────────
 
 .FileListContainer {

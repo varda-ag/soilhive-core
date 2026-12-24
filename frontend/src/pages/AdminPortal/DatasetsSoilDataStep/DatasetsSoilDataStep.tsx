@@ -1,6 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next';
 
-import { Button, FileUploadBox } from 'components/UI';
+import { Button, FileUploadBox, FormMessage } from 'components/UI';
 import { IngestionStepTitleRow } from 'components/AdminPortal/IngestionStepTitleRow/IngestionStepTitleRow';
 import { Dialog } from 'components/Dialog/Dialog';
 import { SoilDataFileRow } from './SoilDataFileRow/SoilDataFileRow';
@@ -24,6 +24,7 @@ export function DatasetsSoilDataStep() {
     soilDataFiles,
     uploadingFiles,
     uploadErrors,
+    uploadWarnings,
     uploadProgress,
     isPreviousEnabled,
     isContinueEnabled,
@@ -78,6 +79,9 @@ export function DatasetsSoilDataStep() {
         accept={ALLOWED_EXTENSIONS.join(', ')}
         errorMessage={uploadErrors}
       />
+      {uploadWarnings.map((warning, i) => (
+        <FormMessage key={i} type="warning" message={warning} className={styles.UploadWarning} />
+      ))}
 
       <div className={styles.FileListContainer}>
         {soilDataFiles.length > 0 && (
