@@ -141,6 +141,18 @@ describe('/me in OIDC mode', () => {
     expect((await entitlements()).body).toEqual({ 'ds-1': ['preview'] });
   });
 
+  it('keeps preferences under the Sign-in email, once there is one', async () => {
+    const token = accessToken();
+    const preferences = () => api().get('/me/preferences').set('Authorization', `Bearer ${token}`);
+    expect((await preferences()).statusCode).toBe(StatusCodes.FORBIDDEN);
+
+    await putMe(token, idToken({ email: 'jane@example.com' }));
+    const res = await api().patch('/me/preferences').set('Authorization', `Bearer ${token}`).send({ notification_emails: false });
+    expect(res.statusCode).toBe(StatusCodes.OK);
+    expect((await preferences()).body).toEqual({ notification_emails: false });
+    expect(await (await getDataSource()).query(`SELECT subject FROM preferences`)).toEqual([{ subject: 'jane@example.com' }]);
+  });
+
   it('replaces a changed email, and records none when the id_token has none', async () => {
     const token = accessToken();
     await putMe(token, idToken({ email: 'jane@example.com' }));

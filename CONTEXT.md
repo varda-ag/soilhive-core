@@ -104,6 +104,10 @@ _Avoid_: Authenticated (also names the deployment's auth mode), logged in, auth
 The email a person's identity provider gave the app the last time they signed in to it, stored against their `sub`. If the provider gave none, that `sub` has no Sign-in email. Several `sub`s may share one Sign-in email. Taken only from a sign-in, never from an access token. If the provider's email changes, the new one replaces the old, and nothing held under the old email moves.
 _Avoid_: Registration, registered email (registration is the identity provider's sign-up), user, user table, profile (the frontend's id_token profile)
 
+**Preference**:
+Something a person chooses for themselves and can change at any time, such as whether they get the **Notification Emails** about their own requests and **Invites**. Held under their **Subject**. One they never set has a default. Data that points at other records, such as a **Saved Search**, is not one.
+_Avoid_: Setting, option, profile (the frontend's id_token profile)
+
 **Password-grant token**:
 The access token the platform issues itself to a person who signs in with a password, on a deployment in password auth mode — the only platform-issued token other systems verify as a person's own, its key published apart from the **Plugin token**'s.
 _Avoid_: Self-signed token (also covers the platform's internal and download tokens, which are never published), login token (an OIDC sign-in yields a token too, issued by the identity provider), internal token
@@ -509,6 +513,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Purge** is preceded by exactly one **Archive** and destroys every locally held **Entitlement** to the Dataset; an **Archive** on its own destroys none
 - An **Invite** grants nothing until it is redeemed, and then only to the redeemer's own **Subject**, never to `everyone`; its creator may put into it only **Entitlements** they could grant directly
 - Only a person whose **Subject** is their email can redeem an **Invite** or make a **User Request** of any kind: never a **Machine caller**, nor a person whose Subject is their `sub`. Creating an Invite and deciding or closing a User Request need no email
+- Only a person whose **Subject** is their email has **Preferences**, and only they can change them
 - An **Invite** naming a recipient can be redeemed only by the person whose **Subject** matches it; what is granted goes to that Subject. An attempt by anyone else leaves the Invite pending
 - Every **Invite** expires. One naming a recipient is used up when that recipient redeems it; one naming none is used up by its first redemption, unless its creator made it reusable until it expires
 - A **User Request** is of exactly one kind, and the four kinds are fixed in the core: a deployment or **Plugin** cannot add one
@@ -563,6 +568,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Notification Email** is sent only if the action it is about is saved, and one that fails never undoes that action
 - Only a caller with the super-admin scope reads or changes the main switch, the **Admin Recipients**, the user-side switches and the **Email Templates**; a caller with only the data-admin scope can't, even if their address is an Admin Recipient
 - An **Email Template** can name only its own **Email Event**'s placeholders; one with any other can't be saved
+- A person who turned off their **Notification Emails** gets none about their own requests and **Invites**, not even one already waiting to be sent, but still gets those sent to them as an **Admin Recipient**
 - **Ingestion Status**, **Visibility** and **Entitlement** are three independent attributes of a Dataset: the first decides whether it exists for a non-privileged caller, the other two decide what that caller may do with its data
 
 ## Example dialogue

@@ -115,9 +115,9 @@ export const getSubject = (requestData: RequestData): string => {
 
 /**
  * The caller's Subject, which must be their email (see personEmail). A 403 with `email_required`
- * for a Machine caller, and for a person with no email, whose Subject is then their `sub`. For the
- * flows that grant to the caller and must not grant to a `sub` (docs/adr/0081). `action` completes
- * the message, e.g. "redeem an Invite".
+ * for a Machine caller, and for a person with no email, whose Subject is then their `sub`. For what
+ * must be held under an email and never under a `sub`: grants, User Requests and Preferences
+ * (docs/adr/0081). `action` completes the message, e.g. "redeem an Invite".
  */
 export const requireEmailSubject = (requestData: RequestData, action: string): string => {
   requireSub(requestData);
