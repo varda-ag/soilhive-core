@@ -93,7 +93,7 @@ export interface VectorFileMetadata extends GeoreferenceMetadata {
   geom_column?: string;
 }
 
-export type FileMetadata = RasterFileMetadata | VectorFileMetadata;
+export type FileMetadata = (RasterFileMetadata | VectorFileMetadata) & { size_bytes?: number }; // Unpacked size. Only on a File from a ZIP
 
 export interface ExtractedFilePath {
   mainFilePath: string;

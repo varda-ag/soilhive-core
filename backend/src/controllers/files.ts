@@ -81,13 +81,13 @@ export const logoDelete = async (req: Request, res: Response) => {
 };
 
 export const createFile = async (req: Request, res: Response, next: NextFunction) => {
-  let fileEntity;
+  let created;
   try {
     if (!req.customData.uploadedFileInfo) {
       throw new ErrorResponse('Uploaded file information missing from request', StatusCodes.BAD_REQUEST);
     }
     const spatial = (req.query['spatial'] as boolean | undefined) ?? true;
-    fileEntity = await fileService.createFile(
+    created = await fileService.createFiles(
       req.customData,
       {
         name: req.customData.uploadedFileInfo.originalname!,
@@ -95,14 +95,12 @@ export const createFile = async (req: Request, res: Response, next: NextFunction
       },
       spatial,
     );
-    res.status(StatusCodes.CREATED).json(idToSlug(fileEntity));
+    res.status(StatusCodes.CREATED).json({ files: idToSlug(created.files), skipped: created.skipped });
   } catch (err) {
     if (req.customData.uploadedFileInfo) {
       fileService.deleteFileFromStorage(req.customData.uploadedFileInfo.fileKey!);
     }
-    if (fileEntity) {
-      fileService.deleteFile(req.customData, fileEntity.slug);
-    }
+    created?.files.forEach(file => fileService.deleteFile(req.customData, file.slug));
     next(err);
   }
 };

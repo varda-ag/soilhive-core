@@ -3086,7 +3086,15 @@ paths:
     post:
       x-eov-operation-handler: controllers/files
       x-eov-operation-id: createFile
-      summary: Create a file to load (upload, create entity and extract metadata)
+      summary: Create the files of an upload (store it, create entities and extract metadata)
+      description: >
+        Answers with the list of files: one, or one per source when a ZIP holds several. The sources of a ZIP
+        are its GeoTIFFs, or else its vector files, shapefiles and file geodatabases, or else its CSV and
+        XLSX files, in any folder. Each file is named after its path in the ZIP. A ZIP is created as a
+        whole or not at all. It is refused when it mixes raster and vector data, holds data that can't be
+        loaded (other raster formats, archives), holds more than 500 sources, or one larger than the
+        maximum upload size once unpacked. Other files in it are left out, and named in `skipped`. With
+        `spatial=false` a ZIP is stored as it is.
       tags:
         - files
       security:
@@ -3113,11 +3121,25 @@ paths:
                 - file
       responses:
         '201':
-          description: File uploaded successfully
+          description: Uploaded successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FileDescriptor'
+                type: object
+                required: [files, skipped]
+                properties:
+                  files:
+                    type: array
+                    minItems: 1
+                    items:
+                      $ref: '#/components/schemas/FileDescriptor'
+                  skipped:
+                    type: array
+                    description: >
+                      Paths of the files of a ZIP that were left out, apart from sidecars (.tfw, .prj,
+                      .aux.xml...) and hidden files. Empty for any other upload.
+                    items:
+                      type: string
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3979,6 +4001,10 @@ components:
         - band_number
         - data_type
 
+    UnpackedSize:
+      type: integer
+      description: Unpacked size in bytes, with all its parts for a shapefile or geodatabase. Only on a file from a ZIP.
+
     RasterFileMetadata:
       type: object
       description: Metadata for raster files
@@ -3998,6 +4024,8 @@ components:
           $ref: '#/components/schemas/Georeference'
         georeference_wgs84:
           $ref: '#/components/schemas/GeoreferenceWgs84'
+        size_bytes:
+          $ref: '#/components/schemas/UnpackedSize'
         size:
           type: array
           description: '[width, height] in pixels'
@@ -4104,6 +4132,8 @@ components:
           $ref: '#/components/schemas/Georeference'
         georeference_wgs84:
           $ref: '#/components/schemas/GeoreferenceWgs84'
+        size_bytes:
+          $ref: '#/components/schemas/UnpackedSize'
 
     InferredEpsg:
       type: integer
