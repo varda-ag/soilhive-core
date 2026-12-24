@@ -30,6 +30,7 @@ function buildHookMock(overrides: Record<string, unknown> = {}) {
     fileInputRef: { current: null },
     soilDataFiles: [],
     uploadingFiles: [],
+    uploadWarnings: [],
     isPreviousEnabled: true,
     isContinueEnabled: false,
     isSaving: false,
@@ -100,6 +101,14 @@ describe('DatasetsSoilDataStep', () => {
     expect(confirmCrsSharing).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('datasets.soil_data.share_crs_modal.cancel'));
     expect(cancelCrsSharing).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows which files of a ZIP were left out, as a warning', () => {
+    buildHookMock({ uploadWarnings: ['db.zip: 1 file was left out: silt.sdat'] });
+    render(<DatasetsSoilDataStep />);
+
+    expect(screen.getByText('db.zip: 1 file was left out: silt.sdat')).toBeInTheDocument();
+    expect(screen.getByTestId('sh-form-message-icon-warning')).toBeInTheDocument();
   });
 
   it('appends the max upload size to the caption', () => {

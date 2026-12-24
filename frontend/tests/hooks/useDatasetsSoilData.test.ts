@@ -43,6 +43,7 @@ jest.mock('hooks/useFileUpload', () => ({
     uploadingFiles: [],
     uploadProgress: {},
     uploadErrors: [],
+    uploadWarnings: [],
     handleFiles: jest.fn(),
   })),
 }));

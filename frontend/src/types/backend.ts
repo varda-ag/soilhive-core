@@ -594,7 +594,9 @@ export interface VectorFileDescriptorMetadata extends FileGeoreferenceDescriptor
   epsg?: number | null;
 }
 
-export type FileDescriptorMetadata = RasterFileDescriptorMetadata | VectorFileDescriptorMetadata;
+export type FileDescriptorMetadata = (RasterFileDescriptorMetadata | VectorFileDescriptorMetadata) & {
+  size_bytes?: number; // Unpacked size. Only on a File from a ZIP
+};
 
 export interface FileDescriptor {
   // required
@@ -610,6 +612,12 @@ export interface FileDescriptor {
   is_archived?: boolean;
   updated_at?: string;
   updated_by?: string;
+}
+
+/** POST /files */
+export interface FilesUploadResponse {
+  files: FileDescriptor[]; // One, or one per source of a ZIP
+  skipped: string[]; // Paths of the files of a ZIP that were left out
 }
 
 export interface DataAvailabilityIndex {

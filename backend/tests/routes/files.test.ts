@@ -16,6 +16,7 @@ import FileService from '../../src/services/FileService';
 import { createSignedPath } from '../../src/utils/presigned-url';
 import { sleep } from '../../src/utils/utils';
 import { writableAssets } from '../assets';
+import { buildZip } from '../zip';
 
 // Use absolute path from package root
 const vectorFilesPassPath = writableAssets('vector_files/pass');
@@ -56,13 +57,16 @@ describe('Testing /files routes (local storage)', () => {
         .attach('file', Buffer.from(fs.readFileSync(`${vectorFilesPassPath}/${fileName}`)), fileName);
       expect(res.statusCode).toBe(StatusCodes.CREATED);
 
-      expect(res.body.name).toBe(fileName);
-      expect(res.body.metadata).toBeDefined();
-      expect(res.body.metadata.epsg).toEqual(4326);
-      expect(res.body.file_path).toBeDefined();
-      expect(res.body.status).toBe(IngestionStatus.PENDING);
+      expect(res.body.files).toHaveLength(1);
+      expect(res.body.skipped).toEqual([]);
+      const [file] = res.body.files;
+      expect(file.name).toBe(fileName);
+      expect(file.metadata).toBeDefined();
+      expect(file.metadata.epsg).toEqual(4326);
+      expect(file.file_path).toBeDefined();
+      expect(file.status).toBe(IngestionStatus.PENDING);
 
-      expect(fs.existsSync(`${vectorFilesPassPath}/${res.body.file_path}`)).toBeTruthy();
+      expect(fs.existsSync(`${vectorFilesPassPath}/${file.file_path}`)).toBeTruthy();
     });
 
     it('Removes file entity and file from storage when upload fails', async () => {
@@ -93,13 +97,14 @@ describe('Testing /files routes (local storage)', () => {
         .attach('file', Buffer.from('not a geospatial file at all'), nonSpatialName);
 
       expect(res.statusCode).toBe(StatusCodes.CREATED);
-      expect(res.body.name).toBe(nonSpatialName);
-      expect(res.body.metadata).toBeNull();
-      expect(res.body.file_path).toBeDefined();
-      expect(res.body.status).toBe(IngestionStatus.PENDING);
+      const [file] = res.body.files;
+      expect(file.name).toBe(nonSpatialName);
+      expect(file.metadata).toBeNull();
+      expect(file.file_path).toBeDefined();
+      expect(file.status).toBe(IngestionStatus.PENDING);
 
       // The blob is retained: nothing threw, so the cleanup path in the controller never ran.
-      expect(fs.existsSync(`${vectorFilesPassPath}/${res.body.file_path}`)).toBeTruthy();
+      expect(fs.existsSync(`${vectorFilesPassPath}/${file.file_path}`)).toBeTruthy();
     });
 
     it('extracts metadata when spatial is absent or explicitly true', async () => {
@@ -117,7 +122,7 @@ describe('Testing /files routes (local storage)', () => {
           .set(dataAdminAuthHeader)
           .attach('file', Buffer.from(fs.readFileSync(`${vectorFilesPassPath}/${fileName}`)), uploadName);
         expect(res.statusCode).toBe(StatusCodes.CREATED);
-        expect(res.body.metadata.epsg).toEqual(4326);
+        expect(res.body.files[0].metadata.epsg).toEqual(4326);
       }
 
       // Guards against reading the param with `!!`, which would make an absent `spatial` skip extraction.
@@ -136,6 +141,87 @@ describe('Testing /files routes (local storage)', () => {
 
       const [requestData] = extractSpy.mock.calls[0]!;
       expect(requestData.entityManager.queryRunner).toBeUndefined();
+    });
+
+    describe('with a ZIP', () => {
+      const raster = fs.readFileSync(path.join(__dirname, '../assets/raster/ph_0-10cm_4326.tif'));
+      const points = fs.readFileSync(`${vectorFilesPassPath}/${fileName}`);
+      const upload = async (entries: Record<string, Buffer | string>, query = '') =>
+        request(app)
+          .post(`/files${query}`)
+          .set(dataAdminAuthHeader)
+          .attach('file', await buildZip(entries), 'upload.zip');
+      // Paths in the storage of the blobs of an upload, by the end of their key
+      const stored = (suffix: string) => fs.globSync(`${vectorFilesPassPath}/*/*/*${suffix}`);
+
+      it('creates a File per raster, named after its path, and deletes the ZIP', async () => {
+        const res = await upload({ 'db/clay/0-5cm.tif': raster, 'db/sand/0-5cm.tif': raster, 'db/silt.sdat': 'x' });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+
+        const { files, skipped } = res.body;
+        expect(files.map((file: any) => file.name)).toEqual(['db/clay/0-5cm.tif', 'db/sand/0-5cm.tif']);
+        expect(skipped).toEqual(['db/silt.sdat']);
+        expect(new Set(files.map((file: any) => file.id)).size).toBe(2);
+        for (const file of files) {
+          expect(file.metadata).toMatchObject({ is_raster: true, epsg: 4326, size_bytes: raster.length });
+          expect(fs.readFileSync(`${vectorFilesPassPath}/${file.file_path}`)).toEqual(raster);
+        }
+        expect(stored('upload.zip')).toEqual([]);
+      });
+
+      it('creates a File per vector file', async () => {
+        const res = await upload({ 'italy.geojson': points, 'france.geojson': points });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body.files.map((file: any) => [file.name, file.metadata.is_raster])).toEqual([
+          ['france.geojson', false],
+          ['italy.geojson', false],
+        ]);
+      });
+
+      it('keeps the ZIP as the File when it holds a single vector source', async () => {
+        const res = await upload({ 'italy.geojson': points, 'README.txt': 'x' });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body.files.map((file: any) => file.name)).toEqual(['upload.zip']);
+        expect(res.body.skipped).toEqual(['README.txt']);
+        expect(stored('upload.zip')).toHaveLength(1);
+      });
+
+      it('unpacks a single vector file that is in a folder', async () => {
+        const res = await upload({ 'eu/italy.geojson': points });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body.files).toMatchObject([{ name: 'eu/italy.geojson', metadata: { is_raster: false } }]);
+      });
+
+      it('passes over the ._ copies macOS makes', async () => {
+        const res = await upload({ '._italy.geojson': 'x', 'italy.geojson': points });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body.files).toMatchObject([{ name: 'upload.zip', metadata: { is_raster: false } }]);
+      });
+
+      it('refuses a ZIP with a bad entry name', async () => {
+        const zip = await buildZip({ 'aa/b.geojson': points });
+        for (let at = zip.indexOf('aa/b'); at >= 0; at = zip.indexOf('aa/b')) zip.write('../b', at);
+        const res = await request(app).post('/files').set(dataAdminAuthHeader).attach('file', zip, 'upload.zip');
+        expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+        expect(res.body.detail).toContain('Failed to extract ZIP file');
+      });
+
+      it('does not open a non-spatial ZIP', async () => {
+        const res = await upload({ 'a.tif': raster, 'b.tif': raster }, '?spatial=false');
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body.files.map((file: any) => file.name)).toEqual(['upload.zip']);
+      });
+
+      it('creates nothing when one of its files cannot be read, and names it', async () => {
+        const res = await upload({ 'db/good.tif': raster, 'db/broken.tif': 'not a raster' });
+        expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+        expect(res.body.detail).toContain('db/broken.tif');
+
+        const repo = (await getDataSource()).getRepository(FileEntity);
+        expect(await repo.existsBy({ name: 'db/good.tif' })).toBe(false);
+        expect(stored('good.tif')).toEqual([]);
+        expect(stored('broken.tif')).toEqual([]);
+      });
     });
 
     it('rejects a non-boolean spatial parameter', async () => {
@@ -187,8 +273,8 @@ describe('Testing /files routes (local storage)', () => {
         .set(dataAdminAuthHeader)
         .attach('file', Buffer.from(fs.readFileSync(`${vectorFilesPassPath}/${name}`)), name);
       expect(upload.statusCode).toBe(StatusCodes.CREATED);
-      await new FileService().longStage({ entityManager: await getEntityManager(), entitlements: {} }, upload.body.id);
-      return upload.body.id;
+      await new FileService().longStage({ entityManager: await getEntityManager(), entitlements: {} }, upload.body.files[0].id);
+      return upload.body.files[0].id;
     };
 
     it('splits the measurement types by every role column given', async () => {
@@ -301,27 +387,28 @@ describe('Testing /files routes (local storage)', () => {
         .set(dataAdminAuthHeader)
         .attach('file', Buffer.from(fs.readFileSync(`${vectorFilesPassPath}/${fileName}`)), fileName);
       expect(res.statusCode).toBe(StatusCodes.CREATED);
-      expect(res.body.metadata).toBeDefined();
-      expect(res.body.metadata.epsg).toEqual(4326);
+      const [file] = res.body.files;
+      expect(file.metadata).toBeDefined();
+      expect(file.metadata.epsg).toEqual(4326);
 
       const epsg = 3857;
-      const patchRes = await request(app).patch(`/files/${res.body.id}`).set(dataAdminAuthHeader).send({ epsg });
+      const patchRes = await request(app).patch(`/files/${file.id}`).set(dataAdminAuthHeader).send({ epsg });
       expect(patchRes.statusCode).toBe(StatusCodes.OK);
       expect(patchRes.body.metadata).toBeDefined();
       expect(patchRes.body.metadata.epsg).toEqual(epsg);
       expect(patchRes.body.metadata.crs_source).toEqual('supplied');
       // The same corners, now read as metres: a few metres from 0,0
-      expect(patchRes.body.metadata.georeference).toEqual(res.body.metadata.georeference);
+      expect(patchRes.body.metadata.georeference).toEqual(file.metadata.georeference);
       for (const [lon, lat] of patchRes.body.metadata.georeference_wgs84) {
         expect(Math.abs(lon)).toBeLessThan(0.001);
         expect(Math.abs(lat)).toBeLessThan(0.001);
       }
 
-      const removedRes = await request(app).patch(`/files/${res.body.id}`).set(dataAdminAuthHeader).send({ epsg: null });
+      const removedRes = await request(app).patch(`/files/${file.id}`).set(dataAdminAuthHeader).send({ epsg: null });
       expect(removedRes.statusCode).toBe(StatusCodes.OK);
       // Read again, so that what is checked is what was stored: the CRS read from the file is back
-      const { body: stored } = await request(app).get(`/files/${res.body.id}`).set(dataAdminAuthHeader);
-      expect(stored.metadata).toEqual(res.body.metadata);
+      const { body: stored } = await request(app).get(`/files/${file.id}`).set(dataAdminAuthHeader);
+      expect(stored.metadata).toEqual(file.metadata);
     });
 
     it('refuses to remove the CRS of a loaded file', async () => {

@@ -16,7 +16,7 @@ There is no Preview step. Rasters are not cleaned, row-level review does not app
 
 **Format**
 
-GeoTIFF (`.tif`, `.tiff`): unlike vector data, a raster must not be wrapped in a ZIP.
+GeoTIFF (`.tif`, `.tiff`), on its own or [several in one ZIP](1-datasets-publication.md#soil-data--upload-your-files). Sidecar files (`.tfw`, `.prj`, `.aux.xml`, `.ovr`) are left behind, so each GeoTIFF must hold its own position and coordinate reference system.
 
 SoilHive decides a file is raster by reading it: it asks GDAL to describe every upload, and a file reporting one or more raster bands takes the raster path. A dataset is either all raster or all vector, so a raster uploaded into a vector dataset is rejected, and the reverse too.
 
