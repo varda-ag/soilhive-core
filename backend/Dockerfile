@@ -95,7 +95,18 @@ ENV NODE_ENV=production \
 
 # gdal-driver-libkml replaces GDAL built-in driver to support ExtendedData fields and .kmz
 # postgresql17-client provides psql to run raster2pgsql output
-RUN apk add --no-cache gdal gdal-tools gdal-driver-pg gdal-driver-libkml postgresql17-client
+# py3-gdal and py3-numpy: gdal_calc.py runs conversion formulas as numpy expressions. gdal-tools
+# pulls both in today, but they are named here and checked below with the Python that gdal_calc's
+# shebang names, so a missing or broken numpy fails the build instead of a raster job.
+RUN apk add --no-cache gdal gdal-tools gdal-driver-pg gdal-driver-libkml postgresql17-client \
+      py3-gdal py3-numpy \
+ && GDAL_PY="$(head -1 /usr/bin/gdal_calc.py | cut -c3-)" \
+ && "$GDAL_PY" -c "import numpy; from osgeo import gdal_array; \
+      assert numpy.__version__.split('.')[0] == '2', numpy.__version__; \
+      print('gdal_calc python:', '$GDAL_PY', 'numpy', numpy.__version__, numpy.__file__)" \
+ && gdal_create -of GTiff -outsize 2 2 -bands 1 -burn 1 /tmp/a.tif \
+ && gdal_calc.py -A /tmp/a.tif --calc="numpy.log10(A.astype(numpy.float64))" --outfile=/tmp/b.tif --quiet \
+ && rm /tmp/a.tif /tmp/b.tif
 
 # Links only GDAL, GEOS and PROJ, all installed above
 COPY --from=raster2pgsql /usr/bin/raster2pgsql /usr/bin/raster2pgsql
