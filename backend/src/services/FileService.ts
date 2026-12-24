@@ -291,10 +291,28 @@ export default class FileService {
 
   /** The metadata with `epsg` as a Supplied CRS, and the Georeference placed again under it. */
   static withSuppliedCrs = async (metadata: FileMetadata | undefined, epsg: number): Promise<FileMetadata> => {
-    const updated = { ...metadata, epsg, crs_source: 'supplied' } as FileMetadata;
+    const inferred_epsg = metadata?.crs_source === 'supplied' ? metadata.inferred_epsg : metadata?.epsg;
+    const updated = { ...metadata, epsg, crs_source: 'supplied', ...(inferred_epsg && { inferred_epsg }) } as FileMetadata;
     delete updated.georeference_wgs84;
     const georeference_wgs84 = updated.georeference ? await georeferenceToWgs84(updated.georeference, `EPSG:${epsg}`) : undefined;
     return { ...updated, ...(georeference_wgs84 && { georeference_wgs84 }) };
+  };
+
+  /** The metadata with its Supplied CRS removed, and the one read from the file, if any, put back. */
+  static withoutSuppliedCrs = async (metadata: FileMetadata): Promise<FileMetadata> => {
+    if (metadata.crs_source !== 'supplied') return metadata;
+    const updated = { ...metadata };
+    delete updated.epsg;
+    delete updated.inferred_epsg;
+    delete updated.crs_source;
+    delete updated.georeference_wgs84;
+
+    // A raster's custom CRS has a WKT and no EPSG code
+    const epsg = metadata.inferred_epsg ?? GdalCLI.extractEpsgFromWkt(metadata.wkt);
+    const srs = metadata.wkt ?? (epsg && `EPSG:${epsg}`);
+    if (!srs) return updated;
+    const georeference_wgs84 = updated.georeference ? await georeferenceToWgs84(updated.georeference, srs) : undefined;
+    return { ...updated, ...(epsg && { epsg }), crs_source: 'inferred', ...(georeference_wgs84 && { georeference_wgs84 }) };
   };
 
   deleteFile = async (requestData: RequestData, slug: string): Promise<void> => {

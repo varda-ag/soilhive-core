@@ -112,6 +112,8 @@ export const updateFile = async (req: Request, res: Response) => {
   const file = await fileService.getFile(req.customData, fileId! as string);
   if (input.epsg) {
     file.metadata = await FileService.withSuppliedCrs(file.metadata, input.epsg);
+  } else if (input.epsg === null && file.metadata) {
+    file.metadata = await FileService.withoutSuppliedCrs(file.metadata);
   }
   const result = await fileService.updateFile(req.customData, fileId! as string, file);
   res.json(idToSlug(result));

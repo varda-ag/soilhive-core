@@ -316,6 +316,12 @@ describe('Testing /files routes (local storage)', () => {
         expect(Math.abs(lon)).toBeLessThan(0.001);
         expect(Math.abs(lat)).toBeLessThan(0.001);
       }
+
+      const removedRes = await request(app).patch(`/files/${res.body.id}`).set(dataAdminAuthHeader).send({ epsg: null });
+      expect(removedRes.statusCode).toBe(StatusCodes.OK);
+      // Read again, so that what is checked is what was stored: the CRS read from the file is back
+      const { body: stored } = await request(app).get(`/files/${res.body.id}`).set(dataAdminAuthHeader);
+      expect(stored.metadata).toEqual(res.body.metadata);
     });
   });
 

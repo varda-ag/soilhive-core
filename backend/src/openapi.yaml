@@ -3986,6 +3986,8 @@ components:
           type: integer
         crs_source:
           $ref: '#/components/schemas/CrsSource'
+        inferred_epsg:
+          $ref: '#/components/schemas/InferredEpsg'
         georeference:
           $ref: '#/components/schemas/Georeference'
         georeference_wgs84:
@@ -4090,10 +4092,16 @@ components:
           type: integer
         crs_source:
           $ref: '#/components/schemas/CrsSource'
+        inferred_epsg:
+          $ref: '#/components/schemas/InferredEpsg'
         georeference:
           $ref: '#/components/schemas/Georeference'
         georeference_wgs84:
           $ref: '#/components/schemas/GeoreferenceWgs84'
+
+    InferredEpsg:
+      type: integer
+      description: The code read from the file, kept while epsg is one from the data admin.
 
     CrsSource:
       type: string
@@ -4223,7 +4231,8 @@ components:
       properties:
         epsg:
           type: number
-          description: EPSG code of the spatial file
+          nullable: true
+          description: EPSG code of the spatial file. null removes one set this way before, and puts back the CRS read from the file, if any.
 
     FilterCriteria:
       type: object

@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import FileService from '../../src/services/FileService';
-import { Georeference, VectorFileMetadata } from '../../src/interfaces/File';
+import { Georeference, RasterFileMetadata, VectorFileMetadata } from '../../src/interfaces/File';
 import { getTableColumns } from '../helper';
 import { getRawTableName, sanitizeField } from '../../src/utils/utils';
 import { DetectableFields } from '../../src/types/DataMapping';
@@ -989,6 +989,49 @@ describe('FileService', () => {
 
       expect(metadata.georeference).toBeNull();
       expect(metadata).not.toHaveProperty('georeference_wgs84');
+    });
+  });
+
+  describe('withoutSuppliedCrs', () => {
+    const georeference: Georeference = [
+      [1, 2],
+      [3, 2],
+      [3, 1],
+      [1, 1],
+    ];
+
+    it('leaves the metadata of a file uploaded without a CRS', async () => {
+      const uploaded = { is_raster: false, georeference } as VectorFileMetadata;
+      const supplied = await FileService.withSuppliedCrs(uploaded, 3857);
+
+      expect(await FileService.withoutSuppliedCrs(supplied)).toStrictEqual(uploaded);
+    });
+
+    it('puts back the CRS read from the file, however many replaced it', async () => {
+      const uploaded = {
+        is_raster: false,
+        georeference,
+        georeference_wgs84: georeference,
+        epsg: 4326,
+        crs_source: 'inferred',
+      } as VectorFileMetadata;
+      const supplied = await FileService.withSuppliedCrs(await FileService.withSuppliedCrs(uploaded, 3857), 32632);
+      expect(supplied).toMatchObject({ epsg: 32632, crs_source: 'supplied', inferred_epsg: 4326 });
+
+      expect(await FileService.withoutSuppliedCrs(supplied)).toStrictEqual(uploaded);
+    });
+
+    it("puts back a raster's custom CRS, which has no EPSG code", async () => {
+      const uploaded = { is_raster: true, georeference: null, wkt: 'PROJCRS["custom"]', crs_source: 'inferred' } as RasterFileMetadata;
+      const supplied = await FileService.withSuppliedCrs(uploaded, 3857);
+
+      expect(await FileService.withoutSuppliedCrs(supplied)).toStrictEqual(uploaded);
+    });
+
+    it('keeps a CRS read from the file', async () => {
+      const inferred = { is_raster: false, georeference, epsg: 4326, crs_source: 'inferred' } as VectorFileMetadata;
+
+      expect(await FileService.withoutSuppliedCrs(inferred)).toStrictEqual(inferred);
     });
   });
 
