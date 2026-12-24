@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
+import type { ClientRequest } from 'http';
 import { StatusCodes } from 'http-status-codes';
 import request from 'supertest';
 import { app } from '../../src/app';
@@ -96,6 +97,21 @@ describe('/me/preferences', () => {
 
     expect((await change(jane, body)).statusCode).toBe(StatusCodes.BAD_REQUEST);
 
+    expect((await read(jane)).body).toEqual({ notification_emails: false });
+  });
+
+  it('refuses a request with no body, and changes nothing', async () => {
+    await change(jane, { notification_emails: false });
+
+    const noBody = request(app).patch('/me/preferences').set('Authorization', `Bearer ${jane}`).set('Content-Type', 'application/json');
+    // Sent as curl does. Node would add `Content-Length: 0`, and an empty body is read as {}
+    const sent = noBody.request() as ClientRequest;
+    sent.removeHeader('Content-Length');
+    sent.removeHeader('Transfer-Encoding');
+    const res = await noBody;
+
+    expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+    expect(res.body.detail).toBe('The request has no body');
     expect((await read(jane)).body).toEqual({ notification_emails: false });
   });
 

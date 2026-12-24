@@ -411,8 +411,8 @@ paths:
       x-eov-operation-id: updateMyPreferences
       summary: Change some of the caller's preferences
       description: >-
-        Changes the keys in the body and keeps the others. A 400 Bad Request for an unknown key or
-        a wrong value. A 403 Forbidden for the same callers as on GET.
+        Changes the keys in the body and keeps the others. A 400 Bad Request for an unknown key, a
+        wrong value or no body. A 403 Forbidden for the same callers as on GET.
       security:
         - bearerAuth: []
       tags:
