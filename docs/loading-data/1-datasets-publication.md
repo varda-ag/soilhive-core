@@ -49,11 +49,19 @@ Upload one or more files to associate with your dataset.
 
 **Supported formats**
 
-GeoJSON, GPKG, CSV, XLSX, GML, KML and KMZ are accepted as vector data and can be uploaded directly. Shapefiles and File Geodatabases are accepted only inside a ZIP: a shapefile needs all its associated files (`.shp`, `.shx`, `.dbf`, `.prj`) in one archive, and a `.gdb` is a folder rather than a file. A lone `.shp` or `.gdb` is rejected by the upload box, because a file picker cannot collect either in one selection. GeoTIFF (`.tif`, `.tiff`) is accepted as raster data, and must not be zipped.
+GeoJSON, GPKG, CSV, XLSX, GML, KML and KMZ are accepted as vector data and can be uploaded directly. Shapefiles and File Geodatabases are accepted only inside a ZIP: a shapefile needs all its associated files (`.shp`, `.shx`, `.dbf`, `.prj`) in one archive, and a `.gdb` is a folder rather than a file. A lone `.shp` or `.gdb` is rejected by the upload box, because a file picker cannot collect either in one selection. GeoTIFF (`.tif`, `.tiff`) is accepted as raster data.
+
+**Several files in one ZIP**
+
+A ZIP can hold up to 500 rasters, or up to 500 vector files, in any folders. Each one becomes a file of its own in the list, named after its path in the ZIP, such as `clay/0-5cm.tif`. A shapefile with its parts, or a `.gdb` folder, counts as one file. A ZIP with a single vector file at its top level, or a single shapefile in its only folder, is listed under the ZIP's own name.
+
+- Rasters and vector data can't share a ZIP. CSV and XLSX files next to rasters, or next to other vector formats, are taken for legends and left out, like documents and images. The upload box names the files that were left out, so you can see if data is missing.
+- A ZIP that holds another archive, or a raster in a format other than GeoTIFF, is refused, and the message names those files.
+- If one file can't be read, nothing from the ZIP is kept. Fix that file and upload the ZIP again.
 
 The upload box lists the same set, and rejects anything else before the file leaves your browser.
 
-The maximum size of a single upload is set by the platform administrator and is shown underneath the upload box. The same limit applies to every file the Admin console accepts, including the platform logo.
+The maximum size of a single upload is set by the platform administrator and is shown underneath the upload box. The same limit applies to every file the Admin console accepts, including the platform logo, and to each file in a ZIP once unpacked.
 
 **One dataset holds one kind of data**
 

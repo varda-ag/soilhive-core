@@ -69,7 +69,7 @@ An installed filter cannot be reinstalled: install a new version as a new filter
 
 ### Through the API
 
-1. **Upload the raster** with `POST /files` (multipart). Note the `id` it returns. If the raster has no CRS, set one with `PATCH /files/{id}` and `{ "epsg": 4326 }`, for example.
+1. **Upload the raster** with `POST /files` (multipart). The answer holds a `files` list: note the `id` of its one file. If the raster has no CRS, set one with `PATCH /files/{id}` and `{ "epsg": 4326 }`, for example.
 2. **Create the filter** with `POST /raster-filters`:
    ```json
    { "name": "Land Cover 2024", "description": "...", "file_id": "<file id>", "band": 1, "kind": "categorical" }

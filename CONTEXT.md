@@ -165,7 +165,7 @@ A hexagonal grid cell from Uber's H3 library, identified by an H3 index string. 
 _Avoid_: Hex, hexagon, grid cell
 
 **File**:
-An uploaded blob plus its bookkeeping record. Every File is either **Spatial** or **Non-spatial**, decided once at upload time and never afterwards. A Spatial File is one the backend probes for metadata on upload and that may go on to be ingested as soil data; being spatial does not require the file to contain geometry — a table with no geometry column is still a Spatial File.
+An uploaded blob plus its bookkeeping record. Every File is either **Spatial** or **Non-spatial**, decided once at upload time and never afterwards. A Spatial File is one the backend probes for metadata on upload and that may go on to be ingested as soil data; being spatial does not require the file to contain geometry — a table with no geometry column is still a Spatial File. An uploaded ZIP makes one Spatial File per source in it: each raster, each shapefile with its parts, each file geodatabase. The ZIP is only a way to carry them, but when it holds a single vector source that can be read without unpacking, the ZIP is itself the File.
 _Avoid_: Dataset (a File is raw input; a Dataset is what ingestion produces), upload, document
 
 **Non-spatial File**:
