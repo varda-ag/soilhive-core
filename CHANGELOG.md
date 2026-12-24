@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.12.0 (2026-12-24)
+
+## What's Changed
+* fix: conversion vocab filename broken references by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1072
+* fix(fe): sp-6178 keep closed accordion content out of the tab order by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1075
+* feat(fe): sp-6149 name the map's area and describe its Filter by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1074
+* feat: sp-6147 saved searches CRUD endpoints by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1071
+* feat: sp-6150 - save search on the map by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1077
+* feat: sp-6150 - save search in sidebar background by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1078
+* fix(fe): sp-6158 cap the filter info card so long descriptions scroll by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1079
+* fix(be): sp-6183 show who created and edited a dataset to admins only by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1080
+* feat: sp-6151 list and manage saved searches in the profile by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1076
+* fix(fe): sp-6151 keep the saved search map icon black once visited by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1082
+* fix(be): sp-6182 keep people's emails and ids out of logs by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1081
+* feat(be): sp-6160 send notification emails from a queue by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1083
+* feat: sp-6065 plugin context hooks for filter layers and their tiles by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1084
+* feat: sp-6202 - create my profile page by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1086
+* feat(be): sp-6161 email settings endpoints for super-admins by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1085
+* feat(be): sp-6164 store user preferences and let users turn off notification emails by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1087
+* feat(be): sp-6163 email admins about loads and user requests by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1088
+* feat: sp-5893 fix unused sql param bug, test numpy dep on docker build by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1092
+
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.11.0...v1.12.0
+
 ## 1.11.0 (2026-12-18)
 
 ## What's Changed
