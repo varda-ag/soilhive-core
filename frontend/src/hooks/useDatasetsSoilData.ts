@@ -7,6 +7,7 @@ import { useFileUpload } from './useFileUpload';
 import { arraysMatch } from '../utilities/validation';
 import { epsgCode, hasCustomCrs } from '../utilities/crs';
 import { georeferenceOf } from '../utilities/georeference';
+import { inBatches } from '../utilities/inBatches';
 import { useFileManagement } from './useFileManagement';
 import { useIngestionStatus } from './useIngestionStatus';
 import { ADMIN_PATHS } from '../configuration/admin';
@@ -25,6 +26,9 @@ export const ALLOWED_EXTENSIONS = ['.csv', '.gpkg', '.geojson', '.xlsx', '.kml',
 
 // A loaded vector File's observations don't record which File they came from, so it can't be removed
 export const isRemovable = (file: SoilDataFile): boolean => !(file.isLoaded && !file.isRaster);
+
+// Detected or chosen, and not erased since
+const hasCrs = (file: SoilDataFile): boolean => !!(file.crs ?? (file.inferredCrs || file.suppliedCrs)) || !!file.hasCustomCrs;
 
 export function useDatasetsSoilData() {
   const { t } = useTranslation('admin');
@@ -52,10 +56,17 @@ export function useDatasetsSoilData() {
   }, [datasetId, isIngestionLoading, updateFurthestStep]);
 
   const [soilDataFiles, setSoilDataFiles] = useState<SoilDataFile[]>([]);
-  const [dataFormatErrors, setDataFormatErrors] = useState<string[]>([]);
+  // Uploaded files of the other data type, counted for one message: a ZIP can bring hundreds
+  const [discardedCount, setDiscardedCount] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   // Loaded raster Files waiting for the user to confirm their removal
   const [removalToConfirm, setRemovalToConfirm] = useState<string[] | null>(null);
+  // The CRS just chosen for one file, offered to the others without one
+  const [crsSharing, setCrsSharing] = useState<{
+    crs: string;
+    fileIds: string[];
+    status: 'asking' | 'saving' | 'applied' | 'declined';
+  } | null>(null);
   const existingFileIds = useRef<Set<string>>(new Set());
   // Saved files the user removed: deleted on save, so leaving without saving keeps them
   const pendingRemovalIds = useRef<Set<string>>(new Set());
@@ -107,35 +118,29 @@ export function useDatasetsSoilData() {
         setSoilDataFiles(prev => [...prev, uploaded]);
       } else {
         await deleteFileAndMapping(uploaded.id);
-        setDataFormatErrors(prev => [...prev, t('datasets.soil_data.mixed_format_error', { count: 1 })]);
+        setDiscardedCount(prev => prev + 1);
       }
     },
-    [deleteFileAndMapping, setIsRaster, t],
+    [deleteFileAndMapping, setIsRaster],
   );
 
   const { fileInputRef, uploadingFiles, uploadProgress, uploadErrors, handleFiles: handleFilesUpload } = useFileUpload(onFileUploaded);
 
   const handleFiles = useCallback(
     (files: FileList | File[] | null) => {
-      setDataFormatErrors([]);
+      setDiscardedCount(0);
       handleFilesUpload(files);
     },
     [handleFilesUpload],
   );
 
-  const handleCrsChange = useCallback(
-    (id: string, crs: string) => {
-      updateSoilDataFile(id, { crs });
-    },
-    [updateSoilDataFile],
-  );
-
   const latestCrsSelection = useRef<Record<string, number>>({});
 
-  // Saved on selection rather than on Continue, so the map preview shows where the chosen CRS puts the file
-  const handleCrsSelect = useCallback(
+  // Saved on selection rather than on Continue, so the map preview shows where the chosen CRS puts the file.
+  // An empty `crs` removes the saved one.
+  const saveCrs = useCallback(
     async (id: string, crs: string) => {
-      const epsg = epsgCode(crs);
+      const epsg = crs === '' ? null : epsgCode(crs);
       if (epsg === undefined) return;
       const selection = (latestCrsSelection.current[id] ?? 0) + 1;
       latestCrsSelection.current[id] = selection;
@@ -148,13 +153,56 @@ export function useDatasetsSoilData() {
           showErrorNotification: true,
         });
         if (latestCrsSelection.current[id] !== selection) return;
-        updateSoilDataFile(id, { suppliedCrs: `EPSG:${epsg}`, georeferenceWgs84: updated?.metadata?.georeference_wgs84 });
+        const metadata = updated?.metadata;
+        // With the chosen CRS removed, the one read from the file, if any, is back
+        const isInferredBack = epsg === null && (!!metadata?.epsg || hasCustomCrs(metadata));
+        updateSoilDataFile(id, {
+          suppliedCrs: epsg === null ? undefined : `EPSG:${epsg}`,
+          georeferenceWgs84: metadata?.georeference_wgs84,
+          ...(isInferredBack && {
+            crs: null,
+            inferredCrs: metadata?.epsg ? `EPSG:${metadata.epsg}` : undefined,
+            hasCustomCrs: hasCustomCrs(metadata),
+          }),
+        });
       } catch {
-        // Already notified; handleSave retries it
+        // Already notified. handleSave retries a selection; a failed removal shows the saved CRS again
+        if (epsg === null && latestCrsSelection.current[id] === selection) updateSoilDataFile(id, { crs: null });
       }
     },
     [request, updateSoilDataFile],
   );
+
+  const handleCrsChange = useCallback(
+    (id: string, crs: string | null) => {
+      updateSoilDataFile(id, { crs });
+      if (crs === '' && soilDataFiles.some(f => f.id === id && f.suppliedCrs)) saveCrs(id, crs);
+    },
+    [saveCrs, soilDataFiles, updateSoilDataFile],
+  );
+
+  const handleCrsSelect = useCallback(
+    async (id: string, crs: string) => {
+      const fileIds = soilDataFiles.filter(f => f.id !== id && !hasCrs(f) && !f.isUngeoreferencedRaster).map(f => f.id);
+      // `crs` holds what was typed to find the option
+      const isListWithoutCrs = soilDataFiles.every(f => !hasCrs(f.id === id ? { ...f, crs: null } : f));
+      // After a "no", ask again only for a file added since, or when starting over
+      const declinedIds = crsSharing?.status === 'declined' && !isListWithoutCrs ? crsSharing.fileIds : [];
+      if (fileIds.some(fileId => !declinedIds.includes(fileId))) setCrsSharing({ crs, fileIds, status: 'asking' });
+      await saveCrs(id, crs);
+    },
+    [crsSharing, saveCrs, soilDataFiles],
+  );
+
+  const confirmCrsSharing = useCallback(async () => {
+    if (!crsSharing) return;
+    const { crs, fileIds } = crsSharing;
+    setCrsSharing({ crs, fileIds, status: 'saving' });
+    await inBatches(fileIds, id => saveCrs(id, crs));
+    setCrsSharing({ crs, fileIds, status: 'applied' });
+  }, [crsSharing, saveCrs]);
+
+  const cancelCrsSharing = useCallback(() => setCrsSharing(prev => prev && { ...prev, status: 'declined' }), []);
 
   // Load all files that are already in the backend
   const { data: existingFiles, isLoading: isLoadingFiles } = useApiQuery<FileDescriptor[]>({
@@ -167,10 +215,7 @@ export function useDatasetsSoilData() {
   // A file needs a CRS: an EPSG code, chosen or detected. Also block while an upload is still in flight.
   // Previous saves too: an empty list is fine to save, but not before the saved files have loaded,
   // or it would save that empty list and reset the dataset's raster type
-  const isPreviousEnabled =
-    existingFiles !== undefined &&
-    uploadingFiles.length === 0 &&
-    annotatedFiles.every(f => (!!f.crs || !!f.inferredCrs || !!f.suppliedCrs || !!f.hasCustomCrs) && !f.error);
+  const isPreviousEnabled = existingFiles !== undefined && uploadingFiles.length === 0 && annotatedFiles.every(f => hasCrs(f) && !f.error);
   const isContinueEnabled = isPreviousEnabled && annotatedFiles.length > 0;
 
   useEffect(() => {
@@ -209,7 +254,7 @@ export function useDatasetsSoilData() {
       const savedIds = ids.filter(id => existingFileIds.current.has(id));
       const toDeleteIds = ids.filter(id => !existingFileIds.current.has(id));
       savedIds.forEach(id => pendingRemovalIds.current.add(id));
-      const results = await Promise.allSettled(toDeleteIds.map(id => deleteFileAndMapping(id)));
+      const results = await inBatches(toDeleteIds, deleteFileAndMapping);
       const deletedIds = toDeleteIds.filter((_, i) => results[i]!.status === 'fulfilled');
       const removedIds = new Set([...savedIds, ...deletedIds]);
       setSoilDataFiles(prev => {
@@ -257,7 +302,7 @@ export function useDatasetsSoilData() {
 
   // Loaded vector files stay: they can't be removed
   const clearAll = useCallback(async () => {
-    setDataFormatErrors([]);
+    setDiscardedCount(0);
     await requestRemoval(soilDataFiles.filter(f => f.id && isRemovable(f)).map(f => f.id));
   }, [soilDataFiles, requestRemoval]);
 
@@ -269,11 +314,12 @@ export function useDatasetsSoilData() {
 
   const cancelRemoval = useCallback(() => setRemovalToConfirm(null), []);
 
-  // Resolves false if a removal fails: it stays pending, nothing else is saved, and the next save retries it
+  // Resolves false if a removal, or adding a file to the dataset, fails: what comes after it isn't
+  // saved, and the next save retries it
   const handleSave = useCallback(async () => {
     if (!datasetId) return false;
     const removals = [...pendingRemovalIds.current];
-    const removalResults = await Promise.allSettled(removals.map(id => deleteFileAndMapping(id)));
+    const removalResults = await inBatches(removals, deleteFileAndMapping);
     removals.forEach((id, i) => {
       if (removalResults[i]!.status === 'fulfilled') pendingRemovalIds.current.delete(id);
     });
@@ -293,25 +339,26 @@ export function useDatasetsSoilData() {
       }
     }
 
-    resetChanges();
     const newFiles = soilDataFiles.filter(f => !existingFileIds.current.has(f.id));
-
-    await Promise.allSettled(newFiles.map(f => createFileMapping({ datasetId, fileID: f.id })));
+    const mappingResults = await inBatches(newFiles, f => createFileMapping({ datasetId, fileID: f.id }));
+    newFiles.forEach((f, i) => {
+      if (mappingResults[i]!.status === 'fulfilled') existingFileIds.current.add(f.id);
+    });
+    if (mappingResults.some(result => result.status === 'rejected')) return false;
+    resetChanges();
 
     // A selection is saved as soon as it is made: this catches one whose save failed
     const filesWithUnsavedCrs = soilDataFiles.filter(f => {
       const epsg = epsgCode(f.crs);
       return epsg !== undefined && `EPSG:${epsg}` !== f.suppliedCrs && f.crs !== f.inferredCrs;
     });
-    await Promise.allSettled(
-      filesWithUnsavedCrs.map(f =>
-        request({
-          url: `${BACKEND_BASE_URL}/files/${f.id}`,
-          method: 'PATCH',
-          body: { epsg: epsgCode(f.crs) },
-          showErrorNotification: true,
-        }),
-      ),
+    await inBatches(filesWithUnsavedCrs, f =>
+      request({
+        url: `${BACKEND_BASE_URL}/files/${f.id}`,
+        method: 'PATCH',
+        body: { epsg: epsgCode(f.crs) },
+        showErrorNotification: true,
+      }),
     );
 
     const updatedDataset = await updateDataset({ gis_datatype: isRaster ? GISDataType.RASTER : null });
@@ -355,7 +402,8 @@ export function useDatasetsSoilData() {
     fileInputRef,
     soilDataFiles: annotatedFiles,
     uploadingFiles,
-    uploadErrors: [...uploadErrors, ...dataFormatErrors],
+    uploadErrors:
+      discardedCount > 0 ? [...uploadErrors, t('datasets.soil_data.mixed_format_error', { count: discardedCount })] : uploadErrors,
     uploadProgress,
     crsOptions,
     isPreviousEnabled,
@@ -369,6 +417,9 @@ export function useDatasetsSoilData() {
     removalToConfirm,
     confirmRemoval,
     cancelRemoval,
+    crsSharing,
+    confirmCrsSharing,
+    cancelCrsSharing,
     isSaving,
     handlePrevious: () => saveAndNavigate(`${ADMIN_PATHS.DATASETS}/edit/${datasetId}/general-info`),
     handleSaveAndContinueLater: () => saveAndNavigate(ADMIN_PATHS.DATASETS),

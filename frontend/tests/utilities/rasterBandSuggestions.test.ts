@@ -47,7 +47,7 @@ const file = (id: string, name: string, bandCount = 1, categoryLabels?: Record<s
 const rowsOf = (files: FileDescriptor[]) =>
   files.flatMap(f =>
     f.metadata && f.metadata.is_raster
-      ? f.metadata.raster_bands.map(b => ({ columnName: `${f.name}#${b.band_number}`, fileId: f.id, bandKey: b.band_number }))
+      ? f.metadata.raster_bands.map(b => ({ rowId: `${f.name}#${b.band_number}`, fileId: f.id, bandKey: b.band_number }))
       : [],
   );
 

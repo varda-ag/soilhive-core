@@ -176,6 +176,20 @@ describe('useCreateFilter', () => {
       );
     });
 
+    it('removes a saved CRS once erased', async () => {
+      const { result } = renderHook(() => useCreateFilter());
+      fillForm(result);
+      await uploaded(makeFile({ inferredCrs: undefined, suppliedCrs: 'EPSG:4326' }));
+      expect(result.current.isInstallEnabled).toBe(true);
+
+      saveFileCrs.mockResolvedValueOnce({ id: 'file-1', metadata: {} });
+      await act(async () => result.current.handleCrsChange('file-1', ''));
+
+      expect(saveFileCrs).toHaveBeenCalledWith({ epsg: null });
+      expect(result.current.filterFile).toMatchObject({ crs: '', suppliedCrs: undefined });
+      expect(result.current.isInstallEnabled).toBe(false);
+    });
+
     it('ignores a selection without an EPSG code', async () => {
       const { result } = renderHook(() => useCreateFilter());
 

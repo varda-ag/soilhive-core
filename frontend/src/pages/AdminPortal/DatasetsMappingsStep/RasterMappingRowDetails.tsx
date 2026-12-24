@@ -9,7 +9,7 @@ import styles from './RasterMappingRowDetails.module.scss';
 const LAYER_DESCRIPTION_MAX_LENGTH = 180;
 
 interface Props {
-  columnName: string;
+  rowId: string;
   details: RowDetails;
   detailOptions: DetailOptionMap;
   referencePeriodStart: string | null;
@@ -18,17 +18,17 @@ interface Props {
   referencePeriodErrors: { start: boolean; stop: boolean };
   layerDescription: string | null;
   additionalResources: { file_id: string }[];
-  onDetailChange: (columnName: string, field: keyof RowDetails, value: string) => void;
-  onReferencePeriodStartChange: (columnName: string, value: string) => void;
-  onReferencePeriodStopChange: (columnName: string, value: string) => void;
-  onLayerDescriptionChange: (columnName: string, value: string) => void;
-  onAdditionalResourcesChange: (columnName: string, value: { file_id: string }[]) => void;
+  onDetailChange: (rowId: string, field: keyof RowDetails, value: string) => void;
+  onReferencePeriodStartChange: (rowId: string, value: string) => void;
+  onReferencePeriodStopChange: (rowId: string, value: string) => void;
+  onLayerDescriptionChange: (rowId: string, value: string) => void;
+  onAdditionalResourcesChange: (rowId: string, value: { file_id: string }[]) => void;
   // A loaded File's mapping is shown but can't be changed.
   isReadOnly?: boolean;
 }
 
 export function RasterMappingRowDetails({
-  columnName,
+  rowId,
   details,
   detailOptions,
   referencePeriodStart,
@@ -59,8 +59,8 @@ export function RasterMappingRowDetails({
             options={detailOptions.laboratoryMethod}
             value={details.laboratoryMethod ?? undefined}
             placeholder={t('datasets.mappings.details.laboratory_method_placeholder')}
-            onChange={value => onDetailChange(columnName, 'laboratoryMethod', value as string)}
-            onClear={isReadOnly ? undefined : () => onDetailChange(columnName, 'laboratoryMethod', '')}
+            onChange={value => onDetailChange(rowId, 'laboratoryMethod', value as string)}
+            onClear={isReadOnly ? undefined : () => onDetailChange(rowId, 'laboratoryMethod', '')}
             isDisabled={isReadOnly}
           />
         </div>
@@ -76,7 +76,7 @@ export function RasterMappingRowDetails({
             value={referencePeriodStart ?? ''}
             isError={referencePeriodErrors.start}
             isReadOnly={isReadOnly}
-            onChange={value => onReferencePeriodStartChange(columnName, value)}
+            onChange={value => onReferencePeriodStartChange(rowId, value)}
           />
           <TextInput
             size="small"
@@ -86,7 +86,7 @@ export function RasterMappingRowDetails({
             value={referencePeriodStop ?? ''}
             isError={referencePeriodErrors.stop}
             isReadOnly={isReadOnly}
-            onChange={value => onReferencePeriodStopChange(columnName, value)}
+            onChange={value => onReferencePeriodStopChange(rowId, value)}
           />
         </div>
       </div>
@@ -99,7 +99,7 @@ export function RasterMappingRowDetails({
         maxLength={LAYER_DESCRIPTION_MAX_LENGTH}
         showCounter
         isReadOnly={isReadOnly}
-        onChange={value => onLayerDescriptionChange(columnName, value)}
+        onChange={value => onLayerDescriptionChange(rowId, value)}
       />
       <div className={styles.AdditionalResources}>
         <p className={styles.AdditionalResourcesTitle}>
@@ -109,7 +109,7 @@ export function RasterMappingRowDetails({
         <div className={styles.AdditionalResourcesContent}>
           <AdditionalResourcesUpload
             value={additionalResources}
-            onChange={value => onAdditionalResourcesChange(columnName, value)}
+            onChange={value => onAdditionalResourcesChange(rowId, value)}
             isReadOnly={isReadOnly}
           />
         </div>

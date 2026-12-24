@@ -100,29 +100,35 @@ export function useCreateFilter() {
     [handleFilesUpload],
   );
 
-  const handleCrsChange = useCallback(
-    (_id: string, crs: string) => {
-      updateFilterFile({ crs });
-    },
-    [updateFilterFile],
-  );
-
-  // Saved on selection, as in the soil data step, so the map preview shows where the chosen CRS puts the file
+  // Saved on selection, as in the soil data step, so the map preview shows where the chosen CRS puts the file.
+  // An empty `crs` removes the saved one.
   const handleCrsSelect = useCallback(
     async (id: string, crs: string) => {
-      const epsg = epsgCode(crs);
+      const epsg = crs === '' ? null : epsgCode(crs);
       if (epsg === undefined) return;
       const selection = ++latestCrsSelection.current;
       updateFilterFile({ crs, georeferenceWgs84: undefined });
       try {
         const updated = await saveFileCrs({ epsg });
         if (latestCrsSelection.current !== selection || filterFileRef.current?.id !== id) return;
-        updateFilterFile({ suppliedCrs: `EPSG:${epsg}`, georeferenceWgs84: updated?.metadata?.georeference_wgs84 });
+        updateFilterFile({
+          suppliedCrs: epsg === null ? undefined : `EPSG:${epsg}`,
+          georeferenceWgs84: updated?.metadata?.georeference_wgs84,
+        });
       } catch {
-        // Already notified
+        // Already notified. A failed removal shows the saved CRS again
+        if (epsg === null && latestCrsSelection.current === selection) updateFilterFile({ crs: null });
       }
     },
     [saveFileCrs, updateFilterFile],
+  );
+
+  const handleCrsChange = useCallback(
+    (id: string, crs: string | null) => {
+      updateFilterFile({ crs });
+      if (crs === '' && filterFile?.suppliedCrs) handleCrsSelect(id, crs);
+    },
+    [filterFile?.suppliedCrs, handleCrsSelect, updateFilterFile],
   );
 
   const removeFile = useCallback(
@@ -159,6 +165,7 @@ export function useCreateFilter() {
     !!annotatedFile &&
     !annotatedFile.error &&
     uploadingFiles.length === 0 &&
+    annotatedFile.crs !== '' &&
     (!!annotatedFile.inferredCrs || !!annotatedFile.suppliedCrs || !!annotatedFile.hasCustomCrs) &&
     (!isBandRequired || band !== null) &&
     isFormValid &&

@@ -3,11 +3,12 @@ import classnames from 'classnames';
 import styles from './MappingsTable.module.scss';
 
 interface Props {
-  columnMappings: { columnName: string }[];
+  // Rows are told apart by `rowId`, or by their column name when that is unique
+  columnMappings: { columnName: string; rowId?: string }[];
   headerCells: string[];
   hasExtraColumn?: boolean;
   dataTestId: string;
-  renderRow: (columnName: string) => ReactNode;
+  renderRow: (rowId: string) => ReactNode;
 }
 
 export function MappingsTable({ columnMappings, headerCells, hasExtraColumn = false, dataTestId, renderRow }: Props) {
@@ -22,7 +23,7 @@ export function MappingsTable({ columnMappings, headerCells, hasExtraColumn = fa
         ))}
       </div>
 
-      <div className={styles.Rows}>{columnMappings.map(mapping => renderRow(mapping.columnName))}</div>
+      <div className={styles.Rows}>{columnMappings.map(mapping => renderRow(mapping.rowId ?? mapping.columnName))}</div>
     </div>
   );
 }

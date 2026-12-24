@@ -12,6 +12,8 @@ import styles from './MappingRow.module.scss';
 
 interface Props {
   columnName: string;
+  // What the handlers are given, for rows whose column name may not be unique
+  rowId?: string;
   isMapped: boolean;
   conceptOptions: MenuOption[];
   unitOptions: MenuOption[];
@@ -23,9 +25,9 @@ interface Props {
   isGeometryDetectedField: boolean;
   // A loaded File's row: shown with its mapping, which can no longer be changed.
   isReadOnly?: boolean;
-  onToggle: (columnName: string) => void;
-  onConceptChange: (columnName: string, value: string) => void;
-  onUnitChange: (columnName: string, value: string) => void;
+  onToggle: (rowId: string) => void;
+  onConceptChange: (rowId: string, value: string) => void;
+  onUnitChange: (rowId: string, value: string) => void;
   // Why staging failed on this column
   errors?: string[];
   // Raster's depth inputs; omitted for the default variant.
@@ -36,6 +38,7 @@ interface Props {
 
 export function MappingRow({
   columnName,
+  rowId = columnName,
   isMapped,
   conceptOptions,
   unitOptions,
@@ -64,7 +67,7 @@ export function MappingRow({
             [styles.ChevronExpanded]: isExpanded,
             [styles.ChevronHidden]: !isDetailsEnabled,
           })}
-          onClick={() => onToggle(columnName)}
+          onClick={() => onToggle(rowId)}
           aria-expanded={isExpanded}
           aria-label={isExpanded ? t('datasets.mappings.row.collapse_row') : t('datasets.mappings.row.expand_row')}
           tabIndex={isDetailsEnabled ? 0 : -1}
@@ -86,8 +89,8 @@ export function MappingRow({
             options={conceptOptions}
             value={conceptValue ?? undefined}
             placeholder={t('datasets.mappings.row.select_concept')}
-            onChange={code => onConceptChange(columnName, code)}
-            onClear={isGeometryDetectedField || isReadOnly ? undefined : () => onConceptChange(columnName, '')}
+            onChange={code => onConceptChange(rowId, code)}
+            onClear={isGeometryDetectedField || isReadOnly ? undefined : () => onConceptChange(rowId, '')}
             isDisabled={isGeometryDetectedField || isReadOnly}
             isError={hasErrors}
           />
@@ -100,7 +103,7 @@ export function MappingRow({
             value={unitValue ?? undefined}
             placeholder={t('datasets.mappings.row.unit_placeholder')}
             isDisabled={!isUnitEnabled || isReadOnly}
-            onChange={value => onUnitChange(columnName, value as string)}
+            onChange={value => onUnitChange(rowId, value as string)}
           />
         </div>
 
