@@ -124,8 +124,15 @@ function numericCellSql(prop: string, cfg: PropertyCleaningConfig, b: CellBindin
   const rawNum = `(raw.${prop})::numeric`;
 
   const formula = parseCleaningFormula(cfg, prop);
-  // The Procedure's ratio is the same for every row of the column, so it goes in as a parameter.
-  const extractionRatio = cfg.extraction_ratio != null ? `${b.p(cfg.extraction_ratio)}::numeric` : 'NULL::numeric';
+  // The Procedure's ratio is the same for every row of the column, so it goes in as a parameter. Added
+  // only once the formula uses it: Postgres can't type a parameter the SQL never mentions, and most
+  // columns whose Procedure has a ratio don't need it (pH 1:2.5 converts with x).
+  let extractionRatioParam: string | undefined;
+  const extractionRatio = (): string => {
+    if (cfg.extraction_ratio == null) return 'NULL::numeric';
+    extractionRatioParam ??= `${b.p(cfg.extraction_ratio)}::numeric`;
+    return extractionRatioParam;
+  };
   // A reference with no value (no depth, a point's area, no usable ratio, no Reference value from the
   // File or a map) binds to NULL, so the cell is not convertible.
   const bindFor =
@@ -134,7 +141,7 @@ function numericCellSql(prop: string, cfg: PropertyCleaningConfig, b: CellBindin
       if (input.kind === 'x') return x;
       if (input.namespace === 'metadata' && input.name === 'depth') return b.layerThickness;
       if (input.namespace === 'metadata' && input.name === 'area') return b.polygonArea;
-      if (input.namespace === 'procedure' && input.name === 'extraction_ratio') return extractionRatio;
+      if (input.namespace === 'procedure' && input.name === 'extraction_ratio') return extractionRatio();
       if (input.namespace === 'soil_properties') return b.referenceValue(input.name);
       return 'NULL::numeric';
     };
