@@ -382,6 +382,61 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /me/preferences:
+    get:
+      x-eov-operation-handler: controllers/me
+      x-eov-operation-id: getMyPreferences
+      x-plugin-token-denied: true
+      summary: What the caller chose for themselves
+      description: >-
+        Only the keys the caller has set, so `{}` for a new person. A 403 Forbidden with
+        `email_required` for a Machine caller, and for a person with no email (docs/adr/0081).
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      responses:
+        '200':
+          description: The caller's preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      x-eov-operation-handler: controllers/me
+      x-eov-operation-id: updateMyPreferences
+      summary: Change some of the caller's preferences
+      description: >-
+        Changes the keys in the body and keeps the others. A 400 Bad Request for an unknown key, a
+        wrong value or no body. A 403 Forbidden for the same callers as on GET.
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preferences'
+      responses:
+        '200':
+          description: The caller's preferences after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /configs/{configId}:
     parameters:
       - name: configId
@@ -3834,6 +3889,18 @@ components:
           type: string
           nullable: true
           description: The caller's email, which is also their Subject, or null when they have none (docs/adr/0086)
+
+    # No `default` on a key: the validator would write it into every PATCH body that leaves the key out
+    Preferences:
+      type: object
+      additionalProperties: false
+      description: What a person chose for themselves. A key they never set is absent.
+      properties:
+        notification_emails:
+          type: boolean
+          description: >-
+            Whether the person gets the Notification Emails about their own requests and Invites.
+            Absent means true. It never stops the emails an Admin Recipient gets.
 
     ErrorResponse:
       type: object

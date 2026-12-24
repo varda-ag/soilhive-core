@@ -660,15 +660,16 @@ A job holds no finished text, so an email that waits a day still goes out with t
 
 A load sends one Email Event, when it ends: an Interruption that earns another Attempt (ADR 0079) sends nothing. Nor does a load that was cancelled.
 
-A user request queues its Email Event in its own transaction (`sendToEmailQueue`), unlike the other jobs, so an email goes out only if the request is saved, and always when it is. A failed email never undoes the request, nor a load.
+A user request queues its Email Event in the transaction that saves it (`sendToEmailQueue`), unlike the other jobs, so there is a job only if the request is saved, and always when it is. A failed email never undoes the request, nor a load.
 
 **Sequence of operations, for one email**
 
 1. Stop for good if the deployment can't send email, which takes both `SMTP_HOST` and `APP_BASE_URL` (see [environment configuration](environment-configuration.md#email)).
 2. Stop, with the job done, if emails were turned off since it was queued: the main switch is off, or the address is an Admin Recipient's that no longer gets the event. The log says so.
-3. Take the event's Email Template: the one saved in the email settings, else the default, a file in `backend/src/assets/email-templates/`. Fill it in with the job's values, which are plain text and are escaped in the body.
-4. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
-5. Send it over SMTP.
+3. For an email about a person's own request or Invite, stop here if that person has turned these emails off (`notification_emails` in `PATCH /me/preferences`). The job counts as done, and the log says why nothing was sent. An Admin Recipient's emails skip this step.
+4. Take the event's Email Template: the one saved in the email settings, else the default, a file in `backend/src/assets/email-templates/`. Fill it in with the job's values, which are plain text and are escaped in the body.
+5. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
+6. Send it over SMTP.
 
 **On failure**
 - A temporary failure, such as a refused connection or a 4xx answer, is retried up to 29 times: after one to two minutes at first, then with longer waits, up to an hour. That is about a day in all. This is more than ADR 0079 allows the other queues, because the same email goes through once the mail server is back.
@@ -676,7 +677,7 @@ A user request queues its Email Event in its own transaction (`sendToEmailQueue`
 
 Delivery is at least once: if the backend stops after the mail server took an email but before the job was marked done, the email goes out again. If it stops just after making the jobs of one Email Event, everyone gets that email twice.
 
-Logs are the only record. Each email sent, retried, given up on or turned off is logged with its Email Event, the job id and the masked address (`j•••@example.com`), and each Email Event for the Admin Recipients with how many emails it made.
+Logs are the only record. Each email sent, retried, given up on or turned off, by an admin or by its recipient, is logged with its Email Event, the job id and the masked address (`j•••@example.com`), and each Email Event for the Admin Recipients with how many emails it made.
 
 ---
 
