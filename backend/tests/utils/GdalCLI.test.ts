@@ -1,8 +1,9 @@
-import { describe, it, expect, afterAll, jest } from '@jest/globals';
+import { describe, it, expect, afterAll, afterEach, jest } from '@jest/globals';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { GdalCLI, type Envelope } from '../../src/utils/GdalCLI';
+import { log } from '../../src/utils/logger';
 import { writableAsset } from '../assets';
 
 const GEOJSON_OGRINFO = JSON.stringify({
@@ -553,5 +554,40 @@ describe('GdalCLI.redactPaths', () => {
 
   it('leaves a bare file name alone', () => {
     expect(redactPaths("ERROR 4: `invalid.geojson' not recognized")).toBe("ERROR 4: `invalid.geojson' not recognized");
+  });
+});
+
+describe('GdalCLI.warnIfCalcUnavailable', () => {
+  const originalPythonPath = process.env.PYTHONPATH;
+
+  afterEach(() => {
+    if (originalPythonPath === undefined) delete process.env.PYTHONPATH;
+    else process.env.PYTHONPATH = originalPythonPath;
+    jest.restoreAllMocks();
+  });
+
+  it('says nothing when gdal_calc.py can load numpy', async () => {
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => {});
+    await GdalCLI.warnIfCalcUnavailable();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns, without throwing, when the Python gdal_calc.py runs cannot load numpy', async () => {
+    // A numpy package that fails to import, found before the real one
+    const fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gdalcli-no-numpy-'));
+    fs.mkdirSync(path.join(fakeDir, 'numpy'));
+    fs.writeFileSync(path.join(fakeDir, 'numpy', '__init__.py'), 'raise ModuleNotFoundError("No module named numpy")\n');
+    process.env.PYTHONPATH = fakeDir;
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => {});
+
+    try {
+      await expect(GdalCLI.warnIfCalcUnavailable()).resolves.toBeUndefined();
+      expect(warn).toHaveBeenLastCalledWith(
+        expect.stringContaining('gdal_calc.py cannot run'),
+        expect.objectContaining({ error: expect.stringContaining('No module named numpy') }),
+      );
+    } finally {
+      fs.rmSync(fakeDir, { recursive: true, force: true });
+    }
   });
 });
