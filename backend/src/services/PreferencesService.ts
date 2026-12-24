@@ -24,7 +24,7 @@ export default class PreferencesService {
 
   /**
    * Whether the person with this email turned off the Notification Emails about their own requests and Invites.
-   * Not for the emails an Admin Recipient gets: only the list in the Admin Portal stops those.
+   * Not for the emails an Admin Recipient gets: only the settings in the Admin Portal stop those.
    */
   hasTurnedOffEmails = async (entityManager: EntityManager, email: string): Promise<boolean> => {
     const { notification_emails } = { ...DEFAULT_PREFERENCES, ...(await this.storedFor(entityManager, normalizeSubject(email))) };

@@ -7,6 +7,9 @@ export type UserRequestKind = (typeof USER_REQUEST_KINDS)[number];
 /** Per Subject, for each kind but `access`, which has its one-pending-per-Dataset rule instead. */
 export const USER_REQUEST_MAX_PENDING = 10;
 
+/** Per Subject in any 24 hours, over every kind and state, since each request sent may email the Admin Recipients. */
+export const USER_REQUEST_MAX_PER_DAY = 20;
+
 /** What an Access Request may ask for (docs/adr/0082). */
 export const ACCESS_REQUEST_CAPABILITIES: readonly Capability[] = [Capability.PREVIEW, Capability.DOWNLOAD];
 

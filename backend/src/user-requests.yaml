@@ -82,6 +82,9 @@ paths:
         Each of these kinds is taken only while it is turned on under `userRequests` in the theme
         config (`moreData`, `wrongData`, `suggestion`), else a 400. A caller with 10 pending
         requests of the kind gets a 429 (docs/adr/0087).
+
+        A caller who sent 20 requests in the last 24 hours, of any kind and withdrawn ones
+        included, gets a 429 too.
       tags:
         - user-requests
       security:
@@ -120,7 +123,9 @@ paths:
                         type: string
                         format: uuid
         '429':
-          description: The caller already has 10 pending requests of this kind
+          description: >-
+            The caller already has 10 pending requests of this kind, or sent 20 requests of any kind
+            in the last 24 hours
           content:
             application/json:
               schema:

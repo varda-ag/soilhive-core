@@ -1,6 +1,6 @@
 import { RequestData } from '../interfaces/RequestData';
 import { PG_BOSS_SCHEMA } from './PgBoss';
-import { queueReapCode, QUEUE_REAP_MESSAGES, translateJobError } from '../errors/jobErrorMessages';
+import { queueReapCode, QUEUE_REAP_PATTERNS, translateJobError } from '../errors/jobErrorMessages';
 
 export interface DatasetErrorItem {
   code: string;
@@ -56,10 +56,10 @@ export default class ErrorService {
            AND ${ERROR_DATASET} IS NOT NULL
            AND (
              (data->'errors' IS NOT NULL AND data->'errors' <> '[]'::jsonb)
-             OR (NOT data ? 'errors' AND ${OUTPUT_MESSAGE} = ANY($1::text[]))
+             OR (NOT data ? 'errors' AND ${OUTPUT_MESSAGE} LIKE ANY($1::text[]))
            )
          ORDER BY ${ERROR_DATASET}, created_on DESC`,
-        [QUEUE_REAP_MESSAGES],
+        [QUEUE_REAP_PATTERNS],
       );
 
     return rows.map(row => {

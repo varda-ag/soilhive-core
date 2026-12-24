@@ -18,4 +18,5 @@ The API moved from `/access-requests` to `/user-requests` with no alias: only th
 ## Consequences
 
 - Each kind other than `access` is turned on in the theme config (`userRequests`), and it is off by default. A Subject may have at most 10 pending requests of each such kind.
+- A Subject may send at most 20 requests in any 24 hours, over all four kinds and with withdrawn ones counted (SP-6163). Where the deployment sends email and has Admin Recipients who chose to hear about User Requests, each request emails them, and the limits on pending requests alone would let someone send and withdraw without end.
 - `admin_notes` is one text, and the last write wins. Only callers with the data-admin or super-admin scope see it or edit it.

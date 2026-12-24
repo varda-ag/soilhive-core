@@ -1,6 +1,8 @@
 import { FRONTEND_ROUTES } from '../../constants/frontendRoutes';
+import type { AdminEmailEvent } from '../../types/EmailSettings';
 import { EmailEvent } from '../../types/enums';
 import { INVITE_DEFAULT_DAYS } from '../../types/Invites';
+import type { UserRequestKind } from '../../types/UserRequests';
 
 /**
  * The placeholders each Email Event's template can use, and what goes in them. Plain text, never HTML: fillTemplate
@@ -16,6 +18,14 @@ export interface EmailValues {
   [EmailEvent.USER_REQUEST_CLOSED]: { request_kind: string; admin_message: string; request_link: string };
   [EmailEvent.INVITE_SENT]: { invite_link: string; expires_on: string };
 }
+
+/** What `request_kind` says. */
+export const REQUEST_KIND_NAMES: Record<UserRequestKind, string> = {
+  access: 'Access to private data',
+  more_data: 'More data',
+  wrong_data: 'Wrong data',
+  suggestion: 'Suggestion',
+};
 
 interface Placeholder {
   /** For the admin who writes the template. */
@@ -63,8 +73,11 @@ export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
     name: 'User Request arrived',
     audience: 'admin',
     placeholders: {
-      request_kind: { description: 'The kind of request', sample: () => 'Access to private data' },
-      dataset_names: { description: 'The datasets the request is about', sample: () => 'Soils of Kenya & Uganda, Soils of Ghana' },
+      request_kind: { description: 'The kind of request', sample: () => REQUEST_KIND_NAMES.access },
+      dataset_names: {
+        description: 'The datasets the request is about, or "none"',
+        sample: () => 'Soils of Kenya & Uganda, Soils of Ghana',
+      },
       request_link: {
         description: 'The address of the request in the Admin Portal',
         sample: baseUrl => `${baseUrl}${FRONTEND_ROUTES.ADMIN_ACCESS_REQUESTS}`,
@@ -89,7 +102,7 @@ export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
     name: 'User Request closed',
     audience: 'user',
     placeholders: {
-      request_kind: { description: 'The kind of request', sample: () => 'More data' },
+      request_kind: { description: 'The kind of request', sample: () => REQUEST_KIND_NAMES.more_data },
       admin_message: { description: 'What the admin wrote to the person', sample: () => 'We added the "2024" samples last week.' },
       request_link: {
         description: "The address of the person's request",
@@ -106,6 +119,8 @@ export const EMAIL_EVENTS: { [Event in EmailEvent]: EmailEventInfo<Event> } = {
     },
   },
 };
+
+export const isAdminEvent = (event: EmailEvent): event is AdminEmailEvent => EMAIL_EVENTS[event].audience === 'admin';
 
 /** Whether `name` is one of the event's placeholders. */
 export const hasPlaceholder = (event: EmailEvent, name: string): boolean => Object.hasOwn(EMAIL_EVENTS[event].placeholders, name);

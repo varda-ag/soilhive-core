@@ -25,7 +25,7 @@ import { StagedLayerAssets, syncRasterLayerAssets } from './LoadLayerAssets';
 import { statusAfterLoad } from '../LoadStatus';
 import { hasRasterFileToLoad } from '../../data-layer/DatasetJobs';
 import { jobRequestData } from '../jobRequestData';
-import { progressReporter } from '../../services/PgBoss';
+import { markLoadsFiles, progressReporter } from '../../services/PgBoss';
 import { getSubject } from '../../utils/auth';
 import { rasterWgs84Envelope } from '../../utils/raster';
 import type { Envelope } from '../../utils/GdalCLI';
@@ -97,6 +97,9 @@ export async function processRasterLoad(job: Job<RasterLoadJob>): Promise<void> 
     const plans = await prepareFilePlans(requestData, files, datasetFileMappings);
     // A mapping that declares no bands loads nothing: the file is skipped and stays PENDING.
     const ingestPlans = plans.filter(plan => plan.bands.length > 0);
+    if (ingestPlans.length > 0) {
+      await markLoadsFiles(jobId);
+    }
 
     // A retry of a failed load starts again from the file's source: normalization is derived from
     // the mapping rather than from the pixels, so it cannot be applied on top of a previous run's output.

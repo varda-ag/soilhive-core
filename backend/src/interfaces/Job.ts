@@ -12,6 +12,7 @@ import type { EmailValues } from '../jobs/notification-email/emailEvents';
 import type { AggregationUnit } from '../jobs/runs/types';
 import type { SamplingRange } from '../jobs/soil-indexes/samplingRange';
 import type { IngestionStatus } from '../types/data';
+import type { AdminEmailEvent } from '../types/EmailSettings';
 import type { CapabilityGrants } from '../types/Entitlements';
 
 export type AnyJob =
@@ -58,12 +59,16 @@ export interface CommonJobData {
 export interface BulkLoadJob extends CommonJobData {
   dataset_id: string;
   delete_source_files?: boolean;
+  /** Set by the load itself once it finds a File to load, see markLoadsFiles. */
+  loads_files?: boolean;
 }
 
 export interface RasterLoadJob extends CommonJobData {
   dataset_id: string;
   /** Delete each loaded file's original upload once a normalized copy has replaced it. */
   delete_source_files?: boolean;
+  /** Set by the load itself once it finds a File to load, see markLoadsFiles. */
+  loads_files?: boolean;
 }
 
 export interface RasterFilterInstallJob extends CommonJobData {
@@ -242,6 +247,12 @@ export interface SoilIndexTilesJob {
   /** The Soil Index Run whose tiles to pre-render. */
   run: string;
 }
+
+/**
+ * An Email Event for the Admin Recipients, enqueued by the platform when it happens. It names no address: the worker
+ * makes one NotificationEmailJob, on the same queue, for each Admin Recipient that chose the event.
+ */
+export type AdminEmailEventJob = { [Event in AdminEmailEvent]: { event: Event; values: EmailValues[Event] } }[AdminEmailEvent];
 
 /**
  * Enqueued by the platform when an Email Event happens, never by a caller. One job per address. It holds what happened,

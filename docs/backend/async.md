@@ -643,22 +643,46 @@ A load that has just referenced a row in a batch makes that batch fail its forei
 
 ## `notification-email`
 
-Sends one Notification Email to one address. The job holds the Email Event and the values for its placeholders, not the finished text, so an email that waits a day still goes out with the Email Template of that moment. Queued by the platform only: `POST /jobs` refuses it, and `GET /jobs` and `GET /jobs/{jobId}` don't show it, since the job holds the recipient's address.
+Sends Notification Emails. The queue has two kinds of job, both holding the Email Event and the values for its placeholders:
 
-Unlike the other jobs, it is queued in the transaction of the action it is about (`enqueueNotificationEmail`), so there is a job only if the action commits, and always when it does. A failed email never undoes the action.
+- **An Email Event for the Admin Recipients**, with no address. The worker makes one job of the other kind for each Admin Recipient that chose the event. It makes none, and is done, while the main switch is off or the deployment can't send email.
+- **One email to one address.** So a bad address neither stops nor repeats anyone else's email.
 
-**Sequence of operations**
+A job holds no finished text, so an email that waits a day still goes out with the Email Template of that moment. Queued by the platform only: `POST /jobs` refuses it, and `GET /jobs` and `GET /jobs/{jobId}` don't show it, since the job holds the recipient's address.
+
+**What sends an Email Event to the Admin Recipients** (`adminEmailEvents.ts`)
+
+| Email Event | When |
+| --- | --- |
+| Load finished | A `bulk-load` or `raster-load` that had a file to load ended well, so its dataset is LOADED. One with nothing to load, such as a raster load that only removes layers, sends nothing. |
+| Load failed | A `bulk-load` or `raster-load` failed for good, see [`failed-loads`](#failed-loads). |
+| User Request arrived | A user request of any of the four kinds was made. The email never says who made it or what they wrote. |
+
+A load sends at most one Email Event, when it ends: an Interruption that earns another Attempt (ADR 0079) sends nothing. Nor does a load that was cancelled.
+
+A user request queues its Email Event in the transaction that saves it (`sendToEmailQueue`), unlike the other jobs, so there is a job only if the request is saved, and always when it is. A failed email never undoes the request, nor a load.
+
+**Sequence of operations, for one email**
 
 1. Stop for good if the deployment can't send email, which takes both `SMTP_HOST` and `APP_BASE_URL` (see [environment configuration](environment-configuration.md#email)).
-2. For an email about a person's own request or Invite, stop here if that person has turned these emails off (`notification_emails` in `PATCH /me/preferences`). The job counts as done, and the log says why nothing was sent. An Admin Recipient's emails skip this step.
-3. Take the event's Email Template: the one saved in the email settings, else the default, a file in `backend/src/assets/email-templates/`. Fill it in with the job's values, which are plain text and are escaped in the body.
-4. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
-5. Send it over SMTP.
+2. Stop, with the job done, if emails were turned off since it was queued: the main switch is off, or the address is an Admin Recipient's that no longer gets the event. The log says so.
+3. For an email about a person's own request or Invite, stop here if that person has turned these emails off (`notification_emails` in `PATCH /me/preferences`). The job counts as done, and the log says why nothing was sent. An Admin Recipient's emails skip this step.
+4. Take the event's Email Template: the one saved in the email settings, else the default, a file in `backend/src/assets/email-templates/`. Fill it in with the job's values, which are plain text and are escaped in the body.
+5. Put the body in the Email Layout, with the logo and primary colour of Look and Feel as they are now. The logo is attached. One that is neither PNG nor JPEG is left out, and the header shows the colour alone.
+6. Send it over SMTP.
 
 **On failure**
 - A temporary failure, such as a refused connection or a 4xx answer, is retried up to 29 times: after one to two minutes at first, then with longer waits, up to an hour. That is about a day in all. This is more than ADR 0079 allows the other queues, because the same email goes through once the mail server is back.
 - A 5xx answer is final, with no retry. That includes `535` (wrong sign-in), because trying for a day with a wrong password can get a deployment blocked by its mail server.
 
-Delivery is at least once: if the backend stops after the mail server took an email but before the job was marked done, the email goes out again.
+Delivery is at least once: if the backend stops after the mail server took an email but before the job was marked done, the email goes out again. If it stops just after making the jobs of one Email Event, everyone gets that email twice.
 
-Logs are the only record. Each email sent, retried, given up on or turned off by its recipient is logged with its Email Event, the job id and the masked address (`j•••@example.com`).
+Logs are the only record. Each email sent, retried, given up on or turned off, by an admin or by its recipient, is logged with its Email Event, the job id and the masked address (`j•••@example.com`), and each Email Event for the Admin Recipients with how many emails it made.
+
+---
+
+## `failed-loads`
+
+Queues the Load failed email of a `bulk-load` or `raster-load`. It is those queues' dead letter queue: pg-boss copies a load there in the same statement that fails it for good, whatever ended it. That includes a load whose last Attempt was interrupted, such as one that runs out of memory every time, which ends without running our code. Queued by pg-boss only, and `/jobs` doesn't show it.
+
+The email's reason is the message of the error that the load recorded, as the Admin Portal shows it, without the raw detail. A load whose last Attempt was interrupted has no recorded error, and the email says that it was interrupted. A failure to queue the email is retried twice, and keeps the reason.

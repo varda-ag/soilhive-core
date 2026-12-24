@@ -532,6 +532,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - An admin may add a message to each decision on an **Access Request**, an approval as well as a denial, and its requester sees it
 - A **Subject** has at most one pending **Access Request** per **Dataset**, and a pending Access Request never expires
 - A **Subject** has at most ten pending **User Requests** of each other kind, and these never expire either
+- A **Subject** sends at most twenty **User Requests** in any 24 hours, over all kinds, withdrawn ones included, because each one may email the **Admin Recipients**
 - Every **User Request** carries its requester's message, except one for more data, which carries what data it asks for and may say why. An **Access Request** also carries what they said about themselves: their name, their country and their organisation; the other kinds carry these only if given, and any kind carries the organisation's website only if given. Nothing checks them against the identity provider
 - Withdrawing an **Invite** takes back nothing already redeemed: an **Entitlement** does not record how it was granted, so taking access back is always done on the Entitlements themselves
 - An **Invite** is redeemed whole or not at all. Its config item grants hold only while its creator still holds `write` on those items; its **Dataset** grants, made by a **Privileged caller**, do not depend on the creator afterwards
@@ -566,9 +567,12 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Run**, **Export** or **Data Request** is one job however many **Attempts** it takes, and keeps its id across them
 - Only an **Interruption** earns another **Attempt**; any other failure is final. A **Notification Email** is the exception: it gets more Attempts, for up to about a day, unless the mail server refuses it for good
 - A **Notification Email** is sent only if the action it is about is saved, and one that fails never undoes that action
+- A **Bulk Load** or **Raster Load** has at most one **Email Event**, when it ends: Load finished if it had a File to load, or Load failed once no **Attempt** is left. An **Interruption** that earns another Attempt has none, nor has a load that was cancelled
+- An email to an **Admin Recipient** about a **User Request** names its kind and its Datasets, never who made it or what they wrote
 - Only a caller with the super-admin scope reads or changes the main switch, the **Admin Recipients**, the user-side switches and the **Email Templates**; a caller with only the data-admin scope can't, even if their address is an Admin Recipient
 - An **Email Template** can name only its own **Email Event**'s placeholders; one with any other can't be saved
 - A person who turned off their **Notification Emails** gets none about their own requests and **Invites**, not even one already waiting to be sent, but still gets those sent to them as an **Admin Recipient**
+- Turning off the main switch, or taking an **Admin Recipient** off the list, also stops the **Notification Emails** still waiting to be sent
 - **Ingestion Status**, **Visibility** and **Entitlement** are three independent attributes of a Dataset: the first decides whether it exists for a non-privileged caller, the other two decide what that caller may do with its data
 
 ## Example dialogue

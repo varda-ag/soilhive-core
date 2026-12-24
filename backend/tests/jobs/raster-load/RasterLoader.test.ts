@@ -1509,6 +1509,22 @@ describe('RasterLoader', () => {
       expect(after.data_updated_at).toBeInstanceOf(Date);
     });
 
+    it('marks its job when it has a file to load, and not when it only removes layers', async () => {
+      const mark = jest.spyOn(PgBossModule, 'markLoadsFiles').mockResolvedValue();
+      const { dataset, file } = await setUpRasterLoad(uniqueName('marks-job'), slug => ({ '1': bandEntry(slug, 0, 5) }));
+      try {
+        await processRasterLoad(getJob(dataset.slug));
+        expect(mark.mock.calls).toEqual([['mock-id']]);
+
+        await (await getDataSource()).query(`UPDATE files SET deleted_at = now() WHERE id = $1`, [file.id]);
+        await processRasterLoad(getJob(dataset.slug));
+        expect(await getLayers(file.id)).toHaveLength(0);
+        expect(mark).toHaveBeenCalledTimes(1);
+      } finally {
+        mark.mockRestore();
+      }
+    });
+
     it('never makes a LOADED dataset ONGOING while it loads', async () => {
       const { dataset, property } = await setUpRasterLoad(uniqueName('loaded-visible'), slug => ({ '1': bandEntry(slug, 0, 5) }));
       await processRasterLoad(getJob(dataset.slug));

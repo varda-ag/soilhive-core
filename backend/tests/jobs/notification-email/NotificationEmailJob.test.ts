@@ -5,6 +5,7 @@ import { JsonStorage } from '../../../src/entities/JsonStorage';
 import { NotificationEmailJob } from '../../../src/interfaces/Job';
 import { attemptNotificationEmail, enqueueNotificationEmail } from '../../../src/jobs/notification-email/NotificationEmailJob';
 import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
+import type { EmailSettings } from '../../../src/types/EmailSettings';
 import { EmailEvent, JobQueues } from '../../../src/types/enums';
 import { getDataSource, getEntityManager } from '../../../src/utils/data-source';
 import { log } from '../../../src/utils/logger';
@@ -40,14 +41,24 @@ const turnOffEmails = async (subject: string) =>
 
 let server: SmtpServer;
 
-const saveTemplates = async (templates: Record<string, { subject: string; body: string }>) =>
-  (await getEntityManager())
-    .getRepository(JsonStorage)
-    .save({ id: EMAIL_SETTINGS_CONFIG_ID, data: { enabled: false, admin_recipients: [], user_events: {}, templates } });
+const saveSettings = async (settings: Partial<EmailSettings> = {}) =>
+  (await getEntityManager()).getRepository(JsonStorage).save({
+    id: EMAIL_SETTINGS_CONFIG_ID,
+    data: {
+      enabled: true,
+      admin_recipients: [{ email: email.to, events: [EmailEvent.LOAD_FAILED] }],
+      user_events: {},
+      templates: {},
+      ...settings,
+    },
+  });
+
+const saveTemplates = (templates: EmailSettings['templates']) => saveSettings({ templates });
 
 beforeEach(async () => {
   server = await startSmtpServer();
   useSmtpServer(server);
+  await saveSettings();
 });
 
 afterEach(async () => {
@@ -98,6 +109,39 @@ describe('attemptNotificationEmail', () => {
     expect(server.emails[0]!.content).toContain('Subject: Load failed: Kenya');
   });
 
+  it.each<[string, Partial<EmailSettings>]>([
+    ['the main switch was turned off', { enabled: false }],
+    ['the Admin Recipient was taken off the list', { admin_recipients: [] }],
+    [
+      'the Admin Recipient no longer gets the event',
+      { admin_recipients: [{ email: 'jane.doe@example.com', events: [EmailEvent.LOAD_FINISHED] }] },
+    ],
+  ])('sends nothing to an email still waiting when %s', async (_label, settings) => {
+    const { info, error } = spies();
+    await saveSettings(settings);
+
+    expect(await attempt(3)).toEqual({ id: 'job-1', status: 'completed' });
+
+    expect(server.connections).toBe(0);
+    expect(info).toHaveBeenCalledWith('Notification Email not sent, as it was turned off', attributes);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('does not look for a person in the list of Admin Recipients, but asks the main switch', async () => {
+    const invite: NotificationEmailJob = {
+      event: EmailEvent.INVITE_SENT,
+      to: 'someone@example.com',
+      values: { invite_link: 'https://staging.example.org/invite#abc', expires_on: '31 January 2027' },
+    };
+
+    await attempt(0, invite);
+    expect(server.emails).toHaveLength(1);
+
+    await saveSettings({ enabled: false });
+    await attempt(0, invite);
+    expect(server.emails).toHaveLength(1);
+  });
+
   it.each(userEmails)('sends no $event email to a person who turned them off, and logs it', async data => {
     const { info, warn, error } = spies();
     await turnOffEmails('jane.doe@example.com');
@@ -127,6 +171,7 @@ describe('attemptNotificationEmail', () => {
     'still sends the %s email to an Admin Recipient who turned off their own',
     async event => {
       spies();
+      await saveSettings({ admin_recipients: [{ email: email.to, events: [event] }] });
       await turnOffEmails('jane.doe@example.com');
 
       expect((await attempt(0, { ...email, event } as NotificationEmailJob)).status).toBe('completed');

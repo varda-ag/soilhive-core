@@ -25,7 +25,7 @@ import { FileStorage } from '@flystorage/file-storage';
 import FileService from '../../services/FileService';
 import { jobRequestData } from '../jobRequestData';
 import { createCursor, encodeCursor } from '../../utils/cursor';
-import { progressReporter } from '../../services/PgBoss';
+import { markLoadsFiles, progressReporter } from '../../services/PgBoss';
 import { DataCleaningConfig } from '../../interfaces/DataMapping';
 import { dropReferenceTable, unavailableReferenceSources } from '../../data-layer/ReferenceTable';
 import { referenceValueNeeds } from '../../utils/referenceValues';
@@ -66,6 +66,9 @@ export async function processBulkLoad(job: Job<BulkLoadJob>): Promise<void> {
   await reportProgress(0, `Counting records in ${files.length} file(s)...`);
   const stagedFiles = await prepareStagedFiles(requestData, files, datasetFileMappings);
   const totalRecords = stagedFiles.reduce((sum, staged) => sum + staged.recordCount, 0);
+  if (stagedFiles.length > 0) {
+    await markLoadsFiles(jobId);
+  }
 
   const cleaningSteps: Record<string, CleaningReport> = {};
   let recordsProcessed = 0;
