@@ -59,12 +59,16 @@ export interface CommonJobData {
 export interface BulkLoadJob extends CommonJobData {
   dataset_id: string;
   delete_source_files?: boolean;
+  /** Set by the load itself once it finds a File to load, see markLoadsFiles. */
+  loads_files?: boolean;
 }
 
 export interface RasterLoadJob extends CommonJobData {
   dataset_id: string;
   /** Delete each loaded file's original upload once a normalized copy has replaced it. */
   delete_source_files?: boolean;
+  /** Set by the load itself once it finds a File to load, see markLoadsFiles. */
+  loads_files?: boolean;
 }
 
 export interface RasterFilterInstallJob extends CommonJobData {

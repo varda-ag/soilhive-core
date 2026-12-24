@@ -4,7 +4,7 @@ import { FRONTEND_ROUTES } from '../../constants/frontendRoutes';
 import DatasetEntity from '../../entities/Dataset';
 import { outputMessage, queueReapCode, translateJobError, UNEXPECTED_JOB_ERROR_CODE } from '../../errors/jobErrorMessages';
 import type { AdminEmailEventJob, BulkLoadJob, NotificationEmailJob, RasterLoadJob } from '../../interfaces/Job';
-import { EntityType, IngestionStatus } from '../../types/data';
+import { EntityType } from '../../types/data';
 import type { AdminEmailEvent } from '../../types/EmailSettings';
 import { EmailEvent } from '../../types/enums';
 import type { UserRequestKind } from '../../types/UserRequests';
@@ -58,25 +58,28 @@ const datasetValues = ({ name, slug }: DatasetEntity, baseUrl: string): EmailVal
 });
 
 /**
- * Whether the load counts as done once this Attempt ends. It doesn't when the job was cancelled, or waits for its next
- * Attempt. Which Attempt runs doesn't matter: pg-boss completes a job by its id alone, so an Attempt that lost its job
- * while still alive also completes the one that runs now (docs/adr/0079), and nothing is queued after that.
+ * Whether the load is done once this Attempt ends, and had a File to load. It isn't done when the job was cancelled, or
+ * waits for its next Attempt. Which Attempt runs doesn't matter: pg-boss completes a job by its id alone, so an Attempt
+ * that lost its job while still alive also completes the one that runs now (docs/adr/0079), and nothing is queued after
+ * that. The File may have been loaded by an earlier Attempt, so it is the job that says so (markLoadsFiles).
  */
-const completesJob = async (entityManager: EntityManager, { id, name }: JobWithMetadata<unknown>): Promise<boolean> => {
+const completesLoad = async (entityManager: EntityManager, { id, name }: JobWithMetadata<LoadJob>): Promise<boolean> => {
   const rows: unknown[] = await entityManager.query(
-    `SELECT 1 FROM ${PG_BOSS_SCHEMA}.job WHERE name = $1 AND id = $2 AND state = 'active'`,
+    `SELECT 1 FROM ${PG_BOSS_SCHEMA}.job WHERE name = $1 AND id = $2 AND state = 'active' AND data @> '{"loads_files": true}'`,
     [name, id],
   );
   return rows.length > 0;
 };
 
-/** For a Bulk Load or Raster Load that ended well. Never throws: the load is done, whatever happens to its email. */
+/**
+ * For a Bulk Load or Raster Load that ended well. One that had nothing to load, such as a Raster Load that only removes
+ * layers, sends nothing. Never throws: the load is done, whatever happens to its email.
+ */
 export const enqueueLoadFinished = async (job: JobWithMetadata<LoadJob>): Promise<void> => {
   try {
     const entityManager = await getEntityManager();
-    const dataset = await findDataset(entityManager, job.data.dataset_id);
-    // A Raster Load that only removes layers leaves a PUBLISHED Dataset PUBLISHED: it loaded nothing
-    if (dataset.status === IngestionStatus.LOADED && (await completesJob(entityManager, job))) {
+    if (await completesLoad(entityManager, job)) {
+      const dataset = await findDataset(entityManager, job.data.dataset_id);
       await enqueueAdminEvent(entityManager, EmailEvent.LOAD_FINISHED, baseUrl => datasetValues(dataset, baseUrl), job.id);
     }
   } catch (error) {
@@ -97,16 +100,22 @@ const attemptEvent = async (job: JobWithMetadata<unknown>, event: AdminEmailEven
 };
 
 /** For a Bulk Load or Raster Load that failed for good. pg-boss copied it to this queue as it failed it (setupQueues). */
-export const attemptFailedLoad = (job: JobWithMetadata<FailedLoadJob>): Promise<JobResult> =>
-  attemptEvent(job, EmailEvent.LOAD_FAILED, async () => {
-    const { id, data, output } = job;
+export const attemptFailedLoad = async (job: JobWithMetadata<FailedLoadJob>): Promise<JobResult> => {
+  const result = await attemptEvent(job, EmailEvent.LOAD_FAILED, async () => {
+    const { id, sourceId, data, output } = job;
     const entityManager = await getEntityManager();
     const dataset = await findDataset(entityManager, data.dataset_id);
     // With no error recorded, pg-boss ended the load itself, and the output says why
     const error = data.errors?.[0] ?? { code: queueReapCode(outputMessage(output) ?? '') ?? UNEXPECTED_JOB_ERROR_CODE };
     const reason = translateJobError(error.code, error.params).message;
-    await enqueueAdminEvent(entityManager, EmailEvent.LOAD_FAILED, baseUrl => ({ ...datasetValues(dataset, baseUrl), reason }), id);
+    const valuesFor = (baseUrl: string) => ({ ...datasetValues(dataset, baseUrl), reason });
+    // Under the load's own id, as Load finished is: pg-boss can still fail a load that has just queued that one, when it
+    // can't record the load as completed
+    await enqueueAdminEvent(entityManager, EmailEvent.LOAD_FAILED, valuesFor, sourceId ?? id);
   });
+  // pg-boss puts a failure's output in place of the job's, which is what says why the load ended: the retry needs it
+  return result.status === 'failed' ? { ...result, output: job.output } : result;
+};
 
 /** Call it in the transaction that creates the request. It takes neither the requester nor their text (see EmailValues). */
 export const enqueueUserRequestArrived = (entityManager: EntityManager, kind: UserRequestKind, datasetNames: string[]): Promise<void> =>

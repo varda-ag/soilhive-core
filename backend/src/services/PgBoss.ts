@@ -385,6 +385,18 @@ export async function updateJobState(jobId: string, update: object): Promise<voi
   ]);
 }
 
+/**
+ * Marks a load that found a File to load: only such a load sends a Load finished email (enqueueLoadFinished). The mark
+ * stays for the job's next Attempts, which may find every File already loaded. An email isn't worth failing the load.
+ */
+export const markLoadsFiles = async (jobId: string): Promise<void> => {
+  try {
+    await updateJobState(jobId, { loads_files: true });
+  } catch (error) {
+    log.warn('Failed to mark that the load has files', { job_id: jobId, error: getErrorMessage(error) });
+  }
+};
+
 // Progress is telemetry: a failed write must never abort a load that is otherwise fine.
 export const progressReporter =
   (jobId: string) =>

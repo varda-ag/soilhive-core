@@ -11,14 +11,13 @@ import * as BulkLoaderModule from '../../../src/jobs/bulk-load/BulkLoader';
 import { attemptAdminEmailEvent, attemptFailedLoad, type FailedLoadJob } from '../../../src/jobs/notification-email/adminEmailEvents';
 import * as NotificationEmailJobModule from '../../../src/jobs/notification-email/NotificationEmailJob';
 import * as RasterLoaderModule from '../../../src/jobs/raster-load/RasterLoader';
-import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
-import { IngestionStatus } from '../../../src/types/data';
+import { getPgBoss, initPgBoss, markLoadsFiles, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
 import type { AdminRecipient, EmailSettings } from '../../../src/types/EmailSettings';
 import { EmailEvent, JobQueues } from '../../../src/types/enums';
 import { getDataSource, getEntityManager } from '../../../src/utils/data-source';
 import { log } from '../../../src/utils/logger';
-import { addDataset, addUnpublishedDataset } from '../../../src/utils/mock';
-import { sleep } from '../../../src/utils/utils';
+import { addDataset, addSyntheticIngestionData, addUnpublishedDataset, syntheticIngestionDataOptions } from '../../../src/utils/mock';
+import { signInternalRequestToken, sleep } from '../../../src/utils/utils';
 import { getDataAdminToken, getUserToken } from '../../helper';
 import { SmtpServer, startSmtpServer, useSmtpServer } from '../../smtp-server';
 
@@ -109,24 +108,19 @@ describe('a load', () => {
     dataset = await addUnpublishedDataset('Soils of Kenya & Uganda', [0, 0, 1, 1]);
   });
 
-  const setStatus = async (status: IngestionStatus) =>
-    (await getEntityManager()).getRepository(DatasetEntity).update({ id: dataset.id }, { status });
-  const load = async (queue: LoadQueue = JobQueues.BULK_LOAD) =>
-    (await getPgBoss().send(queue, { type: queue, dataset_id: dataset.slug, created_by: 'admin@example.com' }))!;
+  const load = async (queue: LoadQueue = JobQueues.BULK_LOAD, dataset_id = dataset.slug) =>
+    (await getPgBoss().send(queue, { type: queue, dataset_id, created_by: 'admin@example.com', isDataAdmin: true }))!;
+  /** What a loader does first when it has a File to load. */
+  const findFile = (job: { id: string }) => markLoadsFiles(job.id);
   const link = () => `https://staging.example.org/admin/datasets/edit/${dataset.slug}`;
 
   /** As a worker that goes away leaves its job: failed by pg-boss, which gives it another Attempt if one is left. */
   const interrupt = (id: string) => getPgBoss().fail(JobQueues.BULK_LOAD, id, { value: { message: 'job heartbeat timeout' } });
-  const startRetryNow = async (id: string) =>
-    (await getDataSource()).query(`UPDATE ${PG_BOSS_SCHEMA}.job SET start_after = now() WHERE id = $1 AND name = $2`, [
-      id,
-      JobQueues.BULK_LOAD,
-    ]);
+  const startRetryNow = async (id: string, queue: JobQueues = JobQueues.BULK_LOAD) =>
+    (await getDataSource()).query(`UPDATE ${PG_BOSS_SCHEMA}.job SET start_after = now() WHERE id = $1 AND name = $2`, [id, queue]);
 
   it.each(BOTH)('(%s) that finishes sends one email to each Admin Recipient that chose it', async queue => {
-    LOADERS[queue]().mockImplementation(async () => {
-      await setStatus(IngestionStatus.LOADED);
-    });
+    LOADERS[queue]().mockImplementation(findFile);
 
     await load(queue);
     await settle();
@@ -161,6 +155,22 @@ describe('a load', () => {
     expect(JSON.stringify(await emailJobs())).not.toContain('chk_secret');
   });
 
+  const useLastAttempt = async (id: string) =>
+    (await getDataSource()).query(`UPDATE ${PG_BOSS_SCHEMA}.job SET retry_count = retry_limit WHERE id = $1 AND name = $2`, [
+      id,
+      JobQueues.BULK_LOAD,
+    ]);
+  /** Until the queue has a job in that state. Returns its id. */
+  const waitForJob = async (queue: JobQueues, state: string): Promise<string> => {
+    for (let i = 0; i < 100; i++) {
+      const [job] = await (
+        await getDataSource()
+      ).query(`SELECT id FROM ${PG_BOSS_SCHEMA}.job WHERE name = $1 AND state = $2`, [queue, state]);
+      if (job) return job.id;
+      await sleep(100);
+    }
+    throw new Error(`${queue} never had a job in the state ${state}`);
+  };
   const waitForState = async (id: string, state: 'retry' | 'completed') => {
     for (let i = 0; i < 100; i++) {
       if ((await getPgBoss().findJobs(JobQueues.BULK_LOAD, { id }))[0]?.state === state) return;
@@ -172,10 +182,13 @@ describe('a load', () => {
   it('that is interrupted sends nothing until a later Attempt finishes, then one email', async () => {
     let leave = () => {};
     const loader = LOADERS[JobQueues.BULK_LOAD]();
-    loader.mockImplementationOnce(job => interrupt(job.id).then(() => new Promise<void>(resolve => (leave = resolve))));
-    loader.mockImplementationOnce(async () => {
-      await setStatus(IngestionStatus.LOADED);
+    loader.mockImplementationOnce(async job => {
+      await findFile(job);
+      await interrupt(job.id);
+      await new Promise<void>(resolve => (leave = resolve));
     });
+    // The first Attempt loaded every File, so this one finds none
+    loader.mockImplementationOnce(async () => {});
 
     const id = await load();
     await waitForState(id, 'retry');
@@ -207,8 +220,8 @@ describe('a load', () => {
   ])('that finishes after losing its job sends %s', async (_label, nextAttempt, subject, addresses) => {
     const loader = LOADERS[JobQueues.BULK_LOAD]();
     loader.mockImplementationOnce(async job => {
+      await findFile(job);
       await interrupt(job.id);
-      await setStatus(IngestionStatus.LOADED);
     });
     loader.mockImplementationOnce(nextAttempt);
 
@@ -237,9 +250,9 @@ describe('a load', () => {
     const loader = LOADERS[JobQueues.BULK_LOAD]();
     loader.mockImplementationOnce(async job => {
       const wait = new Promise<void>(resolve => (finishFirst = resolve));
+      await findFile(job);
       await interrupt(job.id);
       await wait;
-      await setStatus(IngestionStatus.LOADED);
     });
     loader.mockImplementationOnce(async () => {
       await new Promise<void>(resolve => (finishSecond = resolve));
@@ -264,9 +277,7 @@ describe('a load', () => {
   });
 
   it('sends one email when its worker dies after queueing it, so that the load runs again', async () => {
-    const loader = LOADERS[JobQueues.BULK_LOAD]().mockImplementation(async () => {
-      await setStatus(IngestionStatus.LOADED);
-    });
+    const loader = LOADERS[JobQueues.BULK_LOAD]().mockImplementation(findFile);
     const { sendToEmailQueue } = NotificationEmailJobModule;
     jest.spyOn(NotificationEmailJobModule, 'sendToEmailQueue').mockImplementationOnce(async (...args) => {
       const id = await sendToEmailQueue(...args);
@@ -293,8 +304,8 @@ describe('a load', () => {
     ],
   ])('that was cancelled sends nothing when it %s', async (_label, end) => {
     const loader = LOADERS[JobQueues.BULK_LOAD]().mockImplementation(async job => {
+      await findFile(job);
       await getPgBoss().cancel(JobQueues.BULK_LOAD, job.id);
-      await setStatus(IngestionStatus.LOADED);
       await end();
     });
 
@@ -310,9 +321,7 @@ describe('a load', () => {
   it('whose last Attempt is interrupted sends one Load failed email', async () => {
     let leave = () => {};
     LOADERS[JobQueues.BULK_LOAD]().mockImplementationOnce(async job => {
-      await (
-        await getDataSource()
-      ).query(`UPDATE ${PG_BOSS_SCHEMA}.job SET retry_count = retry_limit WHERE id = $1 AND name = $2`, [job.id, JobQueues.BULK_LOAD]);
+      await useLastAttempt(job.id);
       await interrupt(job.id);
       await new Promise<void>(resolve => (leave = resolve));
     });
@@ -326,22 +335,83 @@ describe('a load', () => {
     expect(textOf(0)).toContain('The job was interrupted before it could finish.');
   });
 
-  it('that only removes raster layers, and so leaves its Dataset published, sends nothing', async () => {
-    LOADERS[JobQueues.RASTER_LOAD]().mockImplementation(async () => {
-      await setStatus(IngestionStatus.PUBLISHED);
+  it('whose Load failed email could not be queued at first still says why it ended', async () => {
+    jest.spyOn(log, 'error').mockImplementation(() => {});
+    let leave = () => {};
+    LOADERS[JobQueues.BULK_LOAD]().mockImplementationOnce(async job => {
+      await useLastAttempt(job.id);
+      await interrupt(job.id);
+      await new Promise<void>(resolve => (leave = resolve));
+    });
+    jest.spyOn(NotificationEmailJobModule, 'sendToEmailQueue').mockRejectedValueOnce(new Error('connection terminated'));
+
+    await load();
+    const copy = await waitForJob(JobQueues.FAILED_LOADS, 'retry');
+    await startRetryNow(copy, JobQueues.FAILED_LOADS);
+    await settle();
+    leave();
+
+    expect(sentTo()).toEqual(['all@example.com', 'failures@example.com', 'loads@example.com']);
+    expect(textOf(0)).toContain('The job was interrupted before it could finish.');
+  });
+
+  it('that pg-boss could not record as completed sends only its Load finished email', async () => {
+    const loader = LOADERS[JobQueues.BULK_LOAD]().mockImplementation(findFile);
+    const { sendToEmailQueue } = NotificationEmailJobModule;
+    jest.spyOn(NotificationEmailJobModule, 'sendToEmailQueue').mockImplementationOnce(async (...args) => {
+      const id = await sendToEmailQueue(...args);
+      // What pg-boss does when the statement that completes the job throws
+      await getPgBoss().fail(JobQueues.BULK_LOAD, args[2]!, new Error('Connection terminated unexpectedly'));
+      return id;
     });
 
-    await load(JobQueues.RASTER_LOAD);
+    const id = await load();
+    await waitForState(id, 'retry');
+    await startRetryNow(id);
     await settle();
 
+    // Its next Attempt fails it for good without running it, as it was not interrupted
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(await countOf(JobQueues.FAILED_LOADS)).toBe(1);
+    expect(sentTo()).toEqual(['all@example.com', 'loads@example.com']);
+    expect(textOf(0)).toContain('Subject: Load finished');
+  });
+
+  it.each(BOTH)('(%s) that had nothing to load sends nothing', async queue => {
+    LOADERS[queue]().mockImplementation(async () => {});
+
+    const id = await load(queue);
+    await settle();
+
+    expect((await getPgBoss().findJobs(queue, { id }))[0]!.state).toBe('completed');
     expect(await emailJobs()).toEqual([]);
+  });
+
+  it('with the real loader sends an email for the load that has a File, and none for the next one, which has nothing left', async () => {
+    const options = structuredClone(syntheticIngestionDataOptions);
+    delete options.columnMapping.bdfi33.max_val;
+    delete options.columnMapping.bdfiod.min_val;
+    const { dataset: withFile } = await addSyntheticIngestionData(options);
+    const auth = { Authorization: `Bearer ${signInternalRequestToken()}` };
+    jest
+      .spyOn(BulkLoaderModule, 'makeRequest')
+      .mockImplementation(async (slug: string, mappingId: string, payload: any) =>
+        request(app).post(`/datasets/${slug}/dataset-file-mapping/${mappingId}/soil-data`).set(auth).send(payload),
+      );
+
+    await load(JobQueues.BULK_LOAD, withFile.slug);
+    await settle();
+    expect(sentTo()).toEqual(['all@example.com', 'loads@example.com']);
+
+    const next = await load(JobQueues.BULK_LOAD, withFile.slug);
+    await settle();
+    expect((await getPgBoss().findJobs(JobQueues.BULK_LOAD, { id: next }))[0]!.state).toBe('completed');
+    expect(server.emails).toHaveLength(2);
   });
 
   it('still counts as done when its email could not be queued', async () => {
     const error = jest.spyOn(log, 'error').mockImplementation(() => {});
-    LOADERS[JobQueues.BULK_LOAD]().mockImplementation(async () => {
-      await setStatus(IngestionStatus.LOADED);
-    });
+    LOADERS[JobQueues.BULK_LOAD]().mockImplementation(findFile);
     jest.spyOn(NotificationEmailJobModule, 'sendToEmailQueue').mockRejectedValue(new Error('connection terminated'));
 
     const id = await load();
@@ -358,9 +428,7 @@ describe('a load', () => {
   ])('sends nothing when %s, and leaves no failed email behind', async (_label, arrange) => {
     await arrange();
     const loader = LOADERS[JobQueues.BULK_LOAD]();
-    loader.mockImplementationOnce(async () => {
-      await setStatus(IngestionStatus.LOADED);
-    });
+    loader.mockImplementationOnce(findFile);
     loader.mockRejectedValueOnce(new JobError('BL_RECORD_WRITE_FAILED'));
 
     await load();
@@ -379,11 +447,12 @@ describe('the failed-loads queue', () => {
   it('leaves its job to a retry when the email cannot be queued, then queues it once', async () => {
     jest.spyOn(log, 'error').mockImplementation(() => {});
     const dataset = await addUnpublishedDataset('Kenya', [0, 0, 1, 1]);
-    const job = { id: '01a2a386-78fb-7d94-b32c-696538ccc23f', data: { dataset_id: dataset.slug }, retryCount: 0 };
+    const output = { value: { message: 'job heartbeat timeout' } };
+    const job = { id: '01a2a386-78fb-7d94-b32c-696538ccc23f', data: { dataset_id: dataset.slug }, retryCount: 0, output };
     const attempt = () => attemptFailedLoad(job as unknown as JobWithMetadata<FailedLoadJob>);
     const send = jest.spyOn(NotificationEmailJobModule, 'sendToEmailQueue').mockRejectedValueOnce(new Error('connection terminated'));
 
-    expect(await attempt()).toEqual({ id: job.id, status: 'failed', output: { message: 'connection terminated' } });
+    expect(await attempt()).toEqual({ id: job.id, status: 'failed', output });
     expect(await attempt()).toEqual({ id: job.id, status: 'completed' });
     expect(await attempt()).toEqual({ id: job.id, status: 'completed' });
 
@@ -486,8 +555,14 @@ describe('a User Request', () => {
     expect(server.emails).toHaveLength(2);
   });
 
-  it('is not saved without its email, nor the email without the request', async () => {
-    jest.spyOn(NotificationEmailJobModule, 'sendToEmailQueue').mockRejectedValue(new Error('connection terminated'));
+  it.each([
+    ['its email could not be queued', async () => {}],
+    ['something failed after its email was queued', NotificationEmailJobModule.sendToEmailQueue],
+  ])('is not saved, and leaves no email behind, when %s', async (_label, queueEmail) => {
+    jest.spyOn(NotificationEmailJobModule, 'sendToEmailQueue').mockImplementation(async (...args) => {
+      await queueEmail(...args);
+      throw new Error('connection terminated');
+    });
 
     expect((await send({ kind: 'suggestion' })).statusCode).toBe(500);
 

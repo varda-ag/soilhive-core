@@ -566,7 +566,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Run**, **Export** or **Data Request** is one job however many **Attempts** it takes, and keeps its id across them
 - Only an **Interruption** earns another **Attempt**; any other failure is final. A **Notification Email** is the exception: it gets more Attempts, for up to about a day, unless the mail server refuses it for good
 - A **Notification Email** is sent only if the action it is about is saved, and one that fails never undoes that action
-- A **Bulk Load** or **Raster Load** has one **Email Event**, when it ends: Load finished if its Dataset is LOADED, or Load failed once no **Attempt** is left. An **Interruption** that earns another Attempt has none
+- A **Bulk Load** or **Raster Load** has at most one **Email Event**, when it ends: Load finished if it had a File to load, or Load failed once no **Attempt** is left. An **Interruption** that earns another Attempt has none, nor has a load that was cancelled
 - An email to an **Admin Recipient** about a **User Request** names its kind and its Datasets, never who made it or what they wrote
 - Only a caller with the super-admin scope reads or changes the main switch, the **Admin Recipients**, the user-side switches and the **Email Templates**; a caller with only the data-admin scope can't, even if their address is an Admin Recipient
 - An **Email Template** can name only its own **Email Event**'s placeholders; one with any other can't be saved

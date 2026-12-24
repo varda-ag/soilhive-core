@@ -654,11 +654,11 @@ A job holds no finished text, so an email that waits a day still goes out with t
 
 | Email Event | When |
 | --- | --- |
-| Load finished | A `bulk-load` or `raster-load` ended and its dataset is LOADED. A raster load that only removes layers from a PUBLISHED dataset sends nothing. |
+| Load finished | A `bulk-load` or `raster-load` that had a file to load ended well, so its dataset is LOADED. One with nothing to load, such as a raster load that only removes layers, sends nothing. |
 | Load failed | A `bulk-load` or `raster-load` failed for good, see [`failed-loads`](#failed-loads). |
 | User Request arrived | A user request of any of the four kinds was made. The email never says who made it or what they wrote. |
 
-A load sends one Email Event, when it ends: an Interruption that earns another Attempt (ADR 0079) sends nothing. Nor does a load that was cancelled.
+A load sends at most one Email Event, when it ends: an Interruption that earns another Attempt (ADR 0079) sends nothing. Nor does a load that was cancelled.
 
 A user request queues its Email Event in the transaction that saves it (`sendToEmailQueue`), unlike the other jobs, so there is a job only if the request is saved, and always when it is. A failed email never undoes the request, nor a load.
 
@@ -685,4 +685,4 @@ Logs are the only record. Each email sent, retried, given up on or turned off, b
 
 Queues the Load failed email of a `bulk-load` or `raster-load`. It is those queues' dead letter queue: pg-boss copies a load there in the same statement that fails it for good, whatever ended it. That includes a load whose last Attempt was interrupted, such as one that runs out of memory every time, which ends without running our code. Queued by pg-boss only, and `/jobs` doesn't show it.
 
-The email's reason is the message of the error that the load recorded, as the Admin Portal shows it, without the raw detail. A load whose last Attempt was interrupted has no recorded error, and the email says that it was interrupted. A failure to queue the email is retried twice.
+The email's reason is the message of the error that the load recorded, as the Admin Portal shows it, without the raw detail. A load whose last Attempt was interrupted has no recorded error, and the email says that it was interrupted. A failure to queue the email is retried twice, and keeps the reason.
