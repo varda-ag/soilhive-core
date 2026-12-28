@@ -12,7 +12,7 @@ import { TOKEN_ISSUER } from '../src/types/enums';
 import { schemaForWorker, setupTestEnv, tmpDirForWorker } from './environment';
 import assert from 'assert';
 import fs, { readFileSync } from 'fs';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import { MultiPolygon, Polygon } from 'geojson';
 import FilterService from '../src/services/FilterService';
 import { DataFilter, FilterCriteria } from '../src/interfaces/DatasetFilter';
@@ -348,4 +348,30 @@ export const makeFilter = async (
   if (!geometry) return { geometryIds: [], parameters, area: 0 };
   const { id, area } = await new FilterService().insertUserGeometry({ entityManager, entitlements: {} } as RequestData, geometry);
   return { geometryIds: [id], parameters, area: Number(area) };
+};
+
+/**
+ * Calls `run` as soon as this query runner's connection is sent `command`, or, with 'done', once Postgres
+ * has done it and before anything else can react to that.
+ */
+export const onTransactionEnd = async (
+  queryRunner: QueryRunner,
+  command: 'COMMIT' | 'ROLLBACK',
+  moment: 'sent' | 'done',
+  run: () => void,
+): Promise<void> => {
+  const client: { query?: (...args: unknown[]) => Promise<unknown> } = await queryRunner.connect();
+  const query = client.query!;
+  client.query = (...args) => {
+    const result = query.apply(client, args);
+    if (args[0] === command) {
+      delete client.query; // the prototype's again
+      if (moment === 'sent') {
+        run();
+      } else {
+        result.then(run, run);
+      }
+    }
+    return result;
+  };
 };

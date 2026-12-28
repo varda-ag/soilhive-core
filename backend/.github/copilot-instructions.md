@@ -5,7 +5,7 @@ This is a Node.js/TypeScript Express API for geospatial soil data management usi
 - **Controllers** (`src/controllers/`): Handle HTTP requests, delegate to services
 - **Services** (`src/services/`): Business logic, data access via TypeORM repositories
 - **Entities** (`src/entities/`): Database models extending `BaseTable` with UUIDv7 primary keys
-- **Middlewares**: Transaction wrapper auto-commits/rolls back based on response status (200-399 commits, else rollback)
+- **Middlewares**: Transaction wrapper auto-commits/rolls back based on response status (200-399 commits, else rollback). If the caller disconnects it rolls back and refuses the request's later queries
 - **Data Layer** (`src/data-layer/`): Specialized storage handlers (e.g., `SoilDataStorage.ts` for raster/vector data)
 
 ## Critical Workflows
