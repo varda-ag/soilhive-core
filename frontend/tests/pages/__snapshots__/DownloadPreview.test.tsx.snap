@@ -26,28 +26,6 @@ exports[`DownloadPreview calls navigate when clicking on the back button 1`] = `
         class="Buttons"
       >
         <button
-          class="Button Tertiary Small IconOnly ShareButton"
-          data-testid="sh-ui-button"
-          type="button"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-        </button>
-        <button
-          class="Button Tertiary Small IconOnly BookmarkButton"
-          data-testid="sh-ui-button"
-          type="button"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-        </button>
-        <button
           class="Button Secondary Small BackButton"
           data-testid="download-preview-back-button"
           type="button"
@@ -158,28 +136,6 @@ exports[`DownloadPreview renders download preview page 1`] = `
       <div
         class="Buttons"
       >
-        <button
-          class="Button Tertiary Small IconOnly ShareButton"
-          data-testid="sh-ui-button"
-          type="button"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-        </button>
-        <button
-          class="Button Tertiary Small IconOnly BookmarkButton"
-          data-testid="sh-ui-button"
-          type="button"
-        >
-          <svg
-            data-testid="svg-icon-mock"
-          >
-            mock-svg
-          </svg>
-        </button>
         <button
           class="Button Secondary Small BackButton"
           data-testid="download-preview-back-button"

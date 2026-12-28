@@ -6,6 +6,7 @@ import styles from './DownloadPreviewTable.module.scss';
 import { Button, Loader } from 'components/UI';
 import NewspaperIcon from 'assets/icons/newspaper-icon.svg?react';
 import MapPinIcon from 'assets/icons/small-map-icon.svg?react';
+import CogIcon from 'assets/icons/cog-icon.svg?react';
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { SoilDataSample } from 'types/backend';
 import { feature } from '@turf/turf';
@@ -144,7 +145,11 @@ function DownloadPreviewTable({
             onChange={e => onVisibleColumnsChange(e.value)}
             optionLabel="name"
             optionValue="value"
-            placeholder={t('download_preview.select_columns')}
+            // A button, not the list of picked columns: its label shows whatever is picked
+            maxSelectedLabels={-1}
+            selectedItemsLabel={t('download_preview.configure_columns')}
+            placeholder={t('download_preview.configure_columns')}
+            dropdownIcon={<CogIcon />}
           />
           <Button
             type="tertiary"

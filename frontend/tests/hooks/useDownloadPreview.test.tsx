@@ -4,7 +4,7 @@ import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import { useDownloadPreview } from 'hooks/useDownloadPreview';
 import { computeDatasetSummary } from '../../src/domain';
 import { useSoilProperties } from 'hooks/useSoilProperties';
-import { useFilterDescription } from 'hooks/useFilterDescription';
+import { useFilterGroups } from 'hooks/useFilterDescription';
 
 jest.mock('hooks/useApiQuery', () => ({
   useApiQuery: jest.fn(),
@@ -23,7 +23,7 @@ jest.mock('hooks/useSoilProperties', () => ({
 }));
 
 jest.mock('hooks/useFilterDescription', () => ({
-  useFilterDescription: jest.fn(),
+  useFilterGroups: jest.fn(),
 }));
 
 const useApiQueryMock = useApiQuery as jest.MockedFunction<typeof useApiQuery>;
@@ -34,7 +34,7 @@ const useSoilPropertiesMock = useSoilProperties as jest.MockedFunction<typeof us
 describe('useDownloadPreview', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (useFilterDescription as jest.Mock).mockReturnValue(undefined);
+    (useFilterGroups as jest.Mock).mockReturnValue(undefined);
   });
 
   it('requests are loading', () => {
@@ -57,12 +57,12 @@ describe('useDownloadPreview', () => {
       datasetsSummary: {},
       selectedDatasets: [],
       geometryFilter: [],
-      filterDescription: undefined,
+      filterGroups: undefined,
     });
   });
 
   it('results are returned with correct values', () => {
-    (useFilterDescription as jest.Mock).mockReturnValue('Prop 1');
+    (useFilterGroups as jest.Mock).mockReturnValue({ dataScope: ['0-50 cm'], soilParameters: ['Prop 1'], landEnvironment: [] });
     useSoilPropertiesMock.mockReturnValue({
       data: [
         { id: 'prop-1', property_name: 'Prop 1' },
@@ -138,9 +138,9 @@ describe('useDownloadPreview', () => {
       datasetsSummary: {},
       selectedDatasets: ['mock-dataset-id-1'],
       geometryFilter: ['mock-geometry'],
-      filterDescription: 'Prop 1',
+      filterGroups: { dataScope: ['0-50 cm'], soilParameters: ['Prop 1'], landEnvironment: [] },
     });
-    expect(useFilterDescription).toHaveBeenCalledWith({ soil_properties: ['prop-1'], min_depth: 0, max_depth: 50 });
+    expect(useFilterGroups).toHaveBeenCalledWith({ soil_properties: ['prop-1'], min_depth: 0, max_depth: 50 });
   });
 
   it('isSelectedDatasetRaster is true when all selected datasets are RASTER', () => {

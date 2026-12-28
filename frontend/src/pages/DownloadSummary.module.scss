@@ -34,17 +34,27 @@
   .Content {
     display: flex;
     height: 100%;
+    // Fits the page, so a long sidebar scrolls instead of making the page taller
+    min-height: 0;
     background-color: white;
 
     .Sidebar {
+      display: flex;
+      flex-direction: column;
+      // With an overflow it would otherwise give its width up to the content next to it
+      flex-shrink: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
       box-shadow: 0px 4px 16px 0px #00000014;
       position: relative;
 
       .Attribution {
-        position: absolute;
+        // At the sidebar's bottom, and over its content while that scrolls
+        position: sticky;
         bottom: 0;
         left: 0;
         right: 0;
+        margin-top: auto;
         padding: 24px 24px 12px;
       }
     }

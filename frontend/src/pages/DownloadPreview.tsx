@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from 'components/UI';
 import styles from './DownloadPreview.module.scss';
-import DownloadDataSummary from 'components/DownloadDataSummary/DownloadDataSummary';
+import { useAreaName } from 'hooks/useMapDescription';
+import DownloadDataSummary, { type CurrentSelection } from 'components/DownloadDataSummary/DownloadDataSummary';
 import DownloadIcon from 'assets/icons/small-download-icon.svg?react';
 import ArrowLeftIcon from 'assets/icons/arrow-left-icon.svg?react';
-import ShareIcon from 'assets/icons/share-icon.svg?react';
-import BookmarkIcon from 'assets/icons/bookmark-icon.svg?react';
 import classNames from 'classnames';
 import DownloadPreviewDataSection from 'components/DownloadPreview/DownloadPreviewDataSection/DownloadPreviewDataSection';
 import { useSoilData } from 'hooks/useSoilData';
 import { useDataFilterQuery } from 'hooks/useDataFilterQuery';
+import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import type { PreviewFilters } from 'types/downloadPreview';
-import { computeDatasetSummary, parseSelectionType } from '../domain';
+import { computeDatasetSummary, depthRange, parseSelectionType } from '../domain';
 import type { Nullable } from 'primereact/ts-helpers';
 import type { Feature, GeoJsonProperties, MultiPolygon, Point, Polygon } from 'geojson';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -24,7 +24,6 @@ import useDevice from 'hooks/useDevice';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
 import { useGoBack } from 'hooks/useGoBack';
 import { useMapLinkPath } from 'hooks/useMapLink';
-import { useAreaName } from 'hooks/useMapDescription';
 import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { VardaFoundationAttribution } from 'components/VardaFoundationAttribution/VardaFoundationAttribution';
 import { ANALYTICS_CLICKS } from 'configuration/analytics';
@@ -59,7 +58,7 @@ function DownloadPreview() {
     selectedDatasets,
     setSelectedDatasets,
     geometryFilter,
-    filterDescription,
+    filterGroups,
     isLoading: isDownloadPreviewLoading,
     isSelectedDatasetRaster,
   } = useDownloadPreview({ filterId, datasetsIds, datasetTypesParams });
@@ -123,6 +122,30 @@ function DownloadPreview() {
     effectiveSoilProperties.length > 0,
     0, // No debounce
   );
+
+  // Raster Datasets have no soil samples, so their selection has no count to show
+  const currentSelectionFilterId = isSelectedDatasetRaster || isLoadingFilter ? undefined : downloadPreviewFilterId;
+  const {
+    data: currentSelectionCoverage,
+    isLoading: isCurrentSelectionCoverageLoading,
+    isError: isCurrentSelectionCoverageError,
+  } = useFilteredCoverageQuery(currentSelectionFilterId);
+
+  const selectedDataset = availableFixedDatasets.find(dataset => dataset.id === selectedDatasets[0]);
+  const currentSelection: CurrentSelection | undefined =
+    selectedDataset && !isSelectedDatasetRaster
+      ? {
+          datasetName: selectedDataset.name,
+          soilPropertyName: availableSoilProperties.find(property => property.id === effectiveSoilProperties[0])?.property_name,
+          depth: depthRange(parameters.parameters),
+          period: periodLabel(parameters.parameters),
+          // Unknown when the count failed to load. A Dataset the coverage leaves out has no matching samples.
+          soilSamples: isCurrentSelectionCoverageError
+            ? undefined
+            : (currentSelectionCoverage?.datasets.find(dataset => dataset.id === selectedDataset.id)?.dataset_layer_count ?? 0),
+          isLoading: isLoadingFilter || isCurrentSelectionCoverageLoading,
+        }
+      : undefined;
 
   const { min_sampling_date, max_sampling_date, min_depth, max_depth } = availabilitySelectedFilters?.filter.parameters ?? {};
 
@@ -188,12 +211,6 @@ function DownloadPreview() {
           <span className={styles.SubTitle}>{t('download_preview.page_subtitle')}</span>
         </div>
         <div className={styles.Buttons}>
-          <Button type="tertiary" isIconOnly={true} className={styles.ShareButton}>
-            <ShareIcon />
-          </Button>
-          <Button type="tertiary" isIconOnly={true} className={styles.BookmarkButton}>
-            <BookmarkIcon />
-          </Button>
           <Button dataTestId="download-preview-back-button" className={styles.BackButton} type="secondary" onClick={goBack}>
             <ArrowLeftIcon />
             {t('download_preview.back')}
@@ -227,8 +244,8 @@ function DownloadPreview() {
             areaName={areaName}
             dataPoints={datasetsSummary.dataPoints}
             rasterLayers={datasetsSummary.layers}
-            depthRange={fixedDepthRange ? `${datasetsSummary.depth}cm` : undefined}
-            filterDescription={filterDescription}
+            filterGroups={filterGroups}
+            currentSelection={currentSelection}
             expanded={summaryExpanded}
             onExpandClicked={newExpanded => setSummaryExpanded(newExpanded)}
           />
@@ -277,6 +294,18 @@ function DownloadPreview() {
       <SignInDialog visible={isSignInDialogOpen} onClose={() => setIsSignInDialogOpen(false)} />
     </div>
   );
+}
+
+// Months, as the date filter picks them, e.g. "02-2015 / 05-2025"
+function periodLabel({
+  min_sampling_date,
+  max_sampling_date,
+}: {
+  min_sampling_date?: string;
+  max_sampling_date?: string;
+}): string | undefined {
+  const month = (date: string) => `${date.slice(5, 7)}-${date.slice(0, 4)}`;
+  return min_sampling_date && max_sampling_date ? `${month(min_sampling_date)} / ${month(max_sampling_date)}` : undefined;
 }
 
 export default DownloadPreview;

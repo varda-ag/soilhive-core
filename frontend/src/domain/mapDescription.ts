@@ -1,4 +1,5 @@
 import type { FilterCriteria, License, RasterFilterCategory, SoilProperty } from 'types/backend';
+import { DATA_ACCESS_ITEMS, DATA_TYPE_ITEMS } from '../configuration/filters';
 import type { SoilhiveMapSelectionType } from '../components/Map/SoilhiveMapSelectionChangeEvent';
 
 // The Area name and the Filter description (CONTEXT.md): what the map shows, in a few words
@@ -25,19 +26,67 @@ export type FilterNames = {
   licenses: Pick<License, 'id' | 'name'>[];
 };
 
-export function describeFilter(criteria: FilterCriteria, { soilProperties, rasterCategories, licenses }: FilterNames): string {
-  const pickedProperties = criteria.soil_properties ?? [];
-  const properties = soilProperties.filter(property => pickedProperties.includes(property.id)).map(property => property.property_name);
-  const rasterClasses = rasterCategories.flatMap(category =>
+export function describeFilter(criteria: FilterCriteria, names: FilterNames): string {
+  const period = samplingPeriod(criteria);
+  return [
+    ...new Set([
+      ...soilPropertyNames(criteria, names),
+      ...rasterClassNames(criteria, names),
+      ...(criteria.horizons ?? []),
+      ...(period ? [period] : []),
+      ...licenseNames(criteria, names),
+    ]),
+  ].join(', ');
+}
+
+/** A Filter's picks in the groups of the map's filter panel. A group with nothing picked is empty. */
+export type FilterGroups = {
+  dataScope: string[];
+  soilParameters: string[];
+  landEnvironment: string[];
+};
+
+// Horizons have no place on the map's panel (only a Filter made through the API has them): they go with the soil properties
+export function groupFilter(criteria: FilterCriteria, names: FilterNames): FilterGroups {
+  const depth = depthRange(criteria);
+  const period = samplingPeriod(criteria);
+  const dataTypes = (criteria.data_types ?? []).map(type => DATA_TYPE_ITEMS.find(item => item.id === type)?.label ?? type);
+  const access = criteria.visibility ? [DATA_ACCESS_ITEMS.find(item => item.id === criteria.visibility)?.label ?? criteria.visibility] : [];
+
+  return {
+    dataScope: unique([...(depth ? [depth] : []), ...dataTypes, ...(period ? [period] : []), ...access, ...licenseNames(criteria, names)]),
+    soilParameters: unique([...soilPropertyNames(criteria, names), ...(criteria.horizons ?? [])]),
+    landEnvironment: unique(rasterClassNames(criteria, names)),
+  };
+}
+
+const unique = (values: string[]) => [...new Set(values)];
+
+function soilPropertyNames(criteria: FilterCriteria, { soilProperties }: FilterNames): string[] {
+  const picked = criteria.soil_properties ?? [];
+  return soilProperties.filter(property => picked.includes(property.id)).map(property => property.property_name);
+}
+
+function rasterClassNames(criteria: FilterCriteria, { rasterCategories }: FilterNames): string[] {
+  return rasterCategories.flatMap(category =>
     (criteria.raster_filters?.[category.id] ?? []).map(value => category.mappings?.[String(value)] ?? `${category.name} ${value}`),
   );
-  const licenseNames = new Map(licenses.map(license => [license.id, license.name]));
-  const pickedLicenses = (criteria.licenses ?? []).map(id => licenseNames.get(id) || id);
-  const period = samplingPeriod(criteria);
+}
 
-  return [...new Set([...properties, ...rasterClasses, ...(criteria.horizons ?? []), ...(period ? [period] : []), ...pickedLicenses])].join(
-    ', ',
-  );
+function licenseNames(criteria: FilterCriteria, { licenses }: FilterNames): string[] {
+  const names = new Map(licenses.map(license => [license.id, license.name]));
+  return (criteria.licenses ?? []).map(id => names.get(id) || id);
+}
+
+// The map has no depth filter: only a Filter made through the API, or stored with one, has a depth.
+// Also the Data Explorer's depth, so the sidebar writes a depth one way.
+export function depthRange({ min_depth, max_depth }: FilterCriteria): string | undefined {
+  const hasMin = min_depth !== undefined && min_depth !== null;
+  const hasMax = max_depth !== undefined && max_depth !== null;
+  if (hasMin && hasMax) return `${min_depth}-${max_depth} cm`;
+  if (hasMin) return `≥ ${min_depth} cm`;
+  if (hasMax) return `≤ ${max_depth} cm`;
+  return undefined;
 }
 
 // As the period's pill shows it. Only a Filter made through the API has a single bound.

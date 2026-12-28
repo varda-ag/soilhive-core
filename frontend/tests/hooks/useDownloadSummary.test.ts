@@ -4,7 +4,7 @@ import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import { useFilteredDatasetsQuery } from 'hooks/useFilteredDatasetsQuery';
 import { useDownloadSummary } from 'hooks/useDownloadSummary';
 import { computeDatasetSummary } from '../../src/domain';
-import { useFilterDescription } from 'hooks/useFilterDescription';
+import { useFilterGroups } from 'hooks/useFilterDescription';
 
 jest.mock('hooks/useApiQuery', () => ({
   useApiQuery: jest.fn(),
@@ -24,19 +24,19 @@ jest.mock('../../src/domain', () => ({
 }));
 
 jest.mock('hooks/useFilterDescription', () => ({
-  useFilterDescription: jest.fn(),
+  useFilterGroups: jest.fn(),
 }));
 
 const useApiQueryMock = useApiQuery as jest.MockedFunction<typeof useApiQuery>;
 const useFilteredCoverageQueryMock = useFilteredCoverageQuery as jest.MockedFunction<typeof useFilteredCoverageQuery>;
 const useFilteredDatasetsQueryMock = useFilteredDatasetsQuery as jest.MockedFunction<typeof useFilteredDatasetsQuery>;
 const computeDatasetSummaryMock = computeDatasetSummary as jest.MockedFunction<typeof computeDatasetSummary>;
-const useFilterDescriptionMock = useFilterDescription as jest.MockedFunction<typeof useFilterDescription>;
+const useFilterGroupsMock = useFilterGroups as jest.MockedFunction<typeof useFilterGroups>;
 
 describe('useDownloadSummary', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    useFilterDescriptionMock.mockReturnValue(undefined);
+    useFilterGroupsMock.mockReturnValue(undefined);
   });
 
   it('requests are loading', () => {
@@ -53,20 +53,19 @@ describe('useDownloadSummary', () => {
     } = renderHook(() => useDownloadSummary({ filterId: 'test-filter-id', datasetsIds: [] }));
     expect(useApiQueryMock).toHaveBeenCalledTimes(2);
     expect(computeDatasetSummaryMock).toHaveBeenCalledTimes(1);
-    expect(useFilterDescriptionMock).toHaveBeenCalledWith(undefined);
+    expect(useFilterGroupsMock).toHaveBeenCalledWith(undefined);
     expect(resultData).toMatchObject({
       geometryFeature: undefined,
       datasetsSummary: {},
-      filterDescription: undefined,
-      depthRange: undefined,
+      filterGroups: undefined,
       datasets: undefined,
       appliedFilterCount: 0,
       isLoading: true,
     });
   });
 
-  it('the Filter description, geometryFilters and depthRange are returned with correct values', () => {
-    useFilterDescriptionMock.mockReturnValue('Prop 1');
+  it('the filter groups and geometryFilters are returned with correct values', () => {
+    useFilterGroupsMock.mockReturnValue({ dataScope: ['0-50 cm'], soilParameters: ['Prop 1'], landEnvironment: [] });
     useApiQueryMock
       // Mocks request to endpoint: `/data-filters/${filterId}`
       .mockReturnValueOnce({
@@ -83,12 +82,11 @@ describe('useDownloadSummary', () => {
     } = renderHook(() => useDownloadSummary({ filterId: 'test-filter-id', datasetsIds: [] }));
     expect(useApiQueryMock).toHaveBeenCalledTimes(2);
     expect(computeDatasetSummaryMock).toHaveBeenCalledTimes(1);
-    expect(useFilterDescriptionMock).toHaveBeenCalledWith({ soil_properties: ['prop-1'], min_depth: 0, max_depth: 50 });
+    expect(useFilterGroupsMock).toHaveBeenCalledWith({ soil_properties: ['prop-1'], min_depth: 0, max_depth: 50 });
     expect(resultData).toMatchObject({
       geometryFeature: { type: 'FeatureCollection', features: [{ geometry: 'mock-geometry' }] },
       datasetsSummary: {},
-      filterDescription: 'Prop 1',
-      depthRange: '0-50cm',
+      filterGroups: { dataScope: ['0-50 cm'], soilParameters: ['Prop 1'], landEnvironment: [] },
       // The soil property and the depth range
       appliedFilterCount: 2,
       isLoading: false,
