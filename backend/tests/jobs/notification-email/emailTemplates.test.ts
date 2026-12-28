@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
 import { EMAIL_EVENTS, sampleValues } from '../../../src/jobs/notification-email/emailEvents';
 import { DEFAULT_EMAIL_TEMPLATES, fillTemplate, findUnknownPlaceholders } from '../../../src/jobs/notification-email/emailTemplates';
 import { EmailEvent } from '../../../src/types/enums';
@@ -16,18 +16,6 @@ describe('DEFAULT_EMAIL_TEMPLATES', () => {
     expect([...findUnknownPlaceholders(event, template.subject), ...findUnknownPlaceholders(event, template.body)]).toEqual([]);
     expect(filled.subject).not.toBe('');
     expect(filled.subject + filled.body).not.toContain('{{');
-  });
-});
-
-describe('sampleValues', () => {
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it('shows an Invite that expires when one made today does, never on a day in the past', () => {
-    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-02-26T23:30:00Z'));
-
-    expect(sampleValues(EmailEvent.INVITE_SENT, BASE_URL)['expires_on']).toBe('5 March 2027');
   });
 });
 

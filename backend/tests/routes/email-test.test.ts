@@ -88,7 +88,7 @@ describe.each(ROUTES)('who may call POST %s', route => {
 describe.each(ROUTES)('the template check of POST %s', route => {
   it.each([
     ['an unknown placeholder in the subject', { subject: 'Failed: {{typo}}', body: '<p>Failed</p>' }],
-    ['an unknown placeholder in the body', { subject: 'Failed', body: '<p>{{invite_link}}</p>' }],
+    ['an unknown placeholder in the body', { subject: 'Failed', body: '<p>{{admin_message}}</p>' }],
     ['an unclosed placeholder', { subject: 'Failed', body: '<p>{{reason</p>' }],
     ['a blank subject', { subject: '   ', body: '<p>Failed</p>' }],
     ['an empty body', { subject: 'Failed', body: '' }],

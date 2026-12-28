@@ -216,7 +216,6 @@ components:
         - user-request-arrived
         - access-request-decided
         - user-request-closed
-        - invite-sent
 
     EmailTemplate:
       type: object
@@ -267,8 +266,6 @@ components:
           type: boolean
         user-request-closed:
           type: boolean
-        invite-sent:
-          type: boolean
 
     EmailTemplates:
       type: object
@@ -285,8 +282,6 @@ components:
         access-request-decided:
           $ref: '#/components/schemas/EmailTemplate'
         user-request-closed:
-          $ref: '#/components/schemas/EmailTemplate'
-        invite-sent:
           $ref: '#/components/schemas/EmailTemplate'
 
     AdminRecipients:
@@ -342,7 +337,6 @@ components:
               required:
                 - access-request-decided
                 - user-request-closed
-                - invite-sent
         templates:
           $ref: '#/components/schemas/EmailTemplates'
         updated_at:
