@@ -43,6 +43,23 @@ describe('Testing /datasets/{datasetId}/dataset-file-mapping routes', () => {
       expect(datasetFileMapping.body.id).toBeDefined();
     });
 
+    it('returns the placeholder a file already has, for a request sent again', async () => {
+      const headers = { Authorization: `Bearer ${await getDataAdminToken()}` };
+      const dataset = await request(app).post('/datasets').set(headers).send({ name: 'Added twice', full_name: 'Added twice' });
+      const otherDataset = await request(app).post('/datasets').set(headers).send({ name: 'Added to both', full_name: 'Added to both' });
+      const file = await addFile('added-twice');
+      const add = (datasetId: string) =>
+        request(app).post(`/datasets/${datasetId}/dataset-file-mapping`).set(headers).send({ fileID: file.slug });
+
+      const first = await add(dataset.body.id);
+      const again = await add(dataset.body.id);
+      const inOtherDataset = await add(otherDataset.body.id);
+
+      expect(again.statusCode).toBe(StatusCodes.CREATED);
+      expect(again.body).toEqual({ id: first.body.id, fileID: file.slug });
+      expect(inOtherDataset.body.id).not.toBe(first.body.id);
+    });
+
     it('should create a dataset file mapping with mappingId (201)', async () => {
       const token = await getDataAdminToken();
 

@@ -3,6 +3,7 @@ import { DatasetFileMappingRequest, DatasetFileMappingResponse } from '../interf
 import DatasetFileMappingEntity from '../entities/DatasetFileMapping';
 import DatasetEntity from '../entities/Dataset';
 import { isDeepStrictEqual } from 'util';
+import { IsNull } from 'typeorm';
 import { getEntity } from '../utils/slugs';
 import { EntityType, IngestionStatus } from '../types/data';
 import DataMappingEntity from '../entities/DataMapping';
@@ -121,6 +122,10 @@ export default class DatasetFileMappingService {
 
     if (payload.mappingId !== undefined) {
       values.data_mapping_id = payload.mappingId;
+    } else if (values.file_id) {
+      // The unique constraint sees two missing mappings as different, so it does not stop a request sent again
+      const placeholder = await repo.findOneBy({ dataset_id: dataset.id, file_id: values.file_id, data_mapping_id: IsNull() });
+      if (placeholder) return placeholder;
     }
 
     // Insert new mapping
@@ -288,15 +293,22 @@ export default class DatasetFileMappingService {
 
   /**
    * Checks a File can be deleted, ahead of FileService.deleteFile: a loaded vector File is refused,
-   * and so is any File while a Dataset it is mapped to has a load or purge Queued or running, as the
-   * mapping route's assertEditable. Raster reads hide a deleted File's layers straight away; the next
-   * Raster Load removes them.
+   * and so is any File whose Dataset has a job (assertNoDatasetJob). Raster reads hide a deleted
+   * File's layers straight away; the next Raster Load removes them.
    *
    * Kept out of FileService, which can't import the Dataset job lookups without an import cycle.
    */
   static assertFileDeletable = async (requestData: RequestData, fileSlug: string): Promise<void> => {
     const file = await getEntity(requestData, FileEntity, EntityType.FILE, fileSlug);
     DatasetFileMappingService.assertRemovable(file);
+    await DatasetFileMappingService.assertNoDatasetJob(requestData, file);
+  };
+
+  /**
+   * Refuses changing a File with 409 while a Dataset it is mapped to has a load or purge Queued or
+   * running, as the mapping route's assertEditable.
+   */
+  static assertNoDatasetJob = async (requestData: RequestData, file: FileEntity): Promise<void> => {
     const mappings = await requestData.entityManager
       .getRepository(DatasetFileMappingEntity)
       .find({ where: { file_id: file.id }, relations: { dataset: true } });

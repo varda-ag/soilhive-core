@@ -1003,6 +1003,7 @@ describe('FileService', () => {
     it('leaves the metadata of a file uploaded without a CRS', async () => {
       const uploaded = { is_raster: false, georeference } as VectorFileMetadata;
       const supplied = await FileService.withSuppliedCrs(uploaded, 3857);
+      expect(supplied.inferred_epsg).toBeNull();
 
       expect(await FileService.withoutSuppliedCrs(supplied)).toStrictEqual(uploaded);
     });

@@ -65,6 +65,8 @@ POST /jobs
 
 The file ends STAGED, or PENDING when the job fails.
 
+Changing the CRS of a STAGED file (`PATCH /files/{fileId}`) sets it back to PENDING and drops its raw table, which was reprojected from the old one: it needs a new `file-to-db`, and a long file a new `long-stage` first. The change is refused with 409 while this job runs for the file, or while a load or purge of its dataset is queued or running.
+
 ---
 
 ## `long-stage`
