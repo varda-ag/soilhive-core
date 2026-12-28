@@ -28,6 +28,7 @@ export function DatasetsSoilDataStep() {
     isPreviousEnabled,
     isContinueEnabled,
     isSaving,
+    isFetchingFiles,
     handleFiles,
     handleCrsChange,
     handleCrsSelect,
@@ -58,6 +59,7 @@ export function DatasetsSoilDataStep() {
         files={uploadingFiles}
         uploadProgress={uploadProgress}
         fileInputRef={fileInputRef}
+        disabled={isFetchingFiles}
         caption={
           maxUploadSizeMB !== undefined
             ? `${t('datasets.soil_data.upload_caption')} ${t('datasets.soil_data.max_size_caption', { size: formatUploadSize(maxUploadSizeMB) })}`
@@ -97,6 +99,7 @@ export function DatasetsSoilDataStep() {
                   onCrsSelect={handleCrsSelect}
                   onRemove={() => removeFile(soilDataFile.id)}
                   isRemovable={isRemovable(soilDataFile)}
+                  isCrsDisabled={isFetchingFiles}
                   crsOptions={crsOptions}
                 />
               ))}

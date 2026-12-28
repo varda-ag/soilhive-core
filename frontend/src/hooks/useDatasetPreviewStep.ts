@@ -69,12 +69,22 @@ export function useDatasetPreview(datasetId?: string) {
 
   const { data: soilProperties, isLoading: isLoadingSoilProperties } = useSoilProperties();
 
-  const { data: files, isLoading: isLoadingFiles } = useApiQuery<FileDescriptor[]>({
+  const { data: latestFiles, isFetchedAfterMount: isFilesLoaded } = useApiQuery<FileDescriptor[]>({
     endpoint: `/datasets/${datasetId}/files`,
     method: 'GET',
     queryKey: ['datasets', datasetId, 'files'],
     enabled: !!datasetId,
+    disableCache: true,
   });
+  // The files have just been processed: a list cached earlier still has their status from before
+  const files = isFilesLoaded ? latestFiles : undefined;
+
+  // The load takes only processed files, and doesn't say that it leaves out the others, such as one whose CRS
+  // changed after it was processed. The mappings step processes them
+  const isFileToProcess = !!files?.some(file => file.status === 'PENDING' || file.status === 'ONGOING');
+  useEffect(() => {
+    if (isFileToProcess && !showLoadingPanel) navigate(`${ADMIN_PATHS.DATASETS}/edit/${datasetId}/mappings`, { replace: true });
+  }, [isFileToProcess, showLoadingPanel, navigate, datasetId]);
 
   const { data: allFileMappings, isLoading: isLoadingFileMapping } = useApiQuery<DatasetFileMappingResponse[]>({
     endpoint: `/datasets/${datasetId}/dataset-file-mapping`,
@@ -84,12 +94,13 @@ export function useDatasetPreview(datasetId?: string) {
   });
 
   // A loaded file has nothing left to preview or edit: the bulk load drops its staged records once
-  // they are in. Held back until the files arrive, so the first selection is never a loaded file.
+  // they are in. Held back until the files arrive, so the first selection is never a loaded file, and while
+  // leaving for the mappings step: a file still to process has nothing to preview.
   const datasetFileMappings = useMemo(() => {
-    if (!allFileMappings || !files) return undefined;
+    if (!allFileMappings || !files || isFileToProcess) return undefined;
     const loaded = new Set(files.filter(file => file.status === 'LOADED').map(file => file.id));
     return allFileMappings.filter(mapping => !loaded.has(mapping.fileID));
-  }, [allFileMappings, files]);
+  }, [allFileMappings, files, isFileToProcess]);
 
   const { data: mappings, isLoading: isLoadingMappings } = useApiQuery<DataMappingResponse[]>({
     endpoint: `/datasets/${datasetId}/mappings`,
@@ -311,7 +322,7 @@ export function useDatasetPreview(datasetId?: string) {
     [datasetFileMappings],
   );
 
-  const isLoading = isLoadingSoilProperties || isLoadingMappings || isLoadingFileMapping || isLoadingSoilData || isLoadingFiles;
+  const isLoading = isLoadingSoilProperties || isLoadingMappings || isLoadingFileMapping || isLoadingSoilData || !isFilesLoaded;
 
   const { mutateAsync: createJob } = useCreateJobMutation();
 

@@ -252,6 +252,59 @@ describe('useMappingsStep', () => {
     });
   });
 
+  describe('when only a file needs processing again, with the mapping unchanged', () => {
+    const createMapping = jest.fn().mockResolvedValue({ id: 'mapping-1', data_mapping: {} });
+    const updateFileMapping = jest.fn();
+    const createJob = jest.fn().mockResolvedValue({ id: 'job-1' });
+    const ph = { property_id: 'ph', conversion_id: null };
+
+    async function continueWith(mappingIds: Record<string, string | undefined>) {
+      (useCreateMappingsMutation as jest.Mock).mockReturnValue({ mutateAsync: createMapping });
+      (useUpdateDatasetFileMappingMutation as jest.Mock).mockReturnValue({ mutateAsync: updateFileMapping });
+      (useCreateJobMutation as jest.Mock).mockReturnValue({ mutateAsync: createJob });
+      const metadata = { field_names: ['ph', 'geom'], geometry_detected: true };
+      const data: Record<string, object[]> = {
+        '/datasets/1/files': [
+          { id: 'a', status: 'STAGED', metadata },
+          { id: 'b', status: 'PENDING', metadata },
+        ],
+        '/datasets/1/mappings': [
+          { id: 'marked', data_mapping: { ph, geom: 'geometry', drop_records: [3, 7] } },
+          { id: 'plain', data_mapping: { ph, geom: 'geometry' } },
+          { id: 'other', data_mapping: { ph: { property_id: 'iron' }, geom: 'geometry' } },
+        ],
+        '/datasets/1/dataset-file-mapping': Object.entries(mappingIds).map(([fileID, mappingId]) => ({
+          id: `dfm-${fileID}`,
+          fileID,
+          mappingId,
+        })),
+      };
+      mockUseApiQuery.mockImplementation(({ endpoint }: { endpoint: string }) => ({ data: data[endpoint], isLoading: false }));
+      const { result } = renderHook(() => useMappingsStep('1'));
+      await act(async () => result.current.handleContinue());
+    }
+
+    beforeEach(() => [createMapping, updateFileMapping, createJob].forEach(mock => mock.mockClear()));
+
+    it('keeps the mapping of each file, with the records marked for removal in the preview', async () => {
+      await continueWith({ a: 'marked', b: 'plain' });
+
+      expect(createMapping).not.toHaveBeenCalled();
+      expect(updateFileMapping).not.toHaveBeenCalled();
+      expect(createJob.mock.calls.map(([{ file_id }]) => file_id)).toEqual(['a', 'b']);
+    });
+
+    it.each([
+      ['with no mapping yet', undefined],
+      ['mapped in another way', 'other'],
+    ])('gives the mapping to a file %s', async (_, mappingId) => {
+      await continueWith({ a: 'marked', b: mappingId });
+
+      expect(createMapping).toHaveBeenCalledWith({ ph: { property_id: 'ph' }, geom: 'geometry' });
+      expect(updateFileMapping.mock.calls).toEqual([[{ datasetId: '1', datasetFileMappingId: 'dfm-b', mappingId: 'mapping-1' }]]);
+    });
+  });
+
   describe('loaded files', () => {
     // Stable references — new arrays on every render would re-trigger the columnMappings useEffect.
     const filesData = [

@@ -360,7 +360,8 @@ describe('SoilDataFileRow', () => {
   it.each([
     ['locks the CRS of a loaded file', { crs: null, suppliedCrs: 'EPSG:25832' }, true],
     ['lets a loaded file without a CRS be given one', { crs: null, suppliedCrs: undefined }, false],
-    ['keeps the field editable after giving it one', { crs: 'EPSG:4326 - WGS 84', suppliedCrs: 'EPSG:4326' }, false],
+    ['keeps the field editable until the one it is given is saved', { crs: 'EPSG:4326 - WGS 84', suppliedCrs: undefined }, false],
+    ['locks the field once it is saved', { crs: 'EPSG:4326 - WGS 84', suppliedCrs: 'EPSG:4326' }, true],
   ])('%s', (_, crsFields, isDisabled) => {
     render(
       <SoilDataFileRow

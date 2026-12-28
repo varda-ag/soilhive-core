@@ -207,6 +207,27 @@ describe('useCreateFilter', () => {
       expect(result.current.filterFile).toMatchObject({ crs: '', suppliedCrs: undefined, georeferenceWgs84: undefined });
     });
 
+    it('shows a CRS erased while its save was running, with its map preview, when removing it fails', async () => {
+      let resolveSave!: (file: unknown) => void;
+      saveFileCrs.mockImplementationOnce(() => new Promise(resolve => (resolveSave = resolve)));
+      saveFileCrs.mockRejectedValueOnce(new Error('down'));
+      const { result } = renderHook(() => useCreateFilter());
+      fillForm(result);
+      await uploaded(makeFile({ inferredCrs: undefined }));
+
+      act(() => void result.current.handleCrsSelect('file-1', 'EPSG:4326 - WGS 84'));
+      act(() => result.current.handleCrsChange('file-1', ''));
+      await act(async () => resolveSave({ metadata: { georeference_wgs84: { type: 'Polygon' } } }));
+
+      expect(saveFileCrs).toHaveBeenCalledTimes(2);
+      expect(result.current.filterFile).toMatchObject({
+        crs: null,
+        suppliedCrs: 'EPSG:4326',
+        georeferenceWgs84: { type: 'Polygon' },
+      });
+      expect(result.current.isInstallEnabled).toBe(true);
+    });
+
     it('drops a waiting removal once the file is replaced', async () => {
       let resolveSave!: (file: unknown) => void;
       saveFileCrs.mockImplementationOnce(() => new Promise(resolve => (resolveSave = resolve)));
@@ -276,6 +297,24 @@ describe('useCreateFilter', () => {
       await uploaded(makeFile({ inferredCrs: undefined }));
       act(() => result.current.handleCrsChange('file-1', 'EPSG:4326 - WGS 84'));
       fillForm(result);
+
+      expect(result.current.isInstallEnabled).toBe(false);
+    });
+
+    it.each([
+      ['removed', (change: (crs: string | null) => void) => ['', '43', null].forEach(change)],
+      ['replaced', (_: unknown, select: (crs: string) => void) => select('EPSG:32632 - WGS 84 / UTM zone 32N')],
+    ])('is false while the saved CRS is being %s, as the install would still read the old one', async (_, act_) => {
+      saveFileCrs.mockImplementationOnce(() => new Promise(() => {}));
+      const { result } = renderHook(() => useCreateFilter());
+      fillForm(result);
+      await uploaded(makeFile({ inferredCrs: undefined, suppliedCrs: 'EPSG:4326' }));
+      expect(result.current.isInstallEnabled).toBe(true);
+
+      act_(
+        crs => act(() => result.current.handleCrsChange('file-1', crs)),
+        crs => act(() => void result.current.handleCrsSelect('file-1', crs)),
+      );
 
       expect(result.current.isInstallEnabled).toBe(false);
     });

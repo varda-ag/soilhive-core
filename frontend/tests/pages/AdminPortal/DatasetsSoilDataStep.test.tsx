@@ -14,6 +14,7 @@ jest.mock('react-i18next', () => ({
 jest.mock('hooks/useDatasetsSoilData', () => ({
   useDatasetsSoilData: jest.fn(),
   ALLOWED_EXTENSIONS: [],
+  isRemovable: () => true,
 }));
 
 jest.mock('hooks/useStorageConfig', () => ({
@@ -75,6 +76,14 @@ describe('DatasetsSoilDataStep', () => {
     expect(screen.getByText('datasets.actions.previous').closest('button')).toBeEnabled();
     expect(screen.getByText('datasets.actions.continue').closest('button')).toBeEnabled();
     expect(screen.getByText('datasets.actions.save_and_continue_later').closest('button')).toBeEnabled();
+  });
+
+  it.each([true, false])('takes no upload or CRS choice while the saved files are being loaded: %s', isFetchingFiles => {
+    buildHookMock({ isFetchingFiles, crsOptions: [], soilDataFiles: [{ id: '1', name: 'a.csv', file: null, progress: 100, crs: null }] });
+    render(<DatasetsSoilDataStep />);
+
+    expect((screen.getByTestId('upload-input') as HTMLInputElement).disabled).toBe(isFetchingFiles);
+    expect((screen.getByRole('combobox') as HTMLInputElement).disabled).toBe(isFetchingFiles);
   });
 
   it('disables Previous when the step cannot be saved', () => {

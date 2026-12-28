@@ -1,6 +1,6 @@
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { useApiQuery } from 'hooks/useApiQuery';
 import { useRequest } from '../../src/api-client';
@@ -242,5 +242,25 @@ describe('useApiQuery', () => {
     await waitFor(() => {
       expect(requestMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it.each([
+    [undefined, 2],
+    [false, 1],
+  ])('with refetchOnReturn %s, has loaded stale data %i time(s) once the user is back on the tab', async (refetchOnReturn, times) => {
+    requestMock.mockResolvedValue('data');
+    const { result } = renderHook(
+      () => useApiQuery({ endpoint: '/return', method: 'GET', queryKey: ['return'], enabled: true, disableCache: true, refetchOnReturn }),
+      { wrapper: createWrapper() },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+    expect(requestMock).toHaveBeenCalledTimes(times);
+    focusManager.setFocused(undefined);
   });
 });

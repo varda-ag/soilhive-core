@@ -8,7 +8,8 @@ import { useUpdateFileCrsMutation } from './useFileMutation';
 import { useFileUpload } from './useFileUpload';
 import { useFileManagement } from './useFileManagement';
 import { useFilterForm } from './useFilterForm';
-import { epsgCode } from '../utilities/crs';
+import { useSaveCrs } from './useSaveCrs';
+import { isUnsavedCrs, withShownCrs } from '../utilities/crs';
 import { ADMIN_PATHS } from '../configuration/admin';
 import { BACKEND_BASE_URL } from '../configuration/api';
 import { getToken } from '../auth/tokenStore';
@@ -40,8 +41,6 @@ export function useCreateFilter() {
   const filterFileRef = useRef<SoilDataFile | null>(null);
   // Picked by the user for a multiband raster; a single band needs no choice
   const [band, setBand] = useState<number | null>(null);
-  const latestCrsSelection = useRef(0);
-  const crsRequest = useRef<Promise<unknown> | null>(null); // In flight
   // Set while the file is being handed to a new filter, which then owns it
   const isInstallingRef = useRef(false);
   const isUnmountedRef = useRef(false);
@@ -62,9 +61,9 @@ export function useCreateFilter() {
     setBand(null);
   }, []);
 
-  const updateFilterFile = useCallback((updates: Partial<SoilDataFile>) => {
+  const updateFilterFile = useCallback((id: string, updates: Partial<SoilDataFile>) => {
     setFilterFile(prev => {
-      const updated = prev ? { ...prev, ...updates } : prev;
+      const updated = prev?.id === id ? { ...prev, ...updates } : prev;
       filterFileRef.current = updated;
       return updated;
     });
@@ -101,45 +100,20 @@ export function useCreateFilter() {
     [handleFilesUpload],
   );
 
-  // Saved on selection, as in the soil data step, so the map preview shows where the chosen CRS puts the file.
-  // An empty `crs` removes the saved one.
-  const handleCrsSelect = useCallback(
-    async (id: string, crs: string) => {
-      const epsg = crs === '' ? null : epsgCode(crs);
-      if (epsg === undefined) return;
-      const selection = ++latestCrsSelection.current;
-      updateFilterFile({ crs, georeferenceWgs84: undefined });
-      // One request at a time, so that the last choice is also the last one stored
-      if (crsRequest.current) {
-        await crsRequest.current.catch(() => undefined);
-        // saveFileCrs saves to the current file, which may have replaced this one
-        if (latestCrsSelection.current !== selection || filterFileRef.current?.id !== id) return;
-      }
-      try {
-        const saving = saveFileCrs({ epsg });
-        crsRequest.current = saving;
-        const updated = await saving;
-        if (latestCrsSelection.current !== selection || filterFileRef.current?.id !== id) return;
-        updateFilterFile({
-          suppliedCrs: epsg === null ? undefined : `EPSG:${epsg}`,
-          georeferenceWgs84: updated?.metadata?.georeference_wgs84,
-        });
-      } catch {
-        // Already notified. A failed removal shows the saved CRS again
-        if (epsg === null && latestCrsSelection.current === selection) updateFilterFile({ crs: null });
-      } finally {
-        crsRequest.current = null;
-      }
-    },
-    [saveFileCrs, updateFilterFile],
+  const requestCrsSave = useCallback(
+    // saveFileCrs saves to the current file, which may have replaced this one
+    async (id: string, epsg: number | null) => (filterFileRef.current?.id === id ? saveFileCrs({ epsg }) : null),
+    [saveFileCrs],
   );
+  // Saved on selection, as in the soil data step, so the map preview shows where the chosen CRS puts the file
+  const { saveCrs } = useSaveCrs(requestCrsSave, updateFilterFile);
 
   const handleCrsChange = useCallback(
     (id: string, crs: string | null) => {
-      updateFilterFile({ crs });
-      if (crs === '' && (filterFile?.suppliedCrs || crsRequest.current)) handleCrsSelect(id, crs);
+      updateFilterFile(id, { crs });
+      if (crs === '' && (filterFile?.suppliedCrs || filterFile?.pendingCrs !== undefined)) saveCrs(id, crs);
     },
-    [filterFile?.suppliedCrs, handleCrsSelect, updateFilterFile],
+    [filterFile?.pendingCrs, filterFile?.suppliedCrs, saveCrs, updateFilterFile],
   );
 
   const removeFile = useCallback(
@@ -166,17 +140,22 @@ export function useCreateFilter() {
 
   const annotatedFile = useMemo<SoilDataFile | null>(() => {
     if (!filterFile) return null;
-    return { ...filterFile, error: filterFile.isUngeoreferencedRaster ? t('datasets.soil_data.no_georeference_error') : null };
+    return {
+      ...withShownCrs(filterFile),
+      error: filterFile.isUngeoreferencedRaster ? t('datasets.soil_data.no_georeference_error') : null,
+    };
   }, [filterFile, t]);
 
   const isBandRequired = (filterFile?.rasterBands?.length ?? 0) > 1;
 
-  // The install reads the CRS from the file, so it must be detected or already saved, not just typed
+  // The install reads the CRS from the file, so it must be detected or already saved, not just typed or still being saved
   const isInstallEnabled =
     !!annotatedFile &&
     !annotatedFile.error &&
     uploadingFiles.length === 0 &&
     annotatedFile.crs !== '' &&
+    annotatedFile.pendingCrs === undefined &&
+    !isUnsavedCrs(annotatedFile) &&
     (!!annotatedFile.inferredCrs || !!annotatedFile.suppliedCrs || !!annotatedFile.hasCustomCrs) &&
     (!isBandRequired || band !== null) &&
     isFormValid &&
@@ -214,7 +193,7 @@ export function useCreateFilter() {
     crsOptions,
     handleFiles,
     handleCrsChange,
-    handleCrsSelect,
+    handleCrsSelect: saveCrs,
     removeFile,
     band,
     isBandRequired,
