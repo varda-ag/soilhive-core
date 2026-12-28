@@ -14,6 +14,7 @@ import { cacheBypassMiddleware, isCacheBypassEnabled } from './utils/cache-bypas
 import { startCacheEpochWatcher } from './utils/cache-epoch';
 import { getEntityManager, initializeSchema } from './utils/data-source';
 import { warnIfEmailSetupIncomplete } from './utils/email';
+import { GdalCLI } from './utils/GdalCLI';
 import { log } from './utils/logger';
 import { isQueryDebugEnabled, queryDebugMiddleware } from './utils/query-debug';
 import { getServerPort, isDebugReadOnly, isJest, setupEnv } from './utils/utils';
@@ -122,6 +123,7 @@ export const initApp = async (app: Application) => {
     warnIfOidcAudienceUnchecked();
   }
   warnIfEmailSetupIncomplete();
+  await GdalCLI.warnIfCalcUnavailable();
 
   const port = getServerPort();
   const server = app.listen(port, () => {

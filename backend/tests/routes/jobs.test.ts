@@ -568,9 +568,9 @@ describe('Testing /jobs routes', () => {
     // Its job holds the recipient's address and has no owner, so anyone with its id could read it
     it('neither accepts a notification-email job nor shows one, even to an admin', async () => {
       const email: NotificationEmailJob = {
-        event: EmailEvent.INVITE_SENT,
+        event: EmailEvent.USER_REQUEST_CLOSED,
         to: 'jane@example.com',
-        values: { invite_link: 'https://soilhive.example/invites/abc', expires_on: '31 January 2027' },
+        values: { request_kind: 'Suggestion', admin_message: 'Done', request_link: 'https://soilhive.example/profile/data-requests' },
       };
       const refused = await request(app)
         .post('/jobs')

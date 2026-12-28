@@ -552,6 +552,21 @@ describe('VectorDataLoad class', () => {
         ).toBeGreaterThan(0);
       });
 
+      it("ignores the Procedure's ratio when the formula doesn't use it", async () => {
+        // An unused query parameter has no type Postgres can work out, and failed the whole query
+        const vdl = new VectorDataLoad();
+        const entityManager = await getEntityManager();
+        const bdfi33 = (rows: SoilRecord[]) => rows.map(r => [r.record_id, r.bdfi33]);
+        for (const formula of ['x', 'x * 0.1']) {
+          const config = withBdfi33Formula(formula);
+          config.property_cols.bdfi33 = { ...config.property_cols.bdfi33, extraction_ratio: 2.5 };
+          const withRatio = await vdl.getDataPreview(entityManager, config, fileId!);
+          const withoutRatio = await vdl.getDataPreview(entityManager, withBdfi33Formula(formula), fileId!);
+          expect(bdfi33(withRatio)).toEqual(bdfi33(withoutRatio));
+          await expect(vdl.getDataPreviewStats(entityManager, config, fileId!)).resolves.toBeDefined();
+        }
+      });
+
       it('gives a point no {metadata:area}, so its cells are not convertible', async () => {
         const vdl = new VectorDataLoad();
         const entityManager = await getEntityManager();

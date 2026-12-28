@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { StatusCodes } from 'http-status-codes';
 import request from 'supertest';
 import { app } from '../../src/app';
@@ -6,10 +6,17 @@ import DatasetEntity from '../../src/entities/Dataset';
 import { RequestData } from '../../src/interfaces/RequestData';
 import UserRequestService from '../../src/services/UserRequestService';
 import { IngestionStatus } from '../../src/types/data';
-import { getEntityManager } from '../../src/utils/data-source';
+import { getDataSource, getEntityManager } from '../../src/utils/data-source';
 import { addDataset } from '../../src/utils/mock';
 import { THEME_CONFIG_ID } from '../../src/constants/constants';
-import { getDataAdminToken, getMachineToken, getSuperAdminToken, getUserToken, getUserTokenWithoutEmail } from '../helper';
+import {
+  getDataAdminToken,
+  getMachineToken,
+  getSuperAdminToken,
+  getUserToken,
+  getUserTokenWithoutEmail,
+  onTransactionEnd,
+} from '../helper';
 
 const JANE = 'jane@example.com';
 
@@ -45,6 +52,10 @@ describe('Access Requests', () => {
 
   beforeAll(async () => {
     adminToken = await getSuperAdminToken();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   beforeEach(async () => {
@@ -243,6 +254,39 @@ describe('Access Requests', () => {
       const pending = await request(app).get('/user-requests').set(auth(adminToken)).expect(StatusCodes.OK);
       expect(pending.body.map((item: { id: string }) => item.id)).toEqual([second.id]);
       expect((await request(app).get('/user-requests').set(auth(janeToken))).statusCode).toBe(StatusCodes.FORBIDDEN);
+    });
+
+    // Each write is held back until the dropped request is being rolled back: sent then, it could be saved on its own
+    it.each([
+      ['the approval', 'UPDATE user_request_items'],
+      ['the grant', 'INSERT INTO "entitlements"'],
+    ])('saves nothing of a decision whose connection drops before %s is written', async (_label, heldBack) => {
+      const { id } = (await askForBoth()).body;
+      const dataSource = await getDataSource();
+      const query = dataSource.query.bind(dataSource);
+      const decision = decide(id, [{ dataset: a.slug, approve: true }]);
+      const late = new Promise((resolve, reject) => {
+        jest.spyOn(dataSource, 'query').mockImplementation(async (sql, parameters, queryRunner) => {
+          if (queryRunner && sql.includes(heldBack)) {
+            const rollingBack = new Promise<void>(rollback => onTransactionEnd(queryRunner, 'ROLLBACK', 'sent', rollback));
+            decision.abort();
+            await rollingBack;
+            const result = query(sql, parameters, queryRunner);
+            result.then(resolve, reject);
+            return result;
+          }
+          return query(sql, parameters, queryRunner);
+        });
+      });
+      decision.catch(() => {});
+
+      const outcome = await late.catch(error => error);
+      const [request] = await query('SELECT status FROM user_requests WHERE id = $1', [id]);
+      expect(request.status).toBe('pending');
+      const items = await query('SELECT DISTINCT status FROM user_request_items WHERE request_id = $1', [id]);
+      expect(items).toEqual([{ status: 'pending' }]);
+      expect(await datasetGrantsOf(JANE)).toBeUndefined();
+      expect(String(outcome)).toMatch(/Query refused/);
     });
 
     describe('a Dataset changed since the request', () => {

@@ -236,6 +236,21 @@ export class GdalCLI {
     ]);
   }
 
+  /**
+   * Warns at startup when gdal_calc.py cannot run, since only the raster bands that need it fail then.
+   * gdal_calc.py imports numpy before it reads its arguments, so `--help` fails when the Python its
+   * shebang names cannot load numpy.
+   */
+  static async warnIfCalcUnavailable(): Promise<void> {
+    try {
+      await GdalCLI.run('gdal_calc.py', ['--help']);
+    } catch (error) {
+      log.warn('gdal_calc.py cannot run: raster bands with a conversion formula or factor will fail to load', {
+        error: getErrorMessage(error),
+      });
+    }
+  }
+
   static calcInputLetter(index: number): string {
     return String.fromCharCode('A'.charCodeAt(0) + index);
   }
