@@ -269,7 +269,7 @@ describe('SoilDataStorage class', () => {
       expect(rows).toHaveLength(2);
     });
 
-    it('gives an undated Layer the period of its Dataset', async () => {
+    it('gives an undated Layer the period of its Dataset, but no years', async () => {
       const { dataset, soilProperties } = await addTwoPropertyDataset();
       const entityManager = await getEntityManager();
       await entityManager.query(
@@ -285,7 +285,7 @@ describe('SoilDataStorage class', () => {
         soil_property: 'prop_b',
         min_sampling_date: '2021-01-01',
         max_sampling_date: '2021-12-31',
-        years: [2021],
+        years: [],
       });
     });
 

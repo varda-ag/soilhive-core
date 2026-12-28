@@ -36,13 +36,6 @@ export const depthRangeStartsSql = (minDepth: string, maxDepth: string): string 
   return `ARRAY_REMOVE(ARRAY[${branches.join(', ')}]::int[], NULL)`;
 };
 
-/**
- * The years a Layer's period overlaps, as an int[]: from the year of `start` to the year of `stop`.
- * A one-sided period gives its one year; a Layer with no period gives none.
- */
-export const yearsSql = (start: string, stop: string): string =>
-  `ARRAY(SELECT generate_series(LEFT(COALESCE(${start}, ${stop}), 4)::int, LEFT(COALESCE(${stop}, ${start}), 4)::int))`;
-
 /** The numbers sorted ascending, without repeats. */
 export const distinctSorted = (numbers: number[]): number[] => [...new Set(numbers)].sort((a, b) => a - b);
 

@@ -24,7 +24,7 @@ export interface PluginRasterFilterLayer extends PluginFilterLayerBase {
 export interface PluginVectorFilterLayer extends PluginFilterLayerBase {
   data_type: 'point' | 'polygonal';
   depth_ranges: { min_depth: number; max_depth: number | null }[]; // Standard Depth Ranges the layer overlaps
-  years: number[]; // years the layer's period overlaps
+  years: number[]; // years with a recorded sampling date; undated data adds none
 }
 
 // data_type tells the two apart.
