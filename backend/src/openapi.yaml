@@ -4414,8 +4414,8 @@ components:
         years:
           type: array
           description: >-
-            Years, sorted, that the period of at least one matching layer overlaps; a layer with no sampling date takes
-            its dataset's reference period
+            Years, sorted, in which at least one matching layer was sampled: the years the layer's tiles have. A layer
+            with no sampling date adds none, so the list can be empty
           items:
             type: integer
 

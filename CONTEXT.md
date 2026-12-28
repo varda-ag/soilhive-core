@@ -289,7 +289,7 @@ The share or number of a variable's values in each **Class**, per **Aggregation 
 _Avoid_: Histogram (system-chosen bins, not caller-named Classes), classification, breakdown, variable distribution ("variable" is the parameter's name, not a domain term)
 
 **Year Window**:
-N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 2019–2021), so a year always falls in the same window. Observations with no recorded year get their own bucket. `time_aggregation: "none"` pools every year, the no-year bucket included, into one. A vector record of `/data-filters/{filterId}/layers` lists single years instead: every year a matching Layer's effective period overlaps.
+N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 2019–2021), so a year always falls in the same window. Observations with no recorded year get their own bucket. `time_aggregation: "none"` pools every year, the no-year bucket included, into one. A vector record of `/data-filters/{filterId}/layers` lists single years instead: every year a matching Layer was sampled in, so a Layer with no sampling date adds none.
 _Avoid_: Period, epoch, time bucket, time aggregation (the parameter that sets N, not the window)
 
 **Standard Depth Range**:

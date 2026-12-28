@@ -33,7 +33,7 @@ import { CACHE_TTL_SPATIAL_MS, cachedQuery } from '../utils/query-cache';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { classLabel } from '../utils/soilPropertyClasses';
 import { existingDatasets } from '../utils/slugs';
-import { depthRangeStartsSql, depthRangesFromStarts, distinctSorted, yearsSql } from './Buckets';
+import { depthRangeStartsSql, depthRangesFromStarts, distinctSorted } from './Buckets';
 
 const SET_LOCAL_WORK_MEM_SQL = "SET LOCAL work_mem = '512MB';";
 const entitlementService = new EntitlementService();
@@ -113,7 +113,8 @@ export default class SoilDataStorage {
 
   /**
    * One row per (vector Dataset, Soil Property, procedure) of the Observations matching the filter: its effective depth and
-   * period bounds, and the Standard Depth Ranges and years its matching Layers overlap. `statuses` as in filterVector.
+   * period bounds, the Standard Depth Ranges its matching Layers overlap, and the years they were sampled in.
+   * `statuses` as in filterVector.
    */
   filterVectorLayers = async (
     entityManager: EntityManager,
@@ -130,7 +131,8 @@ export default class SoilDataStorage {
       statuses,
       effective => `${layerBoundsSql(effective)},
           STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
-          STRING_AGG(DISTINCT array_to_string(${yearsSql(effective.start, effective.stop)}, ','), ',') AS years`,
+          -- Recorded dates only, as the tiles' year: a year listed here must have data to draw
+          STRING_AGG(DISTINCT LEFT(layer.sampling_date, 4), ',') AS years`,
       { byFilterLayer: true },
     );
 
@@ -154,7 +156,7 @@ export default class SoilDataStorage {
       return timed('filterVectorLayers.query', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
     });
 
-    // A Layer in no range or year gives an empty item
+    // A Layer in no range gives an empty item
     const numbers = (list: string | null): number[] => (list ?? '').split(',').filter(Boolean).map(Number);
     return results.map(row => ({
       dataset_id: row.dataset_slug,
