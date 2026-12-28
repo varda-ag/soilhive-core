@@ -6,7 +6,7 @@ import mime from 'mime-types';
 import yauzl, { ZipFile } from 'yauzl';
 import { isDeepStrictEqual } from 'util';
 import { extractZip } from '../utils/zip';
-import { findSources, openS3Zip, readSource, unpackedBytes, type ZipSource } from '../utils/zipSources';
+import { findSources, isHiddenAtTop, openS3Zip, readSource, unpackedBytes, type ZipSource } from '../utils/zipSources';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { FileStorage } from '@flystorage/file-storage';
@@ -540,7 +540,7 @@ export default class FileService {
       await extractZip(zipPath, { dir: tempZipExtractPath });
 
       // Without hidden files: macOS may write a ._italy.shp next to italy.shp
-      const files = fs.readdirSync(tempZipExtractPath).filter(file => !file.startsWith('.'));
+      const files = fs.readdirSync(tempZipExtractPath).filter(file => !isHiddenAtTop(file));
       if (files.length === 1) {
         // Only one file, return it
         const mainFilePath = path.join(tempZipExtractPath, files[0]!);

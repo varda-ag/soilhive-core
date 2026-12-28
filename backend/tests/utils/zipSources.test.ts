@@ -57,6 +57,7 @@ describe('findSources', () => {
     // GDAL on Linux would open it without its columns
     ['a single shapefile whose parts differ in case', ['Italy.shp', 'italy.dbf'], ['Italy.shp']],
     ['nothing in hidden folders', ['a.csv', 'b.csv', '.ipynb_checkpoints/a-checkpoint.csv', 'x/.old/c.csv'], ['a.csv', 'b.csv']],
+    ['no lock files of Excel', ['a.xlsx', '~$a.xlsx', 'x/b.xlsx', 'x/~$b.xlsx'], ['a.xlsx', 'x/b.xlsx']],
     ['files under ./', ['./a.tif', './b/c.tif'], ['./a.tif', './b/c.tif']],
   ])('finds %s', async (_, names, expected) => {
     expect(await namesOf(names)).toEqual(expected);
@@ -78,6 +79,7 @@ describe('findSources', () => {
     ['a single vector source at the top', ['italy.shp', 'italy.dbf', 'legend.csv', 'README.txt']],
     ['a single shapefile in the only folder', ['eu/italy.shp', 'eu/italy.dbf', '__MACOSX/eu/._italy.shp', '.DS_Store']],
     ['a single shapefile in upper case', ['ITALY.SHP', 'ITALY.DBF', 'ITALY.PRJ']],
+    ['a single source, next to its lock file', ['soil.xlsx', '~$soil.xlsx']],
     ['a single source, next to a hidden folder', ['soil.csv', '.ipynb_checkpoints/soil-checkpoint.csv']],
     ['no source', ['README.txt']],
   ])('keeps a ZIP of %s as it is', async (_, names) => {

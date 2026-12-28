@@ -196,6 +196,27 @@ describe('suggestBandMappings', () => {
     });
   });
 
+  // A File from a ZIP is named after its path in it
+  it.each<[string, string, { conceptId?: string; minDepth: string; maxDepth: string; year?: string } | undefined]>([
+    ['the file name before its folder', 'soc_2019/clay_0-5cm_2017.tif', { conceptId: CLAY.id, minDepth: '0', maxDepth: '5', year: '2017' }],
+    ['the folder for what the file name leaves out', 'clay/0-5cm.tif', { conceptId: CLAY.id, minDepth: '0', maxDepth: '5' }],
+    ['the nearest folder first', 'soc_maps/clay/2015/0-5cm.tif', { conceptId: CLAY.id, minDepth: '0', maxDepth: '5', year: '2015' }],
+    ['no folder when the file name names two properties', 'clay/clay_soc_0-5cm.tif', { minDepth: '0', maxDepth: '5' }],
+    ['no folder when the file name holds two depths', 'clay_0-30cm/0-5cm_5-15cm.tif', undefined],
+    ['no property for an uncertainty', 'clay/0-5cm_sd.tif', { minDepth: '0', maxDepth: '5' }],
+    ['no property in a folder of uncertainties', 'uncertainty/clay_0-5cm.tif', { minDepth: '0', maxDepth: '5' }],
+  ])('reads %s', (_, name, expected) => {
+    const { year, ...values } = expected ?? { year: undefined };
+    const suggested = { ...values, ...(year && { referencePeriodStart: year, referencePeriodStop: year }) };
+    expect(suggest([file('f1', name)])).toEqual(expected ? { [`${name}#1`]: suggested } : {});
+  });
+
+  it('does not take the files of two folders for one series', () => {
+    const saved = { f1: { '1': { property_id: SOC.id, min_depth: 0, max_depth: 5 } } };
+    const result = suggest([file('f1', 'soc/0-5cm.tif'), file('f2', 'clay/5-15cm.tif')], saved);
+    expect(result['clay/5-15cm.tif#1']).toEqual({ conceptId: CLAY.id, minDepth: '5', maxDepth: '15' });
+  });
+
   it('suggests no property without a depth, so the row never blocks Continue', () => {
     expect(suggest([file('f1', 'clay_2015.tif')])).toEqual({
       'clay_2015.tif#1': { referencePeriodStart: '2015', referencePeriodStop: '2015' },

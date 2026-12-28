@@ -50,6 +50,24 @@ export interface BandRow {
 /** Lower case, without the extension. An extension starts with a letter, so `0-0.3m` keeps its `.3m`. */
 export const nameStem = (fileName: string): string => fileName.toLowerCase().replace(/\.[a-z][a-z0-9]{0,4}$/, '');
 
+/**
+ * The File's own name, then its folders from the inside out. A File from a ZIP is named after its path
+ * in it: `maps_2020/clay/0-5cm.tif` is read as `0-5cm`, `clay`, `maps_2020`.
+ */
+const nameParts = (fileName: string): string[] => nameStem(fileName).split('/').reverse();
+
+/**
+ * What the nearest part of a File's name says, so that `soc_maps/clay_0-5cm.tif` is clay. `read` gives
+ * undefined for a part that says nothing, and null for one that isn't clear: its folders can't settle that.
+ */
+function readNearest<T>(fileName: string, read: (part: string) => T | null | undefined): T | null {
+  for (const part of nameParts(fileName)) {
+    const found = read(part);
+    if (found !== undefined) return found;
+  }
+  return null;
+}
+
 export const seriesKey = (fileName: string): string => nameStem(fileName).replace(/\d+/g, '#');
 
 const NUMBER = String.raw`\d+(?:\.\d+)?`;
@@ -117,16 +135,20 @@ function depthMatches(stem: string): DepthMatch[] {
   return matches.filter(d => isValidDepthPair(d.min, d.max));
 }
 
-/** The depth range a name holds, in centimetres. Nothing when it holds none, or two different ones. */
-export function depthFromName(stem: string): { min: string; max: string } | null {
+// The read* rules below give undefined when a text says nothing, and null when what it says isn't clear
+
+function readDepth(stem: string): NameFacts['depth'] | undefined {
   const ranges = new Set(depthMatches(stem).map(d => `${d.min}|${d.max}`));
-  if (ranges.size !== 1) return null;
+  if (ranges.size === 0) return undefined;
+  if (ranges.size > 1) return null;
   const [min, max] = [...ranges][0].split('|');
   return { min, max };
 }
 
-/** One year gives start and stop of that year; two give start and stop, earliest first; more give nothing. */
-export function referencePeriodFromName(stem: string): { start: string; stop: string } | null {
+/** The depth range a name holds, in centimetres. Nothing when it holds none, or two different ones. */
+export const depthFromName = (stem: string): NameFacts['depth'] => readDepth(stem) ?? null;
+
+function readReferencePeriod(stem: string): NameFacts['referencePeriod'] | undefined {
   const depths = depthMatches(stem);
   const years = new Set<string>();
   for (const m of stem.matchAll(YEAR)) {
@@ -135,10 +157,14 @@ export function referencePeriodFromName(stem: string): { start: string; stop: st
     if (depths.some(d => start < d.end && end > d.start)) continue;
     years.add(m[0]);
   }
-  if (years.size === 0 || years.size > 2) return null;
+  if (years.size === 0) return undefined;
+  if (years.size > 2) return null;
   const sorted = [...years].sort();
   return { start: sorted[0], stop: sorted[sorted.length - 1] };
 }
+
+/** One year gives start and stop of that year; two give start and stop, earliest first; more give nothing. */
+export const referencePeriodFromName = (stem: string): NameFacts['referencePeriod'] => readReferencePeriod(stem) ?? null;
 
 // Bands that describe how sure a prediction is rather than the soil itself. Leaving a band unmapped
 // is how it is kept out of the load (CONTEXT.md, Band Mapping), so they get no property.
@@ -170,15 +196,11 @@ function phraseSpan(nameWords: string[], phrase: string | undefined): { start: n
 
 const hasClasses = (property: SoilProperty): boolean => !!property.classes && Object.keys(property.classes).length > 0;
 
-/**
- * The soil property a name points to. A property found inside the words of another one's match
- * doesn't count (`carbon` within `soil_organic_carbon`), so the name of the longer one wins. Nothing
- * when no property is found, when two are found in different words (`clay_soc`), or when the name
- * marks an uncertainty band. A band with class labels can only be a property with classes.
- */
-export function propertyFromName(stem: string, properties: SoilProperty[], hasCategoryLabels: boolean): string | null {
+const isUncertainty = (stem: string): boolean => words(stem).some(w => UNCERTAINTY_WORDS.has(w)) || UNCERTAINTY_QUANTILE.test(stem);
+
+function readProperty(stem: string, properties: SoilProperty[], hasCategoryLabels: boolean): string | null | undefined {
+  if (isUncertainty(stem)) return null;
   const nameWords = words(stem);
-  if (nameWords.some(w => UNCERTAINTY_WORDS.has(w)) || UNCERTAINTY_QUANTILE.test(stem)) return null;
 
   // Each property's widest match among its acronym, slug and name
   const found: { id: string; start: number; end: number }[] = [];
@@ -195,8 +217,22 @@ export function propertyFromName(stem: string, properties: SoilProperty[], hasCa
   const within = (a: { start: number; end: number }, b: { start: number; end: number }) =>
     b.start <= a.start && a.end <= b.end && b.end - b.start > a.end - a.start;
   const outermost = found.filter(a => !found.some(b => within(a, b)));
+  if (outermost.length === 0) return undefined;
   return outermost.length === 1 ? outermost[0].id : null;
 }
+
+/**
+ * The soil property a name points to. A property found inside the words of another one's match
+ * doesn't count (`carbon` within `soil_organic_carbon`), so the name of the longer one wins. Nothing
+ * when no property is found, when two are found in different words (`clay_soc`), or when the name
+ * marks an uncertainty band. A band with class labels can only be a property with classes.
+ */
+export const propertyFromName = (stem: string, properties: SoilProperty[], hasCategoryLabels: boolean): string | null =>
+  readProperty(stem, properties, hasCategoryLabels) ?? null;
+
+/** The soil property a File's name points to. Nothing when any part of it marks an uncertainty: `uncertainty/clay.tif` isn't clay. */
+const propertyFromFileName = (fileName: string, properties: SoilProperty[], hasCategoryLabels: boolean): string | null =>
+  nameParts(fileName).some(isUncertainty) ? null : readNearest(fileName, part => readProperty(part, properties, hasCategoryLabels));
 
 /** A band description in the form the name rules read: lower case, with dashes as hyphens (`0–5 cm`). */
 const descriptionText = (description: string): string => description.toLowerCase().replace(/[\u2012-\u2015]/g, '-');
@@ -215,11 +251,10 @@ export function unitFromBand(unit: string, property: SoilProperty | undefined): 
 }
 
 export function nameFacts(file: RasterFile): NameFacts {
-  const stem = nameStem(file.name);
   return {
     seriesKey: seriesKey(file.name),
-    depth: depthFromName(stem),
-    referencePeriod: referencePeriodFromName(stem),
+    depth: readNearest(file.name, readDepth),
+    referencePeriod: readNearest(file.name, readReferencePeriod),
     bandCount: file.metadata.raster_bands.length,
   };
 }
@@ -328,7 +363,7 @@ export function suggestBandMappings({
 
     // The name rules for the property read a multi-band File's band descriptions, never its name
     const hasLabels = !!band?.category_labels;
-    const fromName = multiBand ? null : propertyFromName(nameStem(file.name), properties, hasLabels);
+    const fromName = multiBand ? null : propertyFromFileName(file.name, properties, hasLabels);
     const fromText = ownFirst(fromName, described ? propertyFromName(described, properties, hasLabels) : null);
     // What the same band of the series was mapped to in another Dataset, found by the backend at upload
     const fromOtherDataset = file.metadata.detected_band_mapping?.[String(row.bandKey)];

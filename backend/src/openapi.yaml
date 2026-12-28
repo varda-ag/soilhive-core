@@ -3141,7 +3141,7 @@ paths:
                     type: array
                     description: >
                       Paths of the files of a ZIP that were left out, apart from sidecars (.tfw, .prj,
-                      .aux.xml...) and hidden files and folders. A raster's mask (.msk) is named, as the pixels
+                      .aux.xml...), hidden files and folders, and Excel's `~$` lock files. A raster's mask (.msk) is named, as the pixels
                       it masks are loaded without it. Empty for any other upload.
                     items:
                       type: string
@@ -4050,7 +4050,8 @@ components:
           description: >
             Set at upload: for each band, keyed by band number, what the same band of an earlier file of
             the same series was mapped to in another raster dataset, with current slugs. A series is the
-            files whose names differ only in their numbers, with the same number of bands. The newest
+            files whose names differ only in their numbers, with the same number of bands. The outer folders
+            in the name of a file from a ZIP may be missing from the other's, but such a match comes last. The newest
             mapping wins. A band no earlier mapping names is left out. Absent on older files.
           additionalProperties:
             type: object

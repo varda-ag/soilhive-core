@@ -25,8 +25,9 @@ const UNLOADABLE = [
 const GEODATABASE = /^(.*?\.gdb)\//i;
 const SHAPEFILE_PART = /^(.+?)\.(shp|shx|dbf|prj|cpg|qpj|sbn|sbx|qix|shp\.xml)$/i;
 const SHAPEFILE_IN_FOLDER = /^[^/]+\/[^/]+\.shp$/i;
-// .DS_Store, the ._clay.tif macOS writes next to clay.tif, and all that a folder like .ipynb_checkpoints holds
-const HIDDEN = /(^|\/)\.[^/]/;
+// .DS_Store, the ._clay.tif macOS writes next to clay.tif, the ~$soils.xlsx Excel writes while soils.xlsx is open,
+// and all that a folder like .ipynb_checkpoints holds
+const HIDDEN = /(^|\/)(\.[^/]|~\$)/;
 // Files that go with a raster or shapefile and hold no data of their own. Not .msk: without it, the pixels it masks are loaded.
 const SIDECAR = /\.(tfw|tifw|tiffw|wld|prj|qpj|cpg|ovr|rrd|aux|(aux|tiff?|shp)\.xml|vat\.dbf)$/i;
 
@@ -58,6 +59,9 @@ interface ShapefilePart {
   stem: string;
   extension: string;
 }
+
+/** Whether what is at the top of an unpacked ZIP under this name is passed over (HIDDEN). */
+export const isHiddenAtTop = (name: string): boolean => name.startsWith('.') || name.startsWith('~$');
 
 export const unpackedBytes = ({ parts }: ZipSource): number => parts.reduce((total, { entry }) => total + entry.uncompressedSize, 0);
 
@@ -127,7 +131,7 @@ export const findSources = async (zipfile: ZipFile, maxSourceBytes: number): Pro
     const name = entryPath(entry);
     const baseName = path.posix.basename(name);
     // What getMainFilePath sees at the top of the ZIP
-    if (!name.startsWith('.')) topLevel.add(name.split('/')[0]!);
+    if (!isHiddenAtTop(name)) topLevel.add(name.split('/')[0]!);
     if (kind === 'directory') continue;
     files.push({ name, bytes: entry.uncompressedSize });
     if (HIDDEN.test(name)) continue;

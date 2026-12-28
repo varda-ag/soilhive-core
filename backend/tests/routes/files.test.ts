@@ -207,6 +207,14 @@ describe('Testing /files routes (local storage)', () => {
         expect(res.body.files).toMatchObject([{ name: 'upload.zip', metadata: { is_raster: false } }]);
       });
 
+      it('passes over the ~$ lock files Excel makes', async () => {
+        const workbook = fs.readFileSync(`${vectorFilesPassPath}/excel.xlsx`);
+        // Listed after its lock file, which would be read instead
+        const res = await upload({ '~$été.xlsx': 'x', 'été.xlsx': workbook });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body).toMatchObject({ files: [{ name: 'upload.zip', metadata: { driver: 'XLSX' } }], skipped: [] });
+      });
+
       it('refuses a ZIP with a bad entry name', async () => {
         const zip = await buildZip({ 'aa/b.geojson': points });
         for (let at = zip.indexOf('aa/b'); at >= 0; at = zip.indexOf('aa/b')) zip.write('../b', at);
