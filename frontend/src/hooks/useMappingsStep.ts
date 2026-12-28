@@ -187,6 +187,20 @@ function isMappingChanged(
   return false;
 }
 
+// Whether a File's saved mapping maps its columns as the request does. The records marked for removal in the
+// preview are kept with it, as `drop_records`: they are no column
+function hasSameColumns(saved: DataMappingRequest | undefined, request: DataMappingRequest): boolean {
+  if (!saved) return false;
+  const columnNames = Object.keys(saved).filter(key => key !== 'drop_records');
+  if (columnNames.length !== Object.keys(request).length) return false;
+  return columnNames.every(columnName => {
+    const before = saved[columnName];
+    const after = request[columnName];
+    if (typeof before === 'string' || typeof after === 'string' || !after) return before === after;
+    return (['property_id', 'conversion_id', 'procedure_id'] as const).every(key => (before[key] ?? null) === (after[key] ?? null));
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
@@ -483,13 +497,22 @@ export function useMappingsStep(datasetId?: string) {
 
   const save = useCallback(async () => {
     const procedureIds = await createMappingProcedures(columnMappings, procedureByColumn, createProcedure);
-    const mappingResponse = await createMapping(buildDataMappingRequest(columnMappings, procedureIds));
+    const request = buildDataMappingRequest(columnMappings, procedureIds);
+    // A File already mapped this way keeps its own mapping, with the records marked for removal in the preview.
+    const changedFileMappings = pendingFileMappings.filter(
+      dfm => !hasSameColumns(existingMappings?.find(({ id }) => id === dfm.mappingId)?.data_mapping, request),
+    );
+    if (pendingFileMappings.length > 0 && changedFileMappings.length === 0) {
+      resetChanges();
+      return;
+    }
+    const mappingResponse = await createMapping(request);
     resetChanges();
 
     // A loaded File keeps the mapping it was loaded with; the backend refuses changing it.
-    if (datasetId && pendingFileMappings.length) {
+    if (datasetId && changedFileMappings.length) {
       await Promise.all(
-        pendingFileMappings.map(dfm =>
+        changedFileMappings.map(dfm =>
           updateDatasetFileMapping({ datasetId, datasetFileMappingId: dfm.id, mappingId: mappingResponse.id }),
         ),
       );
@@ -506,6 +529,7 @@ export function useMappingsStep(datasetId?: string) {
     createMapping,
     updateDatasetFileMapping,
     datasetId,
+    existingMappings,
     pendingFileMappings,
     queryClient,
     resetChanges,

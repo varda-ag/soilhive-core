@@ -101,6 +101,7 @@ function setupMocks(
     soilDataStats?: CleaningReport | undefined;
     isStatsLoading?: boolean;
     filesData?: any;
+    isFilesLoaded?: boolean;
   } = {},
 ) {
   const filesData = 'filesData' in overrides ? overrides.filesData : [];
@@ -127,7 +128,9 @@ function setupMocks(
       return { data: enabled ? soilDataArr : undefined, isLoading: isLoadingSoilData };
     }
     // A fresh array on every call, as a refetch would produce.
-    if (key === 'files') return { data: filesData ? [...filesData] : undefined, isLoading: false };
+    if (key === 'files') {
+      return { data: filesData ? [...filesData] : undefined, isFetchedAfterMount: overrides.isFilesLoaded ?? true };
+    }
     return { data: undefined, isLoading: false };
   });
 
@@ -346,6 +349,47 @@ describe('useDatasetPreview', () => {
     await act(() => result.current.handleSaveAndContinueLater());
 
     expect(updateMutateAsync).not.toHaveBeenCalledWith(expect.objectContaining({ fileID: 'file-a' }));
+  });
+
+  describe('with a file still to process, which the load would leave out', () => {
+    const filesWith = (status: string) => [
+      { id: 'file-a', status: 'STAGED' },
+      { id: 'file-b', status },
+    ];
+
+    it.each(['PENDING', 'ONGOING'])('goes back to the mappings step for one that is %s', status => {
+      setupMocks({ filesData: filesWith(status) });
+      const { result } = renderHook(() => useDatasetPreview(DATASET_ID));
+      // Nothing selected, so nothing asked about a file that has no records to show yet
+      expect(result.current.selectedFile).toBeNull();
+      expect(mockNavigate).toHaveBeenCalledWith(`/admin/datasets/edit/${DATASET_ID}/mappings`, { replace: true });
+    });
+
+    it('waits for the current list, as a cached one can be older than the processing', () => {
+      setupMocks({ filesData: filesWith('PENDING'), isFilesLoaded: false });
+      const { result, rerender } = renderHook(() => useDatasetPreview(DATASET_ID));
+      expect(useApiQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: ['datasets', DATASET_ID, 'files'], disableCache: true }),
+      );
+      expect(result.current.isLoading).toBe(true);
+
+      setupMocks({ filesData: filesWith('STAGED') });
+      rerender();
+
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(result.current.selectedFile).toBe('file-a');
+    });
+
+    it('stays once the load has started', async () => {
+      setupMocks({ filesData: filesWith('STAGED') });
+      const { result, rerender } = renderHook(() => useDatasetPreview(DATASET_ID));
+      await act(() => result.current.handleContinue());
+
+      setupMocks({ filesData: filesWith('PENDING') });
+      rerender();
+
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
   });
 
   it('onFileChange does nothing when datasetFileMappings is empty', () => {

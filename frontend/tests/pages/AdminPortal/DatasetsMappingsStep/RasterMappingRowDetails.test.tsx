@@ -53,7 +53,7 @@ function defaultProps(overrides?: {
   layerDescription?: string | null;
 }) {
   return {
-    columnName: 'Carbon_organic',
+    rowId: 'Carbon_organic',
     details: { ...EMPTY_DETAILS, ...overrides?.details },
     detailOptions: DETAIL_OPTIONS,
     referencePeriodStart: overrides?.referencePeriodStart ?? null,

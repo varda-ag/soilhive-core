@@ -181,7 +181,7 @@ The CRS detected by the backend from an uploaded file's own metadata during uplo
 _Avoid_: Default CRS, detected projection
 
 **Supplied CRS**:
-The CRS a data admin chooses for a Spatial File whose CRS could not be inferred. Unlike an Inferred CRS it stays the data admin's to change: saving it does not make it authoritative.
+The CRS a data admin chooses for a Spatial File whose CRS could not be inferred. Unlike an Inferred CRS it stays the data admin's to change until the File is loaded: saving it does not make it authoritative.
 _Avoid_: Manual CRS, custom CRS (a raster's CRS that has no EPSG code)
 
 **Georeference**:

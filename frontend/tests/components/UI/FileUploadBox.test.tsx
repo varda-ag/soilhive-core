@@ -47,6 +47,17 @@ describe('FileUploadBox', () => {
     expect(container).toMatchSnapshot();
   });
 
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])('takes dropped files unless it is disabled: %s', (disabled, calls) => {
+    render(<FileUploadBox handleFiles={mockHandleFiles} disabled={disabled} />);
+
+    UseDropAreaMock.mock.calls[0][0].onFiles([new File(['a'], 'first.csv')]);
+
+    expect(mockHandleFiles).toHaveBeenCalledTimes(calls);
+  });
+
   it('renders uploading state for files', () => {
     const files = [new File(['a'], 'first.csv', { type: 'text/csv' }), new File(['b'], 'second.csv', { type: 'text/csv' })];
 

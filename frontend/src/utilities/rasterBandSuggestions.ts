@@ -38,7 +38,7 @@ export interface BandSuggestion {
 }
 
 export interface BandRow {
-  columnName: string;
+  rowId: string;
   fileId: string;
   bandKey: number;
 }
@@ -260,7 +260,7 @@ const savedEntry = (saved: DataMappingObject | undefined, bandKey: number): Prop
 };
 
 /**
- * The suggested values for each row of a File with no saved Band Mapping, keyed by column name.
+ * The suggested values for each row of a File with no saved Band Mapping, keyed by row id.
  * Rows of a File saved before (bands it leaves out were left unmapped on purpose) and rows of
  * loaded Files get none.
  *
@@ -360,7 +360,7 @@ export function suggestBandMappings({
 
     if (fromSeries?.layer_description) suggestion.layerDescription = fromSeries.layer_description;
 
-    if (Object.keys(suggestion).length > 0) result[row.columnName] = suggestion;
+    if (Object.keys(suggestion).length > 0) result[row.rowId] = suggestion;
   }
   return result;
 }

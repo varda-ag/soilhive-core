@@ -1575,6 +1575,9 @@ paths:
       x-eov-operation-handler: controllers/dataset-file-mappings
       x-eov-operation-id: createDatasetFileMapping
       summary: Creates a dataset-file-mapping triplet (or placeholder)
+      description: >-
+        A file has one placeholder per dataset: with a fileID and no mappingId, a request sent again
+        returns the one already there.
       tags:
         - datasets
       security:
@@ -3173,6 +3176,14 @@ paths:
                 $ref: '#/components/schemas/FileDescriptor'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: >
+            The file is already loaded with a CRS; or a file-to-db job is running for it; or a dataset
+            it is mapped to has a bulk-load, raster-load or bulk-delete job queued or running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       x-eov-operation-handler: controllers/files
       x-eov-operation-id: deleteFile
@@ -3985,6 +3996,8 @@ components:
           type: integer
         crs_source:
           $ref: '#/components/schemas/CrsSource'
+        inferred_epsg:
+          $ref: '#/components/schemas/InferredEpsg'
         georeference:
           $ref: '#/components/schemas/Georeference'
         georeference_wgs84:
@@ -4089,10 +4102,19 @@ components:
           type: integer
         crs_source:
           $ref: '#/components/schemas/CrsSource'
+        inferred_epsg:
+          $ref: '#/components/schemas/InferredEpsg'
         georeference:
           $ref: '#/components/schemas/Georeference'
         georeference_wgs84:
           $ref: '#/components/schemas/GeoreferenceWgs84'
+
+    InferredEpsg:
+      type: integer
+      nullable: true
+      description: >-
+        The code read from the file, kept while epsg is one from the data admin. Null when the file has
+        none, and absent on a CRS given before this was kept.
 
     CrsSource:
       type: string
@@ -4222,7 +4244,12 @@ components:
       properties:
         epsg:
           type: number
-          description: EPSG code of the spatial file
+          nullable: true
+          description: >
+            EPSG code of the spatial file. null removes one set this way before, and puts back the CRS
+            read from the file, if any. A STAGED file goes back to PENDING, and needs a new file-to-db
+            job, with a new long-stage job before it for a long file. Once the file is loaded its CRS can't be changed: only a loaded file with none can be
+            given one.
 
     FilterCriteria:
       type: object

@@ -5,9 +5,10 @@ export interface SoilDataFile {
   file: File | null;
   name: string;
   progress: number;
-  crs: string | null;
+  crs: string | null; // What the user typed or chose in this visit: null when untouched, '' once erased
   inferredCrs?: string | null; // Inferred from the backend response after upload
   suppliedCrs?: string; // A CRS the user chose earlier, as the backend holds it; unlike inferredCrs it stays editable
+  pendingCrs?: string; // The choice being saved, '' for a removal; undefined when none is
   hasCustomCrs?: boolean; // File has CRS without an EPSG code
   error?: string | null;
   fieldNames?: string[];

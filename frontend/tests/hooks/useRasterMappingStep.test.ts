@@ -89,6 +89,11 @@ function fileIdFor(columnName: string) {
   return `${columnName}-file`;
 }
 
+// The row of that file's only band
+function rowIdFor(columnName: string) {
+  return `${fileIdFor(columnName)}:1`;
+}
+
 function datasetFileMappingsFor(columns: string[]) {
   return columns.map(name => ({ id: `dfm-${name}`, fileID: fileIdFor(name), mappingId: `mapping-${name}` }));
 }
@@ -471,7 +476,7 @@ describe('useRasterMappingStep', () => {
       });
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
-      const codes = result.current.conceptOptionsByColumn['col1'].map(o => o.code);
+      const codes = result.current.conceptOptionsByColumn[rowIdFor('col1')].map(o => o.code);
       expect(codes).not.toContain('min_depth');
       expect(codes).not.toContain('max_depth');
       expect(codes).toEqual(['p1']);
@@ -487,7 +492,7 @@ describe('useRasterMappingStep', () => {
       });
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
-      const options = result.current.conceptOptionsByColumn['col1'];
+      const options = result.current.conceptOptionsByColumn[rowIdFor('col1')];
       expect(options[0]).toEqual({ code: 'p2', name: 'Aluminium' });
       expect(options[1]).toEqual({ code: 'p1', name: 'Zinc' });
     });
@@ -500,9 +505,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1', 'col2']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'p1');
+        result.current.handleConceptChange(rowIdFor('col1'), 'p1');
       });
-      expect(result.current.conceptOptionsByColumn['col2'].map(o => o.code)).toContain('p1');
+      expect(result.current.conceptOptionsByColumn[rowIdFor('col2')].map(o => o.code)).toContain('p1');
     });
   });
 
@@ -544,6 +549,28 @@ describe('useRasterMappingStep', () => {
       const byName = Object.fromEntries(result.current.columnMappings.map(m => [m.columnName, m]));
       expect(byName['col1'].conceptId).toBe('min_depth');
       expect(byName['col2'].conceptId).toBe('max_depth');
+    });
+  });
+
+  // Files from two ZIPs with the same layout
+  describe('two files with the same name', () => {
+    it('edits each row on its own, and saves a mapping for each file', async () => {
+      setupWithFileStatuses(['PENDING', 'PENDING']);
+      const updateFileMapping = jest.fn().mockResolvedValue(undefined);
+      (useUpdateDatasetFileMappingMutation as jest.Mock).mockReturnValue({ mutateAsync: updateFileMapping });
+      const { result } = renderHook(() => useRasterMappingStep('42'));
+
+      act(() => {
+        result.current.handleMaxDepthChange('file-0:1', '5');
+        result.current.handleMaxDepthChange('file-1:1', '30');
+      });
+      expect(result.current.columnMappings).toMatchObject([
+        { columnName: 'col1', fileId: 'file-0', maxDepth: '5' },
+        { columnName: 'col1', fileId: 'file-1', maxDepth: '30' },
+      ]);
+
+      await act(async () => result.current.handleSaveAndContinueLater());
+      expect(updateFileMapping.mock.calls.map(([{ datasetFileMappingId }]) => datasetFileMappingId)).toEqual(['dfm-file-0', 'dfm-file-1']);
     });
   });
 
@@ -637,9 +664,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '10');
-        result.current.handleMaxDepthChange('col1', '20');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '10');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
       });
       expect(result.current.isContinueEnabled).toBe(true);
     });
@@ -648,7 +675,7 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
       });
       expect(result.current.isContinueEnabled).toBe(false);
     });
@@ -657,9 +684,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', 'abc');
-        result.current.handleMaxDepthChange('col1', '20');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), 'abc');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
       });
       expect(result.current.isContinueEnabled).toBe(false);
     });
@@ -668,9 +695,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '20');
-        result.current.handleMaxDepthChange('col1', '10');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '20');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '10');
       });
       expect(result.current.isContinueEnabled).toBe(false);
     });
@@ -679,9 +706,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1', 'col2']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '10');
-        result.current.handleMaxDepthChange('col1', '20');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '10');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
         // col2 is left unmapped, with no depth set
       });
       expect(result.current.isContinueEnabled).toBe(true);
@@ -710,7 +737,7 @@ describe('useRasterMappingStep', () => {
     it('are empty/null when no rows are mapped', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
-      expect(result.current.depthErrors.col1).toEqual({ min: false, max: false });
+      expect(result.current.depthErrors[rowIdFor('col1')]).toEqual({ min: false, max: false });
       expect(result.current.depthValidationMessage).toBeNull();
     });
 
@@ -718,9 +745,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
       });
-      expect(result.current.depthErrors.col1).toEqual({ min: true, max: true });
+      expect(result.current.depthErrors[rowIdFor('col1')]).toEqual({ min: true, max: true });
       expect(result.current.depthValidationMessage).toEqual({
         message: 'Min and max depth are required for every mapped layer.',
         type: 'error',
@@ -731,11 +758,11 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', 'abc');
-        result.current.handleMaxDepthChange('col1', '20');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), 'abc');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
       });
-      expect(result.current.depthErrors.col1).toEqual({ min: true, max: false });
+      expect(result.current.depthErrors[rowIdFor('col1')]).toEqual({ min: true, max: false });
       expect(result.current.depthValidationMessage).toEqual({
         message: 'Min and max depth must be numbers.',
         type: 'error',
@@ -746,11 +773,11 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '20');
-        result.current.handleMaxDepthChange('col1', '10');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '20');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '10');
       });
-      expect(result.current.depthErrors.col1).toEqual({ min: true, max: true });
+      expect(result.current.depthErrors[rowIdFor('col1')]).toEqual({ min: true, max: true });
       expect(result.current.depthValidationMessage).toEqual({
         message: 'Min depth must be less than max depth.',
         type: 'error',
@@ -762,11 +789,11 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', minDepth);
-        result.current.handleMaxDepthChange('col1', maxDepth);
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), minDepth);
+        result.current.handleMaxDepthChange(rowIdFor('col1'), maxDepth);
       });
-      const errors = result.current.depthErrors.col1;
+      const errors = result.current.depthErrors[rowIdFor('col1')];
       return { message: result.current.depthValidationMessage, errors, isFlagged: errors.min || errors.max };
     };
 
@@ -815,14 +842,14 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '0');
-        result.current.handleMaxDepthChange('col1', '50000');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '0');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '50000');
       });
       expect(result.current.isContinueEnabled).toBe(false);
 
       act(() => {
-        result.current.handleMaxDepthChange('col1', '5000');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '5000');
       });
       expect(result.current.isContinueEnabled).toBe(true);
       expect(result.current.depthValidationMessage).toBeNull();
@@ -849,32 +876,32 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['colA', 'colB']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('colA', 'ph');
-        result.current.handleConceptChange('colB', 'ph');
+        result.current.handleConceptChange(rowIdFor('colA'), 'ph');
+        result.current.handleConceptChange(rowIdFor('colB'), 'ph');
         // colA is fractional; colB has no depth at all.
-        result.current.handleMinDepthChange('colA', '10.5');
-        result.current.handleMaxDepthChange('colA', '20');
+        result.current.handleMinDepthChange(rowIdFor('colA'), '10.5');
+        result.current.handleMaxDepthChange(rowIdFor('colA'), '20');
       });
       expect(result.current.depthValidationMessage).toEqual({
         message: 'Min and max depth are required for every mapped layer.',
         type: 'error',
       });
-      expect(result.current.depthErrors.colA).toEqual({ min: true, max: false });
-      expect(result.current.depthErrors.colB).toEqual({ min: true, max: true });
+      expect(result.current.depthErrors[rowIdFor('colA')]).toEqual({ min: true, max: false });
+      expect(result.current.depthErrors[rowIdFor('colB')]).toEqual({ min: true, max: true });
     });
 
     it('blocks continue while a depth is fractional or negative, and allows it once corrected', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '-10.5');
-        result.current.handleMaxDepthChange('col1', '20');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '-10.5');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
       });
       expect(result.current.isContinueEnabled).toBe(false);
 
       act(() => {
-        result.current.handleMinDepthChange('col1', '0');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '0');
       });
       expect(result.current.isContinueEnabled).toBe(true);
       expect(result.current.depthValidationMessage).toBeNull();
@@ -884,11 +911,11 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '10');
-        result.current.handleMaxDepthChange('col1', '20');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '10');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
       });
-      expect(result.current.depthErrors.col1).toEqual({ min: false, max: false });
+      expect(result.current.depthErrors[rowIdFor('col1')]).toEqual({ min: false, max: false });
       expect(result.current.depthValidationMessage).toBeNull();
     });
 
@@ -925,9 +952,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
       });
-      expect(result.current.referencePeriodErrors.col1).toEqual({ start: false, stop: false });
+      expect(result.current.referencePeriodErrors[rowIdFor('col1')]).toEqual({ start: false, stop: false });
       expect(result.current.referencePeriodValidationMessage).toBeNull();
     });
 
@@ -937,11 +964,11 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleReferencePeriodStartChange('col1', value);
-        result.current.handleReferencePeriodStopChange('col1', value);
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), value);
+        result.current.handleReferencePeriodStopChange(rowIdFor('col1'), value);
       });
-      expect(result.current.referencePeriodErrors.col1).toEqual({ start: false, stop: false });
+      expect(result.current.referencePeriodErrors[rowIdFor('col1')]).toEqual({ start: false, stop: false });
       expect(result.current.referencePeriodValidationMessage).toBeNull();
     });
 
@@ -950,10 +977,10 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleReferencePeriodStartChange('col1', value);
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), value);
       });
-      return result.current.referencePeriodErrors.col1.start;
+      return result.current.referencePeriodErrors[rowIdFor('col1')].start;
     };
 
     // The digit pattern alone let these through, and it is all the check constraint on either
@@ -989,11 +1016,11 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleReferencePeriodStartChange('col1', '20255');
-        result.current.handleReferencePeriodStopChange('col1', '2015');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '20255');
+        result.current.handleReferencePeriodStopChange(rowIdFor('col1'), '2015');
       });
-      expect(result.current.referencePeriodErrors.col1).toEqual({ start: true, stop: false });
+      expect(result.current.referencePeriodErrors[rowIdFor('col1')]).toEqual({ start: true, stop: false });
       expect(result.current.referencePeriodValidationMessage).toEqual(INVALID_MESSAGE);
     });
 
@@ -1001,11 +1028,11 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleReferencePeriodStartChange('col1', '1977');
-        result.current.handleReferencePeriodStopChange('col1', '15/06/2015');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '1977');
+        result.current.handleReferencePeriodStopChange(rowIdFor('col1'), '15/06/2015');
       });
-      expect(result.current.referencePeriodErrors.col1).toEqual({ start: false, stop: true });
+      expect(result.current.referencePeriodErrors[rowIdFor('col1')]).toEqual({ start: false, stop: true });
       expect(result.current.referencePeriodValidationMessage).toEqual(INVALID_MESSAGE);
     });
 
@@ -1015,9 +1042,9 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleReferencePeriodStartChange('col1', '20255');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '20255');
       });
-      expect(result.current.referencePeriodErrors.col1).toEqual({ start: false, stop: false });
+      expect(result.current.referencePeriodErrors[rowIdFor('col1')]).toEqual({ start: false, stop: false });
       expect(result.current.referencePeriodValidationMessage).toBeNull();
     });
 
@@ -1025,28 +1052,28 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1', 'col2']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleConceptChange('col2', 'ph');
-        result.current.handleReferencePeriodStartChange('col1', '20255');
-        result.current.handleReferencePeriodStartChange('col2', '1977');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleConceptChange(rowIdFor('col2'), 'ph');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '20255');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col2'), '1977');
       });
-      expect(result.current.referencePeriodErrors.col1.start).toBe(true);
-      expect(result.current.referencePeriodErrors.col2.start).toBe(false);
+      expect(result.current.referencePeriodErrors[rowIdFor('col1')].start).toBe(true);
+      expect(result.current.referencePeriodErrors[rowIdFor('col2')].start).toBe(false);
     });
 
     it('blocks continue while a reference period is invalid, and allows it once corrected', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleMinDepthChange('col1', '10');
-        result.current.handleMaxDepthChange('col1', '20');
-        result.current.handleReferencePeriodStartChange('col1', '20255');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '10');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '20255');
       });
       expect(result.current.isContinueEnabled).toBe(false);
 
       act(() => {
-        result.current.handleReferencePeriodStartChange('col1', '2025');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '2025');
       });
       expect(result.current.isContinueEnabled).toBe(true);
       expect(result.current.referencePeriodValidationMessage).toBeNull();
@@ -1057,8 +1084,8 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['col1']);
       const { result } = renderHook(() => useRasterMappingStep('1'));
       act(() => {
-        result.current.handleConceptChange('col1', 'ph');
-        result.current.handleReferencePeriodStartChange('col1', '20255');
+        result.current.handleConceptChange(rowIdFor('col1'), 'ph');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '20255');
       });
       expect(result.current.isSaveEnabled).toBe(true);
     });
@@ -1082,7 +1109,7 @@ describe('useRasterMappingStep', () => {
     it('saves a soil property without unit as { property_id }', async () => {
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
+        result.current.handleConceptChange(rowIdFor('col1'), 'soil-ph');
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1094,8 +1121,8 @@ describe('useRasterMappingStep', () => {
     it('saves a soil property with unit as { property_id, conversion_id }', async () => {
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
-        result.current.handleUnitChange('col1', 'mg/kg');
+        result.current.handleConceptChange(rowIdFor('col1'), 'soil-ph');
+        result.current.handleUnitChange(rowIdFor('col1'), 'mg/kg');
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1107,12 +1134,12 @@ describe('useRasterMappingStep', () => {
     it('includes min/max depth, reference period, and layer description when set', async () => {
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
-        result.current.handleMinDepthChange('col1', '10');
-        result.current.handleMaxDepthChange('col1', '20');
-        result.current.handleReferencePeriodStartChange('col1', '2020');
-        result.current.handleReferencePeriodStopChange('col1', '2021');
-        result.current.handleLayerDescriptionChange('col1', 'A description');
+        result.current.handleConceptChange(rowIdFor('col1'), 'soil-ph');
+        result.current.handleMinDepthChange(rowIdFor('col1'), '10');
+        result.current.handleMaxDepthChange(rowIdFor('col1'), '20');
+        result.current.handleReferencePeriodStartChange(rowIdFor('col1'), '2020');
+        result.current.handleReferencePeriodStopChange(rowIdFor('col1'), '2021');
+        result.current.handleLayerDescriptionChange(rowIdFor('col1'), 'A description');
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1134,8 +1161,8 @@ describe('useRasterMappingStep', () => {
     it('creates a procedure and links its id when detail fields are filled', async () => {
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
-        result.current.handleDetailChange('col1', 'laboratoryMethod', 'ICP-OES');
+        result.current.handleConceptChange(rowIdFor('col1'), 'soil-ph');
+        result.current.handleDetailChange(rowIdFor('col1'), 'laboratoryMethod', 'ICP-OES');
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1149,7 +1176,7 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['colA', 'colB']);
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('colA', 'soil-ph');
+        result.current.handleConceptChange(rowIdFor('colA'), 'soil-ph');
         // colB intentionally left unmapped
       });
       await act(async () => {
@@ -1166,7 +1193,7 @@ describe('useRasterMappingStep', () => {
       setupWithColumns(['colA', 'colB']);
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('colA', 'soil-ph');
+        result.current.handleConceptChange(rowIdFor('colA'), 'soil-ph');
         // colB intentionally left unmapped
       });
       await act(async () => {
@@ -1187,8 +1214,8 @@ describe('useRasterMappingStep', () => {
       // at an empty mapping, not with no mappingId at all.
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
-        result.current.handleConceptChange('col1', '');
+        result.current.handleConceptChange(rowIdFor('col1'), 'soil-ph');
+        result.current.handleConceptChange(rowIdFor('col1'), '');
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1207,7 +1234,7 @@ describe('useRasterMappingStep', () => {
       setupWithColumnsAndExistingMapping(['col1'], { col1: 'min_depth' });
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', '');
+        result.current.handleConceptChange(rowIdFor('col1'), '');
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1223,8 +1250,8 @@ describe('useRasterMappingStep', () => {
     it('creates one mapping request per distinct file and links each to its own dataset-file-mapping', async () => {
       const { result } = renderHook(() => useRasterMappingStep('42'));
       act(() => {
-        result.current.handleConceptChange('col1', 'soil-ph');
-        result.current.handleConceptChange('col2', 'soil-om');
+        result.current.handleConceptChange(rowIdFor('col1'), 'soil-ph');
+        result.current.handleConceptChange(rowIdFor('col2'), 'soil-om');
       });
       await act(async () => {
         await result.current.handleContinue();
@@ -1432,8 +1459,8 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_5-15cm.tif' }, { name: 'silt_0-5cm.tif' }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleConceptChange('loam_0-5cm.tif', 'clay');
-          result.current.handleUnitChange('loam_0-5cm.tif', 'pct');
+          result.current.handleConceptChange(rowIdFor('loam_0-5cm.tif'), 'clay');
+          result.current.handleUnitChange(rowIdFor('loam_0-5cm.tif'), 'pct');
         });
         expect(row(result, 'loam_5-15cm.tif')).toMatchObject({ conceptId: 'clay', unitId: 'pct', minDepth: '5', maxDepth: '15' });
         expect(row(result, 'silt_0-5cm.tif').conceptId).toBeNull();
@@ -1443,7 +1470,7 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_0-5cm.tif', bandCount: 2 }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleConceptChange('loam_0-5cm.tif (band 1)', 'clay');
+          result.current.handleConceptChange(rowIdFor('loam_0-5cm.tif'), 'clay');
         });
         expect(row(result, 'loam_0-5cm.tif (band 2)').conceptId).toBeNull();
       });
@@ -1452,10 +1479,10 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_tile_1.tif' }, { name: 'loam_tile_2.tif' }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleConceptChange('loam_tile_1.tif', 'clay');
-          result.current.handleMinDepthChange('loam_tile_1.tif', '0');
-          result.current.handleMaxDepthChange('loam_tile_1.tif', '3');
-          result.current.handleMaxDepthChange('loam_tile_1.tif', '30');
+          result.current.handleConceptChange(rowIdFor('loam_tile_1.tif'), 'clay');
+          result.current.handleMinDepthChange(rowIdFor('loam_tile_1.tif'), '0');
+          result.current.handleMaxDepthChange(rowIdFor('loam_tile_1.tif'), '3');
+          result.current.handleMaxDepthChange(rowIdFor('loam_tile_1.tif'), '30');
         });
         expect(row(result, 'loam_tile_2.tif')).toMatchObject({ conceptId: 'clay', minDepth: '0', maxDepth: '30' });
         expect(result.current.isContinueEnabled).toBe(true);
@@ -1465,7 +1492,7 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_0-6000cm.tif' }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleConceptChange('loam_0-5cm.tif', 'clay');
+          result.current.handleConceptChange(rowIdFor('loam_0-5cm.tif'), 'clay');
         });
         expect(row(result, 'loam_0-6000cm.tif').conceptId).toBeNull();
         expect(result.current.isContinueEnabled).toBe(true);
@@ -1475,14 +1502,14 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_5-15cm.tif' }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleConceptChange('loam_0-5cm.tif', 'clay');
+          result.current.handleConceptChange(rowIdFor('loam_0-5cm.tif'), 'clay');
         });
         act(() => {
-          result.current.handleConceptChange('loam_0-5cm.tif', '');
+          result.current.handleConceptChange(rowIdFor('loam_0-5cm.tif'), '');
         });
         expect(row(result, 'loam_5-15cm.tif').conceptId).toBe('clay');
         act(() => {
-          result.current.handleConceptChange('loam_0-5cm.tif', 'sand');
+          result.current.handleConceptChange(rowIdFor('loam_0-5cm.tif'), 'sand');
         });
         expect(row(result, 'loam_5-15cm.tif').conceptId).toBe('clay');
       });
@@ -1491,11 +1518,11 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_a.tif' }, { name: 'silt_b.tif', bandCount: 2 }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          for (const value of ['2', '20', '202', '2020']) result.current.handleReferencePeriodStartChange('loam_a.tif', value);
+          for (const value of ['2', '20', '202', '2020']) result.current.handleReferencePeriodStartChange(rowIdFor('loam_a.tif'), value);
         });
         expect(result.current.columnMappings.map(m => m.referencePeriodStart)).toEqual(['2020', '2020', '2020']);
         act(() => {
-          result.current.handleReferencePeriodStartChange('loam_a.tif', '');
+          result.current.handleReferencePeriodStartChange(rowIdFor('loam_a.tif'), '');
         });
         expect(result.current.columnMappings.map(m => m.referencePeriodStart)).toEqual([null, null, null]);
       });
@@ -1504,13 +1531,13 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_a.tif' }, { name: 'silt_b.tif' }, { name: 'sand_c_2015.tif' }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleReferencePeriodStartChange('loam_a.tif', '2020');
+          result.current.handleReferencePeriodStartChange(rowIdFor('loam_a.tif'), '2020');
         });
         act(() => {
-          result.current.handleReferencePeriodStartChange('silt_b.tif', '2019');
+          result.current.handleReferencePeriodStartChange(rowIdFor('silt_b.tif'), '2019');
         });
         act(() => {
-          result.current.handleReferencePeriodStartChange('loam_a.tif', '2021');
+          result.current.handleReferencePeriodStartChange(rowIdFor('loam_a.tif'), '2021');
         });
         expect(row(result, 'silt_b.tif').referencePeriodStart).toBe('2019');
         expect(row(result, 'sand_c_2015.tif').referencePeriodStart).toBe('2015');
@@ -1520,9 +1547,9 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_0-5cm.tif' }, { name: 'loam_5-15cm.tif' }, { name: 'silt_x.tif' }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleAdditionalResourcesChange('loam_0-5cm.tif', [{ file_id: 'manual' }]);
-          result.current.handleDetailChange('loam_0-5cm.tif', 'laboratoryMethod', 'ICP-OES');
-          result.current.handleLayerDescriptionChange('loam_0-5cm.tif', 'Loam');
+          result.current.handleAdditionalResourcesChange(rowIdFor('loam_0-5cm.tif'), [{ file_id: 'manual' }]);
+          result.current.handleDetailChange(rowIdFor('loam_0-5cm.tif'), 'laboratoryMethod', 'ICP-OES');
+          result.current.handleLayerDescriptionChange(rowIdFor('loam_0-5cm.tif'), 'Loam');
         });
         expect(row(result, 'loam_0-5cm.tif').additionalResources).toEqual([{ file_id: 'manual' }]);
         expect(row(result, 'loam_5-15cm.tif').additionalResources).toEqual([]);
@@ -1535,7 +1562,7 @@ describe('useRasterMappingStep', () => {
         setup([{ name: 'loam_a.tif' }, { name: 'silt_b.tif', status: 'LOADED' }]);
         const { result } = renderHook(() => useRasterMappingStep('1'));
         act(() => {
-          result.current.handleReferencePeriodStartChange('loam_a.tif', '2020');
+          result.current.handleReferencePeriodStartChange(rowIdFor('loam_a.tif'), '2020');
         });
         expect(row(result, 'silt_b.tif').referencePeriodStart).toBeNull();
       });

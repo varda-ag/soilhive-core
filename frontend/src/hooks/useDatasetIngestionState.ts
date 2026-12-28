@@ -15,6 +15,8 @@ import type { FileDescriptor, DataMappingResponse, DatasetFileMappingResponse } 
 import type { AsyncJob } from 'types/jobs';
 import { useDataset } from './useDatasets';
 
+const FILES_POLL_MS = 3000;
+
 // Why a job failed, and the mapping row it is about when it names one
 export interface JobFailure {
   message: string;
@@ -76,6 +78,8 @@ export function useDatasetIngestionState(datasetId?: string) {
     method: 'GET',
     queryKey: ['datasets', datasetId, 'files'],
     enabled: !!datasetId,
+    // The step waits while a file is processed, also by a job started in an earlier visit, which this one doesn't follow
+    refetchInterval: query => (query.state.data?.some(f => f.status === IngestionStatus.ONGOING) ? FILES_POLL_MS : false),
   });
 
   const jobQueries = useJobsQueries(activeJobIds);
