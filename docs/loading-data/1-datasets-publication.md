@@ -57,11 +57,13 @@ A ZIP can hold up to 500 rasters, or up to 500 vector files, in any folders. Eac
 
 - Rasters and vector data can't share a ZIP. CSV and XLSX files next to rasters, or next to other vector formats, are taken for legends and left out, like documents and images. The upload box names the files that were left out, so you can see if data is missing.
 - A ZIP that holds another archive, or a raster in a format other than GeoTIFF, is refused, and the message names those files.
+- Hidden files, and everything in hidden folders such as `.ipynb_checkpoints`, are passed over.
+- A ZIP is refused if two parts of a shapefile have the same path apart from upper and lower case, such as `EU/soil.shp` and `eu/soil.shp`. Rename one of them.
 - If one file can't be read, nothing from the ZIP is kept. Fix that file and upload the ZIP again.
 
 The upload box lists the same set, and rejects anything else before the file leaves your browser.
 
-The maximum size of a single upload is set by the platform administrator and is shown underneath the upload box. The same limit applies to every file the Admin console accepts, including the platform logo, and to each file in a ZIP once unpacked.
+The maximum size of a single upload is set by the platform administrator and is shown underneath the upload box. The same limit applies to every file the Admin console accepts, including the platform logo, and to each file in a ZIP once unpacked. All the files of a ZIP together can take up to 10 times that limit once unpacked.
 
 **One dataset holds one kind of data**
 

@@ -260,7 +260,8 @@ export default class FileService {
   /**
    * Creates the Files of an upload: one, or one per source when it is a ZIP of several (findSources).
    * The ZIP is then deleted. All or nothing: a source that can't be stored or read leaves no File and
-   * no blob behind, and is named in the error. `skipped` names what a ZIP holds besides its sources.
+   * no blob behind, and is named in the error. Nor is any left when the caller hangs up, as nobody would
+   * get the ids. `skipped` names what a ZIP holds besides its sources.
    */
   createFiles = async (
     requestData: RequestData,
@@ -285,6 +286,7 @@ export default class FileService {
 
       // One at a time: on S3 each upload buffers several parts in memory
       for (const [index, source] of sources.entries()) {
+        requestData.signal?.throwIfAborted();
         // Numbered, as sources in different folders may share a file name
         const fileKey = buildDatedFileKey(`${index + 1}_${path.basename(source.name)}${source.isBundle ? '.zip' : ''}`);
         stored.push(fileKey);
@@ -293,6 +295,7 @@ export default class FileService {
 
       const files: FileEntity[] = [];
       for (let start = 0; start < sources.length; start += ZIP_PROBE_CONCURRENCY) {
+        requestData.signal?.throwIfAborted();
         const batch = sources.slice(start, start + ZIP_PROBE_CONCURRENCY);
         files.push(...(await Promise.all(batch.map((source, i) => this.buildSourceFile(requestData, source, stored[start + i]!)))));
       }
@@ -340,12 +343,17 @@ export default class FileService {
   };
 
   private static storeSource = async (storage: FileStorage, zipfile: ZipFile, source: ZipSource, fileKey: string): Promise<void> => {
+    let content: Readable | undefined;
     try {
+      content = await readSource(zipfile, source);
       // Given a type, the S3 adapter doesn't wrap the stream to guess one: the wrapper never ends if the stream fails
       const mimeType = mime.lookup(fileKey) || 'application/octet-stream';
-      await storage.write(fileKey, await readSource(zipfile, source), { mimeType });
+      await storage.write(fileKey, content, { mimeType });
     } catch (error) {
       throw new ErrorResponse(`${source.name}: Failed to extract from the ZIP: ${getErrorMessage(error)}`, StatusCodes.BAD_REQUEST);
+    } finally {
+      // A write that fails may leave it unread, which would keep the ZIP open
+      content?.destroy();
     }
   };
 
@@ -392,6 +400,8 @@ export default class FileService {
           const saved = await em.save(file);
           reloaded.push((await em.findOneBy(FileEntity, { id: saved.id }))!);
         }
+        // The caller hung up: nobody would get the ids, so nothing is saved
+        requestData.signal?.throwIfAborted();
         return reloaded;
       });
     } catch (error: any) {

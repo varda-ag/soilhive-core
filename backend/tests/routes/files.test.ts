@@ -3,7 +3,10 @@ import { IncomingHttpHeaders } from 'http';
 import path from 'path';
 import request from 'supertest';
 import fs from 'fs';
+import os from 'os';
+import { once } from 'events';
 import { Readable } from 'stream';
+import yauzl from 'yauzl';
 import { app } from '../../src/app';
 import { getDataAdminToken } from '../helper';
 import { IngestionStatus } from '../../src/types/data';
@@ -22,6 +25,7 @@ import { createSignedPath } from '../../src/utils/presigned-url';
 import { getRawTableName, getReferenceTableName, sleep } from '../../src/utils/utils';
 import { writableAssets } from '../assets';
 import { buildZip } from '../zip';
+import { extractZip } from '../../src/utils/zip';
 
 // Use absolute path from package root
 const vectorFilesPassPath = writableAssets('vector_files/pass');
@@ -226,6 +230,66 @@ describe('Testing /files routes (local storage)', () => {
         expect(await repo.existsBy({ name: 'db/good.tif' })).toBe(false);
         expect(stored('good.tif')).toEqual([]);
         expect(stored('broken.tif')).toEqual([]);
+      });
+
+      it('loads the columns and the CRS of a shapefile whose parts differ in case', async () => {
+        const extracted = fs.mkdtempSync(path.join(os.tmpdir(), 'zip-upload-'));
+        await extractZip(`${vectorFilesPassPath}/shp_and_csv.zip`, { dir: extracted });
+        const part = (extension: string) => fs.readFileSync(path.join(extracted, `soil_points.${extension}`));
+        const res = await upload({ 'Soil.shp': part('shp'), 'Soil.shx': part('shx'), 'soil.dbf': part('dbf'), 'soil.prj': part('prj') });
+        fs.rmSync(extracted, { recursive: true });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+
+        const [file] = res.body.files;
+        expect(file).toMatchObject({ name: 'Soil.shp', metadata: { epsg: 4326 } });
+        // Its names are checked too, as a disk that takes no notice of case would hide a wrong one
+        const names: string[] = [];
+        const zipfile = await yauzl.openPromise(`${vectorFilesPassPath}/${file.file_path}`);
+        for await (const entry of zipfile.eachEntry()) names.push(entry.fileName);
+        expect(names.sort()).toEqual(['Soil.dbf', 'Soil.prj', 'Soil.shp', 'Soil.shx']);
+      });
+
+      const expectNoFile = async (name: string) => {
+        expect(await (await getDataSource()).getRepository(FileEntity).existsBy({ name })).toBe(false);
+        expect(stored(path.basename(name))).toEqual([]);
+      };
+
+      it('creates nothing when the caller hangs up while its files are read', async () => {
+        const zip = await buildZip({ 'hung-up/first.tif': raster, 'hung-up/second.tif': raster });
+        const pending = request(app).post('/files').set(dataAdminAuthHeader).attach('file', zip, 'upload.zip');
+        const extractMetadata = FileService.prototype.extractMetadata;
+        jest.spyOn(FileService.prototype, 'extractMetadata').mockImplementation(async function (this: FileService, requestData, ...file) {
+          const signal = requestData.signal!;
+          const aborted = signal.aborted || once(signal, 'abort');
+          pending.abort();
+          await aborted;
+          return extractMetadata.call(this, requestData, ...file);
+        });
+        await expect(pending).rejects.toThrow('Aborted');
+
+        // Deleted last, whether or not the Files are created
+        while (stored('upload.zip').length > 0) await sleep(20);
+        await expectNoFile('hung-up/first.tif');
+        await expectNoFile('hung-up/second.tif');
+      });
+
+      it('unpacks no further once the caller has hung up', async () => {
+        fs.mkdirSync(`${vectorFilesPassPath}/2026/12`, { recursive: true });
+        const zip = await buildZip({ 'hung-up/first.tif': raster, 'hung-up/second.tif': raster });
+        fs.writeFileSync(`${vectorFilesPassPath}/2026/12/upload.zip`, zip);
+
+        const caller = new AbortController();
+        const write = FileStorage.prototype.write;
+        const writeSpy = jest.spyOn(FileStorage.prototype, 'write').mockImplementation(async function (this: FileStorage, ...args) {
+          await write.apply(this, args);
+          caller.abort();
+        });
+        const requestData = { entityManager: await getEntityManager(), entitlements: {}, signal: caller.signal };
+        const created = new FileService().createFiles(requestData, { name: 'upload.zip', file_path: '2026/12/upload.zip' });
+
+        await expect(created).rejects.toThrow('aborted');
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+        await expectNoFile('hung-up/first.tif');
       });
     });
 

@@ -11,6 +11,8 @@ import { ErrorResponse } from './error';
 import { entryKind } from './zip';
 
 export const MAX_ZIP_SOURCES = 500;
+/** How many times the maximum size of one file a ZIP may take once unpacked, so that a small one can't fill the storage. */
+export const MAX_UNPACKED_RATIO = 10;
 
 const RASTERS = ['.tif', '.tiff'];
 const MAPS = ['.gpkg', '.geojson', '.gml', '.kml', '.kmz'];
@@ -23,8 +25,10 @@ const UNLOADABLE = [
 const GEODATABASE = /^(.*?\.gdb)\//i;
 const SHAPEFILE_PART = /^(.+?)\.(shp|shx|dbf|prj|cpg|qpj|sbn|sbx|qix|shp\.xml)$/i;
 const SHAPEFILE_IN_FOLDER = /^[^/]+\/[^/]+\.shp$/i;
-// Files that go with a raster or shapefile and hold no data of their own
-const SIDECAR = /\.(tfw|tifw|tiffw|wld|prj|qpj|cpg|ovr|msk|rrd|aux|(aux|tiff?|shp)\.xml|vat\.dbf)$/i;
+// .DS_Store, the ._clay.tif macOS writes next to clay.tif, and all that a folder like .ipynb_checkpoints holds
+const HIDDEN = /(^|\/)\.[^/]/;
+// Files that go with a raster or shapefile and hold no data of their own. Not .msk: without it, the pixels it masks are loaded.
+const SIDECAR = /\.(tfw|tifw|tiffw|wld|prj|qpj|cpg|ovr|rrd|aux|(aux|tiff?|shp)\.xml|vat\.dbf)$/i;
 
 const MB = 1024 * 1024;
 // The bit of an entry's flags that says its name is in UTF-8
@@ -47,6 +51,14 @@ export interface ZipContent {
   skipped: string[];
 }
 
+interface ShapefilePart {
+  entry: Entry;
+  /** Its path in the ZIP: `stem`, a dot, and what `extension` holds in lower case. */
+  path: string;
+  stem: string;
+  extension: string;
+}
+
 export const unpackedBytes = ({ parts }: ZipSource): number => parts.reduce((total, { entry }) => total + entry.uncompressedSize, 0);
 
 const listNames = (names: string[]): string => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
@@ -63,6 +75,34 @@ const refuse = (message: string): never => {
 };
 
 /**
+ * The parts are grouped without looking at case, as Windows does, but GDAL on Linux only opens those named
+ * like the .shp. So all are named after it, and two parts can't share a name.
+ */
+const shapefileSource = (shp: ShapefilePart, parts: ShapefilePart[]): ZipSource => {
+  const byExtension = new Map<string, ShapefilePart>();
+  for (const part of parts) {
+    const other = byExtension.get(part.extension);
+    if (other) {
+      refuse(
+        `The ZIP holds two files with the same path, apart from upper and lower case: ${other.path}, ${part.path}. Rename one of them and upload again.`,
+      );
+    }
+    byExtension.set(part.extension, part);
+  }
+  const stem = path.posix.basename(shp.stem);
+  return {
+    name: shp.path,
+    isRaster: false,
+    isBundle: true,
+    parts: parts.map(({ entry, extension }) => ({ entry, name: `${stem}.${extension}` })),
+  };
+};
+
+/** Whether GDAL on Linux finds this part of `shp` under the name it has in the ZIP. */
+const isFoundByGdal = (shp: ShapefilePart, { path: partPath, extension }: ShapefilePart): boolean =>
+  [extension, extension.toUpperCase()].some(found => partPath === `${shp.stem}.${found}`);
+
+/**
  * What an uploaded ZIP holds. Read from the ZIP's list of entries, so one that breaks a rule is
  * refused before anything is unpacked. Tables next to rasters or maps are taken for legends, and
  * skipped like documents.
@@ -73,14 +113,13 @@ export const findSources = async (zipfile: ZipFile, maxSourceBytes: number): Pro
   const tables: ZipSource[] = [];
   const unloadable: string[] = [];
   const skipped: string[] = [];
-  const bundles = new Map<string, ZipSource>();
+  const geodatabases = new Map<string, ZipSource>();
+  const shapefiles = new Map<string, ShapefilePart[]>();
+  // Shapefiles GDAL can't read as they are in the ZIP
+  const misnamed = new Set<ZipSource>();
+  // All that is written to disk when the ZIP is kept as it is, and unpacked whole to be read
+  const files: { name: string; bytes: number }[] = [];
   const topLevel = new Set<string>();
-
-  const addToBundle = (key: string, entry: Entry, partName: string): ZipSource => {
-    const bundle = bundles.get(key) ?? { name: '', isRaster: false, isBundle: true, parts: [] };
-    bundle.parts.push({ entry, name: partName });
-    return bundles.set(key, bundle).get(key)!;
-  };
 
   for await (const entry of zipfile.eachEntry()) {
     const kind = entryKind(entry);
@@ -90,23 +129,26 @@ export const findSources = async (zipfile: ZipFile, maxSourceBytes: number): Pro
     // What getMainFilePath sees at the top of the ZIP
     if (!name.startsWith('.')) topLevel.add(name.split('/')[0]!);
     if (kind === 'directory') continue;
+    files.push({ name, bytes: entry.uncompressedSize });
+    if (HIDDEN.test(name)) continue;
 
     const geodatabase = GEODATABASE.exec(name)?.[1];
     if (geodatabase) {
-      addToBundle(geodatabase, entry, path.posix.relative(path.posix.dirname(geodatabase), name)).name = geodatabase;
+      const source = geodatabases.get(geodatabase) ?? { name: geodatabase, isRaster: false, isBundle: true, parts: [] };
+      source.parts.push({ entry, name: path.posix.relative(path.posix.dirname(geodatabase), name) });
+      geodatabases.set(geodatabase, source);
       continue;
     }
-    // .DS_Store, and the ._clay.tif macOS writes next to clay.tif
-    if (baseName.startsWith('.')) continue;
+
+    const [, stem, partExtension] = SHAPEFILE_PART.exec(name) ?? [];
+    if (stem && partExtension) {
+      const parts = shapefiles.get(stem.toLowerCase()) ?? [];
+      parts.push({ entry, path: name, stem, extension: partExtension.toLowerCase() });
+      shapefiles.set(stem.toLowerCase(), parts);
+      continue;
+    }
 
     const extension = path.posix.extname(name).toLowerCase();
-    const shapefile = SHAPEFILE_PART.exec(name)?.[1];
-    if (shapefile) {
-      const bundle = addToBundle(shapefile.toLowerCase(), entry, baseName);
-      if (extension === '.shp') bundle.name = name;
-      continue;
-    }
-
     const source = (isRaster: boolean): ZipSource => ({ name, isRaster, isBundle: false, parts: [{ entry, name: baseName }] });
     if (RASTERS.includes(extension)) rasters.push(source(true));
     else if (MAPS.includes(extension)) maps.push(source(false));
@@ -114,10 +156,17 @@ export const findSources = async (zipfile: ZipFile, maxSourceBytes: number): Pro
     else if (UNLOADABLE.includes(extension)) unloadable.push(name);
     else skipped.push(name);
   }
-  for (const bundle of bundles.values()) {
-    if (bundle.name) maps.push(bundle);
-    // Without its .shp, a .prj or .dbf is a raster's sidecar or a table no load reads
-    else skipped.push(...bundle.parts.map(({ entry }) => entryPath(entry)));
+  for (const geodatabase of geodatabases.values()) maps.push(geodatabase);
+  for (const parts of shapefiles.values()) {
+    const shp = parts.find(({ extension }) => extension === 'shp');
+    if (!shp) {
+      // Without its .shp, a .prj or .dbf is a raster's sidecar or a table no load reads
+      for (const part of parts) skipped.push(part.path);
+      continue;
+    }
+    const shapefile = shapefileSource(shp, parts);
+    if (!parts.every(part => isFoundByGdal(shp, part))) misnamed.add(shapefile);
+    maps.push(shapefile);
   }
 
   if (unloadable.length > 0) {
@@ -141,20 +190,27 @@ export const findSources = async (zipfile: ZipFile, maxSourceBytes: number): Pro
 
   // The only folder of a ZIP is given to GDAL whole, which opens one of shapefiles but not of other formats
   const isFound = (name: string) => !name.includes('/') || (topLevel.size === 1 && SHAPEFILE_IN_FOLDER.test(name));
-  if (!first || (sources.length === 1 && !first.isRaster && isFound(first.name))) {
-    return { ...content, sources: null };
-  }
+  const isKept = !first || (sources.length === 1 && !first.isRaster && isFound(first.name) && !misnamed.has(first));
+
   if (sources.length > MAX_ZIP_SOURCES) {
     refuse(`The ZIP holds ${sources.length} files to load, and can hold at most ${MAX_ZIP_SOURCES}: split it into several ZIPs.`);
   }
-  for (const source of sources) {
-    const bytes = unpackedBytes(source);
-    if (bytes > maxSourceBytes) {
-      refuse(
-        `${source.name} takes ${Math.ceil(bytes / MB)} MB unpacked, and a file can take at most ${Math.floor(maxSourceBytes / MB)} MB.`,
-      );
-    }
+  const sizes = sources.map(source => ({ name: source.name, bytes: unpackedBytes(source) }));
+  const tooLarge = (isKept ? [...sizes, ...files] : sizes).find(({ bytes }) => bytes > maxSourceBytes);
+  if (tooLarge) {
+    refuse(
+      `${tooLarge.name} takes ${Math.ceil(tooLarge.bytes / MB)} MB unpacked, and a file can take at most ${Math.floor(maxSourceBytes / MB)} MB.`,
+    );
   }
+  const totalBytes = (isKept ? files : sizes).reduce((total, { bytes }) => total + bytes, 0);
+  const maxTotalBytes = maxSourceBytes * MAX_UNPACKED_RATIO;
+  if (totalBytes > maxTotalBytes) {
+    refuse(
+      `The ZIP takes ${Math.ceil(totalBytes / MB)} MB unpacked, and can take at most ${Math.floor(maxTotalBytes / MB)} MB: split it into several ZIPs.`,
+    );
+  }
+
+  if (isKept) return { ...content, sources: null };
   sources.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
   return content;
 };
@@ -173,11 +229,18 @@ export const readSource = async (zipfile: ZipFile, source: ZipSource): Promise<R
 const zipParts = (zipfile: ZipFile, parts: ZipSource['parts']): Readable => {
   const archive = archiver('zip');
   const output = holdErrors(archive);
+  // The part being read. Left open when the archive fails or is no longer wanted, it would keep the ZIP open too.
+  let part: Readable | undefined;
+  archive.once('close', () => part?.destroy());
 
   const addParts = async () => {
     // One at a time: a geodatabase has hundreds of parts, and on S3 each open one holds a connection
     for (const { entry, name } of parts) {
-      const part = await zipfile.openReadStreamPromise(entry);
+      part = await zipfile.openReadStreamPromise(entry);
+      if (archive.destroyed) {
+        part.destroy();
+        return;
+      }
       // archiver doesn't listen for the errors of what it is given
       part.once('error', error => archive.destroy(error));
       const added = once(archive, 'entry');

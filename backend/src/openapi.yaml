@@ -3095,9 +3095,10 @@ paths:
         are its GeoTIFFs, or else its vector files, shapefiles and file geodatabases, or else its CSV and
         XLSX files, in any folder. Each file is named after its path in the ZIP. A ZIP is created as a
         whole or not at all. It is refused when it mixes raster and vector data, holds data that can't be
-        loaded (other raster formats, archives), holds more than 500 sources, or one larger than the
-        maximum upload size once unpacked. Other files in it are left out, and named in `skipped`. With
-        `spatial=false` a ZIP is stored as it is.
+        loaded (other raster formats, archives), holds more than 500 sources, or holds two parts of a
+        shapefile with the same path apart from upper and lower case. Once unpacked, each source can take at most the
+        maximum upload size, and all of them together 10 times that. Other files in it are left out, and
+        named in `skipped`. With `spatial=false` a ZIP is stored as it is.
       tags:
         - files
       security:
@@ -3140,7 +3141,8 @@ paths:
                     type: array
                     description: >
                       Paths of the files of a ZIP that were left out, apart from sidecars (.tfw, .prj,
-                      .aux.xml...) and hidden files. Empty for any other upload.
+                      .aux.xml...) and hidden files and folders. A raster's mask (.msk) is named, as the pixels
+                      it masks are loaded without it. Empty for any other upload.
                     items:
                       type: string
         '400':
