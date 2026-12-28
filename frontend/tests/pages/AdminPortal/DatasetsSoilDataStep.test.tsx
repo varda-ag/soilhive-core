@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { DatasetsSoilDataStep } from '../../../src/pages/AdminPortal/DatasetsSoilDataStep/DatasetsSoilDataStep';
 import { useDatasetsSoilData } from 'hooks/useDatasetsSoilData';
 import { useStorageConfig } from 'hooks/useStorageConfig';
@@ -14,6 +14,7 @@ jest.mock('react-i18next', () => ({
 jest.mock('hooks/useDatasetsSoilData', () => ({
   useDatasetsSoilData: jest.fn(),
   ALLOWED_EXTENSIONS: [],
+  isRemovable: () => true,
 }));
 
 jest.mock('hooks/useStorageConfig', () => ({
@@ -77,11 +78,37 @@ describe('DatasetsSoilDataStep', () => {
     expect(screen.getByText('datasets.actions.save_and_continue_later').closest('button')).toBeEnabled();
   });
 
+  it.each([true, false])('takes no upload or CRS choice while the saved files are being loaded: %s', isFetchingFiles => {
+    buildHookMock({ isFetchingFiles, crsOptions: [], soilDataFiles: [{ id: '1', name: 'a.csv', file: null, progress: 100, crs: null }] });
+    render(<DatasetsSoilDataStep />);
+
+    expect((screen.getByTestId('upload-input') as HTMLInputElement).disabled).toBe(isFetchingFiles);
+    expect((screen.getByRole('combobox') as HTMLInputElement).disabled).toBe(isFetchingFiles);
+  });
+
   it('disables Previous when the step cannot be saved', () => {
     buildHookMock({ isPreviousEnabled: false });
     render(<DatasetsSoilDataStep />);
 
     expect(screen.getByText('datasets.actions.previous').closest('button')).toBeDisabled();
+  });
+
+  it('asks whether to apply the selected CRS to the other files', () => {
+    const confirmCrsSharing = jest.fn();
+    const cancelCrsSharing = jest.fn();
+    buildHookMock({
+      removalToConfirm: null,
+      crsSharing: { crs: 'EPSG:4326 - WGS 84', fileIds: ['2', '3'], status: 'asking' },
+      confirmCrsSharing,
+      cancelCrsSharing,
+    });
+    render(<DatasetsSoilDataStep />);
+
+    expect(screen.getByText('datasets.soil_data.share_crs_modal.message {"count":2,"crs":"EPSG:4326 - WGS 84"}')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('datasets.soil_data.share_crs_modal.confirm'));
+    expect(confirmCrsSharing).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('datasets.soil_data.share_crs_modal.cancel'));
+    expect(cancelCrsSharing).toHaveBeenCalledTimes(1);
   });
 
   it('appends the max upload size to the caption', () => {

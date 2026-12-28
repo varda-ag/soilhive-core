@@ -50,8 +50,11 @@ jest.mock('hooks/useFileUpload', () => ({
 const mockInvalidateQueries = jest.fn();
 const mockSetQueryData = jest.fn();
 
+// The same object on every render, as the real one: the hook has an effect that depends on it
+const mockQueryClient = { invalidateQueries: mockInvalidateQueries, setQueryData: mockSetQueryData };
+
 jest.mock('@tanstack/react-query', () => ({
-  useQueryClient: jest.fn(() => ({ invalidateQueries: mockInvalidateQueries, setQueryData: mockSetQueryData })),
+  useQueryClient: jest.fn(() => mockQueryClient),
 }));
 
 jest.mock('../../src/api-client', () => ({
@@ -135,6 +138,22 @@ describe('useDatasetsSoilData', () => {
       );
       const { result } = renderHook(() => useDatasetsSoilData());
       expect(result.current.isPreviousEnabled).toBe(false);
+    });
+
+    it('is false while the saved files are loaded again, as the cached list may be out of date', () => {
+      buildDefaultMocks();
+      const files = [{ id: '1', name: 'a.csv', metadata: { epsg: 4326 } }];
+      let isFetching = true;
+      useApiQueryMock.mockImplementation(({ endpoint }: { endpoint: string }) =>
+        endpoint === '/epsg' ? ({ data: [] } as any) : ({ data: files, isLoading: false, isFetching } as any),
+      );
+      const { result, rerender } = renderHook(() => useDatasetsSoilData());
+      expect(result.current.soilDataFiles).toHaveLength(1);
+      expect(result.current.isPreviousEnabled).toBe(false);
+
+      isFetching = false;
+      rerender();
+      expect(result.current.isPreviousEnabled).toBe(true);
     });
 
     it('is false when a file is missing a crs', async () => {
@@ -470,6 +489,25 @@ describe('useDatasetsSoilData', () => {
     });
   });
 
+  // --- mixed data types -----------------------------------------------------
+
+  it('discards files of the other data type with one message for all of them', async () => {
+    const deleteFileAndMapping = jest.fn().mockResolvedValue(undefined);
+    buildDefaultMocks({ deleteFileAndMapping });
+    const { result } = renderHook(() => useDatasetsSoilData());
+
+    await act(async () => {
+      const { useFileUpload } = jest.requireMock('hooks/useFileUpload');
+      const onFileUploaded = useFileUpload.mock.calls[0][0];
+      await onFileUploaded({ ...buildSoilDataFile('1', 'a.csv'), isRaster: false });
+      await Promise.all(['2', '3'].map(id => onFileUploaded({ ...buildSoilDataFile(id, `${id}.tif`), isRaster: true })));
+    });
+
+    expect(deleteFileAndMapping).toHaveBeenCalledTimes(2);
+    expect(result.current.soilDataFiles.map(f => f.id)).toEqual(['1']);
+    expect(result.current.uploadErrors).toHaveLength(1);
+  });
+
   // --- clearAll ------------------------------------------------------------
 
   describe('clearAll', () => {
@@ -635,6 +673,83 @@ describe('useDatasetsSoilData', () => {
       expect(deleteFileAndMapping).toHaveBeenCalledTimes(2);
       expect(updateDataset).toHaveBeenCalled();
       expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining('/mappings'));
+    });
+  });
+
+  // --- adding files to the dataset -------------------------------------------
+
+  describe('handleSave — new files', () => {
+    const upload = (ids: string[]) => {
+      const { useFileUpload } = jest.requireMock('hooks/useFileUpload');
+      const onFileUploaded = useFileUpload.mock.calls[0][0];
+      act(() => ids.forEach(id => onFileUploaded(buildSoilDataFile(id, `${id}.csv`))));
+    };
+
+    afterEach(() => {
+      useNavigateMock.mockImplementation(() => jest.fn());
+    });
+
+    it('stays on the step when a file cannot be added, then retries only that one', async () => {
+      const deleteFileAndMapping = jest.fn().mockResolvedValue(undefined);
+      buildDefaultMocks({ deleteFileAndMapping });
+      const createFileMapping = jest
+        .fn()
+        .mockResolvedValueOnce({ id: 'dfm-1' })
+        .mockRejectedValueOnce(new Error('timeout'))
+        .mockResolvedValueOnce({ id: 'dfm-2' });
+      useCreateDatasetFileMappingMock.mockReturnValue({ mutateAsync: createFileMapping } as any);
+      const updateDataset = jest.fn();
+      useUpdateDatasetMutationMock.mockReturnValue({ mutateAsync: updateDataset } as any);
+      const navigateSpy = jest.fn();
+      useNavigateMock.mockReturnValue(navigateSpy);
+      const { result } = renderHook(() => useDatasetsSoilData());
+      upload(['1', '2']);
+
+      await act(async () => result.current.handleContinue());
+      expect(updateDataset).not.toHaveBeenCalled();
+      expect(mockResetChanges).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
+      expect(result.current.soilDataFiles).toHaveLength(2);
+
+      await act(async () => result.current.handleContinue());
+      expect(createFileMapping.mock.calls.map(([{ fileID }]) => fileID)).toEqual(['1', '2', '2']);
+      expect(mockResetChanges).toHaveBeenCalledTimes(1);
+      expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining('/mappings'));
+    });
+
+    it('has the file lists loaded again on the next visit when only some files could be added', async () => {
+      buildDefaultMocks();
+      const createFileMapping = jest.fn().mockResolvedValueOnce({ id: 'dfm-1' }).mockRejectedValueOnce(new Error('timeout'));
+      useCreateDatasetFileMappingMock.mockReturnValue({ mutateAsync: createFileMapping } as any);
+      const { result, unmount } = renderHook(() => useDatasetsSoilData());
+      upload(['1', '2']);
+
+      await act(async () => result.current.handleContinue());
+      // Not during the visit: a refetch would drop the file still to add
+      expect(mockInvalidateQueries).not.toHaveBeenCalled();
+
+      unmount();
+      expect(mockInvalidateQueries.mock.calls).toEqual([
+        [{ queryKey: ['datasets', 'dataset-123', 'files'], refetchType: 'none' }],
+        [{ queryKey: ['datasets', 'dataset-123', 'dataset-file-mapping'], refetchType: 'none' }],
+      ]);
+    });
+
+    it('adds a few files at a time', async () => {
+      buildDefaultMocks();
+      const pending: (() => void)[] = [];
+      const createFileMapping = jest.fn(() => new Promise<void>(resolve => pending.push(resolve)));
+      useCreateDatasetFileMappingMock.mockReturnValue({ mutateAsync: createFileMapping } as any);
+      const { result } = renderHook(() => useDatasetsSoilData());
+      upload(Array.from({ length: 12 }, (_, i) => `${i}`));
+
+      await act(async () => void result.current.handleContinue());
+      expect(createFileMapping).toHaveBeenCalledTimes(10);
+
+      await act(async () => pending.splice(0).forEach(resolve => resolve()));
+      expect(createFileMapping).toHaveBeenCalledTimes(12);
+      await act(async () => pending.splice(0).forEach(resolve => resolve()));
+      expect(result.current.isSaving).toBe(false);
     });
   });
 
@@ -830,6 +945,67 @@ describe('useDatasetsSoilData', () => {
     });
   });
 
+  describe('when the saved files are loaded again during the visit', () => {
+    const saved = (metadata: object = {}) => ({ id: 'saved', name: 'a.csv', metadata });
+    const upload = (file: object) => {
+      const { useFileUpload } = jest.requireMock('hooks/useFileUpload');
+      return act(async () => useFileUpload.mock.calls.at(-1)[0](file));
+    };
+
+    async function setUp(metadata?: object) {
+      buildDefaultMocks({ existingFiles: [saved(metadata)] });
+      const { result, rerender } = renderHook(() => useDatasetsSoilData());
+      await waitFor(() => expect(result.current.soilDataFiles).toHaveLength(1));
+      const loadAgain = (files: object[], isFetching = false) => {
+        const filesResult = { data: files, isLoading: false, isFetching };
+        useApiQueryMock.mockImplementation(({ endpoint }: { endpoint: string }) =>
+          endpoint === '/epsg' ? ({ data: [] } as any) : (filesResult as any),
+        );
+        rerender();
+      };
+      return { result, loadAgain };
+    }
+
+    it('does not happen when the user comes back to the tab, as it would replace what is on screen', async () => {
+      await setUp();
+
+      expect(useApiQueryMock).toHaveBeenCalledWith(
+        expect.objectContaining({ endpoint: '/datasets/dataset-123/files', refetchOnReturn: false }),
+      );
+    });
+
+    it('keeps the uploads not added to the dataset yet', async () => {
+      const { result, loadAgain } = await setUp({ epsg: 4326 });
+      await upload(buildSoilDataFile('uploaded', 'b.csv'));
+
+      loadAgain([saved({ epsg: 27700 })]);
+
+      expect(result.current.soilDataFiles.map(({ id, inferredCrs }) => [id, inferredCrs])).toEqual([
+        ['saved', 'EPSG:27700'],
+        ['uploaded', undefined],
+      ]);
+    });
+
+    it('drops a file that is no longer in the dataset, and takes files of either type once none is left', async () => {
+      const { result, loadAgain } = await setUp({ is_raster: true });
+
+      loadAgain([]);
+      expect(result.current.soilDataFiles).toEqual([]);
+
+      await upload({ ...buildSoilDataFile('uploaded', 'b.csv'), isRaster: false });
+      expect(result.current.soilDataFiles.map(f => f.id)).toEqual(['uploaded']);
+    });
+
+    it('says so, for uploads and CRS choices to wait', async () => {
+      const { result, loadAgain } = await setUp();
+      expect(result.current.isFetchingFiles).toBeFalsy();
+
+      loadAgain([saved()], true);
+
+      expect(result.current.isFetchingFiles).toBe(true);
+    });
+  });
+
   describe('existingFiles — isRaster', () => {
     let mockSetIsRaster: jest.Mock;
 
@@ -984,6 +1160,74 @@ describe('useDatasetsSoilData', () => {
     });
   });
 
+  describe('handleSave — CRS that is not saved yet', () => {
+    const navigateSpy = jest.fn();
+
+    async function setUp(existingFiles: object[], mockRequest: jest.Mock) {
+      buildDefaultMocks({ existingFiles });
+      (useRequest as jest.Mock).mockReturnValue({ request: mockRequest });
+      useNavigateMock.mockReturnValue(navigateSpy);
+      const { result } = renderHook(() => useDatasetsSoilData());
+      await waitFor(() => expect(result.current.soilDataFiles).toHaveLength(existingFiles.length));
+      return result;
+    }
+
+    afterEach(() => {
+      useNavigateMock.mockImplementation(() => jest.fn());
+    });
+
+    it('stays on the step when saving the CRS fails again, then retries it on the next save', async () => {
+      const mockRequest = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('down'))
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValue({ id: '1', metadata: {} });
+      const result = await setUp([{ id: '1', name: 'a.csv', metadata: {} }], mockRequest);
+      await act(async () => result.current.handleCrsSelect('1', 'EPSG:32632'));
+
+      await act(async () => result.current.handleContinue());
+      expect(navigateSpy).not.toHaveBeenCalled();
+      expect(mockResetChanges).not.toHaveBeenCalled();
+
+      await act(async () => result.current.handleContinue());
+      expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining('/mappings'));
+    });
+
+    describe('of a loaded file, whose CRS is locked once saved', () => {
+      const loaded = { id: '1', name: 'a.csv', status: 'LOADED', metadata: { is_raster: false } };
+
+      it('saves only the last one picked, with the step', async () => {
+        const mockRequest = jest.fn().mockResolvedValue({ id: '1', metadata: {} });
+        const result = await setUp([loaded], mockRequest);
+
+        await act(async () => result.current.handleCrsSelect('1', 'EPSG:32632'));
+        await act(async () => result.current.handleCrsChange('1', ''));
+        expect(result.current.isContinueEnabled).toBe(false);
+        await act(async () => result.current.handleCrsSelect('1', 'EPSG:32633'));
+        expect(mockRequest).not.toHaveBeenCalled();
+        expect(result.current.soilDataFiles[0]).toMatchObject({ crs: 'EPSG:32633', suppliedCrs: undefined });
+
+        await act(async () => result.current.handleContinue());
+        expect(mockRequest.mock.calls.map(([{ body }]) => body)).toEqual([{ epsg: 32633 }]);
+        expect(navigateSpy).toHaveBeenCalled();
+      });
+
+      it('saves it before queuing the raster-load, during which the backend refuses it', async () => {
+        mockCreateJob.mockReset().mockResolvedValue({ id: 'job-1' });
+        const raster = (id: string, metadata: object) => ({ ...loaded, id, metadata: { is_raster: true, ...metadata } });
+        const mockRequest = jest.fn().mockResolvedValue({ id: '1', metadata: {} });
+        const result = await setUp([raster('1', {}), raster('2', { epsg: 4326 })], mockRequest);
+
+        await act(async () => result.current.handleCrsSelect('1', 'EPSG:32632'));
+        await act(async () => result.current.removeFile('2'));
+        await act(async () => result.current.handleContinue());
+
+        expect(mockCreateJob).toHaveBeenCalledTimes(1);
+        expect(mockRequest.mock.invocationCallOrder[0]).toBeLessThan(mockCreateJob.mock.invocationCallOrder[0]!);
+      });
+    });
+  });
+
   describe('handleCrsSelect', () => {
     const corners = [
       [9, 46],
@@ -1037,7 +1281,7 @@ describe('useDatasetsSoilData', () => {
       expect(result.current.soilDataFiles[0].georeferenceWgs84).toBeUndefined();
     });
 
-    it('keeps the latest selection when an earlier save resolves after it', async () => {
+    it('saves one selection at a time, and only the latest of those that waited', async () => {
       let resolveFirst!: (file: unknown) => void;
       const mockRequest = jest
         .fn()
@@ -1045,19 +1289,19 @@ describe('useDatasetsSoilData', () => {
         .mockResolvedValueOnce({ id: '1', metadata: { georeference_wgs84: corners } });
       const { result } = await setUp(mockRequest);
 
-      let first!: Promise<void>;
-      act(() => {
-        first = result.current.handleCrsSelect('1', 'EPSG:3857');
-      });
-      await act(async () => {
-        await result.current.handleCrsSelect('1', 'EPSG:32632');
-      });
-      await act(async () => {
-        resolveFirst({ id: '1', metadata: { georeference_wgs84: [] } });
-        await first;
-      });
+      act(() => void result.current.handleCrsSelect('1', 'EPSG:3857'));
+      act(() => void result.current.handleCrsSelect('1', 'EPSG:4326'));
+      act(() => void result.current.handleCrsSelect('1', 'EPSG:32632'));
+      expect(mockRequest).toHaveBeenCalledTimes(1);
 
-      expect(result.current.soilDataFiles[0]).toMatchObject({ suppliedCrs: 'EPSG:32632', georeferenceWgs84: corners });
+      await act(async () => resolveFirst({ id: '1', metadata: { georeference_wgs84: [] } }));
+
+      expect(mockRequest.mock.calls.map(([{ body }]) => body)).toEqual([{ epsg: 3857 }, { epsg: 32632 }]);
+      expect(result.current.soilDataFiles[0]).toMatchObject({
+        crs: 'EPSG:32632',
+        suppliedCrs: 'EPSG:32632',
+        georeferenceWgs84: corners,
+      });
     });
 
     it('does not save the CRS again on save once its selection is saved', async () => {
@@ -1072,6 +1316,309 @@ describe('useDatasetsSoilData', () => {
       });
 
       expect(mockRequest.mock.calls.filter(([config]) => config.method === 'PATCH')).toHaveLength(1);
+    });
+  });
+
+  describe('erasing a chosen CRS', () => {
+    const supplied = { id: '1', name: 'a.csv', metadata: { epsg: 32632, crs_source: 'supplied' } };
+
+    async function setUp(mockRequest: jest.Mock, existingFiles: object[] = [supplied]) {
+      buildDefaultMocks({ existingFiles });
+      (useRequest as jest.Mock).mockReturnValue({ request: mockRequest });
+      const { result } = renderHook(() => useDatasetsSoilData());
+      await waitFor(() => expect(result.current.soilDataFiles).toHaveLength(existingFiles.length));
+      return result;
+    }
+
+    it('removes it from the backend, and the file then needs one', async () => {
+      const mockRequest = jest.fn().mockResolvedValue({ id: '1', metadata: {} });
+      const result = await setUp(mockRequest);
+      expect(result.current.isContinueEnabled).toBe(true);
+
+      await act(async () => result.current.handleCrsChange('1', ''));
+
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ url: expect.stringContaining('/files/1'), method: 'PATCH', body: { epsg: null } }),
+      );
+      expect(result.current.soilDataFiles[0]).toMatchObject({ crs: '', suppliedCrs: undefined });
+      expect(result.current.isContinueEnabled).toBe(false);
+    });
+
+    it.each([
+      ['an EPSG code', { epsg: 4326 }, { inferredCrs: 'EPSG:4326', hasCustomCrs: false }],
+      ['a custom CRS', { is_raster: true, wkt: 'PROJCRS["custom"]' }, { inferredCrs: undefined, hasCustomCrs: true }],
+    ])('shows the one read from the file again: %s', async (_, metadata, expected) => {
+      const result = await setUp(jest.fn().mockResolvedValue({ id: '1', metadata: { ...metadata, crs_source: 'inferred' } }));
+
+      await act(async () => result.current.handleCrsChange('1', ''));
+
+      expect(result.current.soilDataFiles[0]).toMatchObject({ crs: null, suppliedCrs: undefined, ...expected });
+      expect(result.current.isContinueEnabled).toBe(true);
+    });
+
+    it('shows it again, with its map preview, when removing it fails', async () => {
+      const corners = [[9, 46]];
+      const placed = { ...supplied, metadata: { ...supplied.metadata, georeference: corners, georeference_wgs84: corners } };
+      let failRemoval!: (error: Error) => void;
+      const mockRequest = jest.fn(() => new Promise((_, reject) => (failRemoval = reject)));
+      const result = await setUp(mockRequest, [placed]);
+
+      act(() => result.current.handleCrsChange('1', ''));
+      expect(result.current.soilDataFiles[0].georeferenceWgs84).toBeUndefined();
+
+      await act(async () => failRemoval(new Error('down')));
+      expect(result.current.soilDataFiles[0]).toMatchObject({ crs: null, suppliedCrs: 'EPSG:32632', georeferenceWgs84: corners });
+      expect(result.current.isContinueEnabled).toBe(true);
+    });
+
+    it('counts as having none while it is being removed, even once typed text is dropped', async () => {
+      let resolveRemoval!: (file: unknown) => void;
+      const mockRequest = jest.fn(() => new Promise(resolve => (resolveRemoval = resolve)));
+      const result = await setUp(mockRequest);
+
+      act(() => result.current.handleCrsChange('1', ''));
+      act(() => result.current.handleCrsChange('1', '43'));
+      // What leaving the field does to a half-typed code
+      act(() => result.current.handleCrsChange('1', null));
+      expect(result.current.soilDataFiles[0]).toMatchObject({ crs: null, suppliedCrs: undefined });
+      expect(result.current.isContinueEnabled).toBe(false);
+
+      await act(async () => resolveRemoval({ id: '1', metadata: {} }));
+      expect(result.current.isContinueEnabled).toBe(false);
+    });
+
+    it('waits, on save, for the same one picked again while it was being removed', async () => {
+      const pending: ((file: unknown) => void)[] = [];
+      const mockRequest = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+      const navigateSpy = jest.fn();
+      useNavigateMock.mockReturnValue(navigateSpy);
+      const result = await setUp(mockRequest);
+      act(() => result.current.handleCrsChange('1', ''));
+      act(() => void result.current.handleCrsSelect('1', 'EPSG:32632'));
+
+      await act(async () => void result.current.handleContinue());
+      await act(async () => pending[0]!({ id: '1', metadata: {} }));
+      expect(mockRequest.mock.calls.map(([{ body }]: any) => body)).toEqual([{ epsg: null }, { epsg: 32632 }]);
+      expect(navigateSpy).not.toHaveBeenCalled();
+
+      await act(async () => pending[1]!({ id: '1', metadata: {} }));
+      expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining('/mappings'));
+      useNavigateMock.mockImplementation(() => jest.fn());
+    });
+
+    describe('while its save is still running', () => {
+      const withoutCrs = { id: '1', name: 'a.csv', metadata: {} };
+
+      async function selectThenErase(mockRemoval: Promise<unknown>) {
+        let resolveSave!: (file: unknown) => void;
+        const mockRequest = jest
+          .fn()
+          .mockImplementationOnce(() => new Promise(resolve => (resolveSave = resolve)))
+          .mockImplementationOnce(() => mockRemoval);
+        const result = await setUp(mockRequest, [withoutCrs]);
+
+        act(() => void result.current.handleCrsSelect('1', 'EPSG:32632'));
+        act(() => result.current.handleCrsChange('1', ''));
+        expect(mockRequest).toHaveBeenCalledTimes(1);
+
+        await act(async () => resolveSave({ id: '1', metadata: { epsg: 32632, georeference_wgs84: [] } }));
+        expect(mockRequest.mock.calls.map(([{ body }]) => body)).toEqual([{ epsg: 32632 }, { epsg: null }]);
+        return result;
+      }
+
+      it('removes it from the backend once saved, and the field stays empty', async () => {
+        const result = await selectThenErase(Promise.resolve({ id: '1', metadata: {} }));
+
+        expect(result.current.soilDataFiles[0]).toMatchObject({ crs: '', suppliedCrs: undefined, georeferenceWgs84: undefined });
+        expect(result.current.isContinueEnabled).toBe(false);
+      });
+
+      it('shows it when removing it fails', async () => {
+        const removal = Promise.reject(new Error('down'));
+        removal.catch(() => undefined);
+        const result = await selectThenErase(removal);
+
+        expect(result.current.soilDataFiles[0]).toMatchObject({ crs: null, suppliedCrs: 'EPSG:32632' });
+      });
+    });
+
+    it('has the file list loaded again on the next visit, not during this one', async () => {
+      buildDefaultMocks({ existingFiles: [supplied] });
+      (useRequest as jest.Mock).mockReturnValue({ request: jest.fn().mockResolvedValue({ id: '1', metadata: {} }) });
+      const { result, unmount } = renderHook(() => useDatasetsSoilData());
+
+      await act(async () => result.current.handleCrsChange('1', ''));
+      expect(mockInvalidateQueries).not.toHaveBeenCalled();
+
+      unmount();
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['datasets', 'dataset-123', 'files'], refetchType: 'none' });
+    });
+
+    it('has the step opened next load the file list again once a save the user left running ends', async () => {
+      buildDefaultMocks({ existingFiles: [supplied] });
+      let finish: (file: object) => void;
+      (useRequest as jest.Mock).mockReturnValue({ request: jest.fn(() => new Promise(resolve => (finish = resolve))) });
+      const { result, unmount } = renderHook(() => useDatasetsSoilData());
+      act(() => void result.current.handleCrsSelect('1', 'EPSG:3857'));
+      unmount();
+      mockInvalidateQueries.mockClear();
+
+      await act(async () => finish({ id: '1', metadata: { epsg: 3857 } }));
+
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['datasets', 'dataset-123', 'files'] });
+    });
+
+    it('saves nothing when only typed text is erased', async () => {
+      const mockRequest = jest.fn();
+      const result = await setUp(mockRequest, [{ id: '1', name: 'a.csv', metadata: {} }]);
+
+      act(() => result.current.handleCrsChange('1', '43'));
+      act(() => result.current.handleCrsChange('1', ''));
+
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it('offers the next selection to the other files again', async () => {
+      const result = await setUp(jest.fn().mockResolvedValue(null), [supplied, { id: '2', name: 'b.csv', metadata: {} }]);
+
+      await act(async () => result.current.handleCrsChange('1', ''));
+      await act(async () => result.current.handleCrsSelect('1', 'EPSG:4326 - WGS 84'));
+
+      expect(result.current.crsSharing).toEqual({ crs: 'EPSG:4326 - WGS 84', fileIds: ['2'], status: 'asking' });
+    });
+  });
+
+  describe('sharing a selected CRS', () => {
+    const CRS = 'EPSG:32632 - WGS 84 / UTM zone 32N';
+    const csv = (id: string, metadata: object = {}) => ({ id, name: `${id}.csv`, metadata });
+
+    async function setUp(existingFiles: object[], mockRequest = jest.fn().mockResolvedValue(null)) {
+      buildDefaultMocks({ existingFiles });
+      (useRequest as jest.Mock).mockReturnValue({ request: mockRequest });
+      const { result } = renderHook(() => useDatasetsSoilData());
+      await waitFor(() => expect(result.current.soilDataFiles).toHaveLength(existingFiles.length));
+      const select = (id: string, crs = CRS) => act(async () => result.current.handleCrsSelect(id, crs));
+      const patchedUrls = () =>
+        mockRequest.mock.calls.filter(([{ method }]) => method === 'PATCH').map(([{ url }]) => url.split('/').pop());
+      return { result, select, patchedUrls };
+    }
+
+    it('offers it to the other files, and saves it to them once confirmed', async () => {
+      const { result, select, patchedUrls } = await setUp([csv('1'), csv('2'), csv('3')]);
+
+      // Typed to find the option, before it is selected
+      act(() => result.current.handleCrsChange('2', '32632'));
+      await select('2');
+      expect(result.current.crsSharing).toEqual({ crs: CRS, fileIds: ['1', '3'], status: 'asking' });
+      expect(patchedUrls()).toEqual(['2']);
+
+      await act(async () => result.current.confirmCrsSharing());
+      expect(result.current.crsSharing?.status).toBe('applied');
+      expect(patchedUrls()).toEqual(['2', '1', '3']);
+      expect(result.current.soilDataFiles.map(f => f.suppliedCrs)).toEqual(Array(3).fill('EPSG:32632'));
+      expect(result.current.isContinueEnabled).toBe(true);
+    });
+
+    it('leaves out a file removed, or whose CRS is back, while the question was open', async () => {
+      let failRemoval: (error: Error) => void;
+      const mockRequest = jest.fn(({ body }) =>
+        body.epsg === null ? new Promise((_, reject) => (failRemoval = reject)) : Promise.resolve(null),
+      );
+      const { result, select, patchedUrls } = await setUp(
+        [csv('1'), csv('2', { epsg: 4326, crs_source: 'supplied' }), csv('3'), csv('4')],
+        mockRequest,
+      );
+      act(() => result.current.handleCrsChange('2', ''));
+      await select('1');
+      expect(result.current.crsSharing?.fileIds).toEqual(['2', '3', '4']);
+
+      await act(async () => failRemoval(new Error('down')));
+      await act(async () => result.current.removeFile('3'));
+      await act(async () => result.current.confirmCrsSharing());
+
+      expect(patchedUrls()).toEqual(['2', '1', '4']);
+      expect(result.current.soilDataFiles.map(f => f.suppliedCrs)).toEqual(['EPSG:32632', 'EPSG:4326', 'EPSG:32632']);
+    });
+
+    it('leaves the other files alone when cancelled, and does not ask about them again', async () => {
+      const { result, select, patchedUrls } = await setUp([csv('1'), csv('2'), csv('3')]);
+
+      await select('1');
+      act(() => result.current.cancelCrsSharing());
+      expect(result.current.crsSharing?.status).toBe('declined');
+
+      await select('1', 'EPSG:3857');
+      await select('2');
+      expect(result.current.crsSharing?.status).toBe('declined');
+      expect(patchedUrls()).toEqual(['1', '1', '2']);
+      expect(result.current.soilDataFiles[2]!.crs).toBeNull();
+    });
+
+    it.each([
+      ['detected', { epsg: 4326 }],
+      ['chosen earlier', { epsg: 4326, crs_source: 'supplied' }],
+    ])('leaves out a file whose CRS was %s', async (_, metadata) => {
+      const { result, select } = await setUp([csv('1'), csv('2', metadata), csv('3')]);
+      await select('1');
+      expect(result.current.crsSharing).toEqual({ crs: CRS, fileIds: ['3'], status: 'asking' });
+    });
+
+    it('asks again once a file without a CRS is added after a no', async () => {
+      const { result, select } = await setUp([csv('1'), csv('2'), csv('3')]);
+      await select('1');
+      act(() => result.current.cancelCrsSharing());
+
+      const { useFileUpload } = jest.requireMock('hooks/useFileUpload');
+      const onFileUploaded = useFileUpload.mock.calls.at(-1)[0];
+      await act(async () => onFileUploaded({ id: '4', file: null, name: '4.csv', crs: null, progress: 100 }));
+      await select('2');
+
+      expect(result.current.crsSharing).toEqual({ crs: CRS, fileIds: ['3', '4'], status: 'asking' });
+    });
+
+    it.each([
+      ['every other file has a CRS', [csv('1'), csv('2', { epsg: 4326 })]],
+      ['there is no other file', [csv('1')]],
+    ])('does not ask when %s', async (_, files) => {
+      const { result, select } = await setUp(files);
+      await select('1');
+      expect(result.current.crsSharing).toBeNull();
+    });
+
+    it('leaves out a raster no CRS can place', async () => {
+      const raster = (id: string, metadata: object = {}) => ({ id, name: `${id}.tif`, metadata: { is_raster: true, ...metadata } });
+      const { result, select } = await setUp([raster('1'), raster('2', { georeference: null }), raster('3')]);
+      expect(result.current.soilDataFiles[1]!.isUngeoreferencedRaster).toBe(true);
+
+      await select('1');
+      expect(result.current.crsSharing?.fileIds).toEqual(['3']);
+    });
+
+    it('leaves out a loaded file, whose data was read without that CRS', async () => {
+      const { result, select } = await setUp([csv('1'), { ...csv('2'), status: 'LOADED' }, csv('3')]);
+
+      await select('1');
+      expect(result.current.crsSharing?.fileIds).toEqual(['3']);
+    });
+
+    it('saves to a few files at a time, and stays open until the last', async () => {
+      const pending: (() => void)[] = [];
+      const mockRequest = jest.fn(() => new Promise(resolve => pending.push(() => resolve(null))));
+      const { result } = await setUp(
+        Array.from({ length: 13 }, (_, i) => csv(`${i}`)),
+        mockRequest,
+      );
+      act(() => void result.current.handleCrsSelect('0', CRS));
+      act(() => void result.current.confirmCrsSharing());
+      expect(mockRequest).toHaveBeenCalledTimes(1 + 10);
+
+      await act(async () => pending.splice(0).forEach(resolve => resolve()));
+      expect(mockRequest).toHaveBeenCalledTimes(1 + 12);
+      expect(result.current.crsSharing?.status).toBe('saving');
+
+      await act(async () => pending.splice(0).forEach(resolve => resolve()));
+      expect(result.current.crsSharing?.status).toBe('applied');
     });
   });
 

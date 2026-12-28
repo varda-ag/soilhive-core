@@ -138,6 +138,16 @@ describe('useDatasetIngestionState', () => {
       expect(result.current.isImporting).toBe(true);
     });
 
+    it.each([
+      ['ONGOING', 3000],
+      ['STAGED', false],
+    ])('loads the files again every so often only while one is being processed: %s', (status, interval) => {
+      mockUseApiQuery.mockClear();
+      renderHook(() => useDatasetIngestionState('1'));
+      const [{ refetchInterval }] = mockUseApiQuery.mock.calls.find(([{ endpoint }]) => endpoint === '/datasets/1/files')!;
+      expect(refetchInterval({ state: { data: [{ status: 'STAGED' }, { status }] } })).toBe(interval);
+    });
+
     it('marks allFilesStaged true when every file is STAGED', () => {
       mockUseApiQuery.mockImplementation(({ endpoint }: { endpoint: string }) => {
         if (endpoint.includes('/files')) return { data: [{ status: 'STAGED' }, { status: 'STAGED' }], isLoading: false };

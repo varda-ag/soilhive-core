@@ -50,7 +50,9 @@ export function FileUploadBox({
   accept,
 }: Props) {
   const [bond] = useDropArea({
-    onFiles: files => handleFiles(files),
+    onFiles: files => {
+      if (!disabled) handleFiles(files);
+    },
   });
   // A label's `htmlFor` points at the first element in the page with that id, so a fixed id
   // made "browse" in every box open the first box's file input when a page shows several boxes.

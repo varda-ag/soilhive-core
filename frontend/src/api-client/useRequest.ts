@@ -24,6 +24,10 @@ export function useRequest<T = any>() {
 
         setError(err);
 
+        if (config.notFoundAsNull && err.status === 404) {
+          return null;
+        }
+
         if (config.showErrorNotification !== false) {
           if (err?.loginServerUnavailable) {
             // The renew could not reach the login server; "log in again" would be the wrong advice.
@@ -52,10 +56,6 @@ export function useRequest<T = any>() {
               message: isTimeout ? t('errors.timeout_error.message') : message,
             });
           }
-        }
-
-        if (config.notFoundAsNull && err.status === 404) {
-          return null;
         }
 
         throw err;

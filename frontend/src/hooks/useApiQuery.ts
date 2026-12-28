@@ -28,6 +28,8 @@ export type UseApiQueryOptions<TResponse, TBody = void> = {
   authenticate?: boolean;
   disableCache?: boolean;
   staleTime?: number;
+  // Whether to load the data again when the user comes back to the tab, or online. Default: true, once it is stale
+  refetchOnReturn?: boolean;
 };
 
 export function useApiQuery<TResponse, TBody = void>({
@@ -46,6 +48,7 @@ export function useApiQuery<TResponse, TBody = void>({
   authenticate,
   disableCache,
   staleTime,
+  refetchOnReturn,
 }: UseApiQueryOptions<TResponse, TBody>) {
   const { request } = useRequest();
 
@@ -95,5 +98,7 @@ export function useApiQuery<TResponse, TBody = void>({
     staleTime: disableCache ? 0 : (staleTime ?? QUERY_STALE_TIME),
     refetchInterval,
     retry,
+    refetchOnWindowFocus: refetchOnReturn,
+    refetchOnReconnect: refetchOnReturn,
   });
 }

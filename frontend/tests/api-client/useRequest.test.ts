@@ -88,4 +88,12 @@ describe('useRequest error notification', () => {
       message: 'Database unavailable',
     });
   });
+
+  it('shows no notification for a 404 the caller takes as an empty answer', async () => {
+    failWith({ status: 404, message: 'Not found' });
+
+    await runRequest({ showErrorNotification: true, notFoundAsNull: true });
+
+    expect(showNotification).not.toHaveBeenCalled();
+  });
 });

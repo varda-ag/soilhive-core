@@ -15,11 +15,12 @@ import { useMemo, useRef, useState } from 'react';
 
 interface Props {
   soilDataFile: SoilDataFile;
-  onCrsChange: (fileId: string, crs: string) => void;
+  onCrsChange: (fileId: string, crs: string | null) => void;
   onCrsSelect: (fileId: string, crs: string) => void;
   onRemove: (fileId: string) => void;
   // False for a loaded vector file, which can't be removed: the button stays, disabled, with the reason
   isRemovable?: boolean;
+  isCrsDisabled?: boolean;
   crsOptions: { code: number; name: string }[];
   showNoData?: boolean;
 }
@@ -53,6 +54,7 @@ export function SoilDataFileRow({
   onCrsSelect,
   onRemove,
   isRemovable = true,
+  isCrsDisabled = false,
   crsOptions,
   showNoData = true,
 }: Props) {
@@ -72,20 +74,24 @@ export function SoilDataFileRow({
     extraFields,
     georeferenceWgs84,
     isUngeoreferencedRaster,
+    isLoaded,
   } = soilDataFile;
   const [filteredCrs, setFilteredCrs] = useState<string[]>([]);
   const [diffOpen, setDiffOpen] = useState(false);
   const [mapPreviewOpen, setMapPreviewOpen] = useState(false);
   const autoCompleteRef = useRef<AutoComplete>(null);
-  // PrimeReact refocuses the input after a selection; this flag keeps that programmatic focus from reopening the panel
+  // PrimeReact refocuses the input after a selection, and once a dialog opened by it closes; this flag
+  // keeps that programmatic focus from reopening the panel
   const skipNextFocusOpen = useRef(false);
 
   const isCustomCrsRaster = !!isRaster && !!hasCustomCrs;
   const isReadOnly = !!inferredCrs || isCustomCrsRaster;
+  // The data was loaded with it. A loaded file without a CRS can still be given one, as the step needs it
+  const isLockedByLoad = !!isLoaded && !!suppliedCrs;
 
   const allCrsOptions = useMemo(() => crsOptions.map(o => `EPSG:${o.code} - ${o.name}`), [crsOptions]);
 
-  // What the backend already holds, shown when the user has not typed anything: detected, or chosen earlier
+  // What the backend already holds, shown until the user types or erases: detected, or chosen earlier
   const savedCrs = inferredCrs || suppliedCrs;
   const savedCrsOption = useMemo(
     () => (savedCrs ? (allCrsOptions.find(option => option.startsWith(`${savedCrs} -`)) ?? savedCrs) : ''),
@@ -110,11 +116,11 @@ export function SoilDataFileRow({
     autoCompleteRef.current?.search(e, e.target.value, 'dropdown');
   };
 
-  const handleBlur = () => {
-    skipNextFocusOpen.current = false;
-    // Drop a half-typed entry rather than replacing it with the detected CRS
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    skipNextFocusOpen.current = !!e.relatedTarget?.closest('[role="dialog"]');
+    // Drop a half-typed entry: the field shows what the backend holds again
     if (crs && !allCrsOptions.includes(crs)) {
-      onCrsChange(id, '');
+      onCrsChange(id, null);
     }
   };
 
@@ -157,7 +163,7 @@ export function SoilDataFileRow({
           <AutoComplete
             ref={autoCompleteRef}
             inputId={`crs-${id}`}
-            value={isCustomCrsRaster ? t('datasets.soil_data.crs_custom_detected') : crs || savedCrsOption}
+            value={isCustomCrsRaster ? t('datasets.soil_data.crs_custom_detected') : (crs ?? savedCrsOption)}
             suggestions={filteredCrs}
             completeMethod={filterCrsOptions}
             virtualScrollerOptions={{ itemSize: 38 }}
@@ -172,7 +178,7 @@ export function SoilDataFileRow({
             panelClassName={styles.CrsPanel}
             panelStyle={crsPanelWidth === undefined ? undefined : { width: crsPanelWidth }}
             dropdown={false}
-            disabled={isReadOnly || isUngeoreferencedRaster}
+            disabled={isReadOnly || isUngeoreferencedRaster || isLockedByLoad || isCrsDisabled}
             onFocus={handleFocus}
             onBlur={handleBlur}
           />

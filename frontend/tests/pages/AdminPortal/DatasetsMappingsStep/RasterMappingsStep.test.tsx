@@ -29,10 +29,10 @@ jest.mock('../../../../src/pages/AdminPortal/DatasetsMappingsStep/MappingsTable'
     columnMappings: ColumnMapping[];
     dataTestId: string;
     hasExtraColumn?: boolean;
-    renderRow: (columnName: string) => ReactNode;
+    renderRow: (rowId: string) => ReactNode;
   }) => (
     <div data-testid={dataTestId} data-has-extra-column={String(!!hasExtraColumn)}>
-      {columnMappings.map(m => renderRow(m.columnName))}
+      {columnMappings.map(m => renderRow(m.rowId))}
     </div>
   ),
 }));
@@ -42,15 +42,15 @@ jest.mock('../../../../src/pages/AdminPortal/DatasetsMappingsStep/MappingsTable'
 // Its own rendering is covered by RasterMappingRowDetails.test.tsx.
 jest.mock('../../../../src/pages/AdminPortal/DatasetsMappingsStep/RasterMappingRowDetails', () => ({
   RasterMappingRowDetails: ({
-    columnName,
+    rowId,
     referencePeriodErrors,
   }: {
-    columnName: string;
+    rowId: string;
     referencePeriodErrors: { start: boolean; stop: boolean };
   }) => (
     <div
       data-testid="sh-raster-row-details"
-      data-column={columnName}
+      data-column={rowId}
       data-start-error={String(referencePeriodErrors.start)}
       data-stop-error={String(referencePeriodErrors.stop)}
     />
@@ -86,6 +86,7 @@ function stubHookReturn(
     isSaveEnabled,
     isContinueEnabled,
     columnMappings: columnNames.map(columnName => ({
+      rowId: columnName,
       columnName,
       conceptId: null,
       unitId: null,

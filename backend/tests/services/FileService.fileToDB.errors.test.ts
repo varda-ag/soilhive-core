@@ -53,6 +53,27 @@ const makeEntityManager = () => makeEntityManagerWithMapping({ col1: 'mapped_col
 const makeEntityManagerWithDepthMapping = (depthColName: string) =>
   makeEntityManagerWithMapping({ [depthColName]: DetectableFields.DEPTH });
 
+describe('FileService.fileToDB — CRS', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('reads the CRS after marking the file ONGOING, so a change made just before is not lost', async () => {
+    const fileService = new FileService();
+    const entityManager = makeEntityManager();
+    const { update } = entityManager.getRepository();
+    jest
+      .spyOn(fileService, 'getFile')
+      .mockImplementation(async () => makeFileEntity({ epsg: update.mock.calls.length === 0 ? 32632 : 32633 }));
+    jest.spyOn(FileService, 'getMainFilePath').mockResolvedValue({ mainFilePath: '/tmp/test.gpkg', tempZipExtractPath: null });
+    const ogr2ogr = jest.spyOn(GdalCLI, 'ogr2ogr').mockResolvedValue(undefined as any);
+
+    await fileService.fileToDB({ entityManager, entitlements: {} }, 'file-id');
+
+    expect(ogr2ogr.mock.calls[0]!.flat()).toEqual(expect.arrayContaining(['-s_srs', 'EPSG:32633']));
+  });
+});
+
 describe('FileService.fileToDB — JobError surfacing', () => {
   let fileService: FileService;
 

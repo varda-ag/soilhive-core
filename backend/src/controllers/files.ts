@@ -108,13 +108,14 @@ export const createFile = async (req: Request, res: Response, next: NextFunction
 
 export const updateFile = async (req: Request, res: Response) => {
   const { fileId } = req.params;
-  const input: PatchFileInput = req.body;
-  const file = await fileService.getFile(req.customData, fileId! as string);
-  if (input.epsg) {
-    file.metadata = await FileService.withSuppliedCrs(file.metadata, input.epsg);
+  const { epsg }: PatchFileInput = req.body;
+  let file = await fileService.getFile(req.customData, fileId! as string);
+  if (epsg || epsg === null) {
+    const inferredEpsg = epsg === null ? await fileService.readInferredEpsg(req.customData, file) : undefined;
+    await DatasetFileMappingService.assertNoDatasetJob(req.customData, file);
+    file = await fileService.updateCrs(req.customData, file, epsg, inferredEpsg);
   }
-  const result = await fileService.updateFile(req.customData, fileId! as string, file);
-  res.json(idToSlug(result));
+  res.json(idToSlug(file));
 };
 
 export const getFile = async (req: Request, res: Response) => {

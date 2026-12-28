@@ -10,11 +10,16 @@ import { IngestionStatus } from '../../src/types/data';
 import { StatusCodes } from 'http-status-codes';
 import FileEntity from '../../src/entities/File';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
-import { addFile } from '../../src/utils/mock';
+import DatasetFileMappingEntity from '../../src/entities/DatasetFileMapping';
+import { addDataMapping, addDataset, addDatasetFileMapping, addFile } from '../../src/utils/mock';
+import { JobQueues } from '../../src/types/enums';
+import { PG_BOSS_SCHEMA } from '../../src/utils/pgBossSchema';
 import { FileStorage } from '@flystorage/file-storage';
 import FileService from '../../src/services/FileService';
+import DatasetFileMappingService from '../../src/services/DatasetFileMappingService';
+import { GdalCLI } from '../../src/utils/GdalCLI';
 import { createSignedPath } from '../../src/utils/presigned-url';
-import { sleep } from '../../src/utils/utils';
+import { getRawTableName, getReferenceTableName, sleep } from '../../src/utils/utils';
 import { writableAssets } from '../assets';
 
 // Use absolute path from package root
@@ -316,6 +321,149 @@ describe('Testing /files routes (local storage)', () => {
         expect(Math.abs(lon)).toBeLessThan(0.001);
         expect(Math.abs(lat)).toBeLessThan(0.001);
       }
+
+      const removedRes = await request(app).patch(`/files/${res.body.id}`).set(dataAdminAuthHeader).send({ epsg: null });
+      expect(removedRes.statusCode).toBe(StatusCodes.OK);
+      // Read again, so that what is checked is what was stored: the CRS read from the file is back
+      const { body: stored } = await request(app).get(`/files/${res.body.id}`).set(dataAdminAuthHeader);
+      expect(stored.metadata).toEqual(res.body.metadata);
+    });
+
+    describe('of a file past its upload', () => {
+      const supplied = { is_raster: false, epsg: 32632, crs_source: 'supplied' };
+      let fileCount = 0;
+
+      const fileWith = async (status: IngestionStatus, metadata: object) => {
+        const file = await addFile(`patched_crs_${++fileCount}`);
+        const repo = (await getDataSource()).getRepository(FileEntity);
+        await repo.update({ id: file.id }, { status, metadata: metadata as FileEntity['metadata'] & object });
+        return file;
+      };
+      const patchCrs = (file: FileEntity, epsg: number | null) =>
+        request(app).patch(`/files/${file.slug}`).set(dataAdminAuthHeader).send({ epsg });
+      const stored = async (file: FileEntity) => (await request(app).get(`/files/${file.slug}`).set(dataAdminAuthHeader)).body;
+
+      it.each([
+        ['remove the CRS', supplied, null],
+        ['replace the CRS', supplied, 32633],
+        ['replace a custom CRS, which has no EPSG code,', { is_raster: true, wkt: 'PROJCRS["custom"]', crs_source: 'inferred' }, 32633],
+      ])('refuses to %s of a loaded file', async (_, metadata, epsg) => {
+        const file = await fileWith(IngestionStatus.LOADED, metadata);
+
+        expect((await patchCrs(file, epsg)).statusCode).toBe(StatusCodes.CONFLICT);
+
+        expect((await stored(file)).metadata).toEqual(metadata);
+      });
+
+      it('gives a CRS to a loaded file that has none, once', async () => {
+        const file = await fileWith(IngestionStatus.LOADED, { is_raster: false });
+
+        expect((await patchCrs(file, 32632)).statusCode).toBe(StatusCodes.OK);
+        // The same request sent again, as after a lost answer
+        expect((await patchCrs(file, 32632)).statusCode).toBe(StatusCodes.OK);
+        expect((await patchCrs(file, 32633)).statusCode).toBe(StatusCodes.CONFLICT);
+
+        expect(await stored(file)).toMatchObject({ status: IngestionStatus.LOADED, metadata: supplied });
+      });
+
+      it.each([
+        ['replaced', 32633, IngestionStatus.STAGED],
+        ['removed', null, IngestionStatus.STAGED],
+        ['replaced after a staging that stopped halfway', 32633, IngestionStatus.ONGOING],
+      ])('has a staged file staged again once its CRS is %s', async (_, epsg, status) => {
+        const file = await fileWith(status, supplied);
+
+        const res = await patchCrs(file, epsg);
+
+        expect(res.statusCode).toBe(StatusCodes.OK);
+        expect(res.body.status).toBe(IngestionStatus.PENDING);
+        expect((await stored(file)).status).toBe(IngestionStatus.PENDING);
+      });
+
+      it('drops the staged records of a file whose CRS is replaced', async () => {
+        const file = await fileWith(IngestionStatus.STAGED, supplied);
+        const tables = [getRawTableName(file.id), getReferenceTableName(file.id)];
+        const dataSource = await getDataSource();
+        const existing = async () => {
+          const rows: { table_name: string }[] = await dataSource.query(
+            'SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_name = ANY($2)',
+            [process.env.POSTGRES_SCHEMA, tables],
+          );
+          return rows.length;
+        };
+        for (const table of tables) await dataSource.query(`CREATE TABLE "${process.env.POSTGRES_SCHEMA}"."${table}" (id int)`);
+        expect(await existing()).toBe(2);
+
+        await patchCrs(file, 32633);
+
+        expect(await existing()).toBe(0);
+      });
+
+      it.each([
+        ["puts back the file's own CRS", fileName, 4326],
+        ['leaves none when the file can no longer be read', 'gone.geojson', undefined],
+      ])('%s, for one supplied before that was kept', async (_, filePath, epsg) => {
+        const file = await fileWith(IngestionStatus.PENDING, supplied);
+        await (await getDataSource()).getRepository(FileEntity).update({ id: file.id }, { file_path: filePath });
+
+        const res = await patchCrs(file, null);
+
+        expect(res.statusCode).toBe(StatusCodes.OK);
+        expect(res.body.metadata.epsg).toBe(epsg);
+      });
+
+      it('reads the file before it takes the lock that other requests on the dataset wait for', async () => {
+        const file = await fileWith(IngestionStatus.PENDING, supplied);
+        await (await getDataSource()).getRepository(FileEntity).update({ id: file.id }, { file_path: fileName });
+        const read = jest.spyOn(GdalCLI, 'ogrinfo');
+        const lock = jest.spyOn(DatasetFileMappingService, 'assertNoDatasetJob');
+
+        await patchCrs(file, null);
+
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(read.mock.invocationCallOrder[0]).toBeLessThan(lock.mock.invocationCallOrder[0]!);
+      });
+
+      it('leaves a staged file as it is when its CRS stays the same', async () => {
+        const file = await fileWith(IngestionStatus.STAGED, supplied);
+
+        expect((await patchCrs(file, 32632)).body.status).toBe(IngestionStatus.STAGED);
+      });
+
+      describe('while a job runs', () => {
+        const jobIds: string[] = [];
+        const addJob = async (queue: JobQueues, data: object) => {
+          const [{ id }] = await (
+            await getDataSource()
+          ).query(`INSERT INTO ${PG_BOSS_SCHEMA}.job (name, data, state) VALUES ($1, $2, 'active') RETURNING id`, [queue, data]);
+          jobIds.push(id);
+        };
+
+        afterEach(async () => {
+          await (await getDataSource()).query(`DELETE FROM ${PG_BOSS_SCHEMA}.job WHERE id = ANY($1)`, [jobIds.splice(0)]);
+        });
+
+        it('refuses it for a file being staged', async () => {
+          const file = await fileWith(IngestionStatus.ONGOING, supplied);
+          await addJob(JobQueues.FILE_TO_DB, { file_id: file.slug });
+
+          expect((await patchCrs(file, null)).statusCode).toBe(StatusCodes.CONFLICT);
+
+          expect(await stored(file)).toMatchObject({ status: IngestionStatus.ONGOING, metadata: supplied });
+        });
+
+        it('refuses it for a file of a dataset being loaded', async () => {
+          const file = await fileWith(IngestionStatus.STAGED, supplied);
+          const dataset = await addDataset(`patched-crs-${fileCount}`, [0, 0, 1, 1]);
+          const mapping = await addDatasetFileMapping(dataset.id, (await addDataMapping({})).id);
+          await (await getDataSource()).getRepository(DatasetFileMappingEntity).update({ id: mapping.id }, { file_id: file.id });
+          await addJob(JobQueues.BULK_LOAD, { dataset_id: dataset.slug });
+
+          expect((await patchCrs(file, 32633)).statusCode).toBe(StatusCodes.CONFLICT);
+
+          expect(await stored(file)).toMatchObject({ status: IngestionStatus.STAGED, metadata: supplied });
+        });
+      });
     });
   });
 

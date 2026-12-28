@@ -2,6 +2,7 @@ import { StatusCodes } from 'http-status-codes';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { isDeepStrictEqual } from 'util';
 import { extractZip } from '../utils/zip';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -52,7 +53,7 @@ import { bumpCacheEpoch } from '../utils/cache-epoch';
 import { CACHE_TTL_REFERENCE_MS } from '../utils/query-cache';
 import DataMappingService, { mappedConversionSlugs } from './DataMappingService';
 import UnitConversionService from './UnitConversionService';
-import { createReferenceTable } from '../data-layer/ReferenceTable';
+import { createReferenceTable, dropReferenceTable } from '../data-layer/ReferenceTable';
 import { formulaNeedsReferenceValues } from '../utils/referenceValues';
 import { sampleReferenceValues, type ProgressCallback } from './ReferenceValueService';
 import DatasetFileMappingEntity from '../entities/DatasetFileMapping';
@@ -289,12 +290,87 @@ export default class FileService {
     return reloaded!;
   };
 
+  /**
+   * Gives a File a Supplied CRS, or removes the one it has with `epsg` null. A loaded File keeps the
+   * CRS its data was loaded with, and can only be given one when it has none. A staged File goes back
+   * to PENDING: its geometry was reprojected from the old CRS, so it has to be staged again. Its staged
+   * records are dropped at once, as the orphan cleanup looks for those of STAGED files only.
+   *
+   * `inferredEpsg` is the File's own code, where the metadata doesn't say (readInferredEpsg).
+   */
+  updateCrs = async (
+    requestData: RequestData,
+    { id }: FileEntity,
+    epsg: number | null,
+    inferredEpsg?: number | null,
+  ): Promise<FileEntity> => {
+    const repo = requestData.entityManager.getRepository(FileEntity);
+    // Locked, so that a file-to-db starting now waits, and reads the new CRS (see fileToDB)
+    const file = await repo.findOneOrFail({ where: { id }, lock: { mode: 'pessimistic_write' } });
+
+    const metadata =
+      epsg === null
+        ? file.metadata && (await FileService.withoutSuppliedCrs(file.metadata, inferredEpsg))
+        : await FileService.withSuppliedCrs(file.metadata, epsg);
+    if (!metadata || isDeepStrictEqual(metadata, file.metadata)) return file;
+
+    if (file.status === IngestionStatus.LOADED && (file.metadata?.epsg || file.metadata?.wkt)) {
+      throw new ErrorResponse(`File '${file.slug}' is already loaded, so its CRS can no longer be changed`, StatusCodes.CONFLICT);
+    }
+    if (await hasActiveFileJob(requestData.entityManager, JobQueues.FILE_TO_DB, file)) {
+      throw new ErrorResponse(`File '${file.slug}' is being processed: try again once it finishes`, StatusCodes.CONFLICT);
+    }
+    // ONGOING with no job running was left by one that stopped halfway
+    const isStaged = file.status === IngestionStatus.STAGED || file.status === IngestionStatus.ONGOING;
+    if (isStaged) {
+      const { entityManager } = requestData;
+      await entityManager.query(`DROP TABLE IF EXISTS "${process.env.POSTGRES_SCHEMA}"."${getRawTableName(file.id)}"`);
+      await dropReferenceTable(entityManager, file.id);
+    }
+    return this.updateFile(requestData, file.slug, { metadata, ...(isStaged && { status: IngestionStatus.PENDING }) });
+  };
+
+  /**
+   * The own code of a File whose CRS was supplied before that code was kept, read from the File again.
+   * undefined when there is nothing to read: the metadata has it, or a raster's WKT gives it. Reading a
+   * large File can take minutes, so call it before taking any lock.
+   */
+  readInferredEpsg = async (requestData: RequestData, { metadata, file_path }: FileEntity): Promise<number | null | undefined> => {
+    if (metadata?.crs_source !== 'supplied' || metadata.is_raster || metadata.inferred_epsg !== undefined) return undefined;
+    try {
+      return (await this.extractVectorMetadata(requestData, file_path)).epsg ?? null;
+    } catch (error) {
+      // Without it the File is left with no CRS, and the user can still give it one
+      log.warn('Failed to read the CRS of a file again', { file_path, error: getErrorMessage(error) });
+      return undefined;
+    }
+  };
+
   /** The metadata with `epsg` as a Supplied CRS, and the Georeference placed again under it. */
   static withSuppliedCrs = async (metadata: FileMetadata | undefined, epsg: number): Promise<FileMetadata> => {
-    const updated = { ...metadata, epsg, crs_source: 'supplied' } as FileMetadata;
+    // Already supplied: `inferred_epsg` stays as it is, absent included (see readInferredEpsg)
+    const inferred = metadata?.crs_source === 'supplied' ? {} : { inferred_epsg: metadata?.epsg ?? null };
+    const updated = { ...metadata, epsg, crs_source: 'supplied', ...inferred } as FileMetadata;
     delete updated.georeference_wgs84;
     const georeference_wgs84 = updated.georeference ? await georeferenceToWgs84(updated.georeference, `EPSG:${epsg}`) : undefined;
     return { ...updated, ...(georeference_wgs84 && { georeference_wgs84 }) };
+  };
+
+  /** The metadata with its Supplied CRS removed, and the one read from the file, if any, put back. */
+  static withoutSuppliedCrs = async (metadata: FileMetadata, inferredEpsg = metadata.inferred_epsg): Promise<FileMetadata> => {
+    if (metadata.crs_source !== 'supplied') return metadata;
+    const updated = { ...metadata };
+    delete updated.epsg;
+    delete updated.inferred_epsg;
+    delete updated.crs_source;
+    delete updated.georeference_wgs84;
+
+    // A raster's custom CRS has a WKT and no EPSG code
+    const epsg = inferredEpsg ?? GdalCLI.extractEpsgFromWkt(metadata.wkt);
+    const srs = metadata.wkt ?? (epsg && `EPSG:${epsg}`);
+    if (!srs) return updated;
+    const georeference_wgs84 = updated.georeference ? await georeferenceToWgs84(updated.georeference, srs) : undefined;
+    return { ...updated, ...(epsg && { epsg }), crs_source: 'inferred', ...(georeference_wgs84 && { georeference_wgs84 }) };
   };
 
   deleteFile = async (requestData: RequestData, slug: string): Promise<void> => {
@@ -834,7 +910,8 @@ export default class FileService {
     await repo.update(fileEntity.id, { status: IngestionStatus.ONGOING });
 
     const fileKey = fileEntity.file_path!;
-    const fileMetadata = fileEntity.metadata!;
+    // Read again: the update above waited for a CRS change in progress, if any (see updateCrs)
+    const fileMetadata = (await this.getFile(requestData, fileId)).metadata!;
     assert(!fileMetadata.is_raster, `Metadata is raster for file ${fileId}`);
     const layerName = fileMetadata.layer_name!;
 
