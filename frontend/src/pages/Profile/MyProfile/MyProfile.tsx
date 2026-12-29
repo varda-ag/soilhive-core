@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import PencilIcon from 'assets/icons/pencil-icon.svg?react';
+import EditIcon from 'assets/icons/edit-icon.svg?react';
 import { Button, TextInput } from 'components/UI';
 import { IDP_LINK_CHANGE_PASSWORD, IDP_LINK_DELETE_ACCOUNT, IDP_LINK_EDIT_PERSONAL_DATA } from 'utilities/environmentVariables';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
@@ -40,18 +40,15 @@ export function MyProfile() {
         <div className={styles.Header}>
           <h1 className={styles.Title}>{t('my_profile.personal_data.title')}</h1>
           {IDP_LINK_EDIT_PERSONAL_DATA && (
-            <Button
+            <a
               href={IDP_LINK_EDIT_PERSONAL_DATA}
-              isSameTab
-              type="tertiary"
-              size="tiny"
-              isIconOnly
+              rel="noreferrer"
               className={styles.EditLink}
-              ariaLabel={t('my_profile.personal_data.edit')}
+              aria-label={t('my_profile.personal_data.edit')}
               title={t('my_profile.personal_data.edit')}
             >
-              <PencilIcon aria-hidden />
-            </Button>
+              <EditIcon aria-hidden />
+            </a>
           )}
         </div>
         <div className={styles.Fields}>

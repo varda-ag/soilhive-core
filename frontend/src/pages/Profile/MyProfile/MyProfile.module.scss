@@ -30,16 +30,13 @@
 .Header {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.75rem;
 }
 
+// Looks like the edit icon in the Admin Portal's tables
 .EditLink {
-  // Keeps the title's line as high as without the link
-  margin: -0.5rem 0;
-
-  > svg path {
-    stroke: currentColor;
-  }
+  display: flex;
+  color: var(--color-neutral-black);
 }
 
 .Title {
