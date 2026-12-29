@@ -27,6 +27,21 @@
   }
 }
 
+.Header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.EditLink {
+  // Keeps the title's line as high as without the link
+  margin: -0.5rem 0;
+
+  > svg path {
+    stroke: currentColor;
+  }
+}
+
 .Title {
   margin: 0;
   font-size: var(--font-size-lg);
@@ -48,5 +63,17 @@
     > input:disabled {
       background: transparent;
     }
+  }
+}
+
+// In the card's empty space at the bottom, with the text of the first link in line with the fields
+.Links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 -2.5rem -1rem;
+
+  @media (max-width: $bp-mobile-max) {
+    margin-bottom: 0;
   }
 }

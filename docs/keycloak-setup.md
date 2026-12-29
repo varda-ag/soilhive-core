@@ -100,5 +100,25 @@ Keycloak doesn't save login events unless you turn it on. If you do, set an expi
 
 The realm of the [stack from a clone](docker-compose-from-a-clone.md) doesn't save login events, and has a 30-day expiry in case you turn them on. A realm is only imported on first boot, so set the expiry by hand on one you already have.
 
+## 14. Link to Keycloak's Account Pages
+Optional. My profile can link to the Keycloak pages where people edit their personal data, change their password or delete their sign-in account. Set these on the **frontend**:
+
+| Variable | `<ACTION>` |
+|---|---|
+| `IDP_LINK_EDIT_PERSONAL_DATA` | `UPDATE_PROFILE` |
+| `IDP_LINK_CHANGE_PASSWORD` | `UPDATE_PASSWORD` |
+| `IDP_LINK_DELETE_ACCOUNT` | `delete_account` |
+
+```
+<KEYCLOAK_URL>/realms/<your-realm-name>/protocol/openid-connect/auth?client_id=<your-client-id>&response_type=none&scope=openid&redirect_uri=<APP_URL>/profile/my-profile&kc_action=<ACTION>
+```
+
+- Keep `response_type=none`, and add no `state`: the app would take the answer for a sign-in of its own.
+- If the app is served under a path, include it: `<APP_URL>/app/profile/my-profile`.
+- Each action must be on, under "Authentication", "Required actions". Otherwise the link only brings the person back.
+- To let everyone delete their account, turn on "Delete Account" there, and add the `delete-account` role of the `account` client under "Realm settings", "User registration", "Default roles".
+- Deleting the sign-in account leaves the data SoilHive holds, although Keycloak's page says "Erasing all your data". Change that text under "Realm settings", "Localization", key `errasingData`.
+- Access is granted by email. If people can edit theirs, turn on "Verify email" under "Realm settings", "Login".
+
 ## Important: HTTP/HTTPS Considerations
 Keycloak and the application must use the same protocol, or redirects fail: both HTTP (as in the [stack from a clone](docker-compose-from-a-clone.md)), or both HTTPS (as in the [production install](production-install.md), which serves both from one hostname).

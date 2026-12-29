@@ -120,4 +120,16 @@ describe('Button component', () => {
     render(<Button>Plain</Button>);
     expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('data-analytics');
   });
+
+  it('opens an href in a new tab, or in this one with isSameTab', () => {
+    const { rerender } = render(<Button href="https://example.com">Open</Button>);
+    expect(screen.getByTestId('sh-ui-button-link')).toHaveAttribute('target', '_blank');
+
+    rerender(
+      <Button href="https://example.com" isSameTab>
+        Open
+      </Button>,
+    );
+    expect(screen.getByTestId('sh-ui-button-link')).not.toHaveAttribute('target');
+  });
 });

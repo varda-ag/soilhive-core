@@ -32,12 +32,17 @@ window._env_ = {
   GTM_CONTAINER_ID: '',    // optional — Google Tag Manager container ID, for usage analytics (analytics.md)
   COOKIE_DOMAIN: '',       // optional — overrides cookie domain for consent banner
   FEATURE_FLAGS: '',       // optional — frontend feature flags
+  IDP_LINK_EDIT_PERSONAL_DATA: '', // optional — see below
+  IDP_LINK_CHANGE_PASSWORD: '',
+  IDP_LINK_DELETE_ACCOUNT: '',
 };
 ```
 
 `BACKEND_BASE_URL` must point to a running backend. `APP_BASE_URL` is the public base serving the app itself; it is used to build absolute links to the app — `og:url` on the server-rendered metadata page, the metadata URLs sent with an export, and the URLs handed to plugins. It must be an origin with no path (`https://app.example.com`): the path comes from `APP_BASE_PATH` alone. A path, trailing slash, query or fragment is dropped with a warning at startup. In the browser it falls back to `window.location.origin` when unset; server-side rendering has no fallback at all. `MAPBOX_ACCESS_TOKEN` is required to render the map; the app will load without it but map tiles won't appear.
 
 `APP_BASE_PATH` serves the app under a path, e.g. `/app` for `https://www.example.com/app` ([ADR 0084](../adr/0084-the-app-is-served-under-a-base-path-set-at-container-start.md)). `app`, `/app` and `/app/` all mean `/app`; unset, empty or `/` means the domain root. The server reads it at start, so one build serves any path, and it refuses to start on a value it can't use. A proxy in front must forward requests with the prefix kept. With `pnpm run dev:client`, set it both in the shell, for the dev server, and in `env-config.js`, for the router.
+
+The `IDP_LINK_*` variables are full addresses of pages at the identity provider, where people edit their personal data, change their password or delete their sign-in account. My profile shows a link for each one that is set, and opens it in the same tab. With `IDP_LINK_EDIT_PERSONAL_DATA` set, My profile also renews the sign-in when it opens, to show the new values. For Keycloak, see [Link to Keycloak's account pages](../keycloak-setup.md#14-link-to-keycloaks-account-pages).
 
 In production the Express server generates `env-config.js` at startup from OS environment variables, so the file in `public/` is only used during local development.
 
@@ -132,7 +137,7 @@ import { Button } from '../../../components/UI/Button';
 
 ## Docker
 
-A `Dockerfile` is provided for containerized deployments. It runs `pnpm build` and then `node dist/server/index.cjs`. All runtime env vars (`BACKEND_BASE_URL`, `APP_BASE_URL`, `APP_BASE_PATH`, `MAPBOX_ACCESS_TOKEN`, `GTM_CONTAINER_ID`, `COOKIE_DOMAIN`, `FEATURE_FLAGS`) can be passed with `--env` or Docker Compose's `environment:` block.
+A `Dockerfile` is provided for containerized deployments. It runs `pnpm build` and then `node dist/server/index.cjs`. All runtime env vars (`BACKEND_BASE_URL`, `APP_BASE_URL`, `APP_BASE_PATH`, `MAPBOX_ACCESS_TOKEN`, `GTM_CONTAINER_ID`, `COOKIE_DOMAIN`, `FEATURE_FLAGS`, `IDP_LINK_*`) can be passed with `--env` or Docker Compose's `environment:` block.
 
 ## Health checks
 

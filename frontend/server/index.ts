@@ -38,6 +38,9 @@ const _envVars = {
   GTM_CONTAINER_ID: process.env.GTM_CONTAINER_ID ?? '',
   COOKIE_DOMAIN: process.env.COOKIE_DOMAIN ?? '',
   FEATURE_FLAGS: process.env.FEATURE_FLAGS ?? '',
+  IDP_LINK_EDIT_PERSONAL_DATA: process.env.IDP_LINK_EDIT_PERSONAL_DATA ?? '',
+  IDP_LINK_CHANGE_PASSWORD: process.env.IDP_LINK_CHANGE_PASSWORD ?? '',
+  IDP_LINK_DELETE_ACCOUNT: process.env.IDP_LINK_DELETE_ACCOUNT ?? '',
 };
 const ENV_SCRIPT = `<script>window._env_=${inlineScriptJson(_envVars)};</script>`;
 
