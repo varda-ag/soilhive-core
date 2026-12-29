@@ -168,6 +168,11 @@ export async function processExportJob(job: Job<ExportJob>): Promise<void> {
       download_filename: generateDownloadFilename(),
     });
   } catch (error) {
+    // For example cancelled while counting, then found over a limit: nobody waits for it any more, so not a failure
+    if (await isJobCancelled(jobId).catch(() => false)) {
+      log.warn('Export stopped after it was cancelled', { jobId, error: getErrorMessage(error) });
+      return;
+    }
     log.error(`Error processing export job ${jobId}:`, { error: error as any });
     throw error;
   } finally {
@@ -422,6 +427,6 @@ async function isJobCancelled(jobId: string): Promise<boolean> {
 async function getJobData(jobId: string): Promise<ExportJob> {
   const boss = getPgBoss();
   const db = boss.getDb();
-  const result = await db.executeSql(`SELECT data FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1 AND state = 'active'`, [jobId]);
+  const result = await db.executeSql(`SELECT data FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [jobId]);
   return result.rows[0]?.data;
 }
