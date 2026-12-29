@@ -21,6 +21,7 @@ import * as PgBossModule from '../../../src/services/PgBoss';
 import { getPgBoss, initPgBoss, PG_BOSS_SCHEMA, stopPgBoss } from '../../../src/services/PgBoss';
 import { getExportBatchSize, getExportXlsxMaxRecords, sanitizeField, sleep } from '../../../src/utils/utils';
 import { RasterFileFormat, VectorFileFormat } from '../../../src/jobs/soil-export/types';
+import { RasterFileWriter } from '../../../src/jobs/soil-export/RasterFileWriter';
 import { StatusCodes } from 'http-status-codes';
 import { SoilDataSample } from '../../../src/interfaces/SoilDataSample';
 import * as exportHelpers from '../../../src/jobs/soil-export/exportHelpers';
@@ -159,6 +160,43 @@ async function runExport(datasetIds: string[], formats: string[], token?: string
     if (body.status === 'completed' || body.status === 'failed') return body;
   }
   throw new Error('Export job did not finish');
+}
+
+// `cancelDuring` places the cancel inside a step of the job. Returns the job once its worker is done with it, and what it logged
+async function runCancelledExport(
+  cancelDuring: (cancel: () => Promise<void>) => void,
+  datasetIds: string[],
+  formats: string[],
+  geometry: object = aoi,
+) {
+  const infoSpy = jest.spyOn(log, 'info');
+  const warnSpy = jest.spyOn(log, 'warn');
+  const errorSpy = jest.spyOn(log, 'error');
+
+  let setJobId!: (id: string) => void;
+  const submittedJobId = new Promise<string>(resolve => (setJobId = resolve));
+  cancelDuring(async () => {
+    await request(app).delete(`/jobs/${await submittedJobId}`);
+  });
+
+  const exportJobResponse = await submitExport(datasetIds, formats, undefined, geometry);
+  expect(exportJobResponse.statusCode).toBe(StatusCodes.CREATED);
+  const jobId: string = exportJobResponse.body.id;
+  setJobId(jobId);
+
+  const messages = (spy: typeof infoSpy) =>
+    spy.mock.calls
+      .filter(([message, attributes]) => message.includes(jobId) || attributes?.job_id === jobId || attributes?.jobId === jobId)
+      .map(([message]) => message);
+
+  for (let attempts = 0; attempts < 60; attempts++) {
+    await sleep(500);
+    if (messages(infoSpy).includes('Job completed') || messages(errorSpy).includes('Job failed')) {
+      const { body: job } = await request(app).get(`/jobs/${jobId}`);
+      return { job, warnings: messages(warnSpy), errors: messages(errorSpy) };
+    }
+  }
+  throw new Error('The worker did not finish the cancelled export');
 }
 
 async function downloadAndExtract(downloadPath: string): Promise<string> {
@@ -641,6 +679,67 @@ describe('Soil Export Job Integration Test', () => {
       expect(storedDatasetIds.length).toBeGreaterThanOrEqual(4);
       for (const ids of storedDatasetIds) {
         expect([...ids].sort()).toEqual(datasetIds);
+      }
+    });
+
+    it('stops without an error when cancelled while a raster layer is written', async () => {
+      const secondLayer = await addRasterData(writableAsset('raster/bdod_5-15cm_mean.tif'), {
+        dataset: 'cancelled-second-ds',
+        soilProperty: 'Second Property',
+        dataset_status: IngestionStatus.PUBLISHED,
+        visibility: 'public',
+      });
+      const realWriteLayer = RasterFileWriter.prototype.writeLayer;
+      const writeLayerSpy = jest.spyOn(RasterFileWriter.prototype, 'writeLayer');
+
+      try {
+        const { job, warnings, errors } = await runCancelledExport(
+          cancel =>
+            writeLayerSpy.mockImplementation(async function (this: RasterFileWriter, ...args) {
+              const wrote = await realWriteLayer.apply(this, args);
+              await cancel();
+              return wrote;
+            }),
+          [raster_layer!.dataset.slug, secondLayer.dataset.slug],
+          [RasterFileFormat.TIFF],
+          filterPolygon,
+        );
+
+        expect(errors).toEqual([]);
+        expect(warnings).toEqual([]);
+        expect(job.status).toBe('cancelled');
+        expect(job.data.download_path).toBeUndefined();
+        // The second layer is never started
+        expect(writeLayerSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.restoreAllMocks();
+      }
+    });
+
+    it('stops without an error when cancelled while a vector batch is written', async () => {
+      const realFetchBatch = exportHelpers.fetchBatch;
+      const fetchBatchSpy = jest.spyOn(exportHelpers, 'fetchBatch');
+
+      try {
+        const { job, warnings, errors } = await runCancelledExport(
+          cancel =>
+            fetchBatchSpy.mockImplementation(async (...args) => {
+              const batch = await realFetchBatch(...args);
+              await cancel();
+              return batch;
+            }),
+          [dataset!.slug],
+          [VectorFileFormat.CSV],
+          filterPolygon,
+        );
+
+        expect(fetchBatchSpy).toHaveBeenCalledTimes(1);
+        expect(errors).toEqual([]);
+        expect(warnings).toEqual([]);
+        expect(job.status).toBe('cancelled');
+        expect(job.data.download_path).toBeUndefined();
+      } finally {
+        jest.restoreAllMocks();
       }
     });
 
@@ -1484,6 +1583,26 @@ describe('Soil Export Job Integration Test', () => {
       expect(job.status).toBe('failed');
       expect(job.data.errors[0].code).toBe('EX_OBSERVATION_LIMIT_EXCEEDED');
       expect(job.message).toContain('Your selection contains 1,000 records, more than the 500 allowed per export.');
+    });
+
+    it('logs no error when cancelled while counting an Export that is over a limit', async () => {
+      await addDataset('limits-vector', [0, 0, 1, 1]);
+      await setExportLimits({ maxObservations: 500 });
+
+      const { job, warnings, errors } = await runCancelledExport(
+        cancel =>
+          jest.spyOn(exportHelpers, 'getTotalRecordsCount').mockImplementation(async () => {
+            await cancel();
+            return 1000;
+          }),
+        ['limits-vector'],
+        [VectorFileFormat.CSV],
+      );
+
+      expect(errors).toEqual([]);
+      expect(warnings).toEqual(['Export stopped after it was cancelled']);
+      expect(job.status).toBe('cancelled');
+      expect(job.data.errors).toBeUndefined();
     });
 
     it('exempts an administrator when exemptAdmins is set', async () => {

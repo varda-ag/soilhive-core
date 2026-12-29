@@ -385,6 +385,13 @@ export async function updateJobState(jobId: string, update: object): Promise<voi
   ]);
 }
 
+export async function isJobCancelled(jobId: string): Promise<boolean> {
+  const boss = getPgBoss();
+  const db = boss.getDb();
+  const result = await db.executeSql(`SELECT state FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [jobId]);
+  return result.rows[0]?.state === 'cancelled';
+}
+
 /**
  * Marks a load that found a File to load: only such a load sends a Load finished email (enqueueLoadFinished). The mark
  * stays for the job's next Attempts, which may find every File already loaded. An email isn't worth failing the load.
