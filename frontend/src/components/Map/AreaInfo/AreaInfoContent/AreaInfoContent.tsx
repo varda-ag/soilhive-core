@@ -13,7 +13,7 @@ import { MoreDataUserRequestLink } from 'components/MoreDataUserRequest/MoreData
 import useAvailability from 'hooks/useAvailability';
 import { useMapInfoCardsHook } from 'hooks/useMapInfoCardsHook';
 import { downloadFile } from '../../../../utilities/download';
-import { selectionAreaKm2 } from '../../../../utilities/geometry';
+import { formatAreaKm2, selectionAreaKm2 } from '../../../../utilities/geometry';
 import type { MapSelection } from '../../../../contexts/AvailabilityMapContext';
 
 import styles from './AreaInfoContent.module.scss';
@@ -40,7 +40,10 @@ export function AreaInfoContent({ selection, locationName }: Props) {
     URL.revokeObjectURL(url);
   }, [selection, locationName]);
 
-  const areaCoveredKm2 = useMemo(() => selectionAreaKm2(selection)?.toFixed(2), [selection]);
+  const areaCoveredKm2 = useMemo(() => {
+    const km2 = selectionAreaKm2(selection);
+    return km2 === undefined ? undefined : formatAreaKm2(km2);
+  }, [selection]);
 
   return (
     <div className={styles.AreaInfoContent}>

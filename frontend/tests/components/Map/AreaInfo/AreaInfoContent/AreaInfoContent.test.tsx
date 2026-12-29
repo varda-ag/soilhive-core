@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { area } from '@turf/turf';
+import { selectionAreaKm2 } from '../../../../../src/utilities/geometry';
 
 import { AreaInfoContent } from 'components/Map/AreaInfo/AreaInfoContent/AreaInfoContent';
 import { downloadFile } from '../../../../../src/utilities/download';
@@ -17,8 +17,9 @@ jest.mock('hooks/useMapInfoCardsHook', () => ({ useMapInfoCardsHook: jest.fn() }
 
 jest.mock('hooks/useAvailability', () => ({ __esModule: true, default: jest.fn() }));
 
-jest.mock('@turf/turf', () => ({
-  area: jest.fn(),
+jest.mock('../../../../../src/utilities/geometry', () => ({
+  ...jest.requireActual('../../../../../src/utilities/geometry'),
+  selectionAreaKm2: jest.fn(),
 }));
 
 jest.mock('../../../../../src/utilities/download', () => ({
@@ -69,13 +70,13 @@ describe('AreaInfoContent', () => {
     jest.clearAllMocks();
     (useMapInfoCardsHook as jest.Mock).mockReturnValue({ cards: [] });
     (useAvailability as jest.Mock).mockReturnValue({ isNoData: false, isCoverageLoading: false });
+    // No area unless a test sets one; clearAllMocks would keep the last test's return value
+    (selectionAreaKm2 as jest.Mock).mockReset();
     global.URL.createObjectURL = createObjectURL;
     global.URL.revokeObjectURL = revokeObjectURL;
   });
 
   it('renders location name when provided', () => {
-    (area as jest.Mock).mockReturnValue(0);
-
     render(<AreaInfoContent selection={emptySelection} locationName="Test Location" />);
 
     expect(screen.getByText('Test Location')).toBeInTheDocument();
@@ -88,11 +89,11 @@ describe('AreaInfoContent', () => {
   });
 
   it('renders area in km² when features are present', () => {
-    (area as jest.Mock).mockReturnValue(5_000_000);
+    (selectionAreaKm2 as jest.Mock).mockReturnValue(25276.314);
 
     render(<AreaInfoContent selection={selectionWithFeature} />);
 
-    expect(screen.getByText('5.00')).toBeInTheDocument();
+    expect(screen.getByText('25,276.31')).toBeInTheDocument();
     expect(screen.getByText('map_popup.area_unit')).toBeInTheDocument();
   });
 
@@ -102,17 +103,15 @@ describe('AreaInfoContent', () => {
     expect(screen.queryByText('map_popup.area_label')).not.toBeInTheDocument();
   });
 
-  it('passes the first feature to the area function', () => {
-    (area as jest.Mock).mockReturnValue(1_000_000);
+  it('works out the area of the selection', () => {
+    (selectionAreaKm2 as jest.Mock).mockReturnValue(1);
 
     render(<AreaInfoContent selection={selectionWithFeature} />);
 
-    expect(area).toHaveBeenCalledWith(mockFeature);
+    expect(selectionAreaKm2).toHaveBeenCalledWith(selectionWithFeature);
   });
 
   it('calls downloadFile with locationName-based filename when locationName is provided', () => {
-    (area as jest.Mock).mockReturnValue(0);
-
     render(<AreaInfoContent selection={selectionWithFeature} locationName="My Farm" />);
 
     fireEvent.click(screen.getByTestId('download-button'));
@@ -182,7 +181,7 @@ describe('AreaInfoContent', () => {
     const context = { metadataUrl: jest.fn() };
 
     it('renders each card between the area and the download link', () => {
-      (area as jest.Mock).mockReturnValue(5_000_000);
+      (selectionAreaKm2 as jest.Mock).mockReturnValue(5);
       const Card = () => <div>plugin card</div>;
       (useMapInfoCardsHook as jest.Mock).mockReturnValue({ cards: [{ key: 'a', Page: Card, context }] });
 

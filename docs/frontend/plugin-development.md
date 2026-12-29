@@ -407,6 +407,19 @@ const Page: React.FC<{ context: PluginContext }> = ({ context }) => {
 };
 ```
 
+### Showing an area
+
+Call `context.formatArea(geometries)` to show the area that a Filter's geometries cover. It returns the area in km², written as the host writes it on the map and in the profile, for example `25,276.31` (or `< 0.01` for a tiny area). Add the unit yourself. The host measures the area on the WGS84 ellipsoid, as the backend does, so your plugin shows the same number as the host for the same place. It is a plain function, not a hook.
+
+It is undefined on an older host. Show no area then:
+
+```tsx
+const { data: filter } = context.useFilter(filterId);
+const area = filter && context.formatArea?.(filter.filter.geometries);
+
+return area ? <p>{area} km²</p> : null;
+```
+
 ### Showing a notification
 
 Call `context.useNotifications(pluginId)` to show a toast in the host's notification stack. It uses the host's styling, position and auto-dismiss timing, and you can't change them. `type` is required. Pass strings you have already translated:

@@ -6,12 +6,10 @@ import { RequestDateCell } from 'components/AdminPortal/UserRequestCells/UserReq
 import { Table } from 'components/Table/Table';
 import type { MySavedSearchRow } from 'hooks/useMySavedSearchRows';
 import type { TableColumn } from 'types/components';
+import { formatAreaKm2 } from 'utilities/geometry';
 import { SavedSearchActions } from './SavedSearchActions';
 
 import styles from './MySavedSearchesTable.module.scss';
-
-// Whole km² with dots between thousands, as the app writes counts
-const areaFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 
 interface Props {
   rows: MySavedSearchRow[];
@@ -37,17 +35,12 @@ export function MySavedSearchesTable({ rows, isFiltered, onDelete }: Props) {
         name: t('saved_searches.columns.location'),
         value: 'location',
         sortable: true,
-        bodyTemplate: row => {
-          const km2 = row.areaM2 / 1_000_000;
-          return (
-            <span className={styles.Location}>
-              <span className={styles.Name}>{row.location}</span>
-              <span className={styles.Area}>
-                {km2 < 1 ? t('saved_searches.area_below_one') : t('saved_searches.area', { area: areaFormat.format(km2) })}
-              </span>
-            </span>
-          );
-        },
+        bodyTemplate: row => (
+          <span className={styles.Location}>
+            <span className={styles.Name}>{row.location}</span>
+            <span className={styles.Area}>{t('saved_searches.area', { area: formatAreaKm2(row.areaM2 / 1_000_000) })}</span>
+          </span>
+        ),
       },
       {
         name: t('saved_searches.columns.filters_applied'),

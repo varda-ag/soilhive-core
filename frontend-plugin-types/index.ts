@@ -16,6 +16,7 @@ import type { PluginDataset } from './dataset';
 import type { PluginDataRequest, PluginDataRequestResult, PluginDataRequestSubmission } from './dataRequest';
 import type { PluginDataFilterInput, PluginFilteredData, PluginStoredDataFilter } from './filter';
 import type { PluginFilterLayer } from './filterLayer';
+import type { PluginGeometry } from './map';
 import type { PluginNotificationsResult } from './notification';
 import type {
   PluginProcedure,
@@ -137,6 +138,10 @@ export interface PluginContext {
   // Absolute URL of a dataset's metadata page. Provided by the host because the
   // origin comes from its runtime configuration, which a remote plugin cannot read.
   metadataUrl: (datasetId: string) => string;
+  // The area the geometries cover, written in km² as the host writes it everywhere, e.g. "25,276.31".
+  // Measured on the WGS84 ellipsoid, as the backend measures it. A plain function, not a hook.
+  // Undefined on an older host.
+  formatArea?: (geometries: PluginGeometry[]) => string;
   // Shows a toast in the host's stack. Ids are namespaced under plugin:{pluginId}:, so they
   // never collide with the host's or another plugin's.
   useNotifications: (pluginId: string) => PluginNotificationsResult;
