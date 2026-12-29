@@ -2,8 +2,11 @@ import { StatusCodes } from 'http-status-codes';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import mime from 'mime-types';
+import yauzl, { ZipFile } from 'yauzl';
 import { isDeepStrictEqual } from 'util';
 import { extractZip } from '../utils/zip';
+import { findSources, isHiddenAtTop, openS3Zip, readSource, unpackedBytes, type ZipSource } from '../utils/zipSources';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { FileStorage } from '@flystorage/file-storage';
@@ -93,6 +96,14 @@ const ALLOWED_GEOMETRY_TYPES = new Set([
 ]);
 
 const unknownGeomDrivers = ['CSV', 'XLSX'];
+
+// How many sources of a ZIP are read by GDAL at the same time
+const ZIP_PROBE_CONCURRENCY = 8;
+const DELETE_CONCURRENCY = 10;
+
+/** A ZIP that can't be read is a bad upload, not a server error. */
+const zipError = (error: unknown): ErrorResponse =>
+  error instanceof ErrorResponse ? error : new ErrorResponse(`Failed to extract ZIP file: ${error}`, StatusCodes.BAD_REQUEST);
 
 /** An entry of a column mapping that names a property, as opposed to a metadata role such as 'min_depth'. */
 const isMappingEntry = (entry: unknown): entry is PropertyMapping => entry !== null && typeof entry === 'object' && !Array.isArray(entry);
@@ -242,13 +253,133 @@ export default class FileService {
    * probes the bytes, nothing can reject them either — non-spatial uploads are stored as-is.
    */
   createFile = async (requestData: RequestData, data: Partial<File>, spatial: boolean = true): Promise<FileEntity> => {
+    assert(data.file_path, 'file_path is required to create a file');
+    const metadata = spatial ? await this.extractMetadata(requestData, data.file_path, data.name) : undefined;
+    return (await this.saveFiles(requestData, [this.buildFile(requestData, data, metadata)]))[0]!;
+  };
+
+  /**
+   * Creates the Files of an upload: one, or one per source when it is a ZIP of several (findSources).
+   * The ZIP is then deleted. All or nothing: a source that can't be stored or read leaves no File and
+   * no blob behind, and is named in the error. Nor is any left when the caller hangs up, as nobody would
+   * get the ids. `skipped` names what a ZIP holds besides its sources.
+   */
+  createFiles = async (
+    requestData: RequestData,
+    data: { name: string; file_path: string },
+    spatial: boolean = true,
+  ): Promise<{ files: FileEntity[]; skipped: string[] }> => {
+    if (!spatial || !data.file_path.toLowerCase().endsWith('.zip')) {
+      return { files: [await this.createFile(requestData, data, spatial)], skipped: [] };
+    }
+
+    // One for the whole ZIP: each new one on S3 fetches its own credentials
+    const storage = FileService.getStorageEngine();
+    const zipfile = await FileService.openZip(storage, data.file_path);
+    const stored: string[] = [];
+    try {
+      const { sources, skipped } = await findSources(zipfile, ConfigService.getMaxUploadSizeBytes()).catch(error => {
+        throw zipError(error);
+      });
+      if (!sources) {
+        return { files: [await this.createFile(requestData, data)], skipped };
+      }
+
+      // One at a time: on S3 each upload buffers several parts in memory
+      for (const [index, source] of sources.entries()) {
+        requestData.signal?.throwIfAborted();
+        // Numbered, as sources in different folders may share a file name
+        const fileKey = buildDatedFileKey(`${index + 1}_${path.basename(source.name)}${source.isBundle ? '.zip' : ''}`);
+        stored.push(fileKey);
+        await FileService.storeSource(storage, zipfile, source, fileKey);
+      }
+
+      const files: FileEntity[] = [];
+      for (let start = 0; start < sources.length; start += ZIP_PROBE_CONCURRENCY) {
+        requestData.signal?.throwIfAborted();
+        const batch = sources.slice(start, start + ZIP_PROBE_CONCURRENCY);
+        files.push(...(await Promise.all(batch.map((source, i) => this.buildSourceFile(requestData, source, stored[start + i]!)))));
+      }
+
+      const saved = await this.saveFiles(requestData, files);
+      await FileService.deleteBlobs(storage, [data.file_path]);
+      return { files: saved, skipped };
+    } catch (error) {
+      await FileService.deleteBlobs(storage, stored);
+      throw error;
+    } finally {
+      zipfile.close();
+    }
+  };
+
+  /** Deletes blobs no File points at. One that can't be deleted is logged, as nothing else would find it. */
+  private static deleteBlobs = async (storage: FileStorage, fileKeys: string[]): Promise<void> => {
+    for (let start = 0; start < fileKeys.length; start += DELETE_CONCURRENCY) {
+      await Promise.all(
+        fileKeys
+          .slice(start, start + DELETE_CONCURRENCY)
+          .map(fileKey =>
+            storage
+              .deleteFile(fileKey)
+              .catch(error => log.warn('Failed to delete a file from storage', { fileKey, error: getErrorMessage(error) })),
+          ),
+      );
+    }
+  };
+
+  /** Opens a stored ZIP where it is: on S3 nothing is downloaded. */
+  private static openZip = async (storage: FileStorage, fileKey: string): Promise<ZipFile> => {
+    const { storageMode, config } = ConfigService.getStorageConfig();
+    try {
+      if (storageMode === StorageModes.S3) {
+        const { bucketName, rootFolder } = config as S3StorageConfig;
+        const object = { Bucket: bucketName, Key: rootFolder ? `${rootFolder}/${fileKey}` : fileKey };
+        const size = await storage.fileSize(fileKey);
+        return await openS3Zip(getPresignClient(config as S3StorageConfig), object, size);
+      }
+      return await yauzl.openPromise(path.join((config as LocalStorageConfig).rootFolder, fileKey), { autoClose: false });
+    } catch (error) {
+      throw zipError(error);
+    }
+  };
+
+  private static storeSource = async (storage: FileStorage, zipfile: ZipFile, source: ZipSource, fileKey: string): Promise<void> => {
+    let content: Readable | undefined;
+    try {
+      content = await readSource(zipfile, source);
+      // Given a type, the S3 adapter doesn't wrap the stream to guess one: the wrapper never ends if the stream fails
+      const mimeType = mime.lookup(fileKey) || 'application/octet-stream';
+      await storage.write(fileKey, content, { mimeType });
+    } catch (error) {
+      throw new ErrorResponse(`${source.name}: Failed to extract from the ZIP: ${getErrorMessage(error)}`, StatusCodes.BAD_REQUEST);
+    } finally {
+      // A write that fails may leave it unread, which would keep the ZIP open
+      content?.destroy();
+    }
+  };
+
+  private buildSourceFile = async (requestData: RequestData, source: ZipSource, fileKey: string): Promise<FileEntity> => {
+    let metadata: FileMetadata;
+    try {
+      // Read as what findSources took it for: GDAL also opens a CSV of evenly spaced points as a raster
+      metadata = source.isRaster
+        ? await this.extractMetadata(requestData, fileKey, source.name)
+        : await this.extractVectorMetadata(requestData, fileKey);
+    } catch (error) {
+      throw new ErrorResponse(`${source.name}: ${getErrorMessage(error)}`, error instanceof ErrorResponse ? error.status : undefined);
+    }
+    if (source.isRaster && !metadata.is_raster) {
+      throw new ErrorResponse(`${source.name}: not a raster GDAL can read`, StatusCodes.BAD_REQUEST);
+    }
+    return this.buildFile(requestData, { name: source.name, file_path: fileKey }, { ...metadata, size_bytes: unpackedBytes(source) });
+  };
+
+  /** The File of a stored blob, not saved yet. */
+  private buildFile = (requestData: RequestData, data: Partial<File>, metadata: FileMetadata | undefined): FileEntity => {
     const repo = requestData.entityManager.getRepository(FileEntity);
     const subject = getSubject(requestData);
 
-    assert(data.file_path, 'file_path is required to create a file');
-    const metadata = spatial ? await this.extractMetadata(requestData, data.file_path, data.name) : undefined;
-
-    const file = repo.create({
+    return repo.create({
       ...data,
       // Omit the column entirely for non-spatial files so it is stored as NULL.
       ...(metadata && { metadata }),
@@ -256,18 +387,27 @@ export default class FileService {
       created_by: subject,
       updated_by: subject,
     });
+  };
 
+  private saveFiles = async (requestData: RequestData, files: FileEntity[]): Promise<FileEntity[]> => {
+    let current: FileEntity | undefined;
     try {
       // A transaction of its own: POST /files runs without the request transaction (see transactionMiddleware)
       return await requestData.entityManager.transaction(async em => {
-        const saved = await em.save(file);
-        const reloaded = await em.findOneBy(FileEntity, { id: saved.id });
-        return reloaded!;
+        const reloaded: FileEntity[] = [];
+        for (const file of files) {
+          current = file;
+          const saved = await em.save(file);
+          reloaded.push((await em.findOneBy(FileEntity, { id: saved.id }))!);
+        }
+        // The caller hung up: nobody would get the ids, so nothing is saved
+        requestData.signal?.throwIfAborted();
+        return reloaded;
       });
     } catch (error: any) {
       if (error.code === '23505') {
         // unique violation
-        throw new ErrorResponse(`File with name '${data.name}' already exists`, StatusCodes.CONFLICT);
+        throw new ErrorResponse(`File with name '${current?.name}' already exists`, StatusCodes.CONFLICT);
       }
       throw error;
     }
@@ -399,7 +539,8 @@ export default class FileService {
       // Extract ZIP to temporary directory
       await extractZip(zipPath, { dir: tempZipExtractPath });
 
-      const files = fs.readdirSync(tempZipExtractPath);
+      // Without hidden files: macOS may write a ._italy.shp next to italy.shp
+      const files = fs.readdirSync(tempZipExtractPath).filter(file => !isHiddenAtTop(file));
       if (files.length === 1) {
         // Only one file, return it
         const mainFilePath = path.join(tempZipExtractPath, files[0]!);
@@ -419,16 +560,13 @@ export default class FileService {
       }
 
       throw new ErrorResponse(
-        `No recognized geospatial file found in ZIP archive (expected one of: ${extensions.join(', ')})`,
+        `No recognized geospatial file found in ZIP archive (expected one of: ${[...extensions, '.tif', '.tiff'].join(', ')})`,
         StatusCodes.BAD_REQUEST,
       );
     } catch (error) {
       // Clean up on error
       this.removeTempFolder(tempZipExtractPath);
-      if (error instanceof ErrorResponse) {
-        throw error;
-      }
-      throw new ErrorResponse(`Failed to extract ZIP file: ${error}`, StatusCodes.BAD_REQUEST);
+      throw zipError(error);
     }
   };
 
@@ -645,7 +783,7 @@ export default class FileService {
 
   /** `fileName` is the name the File is uploaded under, which the storage key may not keep. */
   async extractMetadata(requestData: RequestData, fileKey: string, fileName: string = path.basename(fileKey)): Promise<FileMetadata> {
-    // ZIPs are always vector bundles in this codebase, so skip the raster probe entirely
+    // A ZIP kept as a File is always vector: the rasters of an uploaded one are stored on their own (createFiles)
     if (fileKey.toLowerCase().endsWith('.zip')) {
       return this.extractVectorMetadata(requestData, fileKey);
     }

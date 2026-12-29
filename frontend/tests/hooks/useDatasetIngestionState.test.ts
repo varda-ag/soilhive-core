@@ -2,7 +2,7 @@ import { renderHook, act } from '@testing-library/react';
 import { useNavigate } from 'react-router';
 import { useDatasetIngestionState } from 'hooks/useDatasetIngestionState';
 import { useApiQuery } from 'hooks/useApiQuery';
-import { useJobsQueries } from 'hooks/useJobsApi';
+import { useDatasetJobsQuery } from 'hooks/useJobsApi';
 import useIngestionFlow from 'hooks/useIngestionFlow';
 import { useDataset } from 'hooks/useDatasets';
 
@@ -40,7 +40,7 @@ jest.mock('hooks/useDatasetMutation', () => ({
 
 jest.mock('hooks/useJobsApi', () => ({
   useCreateJobMutation: jest.fn(() => ({ mutateAsync: jest.fn().mockResolvedValue({ id: 'job-1' }) })),
-  useJobsQueries: jest.fn(() => []),
+  useDatasetJobsQuery: jest.fn(() => ({ data: undefined })),
 }));
 
 const mockQueryClient = { invalidateQueries: jest.fn().mockResolvedValue(undefined) };
@@ -63,7 +63,7 @@ beforeEach(() => {
   mockUseApiQuery.mockReturnValue({ data: undefined, isLoading: false });
   (useIngestionFlow as jest.Mock).mockReturnValue({ markAsChanged: mockMarkAsChanged, resetChanges: mockResetChanges });
   (useDataset as jest.Mock).mockReturnValue({ data: { name: 'Mock-dataset' } });
-  (useJobsQueries as jest.Mock).mockReturnValue([]);
+  (useDatasetJobsQuery as jest.Mock).mockReturnValue({ data: undefined });
 });
 
 describe('useDatasetIngestionState', () => {
@@ -165,7 +165,7 @@ describe('useDatasetIngestionState', () => {
         if (endpoint.includes('/files')) return { data: [{ status: 'PENDING' }], isLoading: false };
         return { data: undefined, isLoading: false };
       });
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'completed' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'completed' })) }));
       const { result } = renderHook(() => useDatasetIngestionState('42'));
 
       act(() => {
@@ -183,7 +183,7 @@ describe('useDatasetIngestionState', () => {
         if (endpoint.includes('/files')) return { data: [{ status: 'PENDING' }], isLoading: false };
         return { data: undefined, isLoading: false };
       });
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'completed' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'completed' })) }));
       const { result } = renderHook(() => useDatasetIngestionState('42'));
 
       act(() => {
@@ -200,7 +200,7 @@ describe('useDatasetIngestionState', () => {
         if (endpoint.includes('/files')) return { data: [{ status: 'PENDING' }], isLoading: false };
         return { data: undefined, isLoading: false };
       });
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'failed' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'failed' })) }));
       const { result } = renderHook(() => useDatasetIngestionState('42'));
 
       act(() => {
@@ -212,13 +212,38 @@ describe('useDatasetIngestionState', () => {
       expect(result.current.isImportingState).toBe(false);
     });
 
+    it('waits for the jobs it started, whatever became of the other jobs of the dataset', () => {
+      mockUseApiQuery.mockImplementation(({ endpoint }: { endpoint: string }) => {
+        if (endpoint.includes('/files')) return { data: [{ status: 'PENDING' }], isLoading: false };
+        return { data: undefined, isLoading: false };
+      });
+      const jobs = [
+        { id: 'earlier', status: 'failed' },
+        { id: 'job-1', status: 'completed' },
+      ];
+      (useDatasetJobsQuery as jest.Mock).mockReturnValue({ data: jobs });
+      const { result, rerender } = renderHook(() => useDatasetIngestionState('42'));
+
+      act(() => {
+        result.current.setIsImportingState(true);
+        result.current.setActiveJobIds(['job-1', 'job-2']);
+      });
+      expect(result.current.isImportingState).toBe(true);
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      (useDatasetJobsQuery as jest.Mock).mockReturnValue({ data: [...jobs, { id: 'job-2', status: 'completed' }] });
+      rerender();
+      expect(result.current.jobErrors).toEqual([]);
+      expect(mockNavigate).toHaveBeenCalledWith('/admin/datasets/edit/42/preview');
+    });
+
     describe('jobErrors', () => {
       function failJobs(jobs: Record<string, unknown>[]) {
         mockUseApiQuery.mockImplementation(({ endpoint }: { endpoint: string }) => {
           if (endpoint.includes('/files')) return { data: [{ status: 'PENDING' }], isLoading: false };
           return { data: undefined, isLoading: false };
         });
-        (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map((id, i) => ({ data: { id, ...jobs[i] } })));
+        (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map((id, i) => ({ id, ...jobs[i] })) }));
         const { result } = renderHook(() => useDatasetIngestionState('42'));
         act(() => {
           result.current.setIsImportingState(true);

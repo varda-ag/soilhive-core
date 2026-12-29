@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiQuery } from 'hooks/useApiQuery';
 import { useApiMutation } from 'hooks/useApiMutation';
-import type { AsyncJob } from 'types/jobs';
+import { isJobFinished, type AsyncJob } from 'types/jobs';
 import { useApiQueries } from './useApiQueries';
 import { REST_END_POINTS } from '../configuration/api';
 import { useRequest } from '../api-client';
@@ -45,6 +45,25 @@ export function useJobsQueries(jobIds: string[]) {
       },
     })),
   );
+}
+
+// The user's jobs on a dataset, asked for again until all of `jobIds` have finished. One request however many
+// they are: a ZIP can bring hundreds of files, with a job each.
+export function useDatasetJobsQuery(datasetId: string | undefined, jobIds: string[]) {
+  return useApiQuery<AsyncJob[]>({
+    endpoint: `/${REST_END_POINTS.JOBS}`,
+    method: 'GET',
+    parameters: [['dataset_id', datasetId ?? '']],
+    queryKey: ['datasets', datasetId, 'jobs'],
+    enabled: !!datasetId && jobIds.length > 0,
+    showErrorNotification: false,
+    // A list from an earlier load doesn't have these jobs
+    disableCache: true,
+    refetchInterval: query => {
+      const finishedIds = new Set(query.state.data?.filter(job => isJobFinished(job.status)).map(job => job.id));
+      return jobIds.every(id => finishedIds.has(id)) ? false : POLL_MS;
+    },
+  });
 }
 
 // Fetches a job past the cache, e.g. for a freshly signed download_path. Null when the job is gone.

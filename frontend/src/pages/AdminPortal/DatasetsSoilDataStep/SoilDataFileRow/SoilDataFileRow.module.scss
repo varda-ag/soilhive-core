@@ -35,6 +35,7 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-primary);
+  overflow-wrap: anywhere; // A file from a ZIP is named after its path, which has no spaces to break at
 }
 
 .FileSize {

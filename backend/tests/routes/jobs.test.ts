@@ -447,6 +447,29 @@ describe('Testing /jobs routes', () => {
     await Promise.all(promises);
   });
 
+  it('GET /jobs?dataset_id returns the jobs of the caller on that dataset, by any slug it has had', async () => {
+    jest.spyOn(FileToDbJobModule, 'processFileToDb').mockResolvedValue(undefined);
+    jest.spyOn(RasterLoaderModule, 'processRasterLoad').mockResolvedValue(undefined);
+    const auth = { Authorization: `Bearer ${await getDataAdminToken()}` };
+    const oldSlug = (await request(app).post('/datasets').set(auth).send({ name: 'Jobs Before Rename' })).body.id;
+    const slug = (await request(app).patch(`/datasets/${oldSlug}`).set(auth).send({ name: 'Jobs After Rename' })).body.id;
+    expect(slug).not.toBe(oldSlug);
+    const other = (await request(app).post('/datasets').set(auth).send({ name: 'Jobs Elsewhere' })).body.id;
+
+    const start = async (body: object) => (await request(app).post('/jobs').set(auth).send(body).expect(201)).body.id;
+    // Stored under the old slug, as sent, and under the current one (lockDataset)
+    const staging = await start({ type: JobQueues.FILE_TO_DB, file_id: 'some-file', dataset_id: oldSlug });
+    const load = await start({ type: JobQueues.RASTER_LOAD, dataset_id: oldSlug });
+    await start({ type: JobQueues.FILE_TO_DB, file_id: 'some-file', dataset_id: other });
+
+    const list = async (dataset_id: string, headers: object = auth) =>
+      (await request(app).get('/jobs').query({ dataset_id }).set(headers).expect(200)).body.map((job: any) => job.id).sort();
+    expect(await list(oldSlug)).toEqual([staging, load].sort());
+    expect(await list(slug)).toEqual([staging, load].sort());
+    expect(await list('no-such-dataset')).toEqual([]);
+    expect(await list(slug, { Authorization: `Bearer ${getUserToken('someone-else', 'someone-else@example.com')}` })).toEqual([]);
+  });
+
   it('POST /jobs fails if required fields are missing', async () => {
     const mockId = '960ee487-a6bd-4da8-8ef0-da6ef23d0e80';
     const res = await request(app)

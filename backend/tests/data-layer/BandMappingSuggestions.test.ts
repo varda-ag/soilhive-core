@@ -98,6 +98,40 @@ describe('detectBandMapping', () => {
     expect(await detectBandMapping(em, 'clay_tile_17.tif', bands(1))).toEqual({});
   });
 
+  describe('for a File from a ZIP, named after its path in it', () => {
+    it('matches a File with the same name and no folders, both ways', async () => {
+      const clay = await property('Clay');
+      const silt = await property('Silt');
+      await mapped('clay_0-5cm.tif', { '1': { property_id: clay.slug, conversion_id: null } });
+      await mapped('maps_2020/silt_0-5cm.tif', { '1': { property_id: silt.slug, conversion_id: null } });
+
+      const suggested = (slug: string) => ({ '1': { property_id: slug, conversion_id: null, procedure_id: null } });
+      expect(await detectBandMapping(em, 'maps_2024/clay_5-15cm.tif', bands(1))).toEqual(suggested(clay.slug));
+      expect(await detectBandMapping(em, 'all/maps_2024/silt_5-15cm.tif', bands(1))).toEqual(suggested(silt.slug));
+      expect(await detectBandMapping(em, 'silt_5-15cm.tif', bands(1))).toEqual(suggested(silt.slug));
+      // The end of a name is not the end of a path
+      expect(await detectBandMapping(em, 'maps/fine_silt_5-15cm.tif', bands(1))).toEqual({});
+    });
+
+    it('does not match one in another folder, nor a name of only a depth', async () => {
+      const sand = await property('Sand');
+      await mapped('sand/mean_0-5cm.tif', { '1': { property_id: sand.slug, conversion_id: null } });
+      await mapped('0-5cm.tif', { '1': { property_id: sand.slug, conversion_id: null } });
+
+      expect(await detectBandMapping(em, 'clay/mean_0-5cm.tif', bands(1))).toEqual({});
+      expect(await detectBandMapping(em, 'clay/5-15cm.tif', bands(1))).toEqual({});
+    });
+
+    it('prefers one with the same folders to a newer one without', async () => {
+      const clay = await property('Clay');
+      const other = await property('Other');
+      await mapped('maps/clay_0-5cm.tif', { '1': { property_id: clay.slug, conversion_id: null } }, { updatedAt: '2020-01-01' });
+      await mapped('clay_0-5cm.tif', { '1': { property_id: other.slug, conversion_id: null } }, { updatedAt: '2024-01-01' });
+
+      expect(await detectBandMapping(em, 'maps/clay_5-15cm.tif', bands(1))).toMatchObject({ '1': { property_id: clay.slug } });
+    });
+  });
+
   it('takes each band from the newest mapping that names it', async () => {
     const ph = await property('pH');
     const sd = await property('SD');

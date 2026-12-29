@@ -13,6 +13,14 @@ const seriesKeySql = (name: string): string =>
   String.raw`regexp_replace(regexp_replace(lower(${name}), '\.[a-z][a-z0-9]{0,4}$', ''), '[0-9]+', '#', 'g')`;
 
 /**
+ * Whether `key` is `path` without its outer folders, as a File from a ZIP is named after its path in it:
+ * `clay_#-#cm` is `maps/clay_#-#cm`. Not for a key of only numbers and a depth unit: `#-#cm` could be
+ * `clay/#-#cm` or `sand/#-#cm`.
+ */
+const endsPathSql = (path: string, key: string): string =>
+  String.raw`(right(${path}, length(${key}) + 1) = '/' || ${key} AND regexp_replace(${key}, '#\s*c?m(?![a-z])', '', 'g') ~ '[^#\s._/-]')`;
+
+/**
  * The series key of a band description: the same, with no extension to take off (`pH.h2o` would
  * lose its `.h2o`). `Clay 0-5 cm` and `Clay 15-30 cm` share the key `clay #-# cm`.
  */
@@ -46,7 +54,8 @@ const isBandEntry = (entry: unknown): entry is BandEntry =>
 
 /**
  * The Band Mappings of earlier raster Files of the same series with the same number of bands, in
- * any raster Dataset, newest first. Only each File's Current Dataset File Mapping counts
+ * any raster Dataset: those of Files with the same key first, then those that differ in outer folders,
+ * each newest first. Only each File's Current Dataset File Mapping counts
  * (docs/adr/0023); deleted Datasets, Files and mappings don't.
  */
 const earlierBandMappings = async (entityManager: EntityManager, fileName: string, bandCount: number): Promise<DataMappingObject[]> => {
@@ -54,11 +63,13 @@ const earlierBandMappings = async (entityManager: EntityManager, fileName: strin
     `WITH current_mappings AS (${CURRENT_MAPPINGS})
      SELECT dm.data_mapping
      ${MAPPED_RASTER_FILES}
+     CROSS JOIN LATERAL (SELECT ${seriesKeySql('f.name')} AS key) earlier
+     CROSS JOIN (SELECT ${seriesKeySql('$1')} AS key) wanted
      WHERE f.metadata ->> 'is_raster' = 'true'
        AND jsonb_typeof(f.metadata -> 'raster_bands') = 'array'
        AND jsonb_array_length(f.metadata -> 'raster_bands') = $2
-       AND ${seriesKeySql('f.name')} = ${seriesKeySql('$1')}
-     ORDER BY c.updated_at DESC, c.id DESC
+       AND (earlier.key = wanted.key OR ${endsPathSql('earlier.key', 'wanted.key')} OR ${endsPathSql('wanted.key', 'earlier.key')})
+     ORDER BY earlier.key = wanted.key DESC, c.updated_at DESC, c.id DESC
      LIMIT ${MAX_EARLIER_MAPPINGS}`,
     [fileName, bandCount],
   );

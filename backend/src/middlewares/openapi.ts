@@ -88,6 +88,8 @@ export const getOpenApiMiddleware = async () => {
       // Internally Multer is used for file uploads.
       // Storage destination is configured based on environment variables.
       storage: FileService.getUploadStorageEngine(),
+      // Browsers send file names in UTF-8, which multer reads as latin1 by default
+      defParamCharset: 'utf8',
       // Authoritative size check for both multipart routes (POST /files, POST /frontend/logo -
       // see ADR 0029 for why they share one limit). Stops those uploads that don't specify
       // content-length and are not caught by the uploadSizeLimit middleware (e.g. chunked transfer-encoding).

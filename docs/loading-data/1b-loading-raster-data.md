@@ -16,7 +16,7 @@ There is no Preview step. Rasters are not cleaned, row-level review does not app
 
 **Format**
 
-GeoTIFF (`.tif`, `.tiff`): unlike vector data, a raster must not be wrapped in a ZIP.
+GeoTIFF (`.tif`, `.tiff`), on its own or [several in one ZIP](1-datasets-publication.md#soil-data--upload-your-files). Sidecar files (`.tfw`, `.prj`, `.aux.xml`, `.ovr`) are left behind, so each GeoTIFF must hold its own position and coordinate reference system. So are masks (`.msk`), and the pixels they mask are then loaded as data: set a nodata value in the GeoTIFF instead. The upload box names the masks it left out of a ZIP.
 
 SoilHive decides a file is raster by reading it: it asks GDAL to describe every upload, and a file reporting one or more raster bands takes the raster path. A dataset is either all raster or all vector, so a raster uploaded into a vector dataset is rejected, and the reverse too.
 
@@ -90,7 +90,7 @@ Expand a row to record the rest of what SoilHive can store about that band:
 
 ### Mapping suggestions
 
-Rows start filled in where SoilHive can tell what a band holds. The property, unit and laboratory method come from the same band of other files in this dataset whose names differ only in their numbers (clay_0-5cm_mean.tif, clay_100-200cm_mean.tif), then from layers with matching names in other raster datasets, then from the band's description or, for a single-band file, its file name. Depth and reference period are read from the band's description or file name (0-5cm, 0_30, 2010), or else from the rest of the series. A band mapping you have saved is never replaced, and a property is only suggested along with a valid depth.
+Rows start filled in where SoilHive can tell what a band holds. The property, unit and laboratory method come from the same band of other files in this dataset whose names differ only in their numbers (clay_0-5cm_mean.tif, clay_100-200cm_mean.tif), then from layers with matching names in other raster datasets, then from the band's description or, for a single-band file, its file name. Depth and reference period are read from the band's description or file name (0-5cm, 0_30, 2010), or else from the rest of the series. A file from a ZIP is named after its path: its own name is read first, and its folders, starting from the nearest, only for what the name leaves out. So maps_2020/clay/0-5cm.tif is clay at 0–5 cm, in 2020. A band mapping you have saved is never replaced, and a property is only suggested along with a valid depth.
 
 A change you make to a row is carried to the rows that follow it, where they are empty or were filled the same way: property, unit, method and layer description to the same band of the rest of the series, depth too for tiles, and the reference period to every row.
 

@@ -327,6 +327,8 @@
             "invalid_file_type": "Invalid file type",
             "file_too_large": "File exceeds the maximum size of {{size}}",
             "mixed_format_error": "{{count}} file(s) were discarded. All files must be the same data type — either all vector or all raster.",
+            "files_left_out_one": "{{zip}}: {{count}} file was left out: {{names}}",
+            "files_left_out_other": "{{zip}}: {{count}} files were left out: {{names}}",
             "nodata": "NODATA: {{value}}",
             "nodata_type_min": "{{type}} min",
             "nodata_type_max": "{{type}} max",

@@ -44,7 +44,7 @@ function buildXhrMock(): XhrMock {
     onreadystatechange: null,
     readyState: XMLHttpRequest.DONE,
     status: 200,
-    responseText: JSON.stringify({ id: 'file-123' }),
+    responseText: JSON.stringify({ files: [{ id: 'file-123' }], skipped: [] }),
   };
 }
 
@@ -159,7 +159,7 @@ describe('useFileUpload', () => {
     ];
 
     const upload = async (metadata: object) => {
-      xhrMock.responseText = JSON.stringify({ id: 'file-123', metadata });
+      xhrMock.responseText = JSON.stringify({ files: [{ id: 'file-123', metadata }], skipped: [] });
       const onFileUploaded = jest.fn();
       const { result } = renderHook(() => useFileUpload(onFileUploaded));
       await act(async () => {
@@ -185,9 +185,69 @@ describe('useFileUpload', () => {
     });
   });
 
+  describe('handleFiles — ZIP of several files', () => {
+    it('calls onFileUploaded once per File, named as the backend names it', async () => {
+      xhrMock.responseText = JSON.stringify({
+        files: [
+          { id: 'clay', name: 'db/clay/0-5cm.tif', metadata: { is_raster: true, epsg: 4326, size_bytes: 2048 } },
+          { id: 'sand', name: 'db/sand/0-5cm.tif', metadata: { is_raster: true } },
+        ],
+        skipped: [],
+      });
+      const onFileUploaded = jest.fn();
+      const { result } = renderHook(() => useFileUpload(onFileUploaded));
+      await act(async () => {
+        await result.current.handleFiles([new File(['data'], 'db.zip', { type: 'application/zip' })]);
+      });
+
+      expect(onFileUploaded).toHaveBeenCalledTimes(2);
+      expect(onFileUploaded).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ id: 'clay', name: 'db/clay/0-5cm.tif', sizeBytes: 2048, inferredCrs: 'EPSG:4326' }),
+      );
+      expect(onFileUploaded).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ id: 'sand', name: 'db/sand/0-5cm.tif', inferredCrs: undefined }),
+      );
+      expect(result.current.uploadWarnings).toEqual([]);
+    });
+
+    it('warns about the files that were left out, until the next upload', async () => {
+      xhrMock.responseText = JSON.stringify({ files: [{ id: 'clay', name: 'clay.tif' }], skipped: ['silt.sdat', 'sand.tgz'] });
+      const { result } = renderHook(() => useFileUpload(jest.fn()));
+      await act(async () => {
+        await result.current.handleFiles([new File(['data'], 'db.zip', { type: 'application/zip' })]);
+      });
+      expect(result.current.uploadWarnings).toEqual(['datasets.soil_data.files_left_out']);
+      expect(result.current.uploadErrors).toEqual([]);
+
+      xhrMock.responseText = JSON.stringify({ files: [{ id: 'silt', name: 'silt.tif' }], skipped: [] });
+      await act(async () => {
+        await result.current.handleFiles([new File(['data'], 'silt.tif', { type: 'image/tiff' })]);
+      });
+      expect(result.current.uploadWarnings).toEqual([]);
+    });
+
+    it('hands over a few files at a time, as some are deleted straight away', async () => {
+      const files = Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, name: `${i}.tif` }));
+      xhrMock.responseText = JSON.stringify({ files, skipped: [] });
+      const pending: (() => void)[] = [];
+      const onFileUploaded = jest.fn(() => new Promise<void>(resolve => pending.push(resolve)));
+      const { result } = renderHook(() => useFileUpload(onFileUploaded));
+
+      await act(async () => void result.current.handleFiles([new File(['data'], 'db.zip', { type: 'application/zip' })]));
+      await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(10));
+
+      await act(async () => pending.splice(0).forEach(resolve => resolve()));
+      await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(12));
+      await act(async () => pending.splice(0).forEach(resolve => resolve()));
+      await waitFor(() => expect(result.current.uploadingFiles).toEqual([]));
+    });
+  });
+
   describe('handleFiles — is_raster field', () => {
     it('passes isRaster: true to onFileUploaded when metadata.is_raster is true', async () => {
-      xhrMock.responseText = JSON.stringify({ id: 'file-123', metadata: { is_raster: true } });
+      xhrMock.responseText = JSON.stringify({ files: [{ id: 'file-123', metadata: { is_raster: true } }], skipped: [] });
       const onFileUploaded = jest.fn();
       const { result } = renderHook(() => useFileUpload(onFileUploaded));
       const file = new File(['data'], 'elevation.tif', { type: 'image/tiff' });
@@ -198,7 +258,7 @@ describe('useFileUpload', () => {
     });
 
     it('passes isRaster: false to onFileUploaded when metadata.is_raster is false', async () => {
-      xhrMock.responseText = JSON.stringify({ id: 'file-123', metadata: { is_raster: false } });
+      xhrMock.responseText = JSON.stringify({ files: [{ id: 'file-123', metadata: { is_raster: false } }], skipped: [] });
       const onFileUploaded = jest.fn();
       const { result } = renderHook(() => useFileUpload(onFileUploaded));
       const file = new File(['data'], 'layer.csv', { type: 'text/csv' });
@@ -209,7 +269,7 @@ describe('useFileUpload', () => {
     });
 
     it('passes isRaster: false to onFileUploaded when metadata.is_raster is absent', async () => {
-      xhrMock.responseText = JSON.stringify({ id: 'file-123', metadata: {} });
+      xhrMock.responseText = JSON.stringify({ files: [{ id: 'file-123', metadata: {} }], skipped: [] });
       const onFileUploaded = jest.fn();
       const { result } = renderHook(() => useFileUpload(onFileUploaded));
       const file = new File(['data'], 'layer.gpkg', { type: 'application/octet-stream' });

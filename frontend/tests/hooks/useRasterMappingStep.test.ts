@@ -6,7 +6,7 @@ import { useSoilProperties } from 'hooks/useSoilProperties';
 import { useCreateProcedureMutation } from 'hooks/useCreateProcedureMutation';
 import { useCreateMappingsMutation } from 'hooks/useCreateMappingsMutation';
 import { useUpdateDatasetFileMappingMutation } from 'hooks/useDatasetMutation';
-import { useCreateJobMutation, useJobsQueries } from 'hooks/useJobsApi';
+import { useCreateJobMutation, useDatasetJobsQuery } from 'hooks/useJobsApi';
 import useIngestionFlow from 'hooks/useIngestionFlow';
 import { useDataset } from 'hooks/useDatasets';
 
@@ -56,7 +56,7 @@ jest.mock('hooks/useDatasetMutation', () => ({
 
 jest.mock('hooks/useJobsApi', () => ({
   useCreateJobMutation: jest.fn(() => ({ mutateAsync: jest.fn().mockResolvedValue({ id: 'job-1' }) })),
-  useJobsQueries: jest.fn(() => []),
+  useDatasetJobsQuery: jest.fn(() => ({ data: undefined })),
 }));
 
 const mockQueryClient = {
@@ -411,7 +411,7 @@ describe('useRasterMappingStep', () => {
   describe('auto-redirect', () => {
     it('redirects to preview once all jobs are completed after handleContinue', async () => {
       setupWithFileStatuses(['PENDING']);
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'completed' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'completed' })) }));
       const { result } = renderHook(() => useRasterMappingStep('42'));
 
       await act(async () => {
@@ -423,7 +423,7 @@ describe('useRasterMappingStep', () => {
 
     it('does not redirect when handleContinue was not called (no active jobs)', async () => {
       setupWithFileStatuses(['STAGED']);
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'completed' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'completed' })) }));
       renderHook(() => useRasterMappingStep('42'));
       await act(async () => {});
       expect(mockNavigate).not.toHaveBeenCalled();
@@ -431,7 +431,7 @@ describe('useRasterMappingStep', () => {
 
     it('does not redirect while jobs are still running', async () => {
       setupWithFileStatuses(['PENDING']);
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'running' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'running' })) }));
       const { result } = renderHook(() => useRasterMappingStep('42'));
 
       await act(async () => {
@@ -444,7 +444,7 @@ describe('useRasterMappingStep', () => {
     it('does not redirect when job query has not yet resolved', async () => {
       setupWithFileStatuses(['PENDING']);
       // data is undefined — filtered out of jobsData, so jobsData.length < activeJobIds.length
-      (useJobsQueries as jest.Mock).mockImplementation(() => [{ data: undefined }]);
+      (useDatasetJobsQuery as jest.Mock).mockImplementation(() => ({ data: undefined }));
       const { result } = renderHook(() => useRasterMappingStep('42'));
 
       await act(async () => {
@@ -456,7 +456,7 @@ describe('useRasterMappingStep', () => {
 
     it('resets importing state when a job fails without navigating', async () => {
       setupWithFileStatuses(['PENDING']);
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'failed' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'failed' })) }));
       const { result } = renderHook(() => useRasterMappingStep('42'));
 
       await act(async () => {
@@ -1301,10 +1301,65 @@ describe('useRasterMappingStep', () => {
     });
   });
 
+  describe('with more files than are sent at a time', () => {
+    const files = Array.from({ length: 25 }, (_, i) => ({
+      id: `${i}`,
+      name: `${i}.tif`,
+      status: 'PENDING',
+      metadata: { is_raster: true, raster_bands: [{ band_number: 1, data_type: 'Float32' }] },
+    }));
+    const fileMappings = files.map(({ id }) => ({ id: `dfm-${id}`, fileID: id }));
+
+    afterEach(() => {
+      (useCreateMappingsMutation as jest.Mock).mockReturnValue({
+        mutateAsync: jest.fn().mockResolvedValue({ id: 'mapping-1', data_mapping: {} }),
+      });
+      (useCreateJobMutation as jest.Mock).mockReturnValue({ mutateAsync: jest.fn().mockResolvedValue({ id: 'job-1' }) });
+    });
+
+    async function continueWith(createMapping: jest.Mock, createJob: jest.Mock) {
+      (useCreateMappingsMutation as jest.Mock).mockReturnValue({ mutateAsync: createMapping });
+      (useCreateJobMutation as jest.Mock).mockReturnValue({ mutateAsync: createJob });
+      mockUseApiQuery.mockImplementation(({ endpoint }: { endpoint: string }) => {
+        if (endpoint.includes('/files')) return { data: files, isLoading: false };
+        if (endpoint.includes('dataset-file-mapping')) return { data: fileMappings, isLoading: false };
+        return { data: undefined, isLoading: false };
+      });
+      const { result } = renderHook(() => useRasterMappingStep('42'));
+      await act(async () => result.current.handleContinue());
+    }
+
+    it('saves the mapping of every file, ten at a time', async () => {
+      let running = 0;
+      let most = 0;
+      const createMapping = jest.fn(async () => {
+        most = Math.max(most, ++running);
+        await Promise.resolve();
+        running--;
+        return { id: 'mapping-1', data_mapping: {} };
+      });
+      const createJob = jest.fn().mockResolvedValue({ id: 'job-1' });
+      await continueWith(createMapping, createJob);
+
+      expect(createMapping).toHaveBeenCalledTimes(25);
+      expect(most).toBe(10);
+      expect(createJob).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves no more of them, and starts no load, once one fails', async () => {
+      const createMapping = jest.fn().mockRejectedValue(new Error('503'));
+      const createJob = jest.fn();
+      await continueWith(createMapping, createJob);
+
+      expect(createMapping).toHaveBeenCalledTimes(10);
+      expect(createJob).not.toHaveBeenCalled();
+    });
+  });
+
   describe('showLoadingPanel', () => {
     beforeEach(() => {
       setupWithFileStatuses(['PENDING']);
-      (useJobsQueries as jest.Mock).mockImplementation((ids: string[]) => ids.map(id => ({ data: { id, status: 'completed' } })));
+      (useDatasetJobsQuery as jest.Mock).mockImplementation((_, ids: string[]) => ({ data: ids.map(id => ({ id, status: 'completed' })) }));
     });
 
     it('navigates to preview and keeps showLoadingPanel false when dataset gis_datatype is not raster', async () => {
@@ -1327,10 +1382,10 @@ describe('useRasterMappingStep', () => {
     });
 
     it('sets showLoadingPanel to true for raster datasets even though the raster-load job has not completed', async () => {
-      // useJobsQueries returns [] here (module default), so the job-completion effect never
+      // useDatasetJobsQuery returns no jobs here (module default), so the job-completion effect never
       // fires — showLoadingPanel can only become true if handleContinue sets it directly on click,
       // rather than waiting on job polling to flip it once the job resolves.
-      (useJobsQueries as jest.Mock).mockImplementation(() => []);
+      (useDatasetJobsQuery as jest.Mock).mockImplementation(() => ({ data: undefined }));
       (useDataset as jest.Mock).mockReturnValue({ data: { name: 'Mock-dataset', gis_datatype: 'raster' } });
       const { result } = renderHook(() => useRasterMappingStep('42'));
       await act(async () => {
