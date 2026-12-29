@@ -116,6 +116,20 @@ const findTablesToClear = async (dataSource: DataSource): Promise<string[]> => {
   return rows.map(row => row.name);
 };
 
+/** The starting Depth Range Set, as migration DepthRangeSets1798100000000 seeds it. */
+export const STARTING_DEPTH_RANGE_SET = { id: 1, edges: [0, 30, 100, 200] };
+
+/**
+ * Puts back the starting Depth Range Set, active, after clearDatabase empties the table: the app needs one
+ * active set. The identity sequence is past 1, so sets a test creates get other ids.
+ */
+const reseedDepthRangeSet = async (manager: EntityManager) => {
+  await manager.query(
+    `INSERT INTO depth_range_sets (id, edges, is_active, activated_at) OVERRIDING SYSTEM VALUE VALUES ($1, $2::smallint[], true, now())`,
+    [STARTING_DEPTH_RANGE_SET.id, STARTING_DEPTH_RANGE_SET.edges],
+  );
+};
+
 export const clearDatabase = async () => {
   assert(
     process.env.POSTGRES_SCHEMA?.startsWith('testschema'),
@@ -131,10 +145,12 @@ export const clearDatabase = async () => {
 
   // DELETE, not TRUNCATE: TRUNCATE recreates the files of every table and index, about 1-3s per call on the
   // emulated (amd64) test Postgres, while DELETE on the few rows a test leaves takes milliseconds.
-  // The replica role skips FK triggers, so the tables can be emptied in any order.
+  // The replica role skips FK triggers, so the tables can be emptied in any order. It also skips the triggers
+  // that keep depth_range_sets rows, so the DELETE empties that table too.
   await dataSource.transaction(async manager => {
     await manager.query(`SET LOCAL session_replication_role = replica`);
     await manager.query(toDelete.map(table => `DELETE FROM ${table};`).join('\n'));
+    await reseedDepthRangeSet(manager);
   });
 
   // Drop raw data tables, and the per-Run soil index partitions: the DELETE above empties them, but

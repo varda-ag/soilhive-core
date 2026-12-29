@@ -293,8 +293,12 @@ N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 
 _Avoid_: Period, epoch, time bucket, time aggregation (the parameter that sets N, not the window)
 
 **Standard Depth Range**:
-One of the GlobalSoilMap ranges (0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm, deeper than 200). An Observation belongs to the one range holding its Layer's depth midpoint, so a 0–30 cm composite is reported at 15–30 cm. A vector record of `/data-filters/{filterId}/layers` lists instead every range its Layers overlap, because a **Filter** matches depth by overlap.
+One range of a **Depth Range Set**; the starting set is 0–30, 30–100, 100–200 cm and deeper than 200. A **Layer** or **Raster Layer** takes at most one range: the one holding more than half of its depth interval; failing that, when its midpoint is on an edge, the range below that edge; otherwise none, and it is treated like one with no depth. A Layer with zero thickness takes the range holding its depth. So a 0–30 cm composite is reported at 0–30, a 0–60 at 30–100, and a 0–300 at none. Worked out when a query runs, from the edges of the set it uses, and stored on no Layer. A **DatasetLayer** whose Layer recorded no depth takes the range of its **Dataset**'s `soil_depth` (the **Dataset fallback**), in matching and in grouping alike; a Layer that has a depth but no range stays without one. A vector record of `/data-filters/{filterId}/layers` lists the range each matched Layer takes (ADR 0096).
 _Avoid_: Depth interval (a Layer's own `min_depth`–`max_depth`), horizon (a pedological layer, not a fixed range), depth bucket, depth aggregation
+
+**Depth Range Set**:
+One version of the **Standard Depth Ranges**, kept as its edges in cm: `{0,30,100,200}` is 0–30, 30–100, 100–200 and deeper than 200, each range ending at the next edge and the last one open. Exactly one set is active, and a super-admin changes the ranges by making a new set active. A set is never changed or deleted: a **Filter** with `depth_ranges` names the set it was made with, and keeps its ranges after another set becomes active, so a saved search never changes meaning. A Filter without `depth_ranges` shows the active set's ranges, and a **Data Request** records the set it grouped by. Shown as "version N".
+_Avoid_: Depth range config (a set is never edited), scheme
 
 **Value Range**:
 How many values of one variable match, at how many **Features**, and their lowest and highest: the `value-range` **Statistics Type**. Reported request-wide across all years (each value counted once), per **Year Window**, and per **Dataset** and Year Window; over a **Soil Index** **Run**'s scores, without Datasets.
@@ -597,8 +601,8 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 > **Dev:** "I split my farm by land cover. A sampling point sits exactly on the edge between a cropland pixel and a grassland pixel. Does it count in both?"
 > **Domain expert:** "No. Those are **Raster Filter Units**, and they split the **AOI**: the point goes to the lower pixel value, and a soil polygon goes to the Unit it overlaps most. Overlapping fields are different, because they are two places. Two land covers are two answers about one place, and only one can be right."
 
-> **Dev:** "The farm only sampled 0–30 cm, so why is there nothing at 0–5 or 5–15?"
-> **Domain expert:** "A 0–30 composite's midpoint is 15, so it lands in 15–30. The row's `depth_min`/`depth_max` of 0–30 show it's a composite."
+> **Dev:** "One farm sampled 0–30 cm and another 0–60. Why is the 0–60 one under 30–100, not 0–30?"
+> **Domain expert:** "Each takes the **Standard Depth Range** holding more than half of it. 0–60 has exactly half on each side of 30, so it goes to the deeper range. A 0–300 sample has no range holding half of it, so it has none. The row's `depth_min`/`depth_max` still show what was sampled."
 
 > **Dev:** "My three pH **Classes** add up to 94%. Where's the rest?"
 > **Domain expert:** "In `unclassified`: values outside every Class. It counts toward the whole, so a field whose values mostly miss your Classes doesn't look like one where none do."

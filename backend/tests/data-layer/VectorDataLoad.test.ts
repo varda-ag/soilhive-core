@@ -214,6 +214,63 @@ describe('VectorDataLoad class', () => {
           .pop(),
       ).toBe(results.length - dataMappingNegativeDepths.drop_records!.length);
     });
+    it('should set depths deeper than smallint can store to NULL, as out_of_bounds cell deletions', async () => {
+      const entityManager = await getEntityManager();
+      const table = `${process.env.POSTGRES_SCHEMA}.${getRawTableName(fileId!)}`;
+      // raw min, raw max, cleaned min, cleaned max, min deletion, max deletion, min rounded
+      const depthCases: [string, string, number | null, number | null, string | null, string | null, boolean][] = [
+        ['40000', '40010', null, null, CellDeleteReason.OOB, CellDeleteReason.OOB, false],
+        // 32767.6 would round past smallint, so it is too deep, not rounded
+        ['10', '32767.6', 10, null, null, CellDeleteReason.OOB, false],
+        ['10.4', '32767', 10, 32767, null, null, true],
+      ];
+      const recordIds: number[] = (
+        await entityManager.query(`SELECT record_id FROM ${table} ORDER BY record_id LIMIT $1`, [depthCases.length])
+      ).map((r: { record_id: string }) => Number(r.record_id));
+      await entityManager.query(`ALTER TABLE ${table} ADD COLUMN deep_min text, ADD COLUMN deep_max text`);
+      for (const [i, [rawMin, rawMax]] of depthCases.entries()) {
+        await entityManager.query(`UPDATE ${table} SET deep_min = $1, deep_max = $2 WHERE record_id = $3`, [rawMin, rawMax, recordIds[i]]);
+      }
+      const config: DataCleaningConfig = {
+        ...dataMappingConfig!,
+        metadata_cols: { sampling_date: 'date', license: 'licence', horizon: 'layer_name', min_depth: 'deep_min', max_depth: 'deep_max' },
+      };
+
+      const { cte, values } = buildCleaningCte(config, fileId!);
+      const rows: Array<{
+        record_id: string;
+        min_depth: number | null;
+        max_depth: number | null;
+        cell_delete_reasons: any;
+        cell_modify_reasons: any;
+      }> = await entityManager.query(
+        `${cte} SELECT record_id, min_depth, max_depth, cell_delete_reasons, cell_modify_reasons FROM cleaning_result WHERE record_id = ANY($${values.length + 1})`,
+        [...values, recordIds],
+      );
+      const byId = new Map(rows.map(r => [Number(r.record_id), r]));
+
+      for (const [i, [rawMin, rawMax, minDepth, maxDepth, minDeletion, maxDeletion, minRounded]] of depthCases.entries()) {
+        const row = byId.get(recordIds[i]!)!;
+        expect({ rawMin, rawMax, min: row.min_depth, max: row.max_depth }).toEqual({ rawMin, rawMax, min: minDepth, max: maxDepth });
+        expect({ rawMin, rawMax, deletions: row.cell_delete_reasons ?? {} }).toEqual({
+          rawMin,
+          rawMax,
+          deletions: expect.objectContaining({
+            ...(minDeletion ? { min_depth: minDeletion } : {}),
+            ...(maxDeletion ? { max_depth: maxDeletion } : {}),
+          }),
+        });
+        if (!minDeletion) expect(row.cell_delete_reasons?.min_depth).toBeUndefined();
+        if (!maxDeletion) expect(row.cell_delete_reasons?.max_depth).toBeUndefined();
+        expect({ rawMin, rawMax, minRounded: row.cell_modify_reasons?.min_depth ?? null }).toEqual({
+          rawMin,
+          rawMax,
+          minRounded: minRounded ? [CellModifyReason.DEPTH_ROUNDED] : null,
+        });
+        // A too-deep depth is deleted, never also counted as rounded
+        expect(row.cell_modify_reasons?.max_depth).toBeUndefined();
+      }
+    });
     it('should count converted values only when conversion formula is not "x"', async () => {
       const vdl = new VectorDataLoad();
       const entityManager = await getEntityManager();

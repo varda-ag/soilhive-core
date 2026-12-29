@@ -32,10 +32,10 @@ export default class RasterLayerEntity extends BaseTable implements RasterLayer 
   @Column({ type: 'int' })
   resolution_m: number;
 
-  @Column({ type: 'int', nullable: true })
+  @Column({ type: 'smallint', nullable: true })
   min_depth: number | null;
 
-  @Column({ type: 'int', nullable: true })
+  @Column({ type: 'smallint', nullable: true })
   max_depth: number | null;
 
   @Column({ type: 'text', nullable: true })

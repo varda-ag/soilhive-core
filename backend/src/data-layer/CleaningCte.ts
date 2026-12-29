@@ -8,6 +8,7 @@ import { columnFormula, referenceValueNeeds } from '../utils/referenceValues';
 import { log } from '../utils/logger';
 import { getRawTableName, getReferenceTableName } from '../utils/utils';
 import { OUTSIDE_LOD_VALUE } from '../constants/constants';
+import { MAX_STORED_DEPTH_CM } from '../utils/standardDepthRange';
 import { buildClassLookup, hasClasses } from '../utils/soilPropertyClasses';
 
 interface CleaningCteBundle {
@@ -72,6 +73,7 @@ const cleanDepth = (raw: string) =>
       WHEN (${raw}) IS NULL                THEN NULL
       WHEN (${raw}) = ${OUTSIDE_LOD_VALUE} THEN NULL
       WHEN (${raw}) < 0                    THEN NULL
+      WHEN ROUND(${raw}) > ${MAX_STORED_DEPTH_CM} THEN NULL
       ELSE ROUND(${raw})::integer
     END`;
 
@@ -228,10 +230,14 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
   const depthCol = metaCol(DetectableFields.DEPTH);
   const { min: minDepthRaw, max: maxDepthRaw } = rawDepthsSql(config);
 
+  // A depth cleanDepth keeps but rounds. Not one it deletes for being negative or too deep.
   const depthWasRounded = (raw: string) =>
-    `((${raw}) IS NOT NULL AND (${raw}) != ${OUTSIDE_LOD_VALUE} AND (${raw}) >= 0 AND (${raw}) != ROUND(${raw}))`;
+    `((${raw}) IS NOT NULL AND (${raw}) != ${OUTSIDE_LOD_VALUE} AND (${raw}) >= 0 AND (${raw}) <= ${MAX_STORED_DEPTH_CM} AND (${raw}) != ROUND(${raw}))`;
 
   const depthWasNeg = (raw: string) => `((${raw}) IS NOT NULL AND (${raw}) != ${OUTSIDE_LOD_VALUE} AND (${raw}) < 0)`;
+
+  // Deeper than layers.min_depth/max_depth (smallint) can store
+  const depthTooDeep = (raw: string) => `((${raw}) IS NOT NULL AND (${raw}) != ${OUTSIDE_LOD_VALUE} AND (${raw}) > ${MAX_STORED_DEPTH_CM})`;
 
   // Per-cell rules: non-numeric, sentinel, negative, zero, out-of-range.
 
@@ -259,6 +265,8 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
   c1.push(`${depthWasRounded(maxDepthRaw)} AS max_depth_rounded`);
   c1.push(`${depthWasNeg(minDepthRaw)} AS min_depth_was_negative`);
   c1.push(`${depthWasNeg(maxDepthRaw)} AS max_depth_was_negative`);
+  c1.push(`${depthTooDeep(minDepthRaw)} AS min_depth_too_deep`);
+  c1.push(`${depthTooDeep(maxDepthRaw)} AS max_depth_too_deep`);
   c1.push(
     depthCol
       ? `(raw.${depthCol} IS NOT NULL AND array_length(string_to_array(raw.${depthCol}::text, '-'), 1) != 2) AS depth_format_invalid`
@@ -433,8 +441,12 @@ export function buildCleaningCte(config: DataCleaningConfig, fileId: string): Cl
   const deleteKeys = [...props.map(([prop]) => `'${prop}'`), `'min_depth'`, `'max_depth'`];
   const deleteVals = [
     ...props.map(([prop]) => `cc.${prop}_cell_reason`),
-    `CASE WHEN cc.min_depth_was_negative THEN '${CellDeleteReason.NEGATIVE_VALUE}'::text ELSE NULL END`,
-    `CASE WHEN cc.max_depth_was_negative THEN '${CellDeleteReason.NEGATIVE_VALUE}'::text ELSE NULL END`,
+    ...(['min_depth', 'max_depth'] as const).map(
+      depth => `CASE
+        WHEN cc.${depth}_was_negative THEN '${CellDeleteReason.NEGATIVE_VALUE}'::text
+        WHEN cc.${depth}_too_deep     THEN '${CellDeleteReason.OOB}'::text
+      END`,
+    ),
   ];
   const cellDeleteReasons = `(
     SELECT NULLIF(jsonb_object_agg(k, v), '{}'::jsonb)

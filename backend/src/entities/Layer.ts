@@ -21,10 +21,10 @@ export default class LayerEntity extends BaseEntity implements Layer {
   @Column({ type: 'text', nullable: true })
   sampling_date?: string;
 
-  @Column({ type: 'int', nullable: true })
+  @Column({ type: 'smallint', nullable: true })
   min_depth?: number;
 
-  @Column({ type: 'int', nullable: true })
+  @Column({ type: 'smallint', nullable: true })
   max_depth?: number;
 
   @Column({ type: 'text', nullable: true })
