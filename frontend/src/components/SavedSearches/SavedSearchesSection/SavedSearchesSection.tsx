@@ -9,6 +9,7 @@ import { MapLinkOpenerContext } from 'components/MapLinkGate/MapLinkGate';
 import useNotifications from 'hooks/useNotifications';
 import { useDeleteSavedSearch, useFilterPanelSavedSearches } from 'hooks/useSavedSearches';
 import type { SavedSearchDTO } from 'types/backend';
+import { formatAreaKm2 } from 'utilities/geometry';
 import { savedMapLinkSearch } from '../../../domain/mapLink';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
 
@@ -29,7 +30,7 @@ export function SavedSearchesSection() {
 }
 
 function SignedInSavedSearchesSection({ savedSearches }: { savedSearches: SavedSearchDTO[] }) {
-  const { t, i18n } = useTranslation('availability');
+  const { t } = useTranslation('availability');
   const { showNotification } = useNotifications();
   const openMapLink = useContext(MapLinkOpenerContext);
   const { mutateAsync: deleteSavedSearch } = useDeleteSavedSearch();
@@ -41,11 +42,6 @@ function SignedInSavedSearchesSection({ savedSearches }: { savedSearches: SavedS
     const term = searchTerm.trim().toLowerCase();
     return term ? savedSearches.filter(search => search.name.toLowerCase().includes(term)) : savedSearches;
   }, [savedSearches, searchTerm]);
-
-  const formatArea = useCallback(
-    (areaM2: number) => (areaM2 / 1_000_000).toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 }),
-    [i18n.resolvedLanguage],
-  );
 
   const onOpen = useCallback(
     async (search: SavedSearchDTO) => {
@@ -125,7 +121,9 @@ function SignedInSavedSearchesSection({ savedSearches }: { savedSearches: SavedS
                     <span className={styles.Name}>{search.name}</span>
                     {/* The map view's box is no area of the user's */}
                     {search.map_link.selection_type && (
-                      <span className={styles.Area}>{t('saved_searches.area_covered', { area: formatArea(search.area_m2) })}</span>
+                      <span className={styles.Area}>
+                        {t('saved_searches.area_covered', { area: formatAreaKm2(search.area_m2 / 1_000_000) })}
+                      </span>
                     )}
                   </span>
                 </button>

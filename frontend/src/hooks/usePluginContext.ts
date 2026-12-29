@@ -48,6 +48,7 @@ import { useFilterLayers } from './useFilterLayers';
 import { useProcedures } from './useProcedures';
 import { fetchFilterLayerTile, filterLayerTileSource } from './filterLayerTiles';
 import { metadataUrl } from 'configuration/routes';
+import { formatGeometriesArea } from 'utilities/geometry';
 
 function usePluginTheme(): PluginQueryResult<PluginTheme> {
   const { themeConfig, logo, isLoadingThemeConfig, isLogoLoading, isThemeConfigError, isLogoError } = useHostTheme();
@@ -197,6 +198,8 @@ export function usePluginContext(): PluginContext {
       // Plain functions too: MapLibre calls fetchFilterLayerTile outside React.
       filterLayerTileSource,
       fetchFilterLayerTile,
+      // A plain function too, so plugins show the same area as the host for the same place.
+      formatArea: formatGeometriesArea,
       useNotifications: usePluginNotifications,
       // Already plugin-shaped, like the tile hooks above.
       usePluginApi,

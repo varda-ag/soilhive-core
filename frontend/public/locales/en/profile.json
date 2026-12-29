@@ -29,7 +29,6 @@
             "created_at": "Creation date"
         },
         "area": "{{area}} km²",
-        "area_below_one": "< 1 km²",
         "no_filters": "No filters",
         "actions": {
             "download_geojson": "Download GeoJSON",
