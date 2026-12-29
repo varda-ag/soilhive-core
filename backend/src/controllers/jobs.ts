@@ -10,7 +10,7 @@ export const postJob = async (req: Request, res: Response) => {
 };
 
 export const getJobs = async (req: Request, res: Response) => {
-  const data = await jobService.getJobs(req.customData);
+  const data = await jobService.getJobs(req.customData, req.query['dataset_id'] as string | undefined);
   res.json(data);
 };
 

@@ -1158,6 +1158,13 @@ paths:
         - jobs
       security:
         - bearerAuth: []
+      parameters:
+        - name: dataset_id
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Return only the jobs started with this `dataset_id`, whether under the dataset's current slug or an old one
       responses:
         '200':
           description: Job array

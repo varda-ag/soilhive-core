@@ -1,4 +1,4 @@
-import { inBatches } from 'utilities/inBatches';
+import { allInBatches, inBatches } from 'utilities/inBatches';
 
 describe('inBatches', () => {
   it('runs at most ten at a time', async () => {
@@ -25,5 +25,32 @@ describe('inBatches', () => {
       { status: 'rejected', reason: new Error('no') },
       { status: 'fulfilled', value: 30 },
     ]);
+  });
+});
+
+describe('allInBatches', () => {
+  const items = Array.from({ length: 25 }, (_, i) => i);
+
+  it('gives the value of every item, in order', async () => {
+    expect(await allInBatches(items, async n => n * 10)).toEqual(items.map(n => n * 10));
+  });
+
+  it('rejects with the error of the item that fails, and runs none of the next batches', async () => {
+    const run = jest.fn(async (n: number) => {
+      if (n === 12) throw new Error('no');
+    });
+    await expect(allInBatches(items, run)).rejects.toThrow('no');
+    expect(run).toHaveBeenCalledTimes(20);
+  });
+
+  it('rejects only once the other items of the batch have ended', async () => {
+    let hasEnded = false;
+    const run = async (n: number) => {
+      if (n === 0) throw new Error('no');
+      await new Promise(resolve => setTimeout(resolve, 5));
+      hasEnded = true;
+    };
+    await expect(allInBatches([0, 1], run)).rejects.toThrow('no');
+    expect(hasEnded).toBe(true);
   });
 });

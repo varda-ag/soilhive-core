@@ -7,7 +7,7 @@ import { useIngestionStatus } from './useIngestionStatus';
 import { useCreateProcedureMutation } from './useCreateProcedureMutation';
 import { useCreateMappingsMutation } from './useCreateMappingsMutation';
 import { useUpdateDatasetFileMappingMutation } from './useDatasetMutation';
-import { useCreateJobMutation, useJobsQueries } from './useJobsApi';
+import { useCreateJobMutation, useDatasetJobsQuery } from './useJobsApi';
 import { ADMIN_PATHS } from '../configuration/admin';
 import { GISDataType, IngestionStatus } from 'types/backend';
 import useIngestionFlow from './useIngestionFlow';
@@ -24,9 +24,9 @@ export interface JobFailure {
 }
 
 // Each failure once: several Files can fail the same way
-function jobFailures(jobs: (AsyncJob | null | undefined)[], fallbackMessage: string): JobFailure[] {
+function jobFailures(jobs: AsyncJob[], fallbackMessage: string): JobFailure[] {
   const failures = jobs
-    .filter((job): job is AsyncJob => job?.status === 'failed')
+    .filter(job => job.status === 'failed')
     .map(job => {
       const column = job.data?.errors?.[0]?.params?.column;
       return { message: job.message || fallbackMessage, column: typeof column === 'string' ? column : undefined };
@@ -82,8 +82,11 @@ export function useDatasetIngestionState(datasetId?: string) {
     refetchInterval: query => (query.state.data?.some(f => f.status === IngestionStatus.ONGOING) ? FILES_POLL_MS : false),
   });
 
-  const jobQueries = useJobsQueries(activeJobIds);
-  const jobsData = useMemo(() => jobQueries.map(q => q.data).filter(Boolean), [jobQueries]);
+  const { data: datasetJobs } = useDatasetJobsQuery(datasetId, activeJobIds);
+  const jobsData = useMemo(() => {
+    const jobsById = new Map(datasetJobs?.map(job => [job.id, job]));
+    return activeJobIds.flatMap(id => jobsById.get(id) ?? []);
+  }, [datasetJobs, activeJobIds]);
 
   const { data: datasetFileMappings, isLoading: isLoadingDatasetFileMappings } = useApiQuery<DatasetFileMappingResponse[]>({
     endpoint: `/datasets/${datasetId}/dataset-file-mapping`,
@@ -114,8 +117,8 @@ export function useDatasetIngestionState(datasetId?: string) {
   useEffect(() => {
     if (!isImportingState || activeJobIds.length === 0 || isIngestionLoading || !datasetId) return;
     if (jobsData.length < activeJobIds.length) return;
-    const allCompleted = jobsData.every(job => job!.status === 'completed');
-    const anyFailed = jobsData.some(job => job!.status === 'failed');
+    const allCompleted = jobsData.every(job => job.status === 'completed');
+    const anyFailed = jobsData.some(job => job.status === 'failed');
     if (anyFailed) {
       setJobErrors(jobFailures(jobsData, t('datasets.mappings.job_failed')));
       setIsImportingState(false);

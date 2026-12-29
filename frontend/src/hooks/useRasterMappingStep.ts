@@ -6,6 +6,7 @@ import { useDatasetIngestionState } from './useDatasetIngestionState';
 import { useProcedureByColumn } from './useProcedureByColumn';
 import { useSoilPropertyOptions } from './useSoilPropertyOptions';
 import { GISDataType } from 'types/backend';
+import { allInBatches } from 'utilities/inBatches';
 import { type DepthErrorType, getDepthErrors, isValidDepthPair } from 'utilities/rasterDepth';
 import {
   type BandSuggestion,
@@ -732,15 +733,13 @@ export function useRasterMappingStep(datasetId?: string) {
     const requestsByFile = buildDataMappingRequestsByFile(editableMappings, procedureIds);
 
     // One mapping per file — each keyed by band number — linked to that file via dataset-file-mapping.
-    await Promise.all(
-      Object.entries(requestsByFile).map(async ([fileId, request]) => {
-        const mappingResponse = await createMapping(request);
-        const dfm = datasetFileMappings?.find(d => d.fileID === fileId);
-        if (datasetId && dfm) {
-          await updateDatasetFileMapping({ datasetId, datasetFileMappingId: dfm.id, mappingId: mappingResponse.id });
-        }
-      }),
-    );
+    await allInBatches(Object.entries(requestsByFile), async ([fileId, request]) => {
+      const mappingResponse = await createMapping(request);
+      const dfm = datasetFileMappings?.find(d => d.fileID === fileId);
+      if (datasetId && dfm) {
+        await updateDatasetFileMapping({ datasetId, datasetFileMappingId: dfm.id, mappingId: mappingResponse.id });
+      }
+    });
 
     resetChanges();
 

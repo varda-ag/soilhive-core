@@ -10,3 +10,15 @@ export async function inBatches<T, R>(items: T[], run: (item: T) => R | Promise<
   }
   return results;
 }
+
+/** Runs `run` on every item, a few at a time, and stops when one fails: it rejects as Promise.all does, once those running have ended. */
+export async function allInBatches<T, R>(items: T[], run: (item: T) => R | Promise<R>): Promise<R[]> {
+  const values: R[] = [];
+  for (let start = 0; start < items.length; start += BATCH_SIZE) {
+    for (const result of await inBatches(items.slice(start, start + BATCH_SIZE), run)) {
+      if (result.status === 'rejected') throw result.reason;
+      values.push(result.value);
+    }
+  }
+  return values;
+}

@@ -5,6 +5,7 @@ import { ADMIN_PATHS } from '../configuration/admin';
 import { useDatasetIngestionState } from './useDatasetIngestionState';
 import { useProcedureByColumn } from './useProcedureByColumn';
 import { useSoilPropertyOptions } from './useSoilPropertyOptions';
+import { allInBatches } from '../utilities/inBatches';
 import { GISDataType } from 'types/backend';
 import type {
   FileDescriptorMetadata,
@@ -511,10 +512,8 @@ export function useMappingsStep(datasetId?: string) {
 
     // A loaded File keeps the mapping it was loaded with; the backend refuses changing it.
     if (datasetId && changedFileMappings.length) {
-      await Promise.all(
-        changedFileMappings.map(dfm =>
-          updateDatasetFileMapping({ datasetId, datasetFileMappingId: dfm.id, mappingId: mappingResponse.id }),
-        ),
+      await allInBatches(changedFileMappings, dfm =>
+        updateDatasetFileMapping({ datasetId, datasetFileMappingId: dfm.id, mappingId: mappingResponse.id }),
       );
     }
 
@@ -554,8 +553,8 @@ export function useMappingsStep(datasetId?: string) {
     setIsImportingState(true);
     try {
       await save();
-      const jobs = await Promise.all(
-        pendingFileMappings.map(dfm => createJob({ type: 'file-to-db', file_id: dfm.fileID, dataset_id: datasetId })),
+      const jobs = await allInBatches(pendingFileMappings, dfm =>
+        createJob({ type: 'file-to-db', file_id: dfm.fileID, dataset_id: datasetId }),
       );
       setActiveJobIds(jobs.map(j => j.id));
     } catch {

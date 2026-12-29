@@ -1,4 +1,11 @@
-import { useJobsListQuery, useJobQuery, useJobsQueries, useCreateJobMutation, useCancelJobMutation } from 'hooks/useJobsApi';
+import {
+  useJobsListQuery,
+  useJobQuery,
+  useJobsQueries,
+  useDatasetJobsQuery,
+  useCreateJobMutation,
+  useCancelJobMutation,
+} from 'hooks/useJobsApi';
 
 import { useApiQuery } from 'hooks/useApiQuery';
 import { useApiMutation } from 'hooks/useApiMutation';
@@ -165,6 +172,51 @@ describe('useJobsApi', () => {
       } as any);
 
       expect(result).toBe(2000);
+    });
+  });
+
+  describe('useDatasetJobsQuery', () => {
+    const sentQuery = () => (useApiQuery as jest.Mock).mock.calls[0][0];
+
+    it('asks for all the jobs of the dataset in one request', () => {
+      useDatasetJobsQuery('soils', ['1', '2']);
+      expect(sentQuery()).toMatchObject({
+        endpoint: '/jobs',
+        method: 'GET',
+        parameters: [['dataset_id', 'soils']],
+        enabled: true,
+      });
+      expect(useApiQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for nothing with no job to follow', () => {
+      useDatasetJobsQuery('soils', []);
+      expect(sentQuery().enabled).toBe(false);
+    });
+
+    it.each([
+      [
+        'one is still running',
+        [
+          { id: '1', status: 'completed' },
+          { id: '2', status: 'active' },
+        ],
+        2000,
+      ],
+      ['one is not in the list yet', [{ id: '1', status: 'completed' }], 2000],
+      ['the list has not loaded', undefined, 2000],
+      [
+        'all have finished',
+        [
+          { id: '1', status: 'completed' },
+          { id: '2', status: 'failed' },
+          { id: '3', status: 'active' },
+        ],
+        false,
+      ],
+    ])('sets how soon to ask again when %s', (_, data, interval) => {
+      useDatasetJobsQuery('soils', ['1', '2']);
+      expect(sentQuery().refetchInterval({ state: { data } })).toBe(interval);
     });
   });
 

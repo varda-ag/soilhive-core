@@ -253,8 +253,9 @@ export default class FileService {
    * probes the bytes, nothing can reject them either — non-spatial uploads are stored as-is.
    */
   createFile = async (requestData: RequestData, data: Partial<File>, spatial: boolean = true): Promise<FileEntity> => {
-    const file = await this.buildFile(requestData, data, spatial);
-    return (await this.saveFiles(requestData, [file]))[0]!;
+    assert(data.file_path, 'file_path is required to create a file');
+    const metadata = spatial ? await this.extractMetadata(requestData, data.file_path, data.name) : undefined;
+    return (await this.saveFiles(requestData, [this.buildFile(requestData, data, metadata)]))[0]!;
   };
 
   /**
@@ -358,26 +359,25 @@ export default class FileService {
   };
 
   private buildSourceFile = async (requestData: RequestData, source: ZipSource, fileKey: string): Promise<FileEntity> => {
-    let file: FileEntity;
+    let metadata: FileMetadata;
     try {
-      file = await this.buildFile(requestData, { name: source.name, file_path: fileKey }, true);
+      // Read as what findSources took it for: GDAL also opens a CSV of evenly spaced points as a raster
+      metadata = source.isRaster
+        ? await this.extractMetadata(requestData, fileKey, source.name)
+        : await this.extractVectorMetadata(requestData, fileKey);
     } catch (error) {
       throw new ErrorResponse(`${source.name}: ${getErrorMessage(error)}`, error instanceof ErrorResponse ? error.status : undefined);
     }
-    if (source.isRaster && !file.metadata?.is_raster) {
+    if (source.isRaster && !metadata.is_raster) {
       throw new ErrorResponse(`${source.name}: not a raster GDAL can read`, StatusCodes.BAD_REQUEST);
     }
-    if (file.metadata) file.metadata.size_bytes = unpackedBytes(source);
-    return file;
+    return this.buildFile(requestData, { name: source.name, file_path: fileKey }, { ...metadata, size_bytes: unpackedBytes(source) });
   };
 
-  /** The File of a stored blob, with its metadata, not saved yet. */
-  private buildFile = async (requestData: RequestData, data: Partial<File>, spatial: boolean): Promise<FileEntity> => {
+  /** The File of a stored blob, not saved yet. */
+  private buildFile = (requestData: RequestData, data: Partial<File>, metadata: FileMetadata | undefined): FileEntity => {
     const repo = requestData.entityManager.getRepository(FileEntity);
     const subject = getSubject(requestData);
-
-    assert(data.file_path, 'file_path is required to create a file');
-    const metadata = spatial ? await this.extractMetadata(requestData, data.file_path, data.name) : undefined;
 
     return repo.create({
       ...data,

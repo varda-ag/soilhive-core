@@ -187,6 +187,23 @@ describe('Testing /files routes (local storage)', () => {
         ]);
       });
 
+      it('reads a table of evenly spaced points as a vector file, which GDAL also opens as a raster', async () => {
+        const grid = 'longitude,latitude,clay\n10,45,1\n11,45,2\n12,45,3\n10,46,4\n11,46,5\n12,46,6\n';
+        const res = await upload({ 'grid.csv': grid, 'scattered.csv': 'longitude,latitude,clay\n10.2,45.1,1\n11.7,46.4,2\n' });
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body.files).toMatchObject([
+          { name: 'grid.csv', metadata: { is_raster: false, driver: 'CSV', size_bytes: grid.length } },
+          { name: 'scattered.csv', metadata: { is_raster: false, driver: 'CSV' } },
+        ]);
+      });
+
+      it('keeps the accents in the name of the ZIP', async () => {
+        const zip = await buildZip({ 'italy.geojson': points });
+        const res = await request(app).post('/files').set(dataAdminAuthHeader).attach('file', zip, 'Forêt.zip');
+        expect(res.statusCode).toBe(StatusCodes.CREATED);
+        expect(res.body.files.map((file: any) => file.name)).toEqual(['Forêt.zip']);
+      });
+
       it('keeps the ZIP as the File when it holds a single vector source', async () => {
         const res = await upload({ 'italy.geojson': points, 'README.txt': 'x' });
         expect(res.statusCode).toBe(StatusCodes.CREATED);

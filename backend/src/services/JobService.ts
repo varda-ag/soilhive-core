@@ -29,7 +29,7 @@ import { log } from '../utils/logger';
 import { outputMessage, translateJobError, translateQueueMessage } from '../errors/jobErrorMessages';
 import { assertNoUnfinishedJob, DATASET_LOCKING_QUEUES, hasRasterFileToLoad } from '../data-layer/DatasetJobs';
 import { assertNotVersioned } from '../data-layer/DatasetVersions';
-import { getEntity } from '../utils/slugs';
+import { getEntity, getEntitySlugs } from '../utils/slugs';
 import { JobError } from '../errors/JobError';
 import { checkExportLimitsAtSubmission } from '../jobs/soil-export/submissionCheck';
 import { getExportLimits } from '../jobs/soil-export/exportLimits';
@@ -446,22 +446,25 @@ export default class JobService {
     JobQueues.FAILED_LOADS,
   ];
 
-  getJobs = async (requestData: RequestData): Promise<Job[]> => {
+  /** The caller's jobs, or only those whose data names the Dataset by `dataset_id`. */
+  getJobs = async (requestData: RequestData, datasetId?: string): Promise<Job[]> => {
     const subject = subjectOf(requestData);
     if (!subject) {
       throw new ErrorResponse('Authentication required to list jobs', StatusCodes.UNAUTHORIZED);
     }
+    // Only the jobs created by the user. Compared against the Subject because that is what
+    // createJob writes; comparing against the raw sub would hide a caller's own jobs from them
+    // whenever the token carries an email.
+    const createdByUser = { created_by: subject };
+    // Any slug the Dataset has had: only some queues store its current one (lockDataset)
+    const filters = datasetId
+      ? (await getEntitySlugs(requestData, datasetId)).map(dataset_id => ({ ...createdByUser, dataset_id }))
+      : [createdByUser];
     const promises = Object.values(JobQueues)
       .filter(queue => !JobService.QUEUES_NOT_SERVED.includes(queue))
-      .map(async queue => await this.boss.findJobs(queue));
+      .flatMap(queue => filters.map(async data => await this.boss.findJobs(queue, { data })));
     const results = await Promise.all(promises);
-    const jobs: JobWithMetadata<unknown>[] = results.flat();
-
-    // Filter jobs to only include those created by the user. Compared against the Subject
-    // because that is what createJob writes; comparing against the raw sub would hide a
-    // caller's own jobs from them whenever the token carries an email.
-    // j.data === null for CLEANUP_ORPHAN_FILES jobs.
-    const userJobs = jobs.map(j => this.translateJob(j)).filter(j => j.data?.created_by === subject);
+    const userJobs = results.flat().map(job => this.translateJob(job));
 
     log.info('Jobs listed', { count: userJobs.length });
     return userJobs.map(job => this.prepareJobForResponse(job));
