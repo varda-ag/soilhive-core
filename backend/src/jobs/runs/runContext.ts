@@ -4,7 +4,7 @@ import { RunJobData } from '../../interfaces/Job';
 import { DataFilter } from '../../interfaces/DatasetFilter';
 import { RequestData } from '../../interfaces/RequestData';
 import { getEntityManager } from '../../utils/data-source';
-import { getPgBoss, PG_BOSS_SCHEMA, updateJobState } from '../../services/PgBoss';
+import { isJobCancelled, updateJobState } from '../../services/PgBoss';
 import { jobRequestData } from '../jobRequestData';
 import FilterService from '../../services/FilterService';
 import { hasRasterFilters } from '../../data-layer/SoilDataStorage';
@@ -16,12 +16,6 @@ import { AggregationUnit } from './types';
 import { UnitRanks } from '../../data-layer/UnitMembership';
 
 class JobCancelled extends Error {}
-
-const isJobCancelled = async (jobId: string): Promise<boolean> => {
-  const boss = getPgBoss();
-  const result = await boss.getDb().executeSql(`SELECT state FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [jobId]);
-  return result.rows[0]?.state === 'cancelled';
-};
 
 /** Raster Filter Units ranked by pixel value: of two Units an item meets equally, the lower value takes it. */
 const pixelValueRanks = (units: AggregationUnit[]): UnitRanks =>

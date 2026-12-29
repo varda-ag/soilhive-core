@@ -17,7 +17,7 @@ import {
   validateFileFormats,
   computeCombinedProgress,
 } from './exportHelpers';
-import { getPgBoss, PG_BOSS_SCHEMA, updateJobState } from '../../services/PgBoss';
+import { getPgBoss, isJobCancelled, PG_BOSS_SCHEMA, updateJobState } from '../../services/PgBoss';
 import {
   assertWithinAreaLimit,
   assertWithinObservationLimit,
@@ -415,13 +415,6 @@ function throwNoData(
     layersEstimate,
   });
   throw new JobError('EX_NO_DATA');
-}
-
-async function isJobCancelled(jobId: string): Promise<boolean> {
-  const boss = getPgBoss();
-  const db = boss.getDb();
-  const result = await db.executeSql(`SELECT state FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [jobId]);
-  return result.rows[0]?.state === 'cancelled';
 }
 
 async function getJobData(jobId: string): Promise<ExportJob> {
