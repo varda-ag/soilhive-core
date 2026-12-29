@@ -63,15 +63,41 @@
         gap: 4px;
 
         .MultiSelect {
-          max-width: 100% !important;
+          max-width: 100%;
         }
       }
 
+      // Looks like a button: the cog first, then its label
       .MultiSelect {
-        max-width: 250px;
+        display: inline-flex;
+        flex-direction: row-reverse;
+        align-items: center;
+        gap: 4px;
+        height: 32px;
+        padding: 0 8px;
+        border: none;
+        border-radius: 4px;
+        background-color: var(--color-brand-light-green-600);
+        color: var(--color-brand-green-1000);
+        box-shadow: none;
 
-        div:first-of-type {
-          padding: 10px;
+        :global(.p-multiselect-label) {
+          padding: 0;
+          font-family: 'Inter', Arial, Helvetica, sans-serif;
+          font-weight: var(--font-weight-bold);
+          font-size: var(--font-size-sm);
+          line-height: 20px;
+          letter-spacing: 0px;
+          color: var(--color-brand-green-1000);
+        }
+
+        :global(.p-multiselect-trigger) {
+          width: 16px;
+
+          svg {
+            width: 16px;
+            height: 16px;
+          }
         }
       }
 

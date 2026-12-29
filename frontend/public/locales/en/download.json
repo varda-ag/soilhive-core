@@ -5,7 +5,11 @@
         "soil_samples_tooltip": "Number of data across the area of interest, spanning space (latitude/longitude), soil profile (depth), and time.",
         "raster_layers": "Raster Layers",
         "applied_filters": "Applied Filters",
-        "depth_range": "Depth range"
+        "depth": "Depth",
+        "data_scope": "Data Scope",
+        "soil_parameters": "Soil Parameters",
+        "land_environment": "Land & Environment",
+        "area_title": "Drawn polygon"
     },
     "download_preview": {
         "page_title": "DATA EXPLORER",
@@ -21,7 +25,7 @@
         "select_date_range": "Select a date range",
         "apply_filters": "Apply filters",
         "tabular_preview": "Tabular preview",
-        "select_columns": "Select columns to show",
+        "configure_columns": "Configure columns",
         "metadata": "Metadata",
         "no_data_available": "No data available",
         "columns": {
