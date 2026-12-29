@@ -3,7 +3,7 @@ import { useApiQuery } from './useApiQuery';
 import { useFilteredCoverageQuery } from './useFilteredCoverageQuery';
 import { useFilteredDatasetsQuery } from './useFilteredDatasetsQuery';
 import { computeDatasetSummary, countAppliedFilterCriteria } from '../domain';
-import { useFilterDescription } from './useFilterDescription';
+import { useFilterGroups } from './useFilterDescription';
 import { useMemo } from 'react';
 
 export interface DownloadSummaryDataset {
@@ -22,11 +22,7 @@ export function useDownloadSummary({ filterId, datasetsIds }: { filterId: string
     enabled: true,
   });
 
-  const filterDescription = useFilterDescription(filterData?.filter.parameters);
-
-  const minDepth = filterData?.filter.parameters.min_depth;
-  const maxDepth = filterData?.filter.parameters.max_depth;
-  const depthRange: string | undefined = minDepth !== undefined && maxDepth !== undefined ? `${minDepth}-${maxDepth}cm` : undefined;
+  const filterGroups = useFilterGroups(filterData?.filter.parameters);
 
   const geometryFilter = filterData?.filter.geometries;
   const geometryFeature = geometryFilter
@@ -79,8 +75,7 @@ export function useDownloadSummary({ filterId, datasetsIds }: { filterId: string
     datasets,
     geometryFeature,
     datasetsSummary: computeDatasetSummary(coverageData?.datasets),
-    filterDescription,
-    depthRange,
+    filterGroups,
     // Read from the stored Filter, so it holds when the page was opened from a link or after a sign-in
     appliedFilterCount: countAppliedFilterCriteria(filterData?.filter.parameters),
     isLoading: isFilterLoading || isCoverageLoading || areLicensesLoading || isDatasetsLoading,

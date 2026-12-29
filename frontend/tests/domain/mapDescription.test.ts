@@ -1,4 +1,4 @@
-import { areaName, describeFilter, joinAreaAndFilter, type FilterNames } from '../../src/domain/mapDescription';
+import { areaName, depthRange, describeFilter, groupFilter, joinAreaAndFilter, type FilterNames } from '../../src/domain/mapDescription';
 import { GISDataType } from '../../src/types/backend';
 
 const NAMES: FilterNames = {
@@ -81,5 +81,55 @@ describe('joinAreaAndFilter', () => {
   it('puts the area first, alone when nothing is picked', () => {
     expect(joinAreaAndFilter('My polygon', 'pH, Trees')).toBe('My polygon, pH, Trees');
     expect(joinAreaAndFilter('Map view', '')).toBe('Map view');
+  });
+});
+
+describe('depthRange', () => {
+  it('writes a range, or the one bound it has', () => {
+    expect(depthRange({ min_depth: 0, max_depth: 50 })).toBe('0-50 cm');
+    expect(depthRange({ min_depth: 30 })).toBe('≥ 30 cm');
+    expect(depthRange({ max_depth: 30 })).toBe('≤ 30 cm');
+    expect(depthRange({})).toBeUndefined();
+  });
+});
+
+describe('groupFilter', () => {
+  it('has three empty groups when nothing is picked', () => {
+    expect(groupFilter({}, NAMES)).toEqual({ dataScope: [], soilParameters: [], landEnvironment: [] });
+  });
+
+  it("puts each pick in its group of the map's filter panel", () => {
+    expect(
+      groupFilter(
+        {
+          min_depth: 0,
+          max_depth: 50,
+          data_types: [GISDataType.POINT],
+          min_sampling_date: '2015-01-01',
+          max_sampling_date: '2026-12-31',
+          visibility: 'public',
+          licenses: ['odbl', 'unknown-license'],
+          soil_properties: ['ph', 'organic-matter'],
+          horizons: ['A'],
+          raster_filters: { soil_groups: [1, 2, 7], land_cover: [4] },
+        },
+        NAMES,
+      ),
+    ).toEqual({
+      dataScope: ['0-50 cm', 'Point', '2015-2026', 'Public', 'ODbL', 'unknown-license'],
+      soilParameters: ['pH', 'Organic matter', 'A'],
+      landEnvironment: ['Leptosols', 'Planosols', 'Land Cover 4'],
+    });
+  });
+
+  it('names a depth with a single bound', () => {
+    expect(groupFilter({ min_depth: 30 }, NAMES).dataScope).toEqual(['≥ 30 cm']);
+    expect(groupFilter({ max_depth: 30 }, NAMES).dataScope).toEqual(['≤ 30 cm']);
+    expect(groupFilter({ min_depth: 0 }, NAMES).dataScope).toEqual(['≥ 0 cm']);
+  });
+
+  it('leaves the Filter description as it was', () => {
+    const criteria = { min_depth: 0, max_depth: 50, data_types: [GISDataType.POINT], soil_properties: ['ph'] };
+    expect(describeFilter(criteria, NAMES)).toBe('pH');
   });
 });

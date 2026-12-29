@@ -3,7 +3,7 @@ import { useApiQuery } from './useApiQuery';
 import { useFilteredCoverageQuery } from './useFilteredCoverageQuery';
 import { computeDatasetSummary } from '../domain';
 import { useSoilProperties } from './useSoilProperties';
-import { useFilterDescription } from './useFilterDescription';
+import { useFilterGroups } from './useFilterDescription';
 import { useMemo, useState } from 'react';
 
 export function useDownloadPreview({
@@ -66,7 +66,7 @@ export function useDownloadPreview({
   );
 
   const geometryFilter = useMemo(() => availabilityFilters?.filter.geometries ?? [], [availabilityFilters]);
-  const filterDescription = useFilterDescription(availabilityFilters?.filter.parameters);
+  const filterGroups = useFilterGroups(availabilityFilters?.filter.parameters);
 
   return {
     isLoading: areAvailabilityFiltersLoading || isAvailabilityCoverageDataLoading || areSoilPropertiesLoading,
@@ -77,7 +77,7 @@ export function useDownloadPreview({
     selectedDatasets,
     setSelectedDatasets: setUserSelectedDatasets,
     geometryFilter,
-    filterDescription,
+    filterGroups,
     isSelectedDatasetRaster,
   };
 }

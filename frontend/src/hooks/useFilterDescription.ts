@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { FilterCriteria, License } from 'types/backend';
-import { describeFilter, type FilterNames } from '../domain/mapDescription';
+import { describeFilter, groupFilter, type FilterGroups, type FilterNames } from '../domain/mapDescription';
 import { useApiQuery } from './useApiQuery';
 import { useRaster } from './useRaster';
 import { useSoilProperties } from './useSoilProperties';
@@ -30,4 +30,10 @@ export function useFilterNames(): FilterNames | undefined {
 export function useFilterDescription(criteria: FilterCriteria | undefined): string | undefined {
   const names = useFilterNames();
   return useMemo(() => (criteria && names ? describeFilter(criteria, names) : undefined), [criteria, names]);
+}
+
+/** The picks of `criteria` in the map's filter groups; undefined until they and the names they need have loaded. */
+export function useFilterGroups(criteria: FilterCriteria | undefined): FilterGroups | undefined {
+  const names = useFilterNames();
+  return useMemo(() => (criteria && names ? groupFilter(criteria, names) : undefined), [criteria, names]);
 }

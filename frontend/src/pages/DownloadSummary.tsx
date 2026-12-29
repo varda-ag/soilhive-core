@@ -7,6 +7,7 @@ import DownloadIcon from 'assets/icons/download-icon.svg?react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Checkbox } from 'primereact/checkbox';
 import { useDownloadSummary, type DownloadSummaryDataset } from 'hooks/useDownloadSummary';
+import { useAreaName } from 'hooks/useMapDescription';
 import DownloadDataSummary from 'components/DownloadDataSummary/DownloadDataSummary';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +23,6 @@ import { SignInDialog } from 'components/SignInDialog/SignInDialog';
 import { useOnceDefined } from 'hooks/useOnceDefined';
 import { useGoBack } from 'hooks/useGoBack';
 import { useMapLinkPath } from 'hooks/useMapLink';
-import { useAreaName } from 'hooks/useMapDescription';
 import { parseSelectionType } from '../domain';
 import { useRestoredPageState } from '../auth/signinPageState';
 import Skeleton from 'react-loading-skeleton';
@@ -204,7 +204,7 @@ function DownloadSummary() {
   };
 
   const loaderCell = () => <Skeleton count={1} height={12} width="100%" />;
-  const { datasets, geometryFeature, datasetsSummary, filterDescription, depthRange, appliedFilterCount, isLoading } = useDownloadSummary({
+  const { datasets, geometryFeature, datasetsSummary, filterGroups, appliedFilterCount, isLoading } = useDownloadSummary({
     filterId,
     datasetsIds,
   });
@@ -242,8 +242,7 @@ function DownloadSummary() {
             areaName={areaName}
             dataPoints={datasetsSummary.dataPoints}
             rasterLayers={datasetsSummary.layers}
-            depthRange={depthRange}
-            filterDescription={filterDescription}
+            filterGroups={filterGroups}
             expanded={summaryExpanded}
             onExpandClicked={newExpanded => setSummaryExpanded(newExpanded)}
           />

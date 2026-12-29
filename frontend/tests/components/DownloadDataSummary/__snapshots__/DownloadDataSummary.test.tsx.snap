@@ -32,6 +32,16 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) 1`] = `
         <div
           class="SectionTitle"
         >
+          Drawn polygon
+        </div>
+        <div
+          class="Location"
+        >
+          <svg
+            data-testid="svg-icon-mock"
+          >
+            mock-svg
+          </svg>
           France
         </div>
       </div>
@@ -115,8 +125,27 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) 1`] = `
         class="FiltersList"
       >
         <div
-          class="Filter"
+          class="Filter DataScope"
         >
+          <div
+            class="FilterName"
+          >
+            Data Scope
+          </div>
+          <div
+            class="FilterValue"
+          >
+            0-50 cm, Point, 2015-2026
+          </div>
+        </div>
+        <div
+          class="Filter SoilParameters"
+        >
+          <div
+            class="FilterName"
+          >
+            Soil Parameters
+          </div>
           <div
             class="FilterValue"
           >
@@ -124,17 +153,17 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) 1`] = `
           </div>
         </div>
         <div
-          class="Filter"
+          class="Filter LandEnvironment"
         >
           <div
             class="FilterName"
           >
-            Depth range
+            Land & Environment
           </div>
           <div
             class="FilterValue"
           >
-            0-50cm
+            Solisols, Trees
           </div>
         </div>
       </div>
@@ -164,6 +193,16 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) in mobi
         <div
           class="SectionTitle"
         >
+          Drawn polygon
+        </div>
+        <div
+          class="Location"
+        >
+          <svg
+            data-testid="svg-icon-mock"
+          >
+            mock-svg
+          </svg>
           France
         </div>
       </div>
@@ -247,8 +286,27 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) in mobi
         class="FiltersList"
       >
         <div
-          class="Filter"
+          class="Filter DataScope"
         >
+          <div
+            class="FilterName"
+          >
+            Data Scope
+          </div>
+          <div
+            class="FilterValue"
+          >
+            0-50 cm, Point, 2015-2026
+          </div>
+        </div>
+        <div
+          class="Filter SoilParameters"
+        >
+          <div
+            class="FilterName"
+          >
+            Soil Parameters
+          </div>
           <div
             class="FilterValue"
           >
@@ -256,17 +314,17 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) in mobi
           </div>
         </div>
         <div
-          class="Filter"
+          class="Filter LandEnvironment"
         >
           <div
             class="FilterName"
           >
-            Depth range
+            Land & Environment
           </div>
           <div
             class="FilterValue"
           >
-            0-50cm
+            Solisols, Trees
           </div>
         </div>
       </div>
@@ -307,6 +365,16 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) with re
         <div
           class="SectionTitle"
         >
+          Drawn polygon
+        </div>
+        <div
+          class="Location"
+        >
+          <svg
+            data-testid="svg-icon-mock"
+          >
+            mock-svg
+          </svg>
           France
         </div>
       </div>
@@ -390,8 +458,27 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) with re
         class="FiltersList"
       >
         <div
-          class="Filter"
+          class="Filter DataScope"
         >
+          <div
+            class="FilterName"
+          >
+            Data Scope
+          </div>
+          <div
+            class="FilterValue"
+          >
+            0-50 cm, Point, 2015-2026
+          </div>
+        </div>
+        <div
+          class="Filter SoilParameters"
+        >
+          <div
+            class="FilterName"
+          >
+            Soil Parameters
+          </div>
           <div
             class="FilterValue"
           >
@@ -399,17 +486,17 @@ exports[`DownloadDataSummary renders the download data summary (sidebar) with re
           </div>
         </div>
         <div
-          class="Filter"
+          class="Filter LandEnvironment"
         >
           <div
             class="FilterName"
           >
-            Depth range
+            Land & Environment
           </div>
           <div
             class="FilterValue"
           >
-            0-50cm
+            Solisols, Trees
           </div>
         </div>
       </div>
@@ -450,6 +537,16 @@ exports[`DownloadDataSummary renders the expanded download data summary (sidebar
         <div
           class="SectionTitle"
         >
+          Drawn polygon
+        </div>
+        <div
+          class="Location"
+        >
+          <svg
+            data-testid="svg-icon-mock"
+          >
+            mock-svg
+          </svg>
           France
         </div>
       </div>
@@ -533,8 +630,27 @@ exports[`DownloadDataSummary renders the expanded download data summary (sidebar
         class="FiltersList"
       >
         <div
-          class="Filter"
+          class="Filter DataScope"
         >
+          <div
+            class="FilterName"
+          >
+            Data Scope
+          </div>
+          <div
+            class="FilterValue"
+          >
+            0-50 cm, Point, 2015-2026
+          </div>
+        </div>
+        <div
+          class="Filter SoilParameters"
+        >
+          <div
+            class="FilterName"
+          >
+            Soil Parameters
+          </div>
           <div
             class="FilterValue"
           >
@@ -542,17 +658,17 @@ exports[`DownloadDataSummary renders the expanded download data summary (sidebar
           </div>
         </div>
         <div
-          class="Filter"
+          class="Filter LandEnvironment"
         >
           <div
             class="FilterName"
           >
-            Depth range
+            Land & Environment
           </div>
           <div
             class="FilterValue"
           >
-            0-50cm
+            Solisols, Trees
           </div>
         </div>
       </div>
@@ -593,6 +709,16 @@ exports[`DownloadDataSummary renders the reduced download data summary (sidebar)
         <div
           class="SectionTitle"
         >
+          Drawn polygon
+        </div>
+        <div
+          class="Location"
+        >
+          <svg
+            data-testid="svg-icon-mock"
+          >
+            mock-svg
+          </svg>
           France
         </div>
       </div>
@@ -676,8 +802,27 @@ exports[`DownloadDataSummary renders the reduced download data summary (sidebar)
         class="FiltersList"
       >
         <div
-          class="Filter"
+          class="Filter DataScope"
         >
+          <div
+            class="FilterName"
+          >
+            Data Scope
+          </div>
+          <div
+            class="FilterValue"
+          >
+            0-50 cm, Point, 2015-2026
+          </div>
+        </div>
+        <div
+          class="Filter SoilParameters"
+        >
+          <div
+            class="FilterName"
+          >
+            Soil Parameters
+          </div>
           <div
             class="FilterValue"
           >
@@ -685,17 +830,17 @@ exports[`DownloadDataSummary renders the reduced download data summary (sidebar)
           </div>
         </div>
         <div
-          class="Filter"
+          class="Filter LandEnvironment"
         >
           <div
             class="FilterName"
           >
-            Depth range
+            Land & Environment
           </div>
           <div
             class="FilterValue"
           >
-            0-50cm
+            Solisols, Trees
           </div>
         </div>
       </div>

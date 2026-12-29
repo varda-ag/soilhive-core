@@ -99,32 +99,6 @@
           padding-right: 47px;
         }        
       }
-
-      .ShareButton,
-      .ShareButtonForTablet,
-      .BookmarkButton {
-        border: 1px solid var(--color-neutral-dark-300);
-        box-shadow: 0px 4px 16px 0px #00000014;
-        border-radius: 90px;
-        padding: 8px;
-        max-height: 32px;
-
-        @media (max-width: $bp-tablet-max) {
-          display: none;
-        }
-
-        svg {
-          width: 16px;
-          height: 16px;
-        }
-      }
-
-      .ShareButtonForTablet {
-        display: none;
-        @media (min-width: $bp-tablet) and (max-width: $bp-tablet-max) {
-          display: inline-block;
-        }
-      }
     }
   }
 
@@ -170,10 +144,24 @@
       flex-direction: column;
     }
 
+    @media (min-width: $bp-desktop) {
+      // Fits the page, so a long sidebar scrolls instead of making the page taller
+      min-height: 0;
+    }
+
     .Sidebar {
       position: relative;
       box-shadow: 0px 4px 16px 0px #00000014;
-      
+
+      @media (min-width: $bp-desktop) {
+        display: flex;
+        flex-direction: column;
+        // With an overflow it would otherwise give its width up to the data next to it
+        flex-shrink: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
       @media (max-width: $bp-mobile-max) {
         flex-grow: 1;
         padding-bottom: 15px;
@@ -190,6 +178,12 @@
         left: 0;
         right: 0;
         padding: 24px 24px 12px;
+
+        @media (min-width: $bp-desktop) {
+          // At the sidebar's bottom, and over its content while that scrolls
+          position: sticky;
+          margin-top: auto;
+        }
 
         @media (max-width: $bp-tablet-max) {
           display: none;

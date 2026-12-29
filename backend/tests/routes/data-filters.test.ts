@@ -1037,7 +1037,7 @@ describe('Testing /data-filters routes', () => {
         );
       };
 
-      it('lists every year its Layers overlap, the Dataset period for an undated one, and not on /coverage', async () => {
+      it('lists the years its Layers were sampled in, none for an undated one, and not on /coverage', async () => {
         // Plus a Layer with no date or depth
         const dataset = await addVectorDataset(80, GISDataType.POINT, { depthLayers: 2, addNullValues: true });
         dataset.reference_period_start = '2010';
@@ -1049,7 +1049,7 @@ describe('Testing /data-filters routes', () => {
         const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
         const coverage = await request(app).get(`/data-filters/${id}/coverage`).expect(StatusCodes.OK);
 
-        expect(res.body[0].years).toEqual([2010, 2011, 2012, 2015, 2018]);
+        expect(res.body[0].years).toEqual([2015, 2018]);
         expect(coverage.body.datasets.every((ds: object) => !('years' in ds))).toBe(true);
       });
 

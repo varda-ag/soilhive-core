@@ -5,6 +5,9 @@ import { __setIsMobileLayout, __resetIsMobileLayout, __setIsMobileDevice, __rese
 import { useDownloadPreview } from 'hooks/useDownloadPreview';
 import { useSoilData } from 'hooks/useSoilData';
 import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownload';
+import { useDataFilterQuery } from 'hooks/useDataFilterQuery';
+import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
+import DownloadDataSummary from 'components/DownloadDataSummary/DownloadDataSummary';
 
 jest.mock('hooks/useDevice');
 
@@ -40,7 +43,7 @@ jest.mock('react-router', () => ({
 }));
 
 jest.mock('components/DownloadDataSummary/DownloadDataSummary', () => {
-  const DownloadDataSummary = () => <div>Mock DownloadDataSummary</div>;
+  const DownloadDataSummary = jest.fn(() => <div>Mock DownloadDataSummary</div>);
   return DownloadDataSummary;
 });
 
@@ -66,8 +69,16 @@ jest.mock('hooks/useDownloadPreview', () => {
   };
 });
 
+// The sidebar's props on the last render
+const lastSummaryProps = () => (DownloadDataSummary as unknown as jest.Mock).mock.lastCall[0];
+
 describe('DownloadPreview', () => {
+  const defaultPreview = (useDownloadPreview as jest.Mock)();
+
   beforeEach(() => {
+    (useDownloadPreview as jest.Mock).mockReturnValue(defaultPreview);
+    (useDataFilterQuery as jest.Mock).mockReturnValue({ filterId: 'test-filter-id', isLoading: false });
+    (useFilteredCoverageQuery as jest.Mock).mockReturnValue({ data: undefined, isLoading: false });
     jest.clearAllMocks();
     (useIsSignInRequiredToDownload as jest.Mock).mockReturnValue(false);
     // Reached from another page of the app, unless a test says otherwise
@@ -158,5 +169,102 @@ describe('DownloadPreview', () => {
     expect(useSoilData).toHaveBeenCalledWith(
       expect.objectContaining({ selectedDatasets: ['raster-1'], filterId: 'test-filter-id', sort: undefined }),
     );
+  });
+
+  describe('the current selection in the sidebar', () => {
+    const selectVectorDataset = () =>
+      (useDownloadPreview as jest.Mock).mockReturnValue({
+        ...defaultPreview,
+        availableFixedDatasets: [
+          { id: 'other-dataset', name: 'Other dataset', soil_properties: ['ph'] },
+          { id: 'carob', name: 'CAROB', soil_properties: ['ph'] },
+        ],
+        availabilityFilteredSoilProperties: [{ id: 'ph', property_name: 'pH' }],
+        availabilitySelectedFilters: { filter: { parameters: { min_depth: 0, max_depth: 50 } } },
+        selectedDatasets: ['carob'],
+        isSelectedDatasetRaster: false,
+      });
+
+    it("counts the selected dataset's soil samples, by its id, in the coverage of the page's filter", () => {
+      selectVectorDataset();
+      (useFilteredCoverageQuery as jest.Mock).mockReturnValue({
+        data: {
+          datasets: [
+            { id: 'other-dataset', dataset_layer_count: 7 },
+            { id: 'carob', dataset_layer_count: 19 },
+          ],
+        },
+        isLoading: false,
+      });
+
+      render(<DownloadPreview />);
+
+      expect(useFilteredCoverageQuery).toHaveBeenLastCalledWith('test-filter-id');
+      expect(lastSummaryProps().currentSelection).toEqual({
+        datasetName: 'CAROB',
+        soilPropertyName: 'pH',
+        depth: '0-50 cm',
+        period: undefined,
+        soilSamples: 19,
+        isLoading: false,
+      });
+    });
+
+    it('counts 0 soil samples when the coverage leaves the selected dataset out', () => {
+      selectVectorDataset();
+      (useFilteredCoverageQuery as jest.Mock).mockReturnValue({ data: { datasets: [] }, isLoading: false });
+
+      render(<DownloadPreview />);
+
+      expect(lastSummaryProps().currentSelection).toMatchObject({ soilSamples: 0, isLoading: false });
+    });
+
+    it('leaves the count unknown, not 0, when the coverage fails to load', () => {
+      selectVectorDataset();
+      (useFilteredCoverageQuery as jest.Mock).mockReturnValue({ data: undefined, isLoading: false, isError: true });
+
+      render(<DownloadPreview />);
+
+      expect(lastSummaryProps().currentSelection.soilSamples).toBeUndefined();
+    });
+
+    it("loads while the page's filter is being made, and asks for no coverage until it is", () => {
+      selectVectorDataset();
+      (useDataFilterQuery as jest.Mock).mockReturnValue({ filterId: undefined, isLoading: true });
+
+      render(<DownloadPreview />);
+
+      expect(useFilteredCoverageQuery).toHaveBeenLastCalledWith(undefined);
+      expect(lastSummaryProps().currentSelection).toMatchObject({ isLoading: true });
+    });
+
+    it('loads while the coverage loads', () => {
+      selectVectorDataset();
+      (useFilteredCoverageQuery as jest.Mock).mockReturnValue({ data: undefined, isLoading: true });
+
+      render(<DownloadPreview />);
+
+      expect(lastSummaryProps().currentSelection).toMatchObject({ isLoading: true });
+    });
+
+    it('has none for a raster dataset, which has no soil samples, and asks for no coverage', () => {
+      (useDownloadPreview as jest.Mock).mockReturnValue({
+        ...defaultPreview,
+        availableFixedDatasets: [{ id: 'raster-1', name: 'Raster', soil_properties: [] }],
+        selectedDatasets: ['raster-1'],
+        isSelectedDatasetRaster: true,
+      });
+
+      render(<DownloadPreview />);
+
+      expect(useFilteredCoverageQuery).toHaveBeenLastCalledWith(undefined);
+      expect(lastSummaryProps().currentSelection).toBeUndefined();
+    });
+
+    it('has none when no dataset is selected', () => {
+      render(<DownloadPreview />);
+
+      expect(lastSummaryProps().currentSelection).toBeUndefined();
+    });
   });
 });
