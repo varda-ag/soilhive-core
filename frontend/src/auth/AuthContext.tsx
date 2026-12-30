@@ -24,6 +24,11 @@ export type AuthContext = {
    * cannot be reached, it signs out on this device only, and the next `login` asks for the password again.
    */
   logout: () => void;
+  /**
+   * Leaves for `url`, a page of the identity provider where the user changes or deletes their Sign-in
+   * account. When they come back, the app signs in again to have their new data. Only under OIDC.
+   */
+  openAccountPage?: (url: string) => void;
   authMode: string;
   /**
    * Whether this deployment can identify individual users by email address, and therefore whether

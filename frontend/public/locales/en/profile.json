@@ -12,10 +12,15 @@
     "my_profile": {
         "personal_data": {
             "title": "My personal data",
+            "edit": "Edit my personal data",
             "name": "My name",
             "surname": "My surname",
             "company": "My company / Institution",
             "email": "My email"
+        },
+        "sign_in_account": {
+            "change_password": "Change password",
+            "delete_account": "Delete account"
         }
     },
     "saved_searches": {
