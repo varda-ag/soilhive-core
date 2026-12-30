@@ -137,7 +137,7 @@ const layerObservationsSql = (filter: DataFilter, layer: VectorTileLayer, p: (va
     filter.parameters,
     p,
     { dataset: 'ds', layer: 'layer', soilProperty: 'soil_property', license: 'license' },
-    { includeVisibility: true },
+    { includeVisibility: true, depthRangeSet: filter.depthRangeSet },
   );
   return `FROM ${schema}.features f
       INNER JOIN ${schema}.dataset_layers dl ON dl.feature_id = f.id

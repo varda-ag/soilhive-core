@@ -1,6 +1,7 @@
 import { EntityManager } from 'typeorm';
 import { STANDARD_DEPTH_RANGES } from '../jobs/data-requests/types';
 import { CACHE_TTL_REFERENCE_MS, cachedQuery } from './query-cache';
+import type { DepthRange as FilterDepthRange, DepthRangeSetSummary, FilterCriteria } from '../interfaces/DatasetFilter';
 
 /**
  * Standard Depth Ranges, worked out at query time from a Depth Range Set's edges.
@@ -102,7 +103,7 @@ export const depthRangeCaseSql = (minDepth: string, maxDepth: string, edges: rea
 /**
  * SQL that is true when the effective range of vector Layer `layer` within Dataset `ds` is one of `selected`
  * (null: no range or no depth). The effective range is the Layer's own, or its Dataset's when the Layer has no
- * recorded depth (decision D3). A Layer with depth but no range stays without one: it matches only null.
+ * recorded depth. A Layer with depth but no range stays without one: it matches only null.
  *
  * Written as `(own match OR no depth) AND (has depth OR Dataset match)`, which is the same thing, so that the first
  * part reads only `layers` and can combine IDX_layers_depth_mid with IDX_layers_no_depth.
@@ -122,6 +123,43 @@ export const effectiveDepthRangeMatchSql = (
   const own = anyOf(`${layer}.min_depth`, `${layer}.max_depth`);
   const dataset = anyOf(`(${ds}.soil_depth->>'min')::int`, `(${ds}.soil_depth->>'max')::int`);
   return `((${own}) OR ${noDepth}) AND (NOT ${noDepth} OR (${dataset}))`;
+};
+
+/**
+ * SQL for the start of the effective range of Layer `layer` (vector or raster) within Dataset `ds` under `edges`,
+ * or NULL: the Layer's own, or its Dataset's when the Layer has no recorded depth, as effectiveDepthRangeMatchSql
+ * matches it. What responses label a Layer with.
+ */
+export const effectiveDepthRangeCaseSql = (layer: string, ds: string, edges: readonly number[]): string => {
+  const noDepth = `(${layer}.min_depth IS NULL OR ${layer}.max_depth IS NULL)`;
+  const own = depthRangeCaseSql(`${layer}.min_depth`, `${layer}.max_depth`, edges);
+  const dataset = depthRangeCaseSql(`(${ds}.soil_depth->>'min')::int`, `(${ds}.soil_depth->>'max')::int`, edges);
+  return `(CASE WHEN ${noDepth} THEN ${dataset} ELSE ${own} END)`;
+};
+
+/** effectiveDepthRangeCaseSql as text for STRING_AGG, which skips NULLs: `'null'` for no range or no depth. */
+export const effectiveDepthRangeStartTextSql = (layer: string, ds: string, edges: readonly number[]): string =>
+  `COALESCE(${effectiveDepthRangeCaseSql(layer, ds, edges)}::text, 'null')`;
+
+/** Range starts read back from a STRING_AGG of them, `'null'` for no range or no depth. */
+export const parseDepthRangeStarts = (list: string | null | undefined): (number | null)[] =>
+  (list ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map(start => (start === 'null' ? null : Number(start)));
+
+/** The range of `edges` that starts at `start`, as Filters and responses write it. */
+export const depthRangeStartingAt = (start: number, edges: readonly number[]): FilterDepthRange => {
+  const range = rangesOf(edges).find(candidate => candidate.start === start);
+  if (!range) throw new Error(`No range of the Depth Range Set {${edges.join(',')}} starts at ${start}`);
+  return { min_depth: range.start, max_depth: range.end };
+};
+
+/** The ranges of `edges` with these starts (null: no range or no depth), null first then by depth, without repeats. */
+export const depthRangesFromStarts = (starts: ReadonlyArray<number | null>, edges: readonly number[]): (FilterDepthRange | null)[] => {
+  const unique = [...new Set(starts)];
+  const numbers = unique.filter((start): start is number => start !== null).sort((a, b) => a - b);
+  return [...(unique.includes(null) ? [null] : []), ...numbers.map(start => depthRangeStartingAt(start, edges))];
 };
 
 interface DepthRangeSetRow {
@@ -145,6 +183,52 @@ export const getDepthRangeSet = async (em: EntityManager, id: number): Promise<D
   );
   return rows[0] ? toDepthRangeSet(rows[0]) : null;
 };
+
+/**
+ * The Depth Range Set a Filter's `depth_ranges` come from, or null when it has none: load it once per request and
+ * hand its edges to the builders. Filters are checked against their set on write (FilterService.resolveDepthRanges),
+ * so a missing set is a server error, never a reason to drop the depth criterion.
+ */
+export const getFilterDepthRangeSet = async (em: EntityManager, parameters: FilterCriteria): Promise<DepthRangeSet | null> => {
+  if (parameters.depth_ranges === undefined) return null;
+  const id = parameters.depth_range_set_id;
+  if (id === undefined) throw new Error('A Filter has depth_ranges but no depth_range_set_id');
+  const set = await getDepthRangeSet(em, id);
+  if (!set) throw new Error(`Depth Range Set ${id} of a Filter does not exist`);
+  return set;
+};
+
+/** A Filter's `depth_ranges` as the builders take them. */
+export const selectedDepthRanges = (ranges: ReadonlyArray<FilterDepthRange | null>): (DepthRange | null)[] =>
+  ranges.map(range => (range === null ? null : { start: range.min_depth, end: range.max_depth }));
+
+/**
+ * The SQL for a Filter's `depth_ranges` over vector or raster Layer `layer` (any alias with `min_depth`/`max_depth`)
+ * of Dataset `ds`, or null when the Filter has none. `set` is the Filter's own set, as getFilterById loads it onto
+ * the DataFilter: without it this throws, rather than drop the depth criterion.
+ */
+export const filterDepthRangeSql = (
+  layer: string,
+  ds: string,
+  parameters: FilterCriteria,
+  set: DepthRangeSet | null | undefined,
+): string | null => {
+  if (parameters.depth_ranges === undefined) return null;
+  if (!set || set.id !== parameters.depth_range_set_id) {
+    throw new Error(`The Depth Range Set ${parameters.depth_range_set_id} of a Filter's depth_ranges was not loaded`);
+  }
+  return effectiveDepthRangeMatchSql(layer, ds, selectedDepthRanges(parameters.depth_ranges), set.edges);
+};
+
+/**
+ * The set a response labels a Filter's Layers with: the one getFilterById loaded (the Filter's own with
+ * `depth_ranges`, else the active one), or the active set for a DataFilter made without one.
+ */
+export const labelDepthRangeSet = async (em: EntityManager, filter: { depthRangeSet?: DepthRangeSet | null }): Promise<DepthRangeSet> =>
+  filter.depthRangeSet ?? (await getActiveDepthRangeSet(em));
+
+/** A set as responses show it. */
+export const depthRangeSetSummary = (set: DepthRangeSet): DepthRangeSetSummary => ({ id: set.id, edges: set.edges, active: set.isActive });
 
 /** The active Depth Range Set. Activating another set bumps the cache epoch, which clears this. */
 export const getActiveDepthRangeSet = async (em: EntityManager): Promise<DepthRangeSet> => {

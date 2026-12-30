@@ -171,6 +171,7 @@ describe('SoilDataStorage.getSoilData raster rows', () => {
       sampling_date: null,
       min_depth: 0,
       max_depth: 30,
+      depth_range: { min_depth: 0, max_depth: 30 },
       resolution_m: Math.round(RES * 111320),
       reference_period_start: null,
       reference_period_stop: null,

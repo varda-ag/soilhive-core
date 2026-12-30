@@ -35,6 +35,7 @@ export const isPrecomputableDaiParameters = (parameters: FilterCriteria): boolea
     'horizons',
     'soil_properties',
     'visibility',
+    'depth_ranges',
   ];
   return !filteringKeys.some(key => parameters[key] !== undefined);
 };

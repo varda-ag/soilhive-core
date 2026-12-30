@@ -971,24 +971,27 @@ describe('Testing /data-filters routes', () => {
         }
       };
 
-      it('lists the Standard Depth Ranges its Layers overlap, and not on /coverage', async () => {
-        const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 2 });
+      it('lists the Standard Depth Range each of its Layers takes, as /coverage does for the Dataset', async () => {
+        const dataset = await addVectorDataset(77, GISDataType.POINT, { depthLayers: 3 });
+        // 0–300 holds more than half of no range, so it takes none and adds none
         await setLayerDepths(dataset.id, [
           [0, 30],
           [100, 150],
+          [0, 300],
         ]);
         const id = await postFilter({ data_types: [GISDataType.POINT] });
 
         const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
         const coverage = await request(app).get(`/data-filters/${id}/coverage`).expect(StatusCodes.OK);
 
-        expect(res.body[0].depth_ranges).toEqual([
-          { min_depth: 0, max_depth: 5 },
-          { min_depth: 5, max_depth: 15 },
-          { min_depth: 15, max_depth: 30 },
+        const ranges = [
+          { min_depth: 0, max_depth: 30 },
           { min_depth: 100, max_depth: 200 },
-        ]);
-        expect(coverage.body.datasets.every((ds: object) => !('depth_ranges' in ds))).toBe(true);
+        ];
+        expect(res.body[0].depth_ranges).toEqual(ranges);
+        // Coverage lists null too, for the Layer that takes no range
+        expect(coverage.body.datasets[0].depth_ranges).toEqual([null, ...ranges]);
+        expect(coverage.body.depth_range_set).toEqual({ id: 1, edges: [0, 30, 100, 200], active: true });
       });
 
       it('drops the ranges of the Layers a max_depth criterion excludes', async () => {
@@ -1001,11 +1004,7 @@ describe('Testing /data-filters routes', () => {
 
         const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
 
-        expect(res.body[0].depth_ranges).toEqual([
-          { min_depth: 0, max_depth: 5 },
-          { min_depth: 5, max_depth: 15 },
-          { min_depth: 15, max_depth: 30 },
-        ]);
+        expect(res.body[0].depth_ranges).toEqual([{ min_depth: 0, max_depth: 30 }]);
       });
 
       it('takes the Dataset depth for a Layer without one', async () => {
@@ -1018,8 +1017,7 @@ describe('Testing /data-filters routes', () => {
         const res = await request(app).get(`/data-filters/${id}/layers`).expect(StatusCodes.OK);
 
         expect(res.body[0].depth_ranges).toEqual([
-          { min_depth: 0, max_depth: 5 },
-          { min_depth: 5, max_depth: 15 },
+          { min_depth: 0, max_depth: 30 },
           { min_depth: 100, max_depth: 200 },
         ]);
       });

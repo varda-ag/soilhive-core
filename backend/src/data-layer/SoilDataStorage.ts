@@ -15,6 +15,7 @@ import {
   FilteredRasterLayer,
   RasterFilterLayer,
   DataFilter,
+  DepthRange,
 } from '../interfaces/DatasetFilter';
 import { SoilDataSample } from '../interfaces/SoilDataSample';
 import assert from 'assert';
@@ -33,7 +34,17 @@ import { CACHE_TTL_SPATIAL_MS, cachedQuery } from '../utils/query-cache';
 import { runCancelableQuery } from '../utils/cancelable-query';
 import { classLabel } from '../utils/soilPropertyClasses';
 import { existingDatasets } from '../utils/slugs';
-import { depthRangeStartsSql, depthRangesFromStarts, distinctSorted } from './Buckets';
+import { distinctSorted } from './Buckets';
+import {
+  depthRangesFromStarts,
+  depthRangeStartingAt,
+  effectiveDepthRangeCaseSql,
+  effectiveDepthRangeStartTextSql,
+  filterDepthRangeSql,
+  labelDepthRangeSet,
+  parseDepthRangeStarts,
+  type DepthRangeSet,
+} from '../utils/standardDepthRange';
 
 const SET_LOCAL_WORK_MEM_SQL = "SET LOCAL work_mem = '512MB';";
 const entitlementService = new EntitlementService();
@@ -52,6 +63,7 @@ export default class SoilDataStorage {
     if (!mayMatchDatasetLayers(filter)) {
       return [];
     }
+    const { edges } = await labelDepthRangeSet(entityManager, filter);
     // soil_properties may repeat slugs across layers; the mapper dedupes client-side.
     const { ctes, from, params } = await matchingDatasetLayersSql(
       entityManager,
@@ -60,7 +72,8 @@ export default class SoilDataStorage {
       effective => `SUM(pl.feature_layer_count) AS dataset_layer_count,
           ${layerBoundsSql(effective)},
           STRING_AGG(DISTINCT layer.horizon, ',') AS horizons,
-          STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties`,
+          STRING_AGG(DISTINCT array_to_string(pl.prop_slugs, ','), ',') AS soil_properties,
+          STRING_AGG(DISTINCT ${effectiveDepthRangeStartTextSql('layer', 'ds', edges)}, ',') AS depth_range_starts`,
     );
 
     const sql = `
@@ -82,7 +95,8 @@ export default class SoilDataStorage {
         SUM(base_agg.dataset_layer_count) AS dataset_layer_count,
         ${ROLLED_UP_BOUNDS_SQL},
         STRING_AGG(DISTINCT base_agg.horizons, ',') AS horizons,
-        STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties
+        STRING_AGG(DISTINCT soil_properties, ',') AS soil_properties,
+        STRING_AGG(DISTINCT base_agg.depth_range_starts, ',') AS depth_range_starts
       ${from}
       GROUP BY base_agg.dataset_id, ds.slug, ds.name, ds.gis_datatype, ds.visibility, ds.allow_access_requests, ds.status, ds.licenses
     `;
@@ -107,6 +121,8 @@ export default class SoilDataStorage {
       // TODO: to be restored  and deduplicated here due to lack of support for LATERAL JOINs in typeorm:
       // horizons: row.horizons ? [new Set(...row.horizons.split(','))] : [],
       soil_properties: row.soil_properties ? [...new Set(row.soil_properties.split(','))] : [],
+      // The ranges its matching Layers take, null for those that take none, under the Filter's set
+      depth_ranges: depthRangesFromStarts(parseDepthRangeStarts(row.depth_range_starts), edges),
       dataset_layer_count: parseInt(row.dataset_layer_count),
     }));
   };
@@ -125,12 +141,14 @@ export default class SoilDataStorage {
     if (!mayMatchDatasetLayers(filter)) {
       return [];
     }
+    const { edges } = await labelDepthRangeSet(entityManager, filter);
     const { ctes, from, params } = await matchingDatasetLayersSql(
       entityManager,
       filter,
       statuses,
       effective => `${layerBoundsSql(effective)},
-          STRING_AGG(DISTINCT array_to_string(${depthRangeStartsSql(effective.minDepth, effective.maxDepth)}, ','), ',') AS depth_range_starts,
+          -- The range each matching Layer takes; STRING_AGG skips the Layers that take none
+          STRING_AGG(DISTINCT (${effectiveDepthRangeCaseSql('layer', 'ds', edges)})::text, ',') AS depth_range_starts,
           -- Recorded dates only, as the tiles' year: a year listed here must have data to draw
           STRING_AGG(DISTINCT LEFT(layer.sampling_date, 4), ',') AS years`,
       { byFilterLayer: true },
@@ -156,7 +174,6 @@ export default class SoilDataStorage {
       return timed('filterVectorLayers.query', () => cachedQuery<any>(transactionalEntityManager, sql, params, CACHE_TTL_SPATIAL_MS));
     });
 
-    // A Layer in no range gives an empty item
     const numbers = (list: string | null): number[] => (list ?? '').split(',').filter(Boolean).map(Number);
     return results.map(row => ({
       dataset_id: row.dataset_slug,
@@ -167,7 +184,7 @@ export default class SoilDataStorage {
       max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
       min_sampling_date: row.min_sampling_date,
       max_sampling_date: row.max_sampling_date,
-      depth_ranges: depthRangesFromStarts(numbers(row.depth_range_starts)),
+      depth_ranges: distinctSorted(numbers(row.depth_range_starts)).map(start => depthRangeStartingAt(start, edges)),
       years: distinctSorted(numbers(row.years)),
       procedure: row.procedure,
     }));
@@ -197,7 +214,7 @@ export default class SoilDataStorage {
       return `$${params.length}`;
     };
 
-    const { outerWhere, lateralJoins, lateralWhere } = buildDatasetFilterClauses(filters, p, schema!, statuses);
+    const { outerWhere, lateralJoins, lateralWhere } = buildDatasetFilterClauses(filters, p, schema!, statuses, filter.depthRangeSet);
 
     const enabledRasterFilterTables = await getEnabledRasterFilterTables(entityManager);
     const { ctes: rasterCtes, usesMatchingFeatures } = buildRasterSql(filter, enabledRasterFilterTables);
@@ -261,6 +278,7 @@ export default class SoilDataStorage {
     }
     const schema = process.env.POSTGRES_SCHEMA;
     const { ctes, params } = await matchingRasterLayersSql(entityManager, filter, statuses);
+    const { edges } = await labelDepthRangeSet(entityManager, filter);
 
     const sql = `
       ${ctes}
@@ -277,7 +295,8 @@ export default class SoilDataStorage {
         MAX(${EFFECTIVE_RASTER_LAYER.maxDepth}) AS max_depth,
         MIN(${EFFECTIVE_RASTER_LAYER.start}) AS min_sampling_date,
         ${latestEnding(EFFECTIVE_RASTER_LAYER.stop)} AS max_sampling_date,
-        STRING_AGG(DISTINCT sp.slug, ',') AS soil_properties
+        STRING_AGG(DISTINCT sp.slug, ',') AS soil_properties,
+        STRING_AGG(DISTINCT ${effectiveDepthRangeStartTextSql('rl', 'ds', edges)}, ',') AS depth_range_starts
       FROM surviving_layers sl
       INNER JOIN ${schema}.raster_layers rl ON rl.id = sl.id
       INNER JOIN ${schema}.datasets ds ON ds.id = rl.dataset_id
@@ -303,6 +322,7 @@ export default class SoilDataStorage {
       min_depth: row.min_depth !== null ? Number(row.min_depth) : null,
       max_depth: row.max_depth !== null ? Number(row.max_depth) : null,
       soil_properties: row.soil_properties ? row.soil_properties.split(',') : [],
+      depth_ranges: depthRangesFromStarts(parseDepthRangeStarts(row.depth_range_starts), edges),
       raster_layer_count: Number.parseInt(row.raster_layer_count, 10),
     }));
   };
@@ -443,6 +463,8 @@ export default class SoilDataStorage {
       // Every vector row comes before every raster row (docs/adr/0045): a raster cursor means the
       // vector rows were exhausted on an earlier page, so they are not queried again.
       const rows: SoilDataSample[] = [];
+      // Each row's depth_range is under the Filter's set, as its depth_ranges are matched
+      const { edges } = await labelDepthRangeSet(transactionalEntityManager, filter);
       if (!rasterCursor) {
         const enabledRasterFilterTables = await getEnabledRasterFilterTables(transactionalEntityManager);
         const { sql, params } = buildRawSoilQuery(filter, datasetSlugs, {
@@ -451,10 +473,11 @@ export default class SoilDataStorage {
           sort,
           mode: 'data',
           enabledRasterFilterTables,
+          depthRangeEdges: edges,
         });
 
         const results = await transactionalEntityManager.query(sql, params);
-        rows.push(...results.map((row: any) => dataRowTranslation(row, sort)));
+        rows.push(...results.map((row: any) => dataRowTranslation(row, sort, edges)));
       }
 
       // Fewer vector rows than the limit means there are no more of them, and raster rows fill the
@@ -470,6 +493,7 @@ export default class SoilDataStorage {
             rasterCursor,
             sort,
             requestData.signal,
+            edges,
           )),
         );
       }
@@ -496,8 +520,9 @@ export default class SoilDataStorage {
     after: RasterCursor | undefined,
     sort: string | undefined,
     signal: AbortSignal | undefined,
+    depthRangeEdges: readonly number[],
   ): Promise<SoilDataSample[]> => {
-    const { layers: matched, aoi } = await this.matchRasterLayers(entityManager, filter, datasetSlugs, 'vector-rows');
+    const { layers: matched, aoi } = await this.matchRasterLayers(entityManager, filter, datasetSlugs, 'vector-rows', depthRangeEdges);
     // Raster Layers before the cursor's were read on earlier pages. Comparing uuid text agrees with
     // ORDER BY rl.id: Postgres orders uuids bytewise, which is the order of their lower-case hex.
     const layers = after ? matched.filter(row => row.id >= after.layer) : matched;
@@ -525,7 +550,7 @@ export default class SoilDataStorage {
       { layers: layers.length, max },
     );
     const layersById = new Map(layers.map(row => [row.id as string, row]));
-    return pixels.map(pixel => rasterRowTranslation(layersById.get(pixel.layerId), pixel, sort));
+    return pixels.map(pixel => rasterRowTranslation(layersById.get(pixel.layerId), pixel, sort, depthRangeEdges));
   };
 
   /**
@@ -544,6 +569,7 @@ export default class SoilDataStorage {
     filter: DataFilter,
     datasetSlugs: string[],
     rules: RasterDatasetRules,
+    depthRangeEdges?: readonly number[],
   ): Promise<{ layers: any[]; aoi: Polygon | MultiPolygon | null }> => {
     const { geometryIds, parameters: filters } = filter;
     const rasterTypeAdmitted =
@@ -567,7 +593,7 @@ export default class SoilDataStorage {
       'ds.deleted_at IS NULL',
       `ds.gis_datatype = ${p(GISDataType.RASTER)}`,
       `ds.slug IN (${datasetSlugs.map(s => p(s)).join(', ')})`,
-      ...buildRasterLayerCriteria(filters, p, { includeVisibility: rules === 'coverage' }),
+      ...buildRasterLayerCriteria(filters, p, { includeVisibility: rules === 'coverage', depthRangeSet: filter.depthRangeSet }),
     ];
     // Ordered by id, which is also the order the raster cursor walks Raster Layers in
     const candidatesSql = `
@@ -580,6 +606,7 @@ export default class SoilDataStorage {
         rl.is_categorical,
         rl.min_depth,
         rl.max_depth,
+        ${depthRangeEdges ? effectiveDepthRangeCaseSql('rl', 'ds', depthRangeEdges) : 'NULL::int'} AS depth_range_start,
         rl.reference_period_start,
         rl.reference_period_stop,
         f.file_path,
@@ -755,6 +782,9 @@ export default class SoilDataStorage {
       whereClauses.push(`(ds.soil_depth->>'min')::int <= ${p(filters.max_depth)}`);
       whereClauses.push(`${effective.minDepth} <= ${p(filters.max_depth)}`);
     }
+    // Effective range (the Dataset's for a Layer with no depth), under the Filter's own set (ADR 0096)
+    const depthRanges = filterDepthRangeSql('layer', 'ds', filters, filter.depthRangeSet);
+    if (depthRanges) whereClauses.push(depthRanges);
     if (filters.horizons && filters.horizons.length > 0) {
       const nonNull = filters.horizons.filter(h => h !== null);
       const nullClause = filters.horizons.includes(null) ? ' OR layer.horizon IS NULL' : '';
@@ -928,7 +958,11 @@ const decodeRasterColumns = (row: any): any => {
   return Object.fromEntries(output);
 };
 
-const dataRowTranslation = (row: any, sort?: string): SoilDataSample => {
+/** A row's depth_range from the start its query labelled it with, under `edges`. */
+const rowDepthRange = (start: number | string | null, edges: readonly number[] | undefined): DepthRange | null =>
+  start === null || start === undefined || !edges ? null : depthRangeStartingAt(Number(start), edges);
+
+const dataRowTranslation = (row: any, sort?: string, depthRangeEdges?: readonly number[]): SoilDataSample => {
   const output = {
     id: row.id,
     dataset_id: row.dataset_slug,
@@ -945,6 +979,7 @@ const dataRowTranslation = (row: any, sort?: string): SoilDataSample => {
     sampling_date: row.sampling_date,
     min_depth: row.min_depth !== null ? parseFloat(row.min_depth) : null,
     max_depth: row.max_depth !== null ? parseFloat(row.max_depth) : null,
+    depth_range: rowDepthRange(row.depth_range_start, depthRangeEdges),
     resolution_m: null,
     reference_period_start: null,
     reference_period_stop: null,
@@ -970,7 +1005,7 @@ const dataRowTranslation = (row: any, sort?: string): SoilDataSample => {
  * the Raster Layer and the pixel, and is as opaque to clients as any other id. Its cursor carries the
  * pixel, plus the sort column so that changing `sort` mid-pagination fails as it does for vector rows.
  */
-const rasterRowTranslation = (layer: any, pixel: LocatedPixel, sort?: string): SoilDataSample => {
+const rasterRowTranslation = (layer: any, pixel: LocatedPixel, sort?: string, depthRangeEdges?: readonly number[]): SoilDataSample => {
   const id = `${layer.id}:${pixel.row}:${pixel.col}`;
   const output = {
     id,
@@ -990,6 +1025,7 @@ const rasterRowTranslation = (layer: any, pixel: LocatedPixel, sort?: string): S
     sampling_date: null,
     min_depth: layer.min_depth !== null ? Number(layer.min_depth) : null,
     max_depth: layer.max_depth !== null ? Number(layer.max_depth) : null,
+    depth_range: rowDepthRange(layer.depth_range_start, depthRangeEdges),
     // A negative resolution_m records that the ingest could not measure it
     resolution_m: layer.resolution_m !== null && Number(layer.resolution_m) >= 0 ? Number(layer.resolution_m) : null,
     reference_period_start: layer.reference_period_start,
@@ -1139,10 +1175,12 @@ type RasterDatasetRules = 'coverage' | 'vector-rows';
 export const buildRasterLayerCriteria = (
   filters: FilterCriteria,
   p: (val: any) => string,
-  options: { includeVisibility?: boolean } = {},
+  options: { includeVisibility?: boolean; depthRangeSet?: DepthRangeSet | null | undefined } = {},
 ): string[] => {
   const { includeVisibility = true } = options;
   const whereClauses: string[] = [];
+  const depthRanges = filterDepthRangeSql('rl', 'ds', filters, options.depthRangeSet);
+  if (depthRanges) whereClauses.push(depthRanges);
   if (filters.min_depth === null) {
     whereClauses.push('rl.min_depth IS NULL');
   } else if (filters.min_depth !== undefined) {
@@ -1243,7 +1281,7 @@ export const buildObservationCriteria = (
   filters: FilterCriteria,
   p: (val: any) => string,
   aliases: ObservationCriteriaAliases = DEFAULT_OBSERVATION_CRITERIA_ALIASES,
-  options: { includeVisibility?: boolean } = {},
+  options: { includeVisibility?: boolean; depthRangeSet?: DepthRangeSet | null | undefined } = {},
 ): ObservationCriteria => {
   const { dataset: ds, layer, soilProperty, license } = aliases;
   const whereClauses: string[] = [];
@@ -1291,6 +1329,11 @@ export const buildObservationCriteria = (
     whereClauses.push(`(${ds}.soil_depth->>'min')::int <= ${p(filters.max_depth)}`);
     whereClauses.push(`${effective.minDepth} <= ${p(filters.max_depth)}`);
   }
+  const depthRanges = filterDepthRangeSql(layer, ds, filters, options.depthRangeSet);
+  if (depthRanges) {
+    needsLayerJoin = true;
+    whereClauses.push(depthRanges);
+  }
   if (filters.horizons && filters.horizons.length > 0) {
     needsLayerJoin = true;
     const nonNull = filters.horizons.filter((h: any) => h !== null);
@@ -1335,6 +1378,7 @@ export const buildDatasetFilterClauses = (
   p: (val: any) => string,
   schema: string,
   statuses: IngestionStatus[] = [IngestionStatus.PUBLISHED],
+  depthRangeSet?: DepthRangeSet | null,
 ): { outerWhere: string[]; lateralJoins: string[]; lateralWhere: string[] } => {
   const outerWhere: string[] = [
     'ds.deleted_at IS NULL',
@@ -1392,6 +1436,13 @@ export const buildDatasetFilterClauses = (
   } else if (filters.max_depth !== undefined) {
     outerWhere.push(`(ds.soil_depth->>'min')::int <= ${p(filters.max_depth)}`);
     lateralWhere.push(`${effective.minDepth} <= ${p(filters.max_depth)}`);
+    needsLayerJoin = true;
+    needsDatasetJoin = true;
+  }
+
+  const depthRanges = filterDepthRangeSql('layer', 'ds', filters, depthRangeSet);
+  if (depthRanges) {
+    lateralWhere.push(depthRanges);
     needsLayerJoin = true;
     needsDatasetJoin = true;
   }
@@ -1537,6 +1588,8 @@ const buildRawSoilQuery = (
     cursor?: string | undefined;
     sort?: string | undefined;
     enabledRasterFilterTables?: EnabledRasterFilterTable[] | undefined;
+    // The set a data row's depth_range is labelled under; without it, rows carry none
+    depthRangeEdges?: readonly number[] | undefined;
   },
 ): { sql: string; params: any[] } => {
   const { geometryIds, parameters: filters } = filter;
@@ -1557,7 +1610,12 @@ const buildRawSoilQuery = (
   // Per-dataset_layer filters. None of these reference obs/procedure, so they
   // are evaluated once while building target_layers (below) rather than once
   // per observation joined to it.
-  const { whereClauses, needsLayerJoin, needsSoilPropertyJoin, needsLicenseJoin } = buildObservationCriteria(filters, p);
+  const { whereClauses, needsLayerJoin, needsSoilPropertyJoin, needsLicenseJoin } = buildObservationCriteria(
+    filters,
+    p,
+    DEFAULT_OBSERVATION_CRITERIA_ALIASES,
+    { depthRangeSet: filter.depthRangeSet },
+  );
 
   const whereClause = whereClauses.length > 0 ? `AND ${whereClauses.join('\n  AND ')}` : '';
   // Aliased to tl (target_layers_by_feature), not dl: these joins apply on top of the
@@ -1705,6 +1763,7 @@ const buildRawSoilQuery = (
       layer.sampling_date,
       layer.min_depth,
       layer.max_depth,
+      ${options.depthRangeEdges ? effectiveDepthRangeCaseSql('layer', 'ds', options.depthRangeEdges) : 'NULL::int'} AS depth_range_start,
       layer.horizon,
       ${PROCEDURE_COLUMNS}`;
 
@@ -1941,6 +2000,8 @@ const matchingDatasetLayersSql = async (
     datasetWhere.push(`(ds.soil_depth->>'min')::int <= ${p(filters.max_depth)}`);
     layerWhere.push(`${effective.minDepth} <= ${p(filters.max_depth)}`);
   }
+  const depthRanges = filterDepthRangeSql('layer', 'ds', filters, filter.depthRangeSet);
+  if (depthRanges) layerWhere.push(depthRanges);
   if (filters.horizons && filters.horizons.length > 0) {
     const nonNull = filters.horizons.filter(h => h !== null);
     const nullClause = filters.horizons.includes(null) ? ' OR layer.horizon IS NULL' : '';
@@ -2073,7 +2134,7 @@ const matchingRasterLayersSql = async (
     `ds.gis_datatype = ${p(GISDataType.RASTER)}`,
     'ds.spatial_extent && aoi_extent.geom',
     'rl.bbox && aoi_extent.geom',
-    ...buildRasterLayerCriteria(filters, p),
+    ...buildRasterLayerCriteria(filters, p, { depthRangeSet: filter.depthRangeSet }),
   ];
 
   const ctes = `

@@ -2,18 +2,14 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
  * Depths as smallint, and indexes for Standard Depth Ranges worked out at query time
- * (docs/backend/depth-ranges-plan.md, PR 1, Migration B).
  *
  * Changing the type rewrites `layers` and rebuilds its indexes, the unique one on its depths included, under an
- * ACCESS EXCLUSIVE lock: reads and writes on `layers` wait until the migrations commit. Expect seconds for about
- * 543k rows. Migrations run at startup, so deploy when no load job is running.
+ * ACCESS EXCLUSIVE lock: reads and writes on `layers` wait until the migrations commit.
  */
 export class DepthColumnsSmallint1798100010000 implements MigrationInterface {
   name = 'DepthColumnsSmallint1798100010000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    // No depth filter can use it (they don't test int4range overlap), and dropping it first spares a rebuild
-    // during the type change below.
     await queryRunner.query(`DROP INDEX IF EXISTS "idx_layers_depthrange"`);
 
     // A depth outside smallint would make the type change fail halfway with a bare "out of range" error.

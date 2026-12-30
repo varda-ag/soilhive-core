@@ -15,7 +15,9 @@ import {
   FilterLayer,
   VectorFilterLayer,
   DataFilter,
+  DepthRange,
 } from '../interfaces/DatasetFilter';
+import type { EntityManager } from 'typeorm';
 import { RequestData } from '../interfaces/RequestData';
 import { ErrorResponse } from '../utils/error';
 import { mergeMin, mergeMax } from '../utils/utils';
@@ -30,8 +32,18 @@ import { GISDataType } from '../types/data';
 import { getEntityManager } from '../utils/data-source';
 import { vectorLayerId } from '../utils/filterLayers';
 import { listedDatasetStatuses, subjectOf } from '../utils/auth';
+import {
+  depthRangeSetSummary,
+  getActiveDepthRangeSet,
+  getDepthRangeSet,
+  getFilterDepthRangeSet,
+  labelDepthRangeSet,
+  rangesOf,
+} from '../utils/standardDepthRange';
 
 const sds = new SoilDataStorage();
+
+const depthRangeKey = (range: DepthRange | null): string | null => (range === null ? null : `${range.min_depth}-${range.max_depth ?? ''}`);
 
 const sortedUnique = <T extends string | number | null>(values: T[]): T[] =>
   [...new Set(values)].sort((a, b) => {
@@ -64,6 +76,12 @@ export const computeFilterHash = (userGeometryIds: string[], parameters: FilterC
     }
     normalized['raster_filters'] = rasterFilters;
   }
+  // Only with depth_ranges, so every hash from before them is unchanged. The set is part of the identity: the
+  // same ranges under two sets are two Filters, each keeping its own set (ADR 0096).
+  if (parameters.depth_ranges !== undefined) {
+    normalized['depth_ranges'] = sortedUnique(parameters.depth_ranges.map(depthRangeKey));
+    normalized['depth_range_set_id'] = parameters.depth_range_set_id;
+  }
   // `namespace` is appended last and only when present, so the serialized payload — and
   // therefore every hash produced by the two-argument callers — is byte-identical to
   // before it existed. A namespaced hash is deliberately unreachable from
@@ -74,6 +92,41 @@ export const computeFilterHash = (userGeometryIds: string[], parameters: FilterC
     payload['namespace'] = namespace;
   }
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+};
+
+/**
+ * Checks a Filter's `depth_ranges` against their Depth Range Set and stamps the set's id: the active set's when
+ * none is given. Both write paths call it before hashing. Filters are never updated and sets never change, so a
+ * Filter that passes here still matches its set on every read, and reads don't check again (ADR 0096).
+ */
+export const resolveDepthRanges = async (em: EntityManager, parameters: FilterCriteria): Promise<FilterCriteria> => {
+  const { depth_ranges: ranges, depth_range_set_id: setId } = parameters;
+  if (ranges === undefined) {
+    if (setId !== undefined) {
+      throw new ErrorResponse('depth_range_set_id comes only with depth_ranges', StatusCodes.BAD_REQUEST);
+    }
+    return parameters;
+  }
+  // A null bound is a criterion too (Layers with no recorded depth), so only absent bounds may go with ranges
+  if (parameters.min_depth !== undefined || parameters.max_depth !== undefined) {
+    throw new ErrorResponse('depth_ranges cannot be combined with min_depth or max_depth', StatusCodes.BAD_REQUEST);
+  }
+  if (ranges.length === 0) {
+    throw new ErrorResponse('depth_ranges must name at least one range', StatusCodes.BAD_REQUEST);
+  }
+  const set = setId === undefined ? await getActiveDepthRangeSet(em) : await getDepthRangeSet(em, setId);
+  if (!set) {
+    throw new ErrorResponse(`Depth Range Set ${setId} does not exist`, StatusCodes.BAD_REQUEST);
+  }
+  const ofSet = new Set(rangesOf(set.edges).map(({ start, end }) => depthRangeKey({ min_depth: start, max_depth: end })));
+  const unknown = ranges.filter(range => range !== null && !ofSet.has(depthRangeKey(range)));
+  if (unknown.length > 0) {
+    throw new ErrorResponse(
+      `depth_ranges ${unknown.map(depthRangeKey).join(', ')} are not ranges of Depth Range Set ${set.id} (edges ${set.edges.join(', ')})`,
+      StatusCodes.BAD_REQUEST,
+    );
+  }
+  return { ...parameters, depth_range_set_id: set.id };
 };
 
 /** Where a Derived Filter's UserGeometries came from: a File's geometries, or a Raster Filter's pixel values (docs/adr/0086). */
@@ -142,6 +195,9 @@ export default class FilterService {
         throw new ErrorResponse(`Invalid geometry provided for filtering: ${JSON.stringify(geometry)}`, StatusCodes.BAD_REQUEST);
       }
     }
+    // Before any geometry is stored, so a bad range fails the request with nothing written. The stored DTO keeps
+    // the stamped set id, which is what every read uses.
+    filter = { ...filter, parameters: await resolveDepthRanges(requestData.entityManager, filter.parameters) };
 
     // Geometries are stored (and deduplicated) before the filter row so the filter's
     // identity can be computed over their canonical ids. A filter's geometries are a
@@ -206,7 +262,9 @@ export default class FilterService {
     requestData: RequestData,
     input: { geometryIds: string[]; parameters: FilterCriteria; source: DerivedFilterSource; name?: string },
   ): Promise<DataFilterEntity> => {
-    const { geometryIds, parameters, source, name } = input;
+    const { geometryIds, source, name } = input;
+    // Checked again although copied from a stored Filter: this is the other way into data_filters (ADR 0096)
+    const parameters = await resolveDepthRanges(requestData.entityManager, input.parameters);
     const owner = subjectOf(requestData) ?? null;
     const filterHash = computeFilterHash(geometryIds, parameters, derivedFilterNamespace(source));
     const schema = process.env.POSTGRES_SCHEMA;
@@ -342,10 +400,15 @@ export default class FilterService {
     if (!result.length) {
       throw new ErrorResponse(`Filter ${filterId} not found`, StatusCodes.NOT_FOUND);
     }
+    const parameters: FilterCriteria = result[0].parameters;
     return {
       geometryIds: result[0].geometry_ids,
-      parameters: result[0].parameters,
+      parameters,
       area: Number(result[0].area),
+      // Once per request: every consumer works out ranges under the Filter's own set, the active one without
+      // depth_ranges (ADR 0096)
+      depthRangeSet:
+        (await getFilterDepthRangeSet(requestData.entityManager, parameters)) ?? (await getActiveDepthRangeSet(requestData.entityManager)),
     };
   };
 
@@ -369,7 +432,8 @@ export default class FilterService {
       }),
     ]);
     const datasets = mergeDatasetSummaries([vectorDatasets, rasterDatasets]);
-    return { datasets, raster_filters: rasterCoverage };
+    const depthRangeSet = await labelDepthRangeSet(requestData.entityManager, filter);
+    return { datasets, raster_filters: rasterCoverage, depth_range_set: depthRangeSetSummary(depthRangeSet) };
   };
 
   // See getCoverage: same borrowed-connection + cancel-on-disconnect pattern.
@@ -465,7 +529,7 @@ export default class FilterService {
         getDaiPointDataPrecomputed(requestData.entityManager, geometryIds, bbox, parameters, area),
       );
     } else {
-      rows = await timed('dai.live', () => sds.getDaiPointData(requestData.entityManager, { geometryIds, parameters, area }, bbox));
+      rows = await timed('dai.live', () => sds.getDaiPointData(requestData.entityManager, { ...filter, area }, bbox));
     }
 
     return binDaiCells(rows, resolution);
@@ -492,6 +556,12 @@ export const binDaiCells = (rows: DaiPointRow[], resolution: number): DataAvaila
   return { resolution, min, max, cells };
 };
 
+/** Both lists of ranges as one: null first, then by depth, without repeats. */
+const mergeDepthRanges = (a: (DepthRange | null)[], b: (DepthRange | null)[]): (DepthRange | null)[] => {
+  const byKey = new Map([...a, ...b].map(range => [depthRangeKey(range), range]));
+  return [...byKey.values()].sort((x, y) => (x === null ? -1 : y === null ? 1 : x.min_depth - y.min_depth));
+};
+
 export const mergeDatasetSummaries = (batches: FilteredDatasetSummary[][]): FilteredDatasetSummary[] => {
   const acc = new Map<string, FilteredDatasetSummary>();
   for (const batch of batches) {
@@ -502,9 +572,11 @@ export const mergeDatasetSummaries = (batches: FilteredDatasetSummary[][]): Filt
           ...ds,
           licenses: [...(ds.licenses ?? [])],
           soil_properties: [...(ds.soil_properties ?? [])],
+          depth_ranges: [...(ds.depth_ranges ?? [])],
         });
         continue;
       }
+      existing.depth_ranges = mergeDepthRanges(existing.depth_ranges ?? [], ds.depth_ranges ?? []);
       existing.dataset_layer_count = (existing.dataset_layer_count ?? 0) + (ds.dataset_layer_count ?? 0);
       existing.raster_layer_count = (existing.raster_layer_count ?? 0) + (ds.raster_layer_count ?? 0);
       existing.licenses = [...new Set([...(existing.licenses ?? []), ...(ds.licenses ?? [])])];

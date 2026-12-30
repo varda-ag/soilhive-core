@@ -1468,6 +1468,7 @@ describe('Soil Export Job Integration Test', () => {
       sampling_date: null,
       min_depth: null,
       max_depth: null,
+      depth_range: null,
       resolution_m: null,
       reference_period_start: null,
       reference_period_stop: null,

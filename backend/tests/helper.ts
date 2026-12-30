@@ -17,6 +17,7 @@ import { MultiPolygon, Polygon } from 'geojson';
 import FilterService from '../src/services/FilterService';
 import { DataFilter, FilterCriteria } from '../src/interfaces/DatasetFilter';
 import { RequestData } from '../src/interfaces/RequestData';
+import { getActiveDepthRangeSet, getFilterDepthRangeSet } from '../src/utils/standardDepthRange';
 
 const execAsync = promisify(exec);
 
@@ -355,15 +356,19 @@ export const addCategoricalRasterFilter = async (
   );
 };
 
-/** Builds a DataFilter for `geometry`, storing it through the same path as a real filter submission. */
+/**
+ * Builds a DataFilter for `geometry`, storing it through the same path as a real filter submission. Its
+ * depth_ranges set is loaded as getFilterById loads it.
+ */
 export const makeFilter = async (
   entityManager: EntityManager,
   geometry?: Polygon | MultiPolygon,
   parameters: FilterCriteria = {},
 ): Promise<DataFilter> => {
-  if (!geometry) return { geometryIds: [], parameters, area: 0 };
+  const depthRangeSet = (await getFilterDepthRangeSet(entityManager, parameters)) ?? (await getActiveDepthRangeSet(entityManager));
+  if (!geometry) return { geometryIds: [], parameters, area: 0, depthRangeSet };
   const { id, area } = await new FilterService().insertUserGeometry({ entityManager, entitlements: {} } as RequestData, geometry);
-  return { geometryIds: [id], parameters, area: Number(area) };
+  return { geometryIds: [id], parameters, area: Number(area), depthRangeSet };
 };
 
 /**

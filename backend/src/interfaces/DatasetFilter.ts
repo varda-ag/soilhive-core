@@ -1,6 +1,7 @@
 import { Polygon, MultiPolygon } from 'geojson';
 import { GISDataType, IngestionStatus } from '../types/data';
 import { SoilPropertyClasses } from './SoilProperty';
+import type { DepthRangeSet } from '../utils/standardDepthRange';
 
 export interface FilterCriteria {
   data_types?: GISDataType[]; // Enum
@@ -13,6 +14,10 @@ export interface FilterCriteria {
   soil_properties?: string[]; // slugs
   raster_filters?: Record<string, number[]>; // Map <table_name, raster_values>
   visibility?: 'public' | 'private';
+  // Standard Depth Ranges of the set below; null matches no range or no depth. Not with min_depth/max_depth.
+  depth_ranges?: (DepthRange | null)[];
+  // The Depth Range Set depth_ranges come from: stamped on write with the active set's when absent (ADR 0096)
+  depth_range_set_id?: number;
 }
 
 export interface DataFilterDTO {
@@ -24,6 +29,10 @@ export interface DataFilter {
   geometryIds: string[];
   parameters: FilterCriteria;
   area: number; // Total area covered by the geometries in m2
+  // The set the Filter's ranges are worked out under, loaded once by getFilterById: the set of parameters.depth_ranges,
+  // else the active one. Builders throw when depth_ranges come without their set, so a DataFilter made elsewhere
+  // can't silently drop them; responses label with the active set when it is absent.
+  depthRangeSet?: DepthRangeSet | null;
 }
 
 export interface StoredDataFilter {
@@ -68,9 +77,18 @@ export interface VectorFilterLayerRow {
   procedure: string | null;
 }
 
+/** A Depth Range Set as responses show it: its version, edges, and whether it is the active one. */
+export interface DepthRangeSetSummary {
+  id: number;
+  edges: number[];
+  active: boolean;
+}
+
 export interface FilteredData {
   datasets: FilteredDatasetSummary[];
   raster_filters: Record<string, number[]>;
+  // The set the Datasets' depth_ranges are under: the Filter's with depth_ranges, else the active one
+  depth_range_set: DepthRangeSetSummary;
 }
 
 export interface FilteredDataset {
@@ -113,7 +131,8 @@ export interface VectorFilterLayer {
   max_depth: number | null;
   min_sampling_date: string | null;
   max_sampling_date: string | null;
-  // The Standard Depth Ranges a matching Layer overlaps (effective depth)
+  // The Standard Depth Range each matching Layer takes (effective depth), under the Filter's set; a Layer that
+  // takes no range adds none
   depth_ranges: DepthRange[];
   // The years a matching Layer's period overlaps (effective period)
   years: number[];

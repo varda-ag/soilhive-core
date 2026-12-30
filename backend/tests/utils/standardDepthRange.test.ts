@@ -5,9 +5,15 @@ import {
   depthRangeMatchSql,
   depthRangeNullSql,
   depthRangeOf,
+  depthRangesFromStarts,
+  depthRangeStartingAt,
+  effectiveDepthRangeCaseSql,
   effectiveDepthRangeMatchSql,
+  effectiveDepthRangeStartTextSql,
+  filterDepthRangeSql,
   getActiveDepthRangeSet,
   getDepthRangeSet,
+  parseDepthRangeStarts,
   rangesOf,
   standardDepthRangeOf,
   standardDepthRangeSql,
@@ -163,6 +169,68 @@ describe('effectiveDepthRangeMatchSql', () => {
   it('refuses an empty selection', () => {
     expect(() => effectiveDepthRangeMatchSql('l', 'ds', [], EDGES)).toThrow('at least one range');
   });
+
+  it('labels each Layer with the effective range it matches: effectiveDepthRangeCaseSql and its text form', async () => {
+    const values = LAYERS.map(
+      (_, i) => `($${4 * i + 1}::text, $${4 * i + 2}::smallint, $${4 * i + 3}::smallint, $${4 * i + 4}::jsonb)`,
+    ).join(', ');
+    const rows: { name: string; start: number | null; text: string }[] = await (
+      await getDataSource()
+    ).query(
+      `SELECT v.name, ${effectiveDepthRangeCaseSql('v', 'v', EDGES)} AS start, ${effectiveDepthRangeStartTextSql('v', 'v', EDGES)} AS text
+       FROM (VALUES ${values}) AS v(name, min_depth, max_depth, soil_depth)`,
+      LAYERS.flat(),
+    );
+    expect(Object.fromEntries(rows.map(row => [row.name, [row.start, row.text]]))).toEqual({
+      'own 0–20': [0, '0'],
+      'own 20–40': [30, '30'],
+      'own 0–300': [null, 'null'],
+      'no depth, Dataset 0–30': [0, '0'],
+      'min depth only, Dataset 0–30': [0, '0'],
+      'no depth, Dataset 0–300': [null, 'null'],
+      'no depth, no Dataset depth': [null, 'null'],
+    });
+  });
+});
+
+describe('filterDepthRangeSql', () => {
+  const set = { id: 1, edges: EDGES, isActive: true };
+
+  it('gives nothing for a Filter without depth_ranges, whatever the set', () => {
+    expect(filterDepthRangeSql('l', 'ds', { min_depth: 0 }, undefined)).toBeNull();
+  });
+
+  it("matches a Filter's ranges under its set", () => {
+    expect(filterDepthRangeSql('l', 'ds', { depth_ranges: [{ min_depth: 0, max_depth: 30 }], depth_range_set_id: 1 }, set)).toBe(
+      effectiveDepthRangeMatchSql('l', 'ds', [{ start: 0, end: 30 }], EDGES),
+    );
+  });
+
+  it('throws rather than drop depth_ranges whose set was not loaded, or another set was', () => {
+    const parameters = { depth_ranges: [null], depth_range_set_id: 1 };
+    expect(() => filterDepthRangeSql('l', 'ds', parameters, null)).toThrow('Depth Range Set 1');
+    expect(() => filterDepthRangeSql('l', 'ds', parameters, { ...set, id: 2 })).toThrow('Depth Range Set 1');
+  });
+});
+
+describe('range starts read back from SQL', () => {
+  it('parses a STRING_AGG of starts, null for no range', () => {
+    expect(parseDepthRangeStarts('30,null,0')).toEqual([30, null, 0]);
+    expect(parseDepthRangeStarts(null)).toEqual([]);
+  });
+
+  it('gives each start its range, null first, then by depth, without repeats, the last one open', () => {
+    expect(depthRangesFromStarts([200, null, 0, 30, 0, null], EDGES)).toEqual([
+      null,
+      { min_depth: 0, max_depth: 30 },
+      { min_depth: 30, max_depth: 100 },
+      { min_depth: 200, max_depth: null },
+    ]);
+  });
+
+  it('refuses a start that is no range of the set', () => {
+    expect(() => depthRangeStartingAt(15, EDGES)).toThrow('starts at 15');
+  });
 });
 
 describe('getActiveDepthRangeSet and getDepthRangeSet', () => {
@@ -195,7 +263,6 @@ describe('getActiveDepthRangeSet and getDepthRangeSet', () => {
     expect(await getDepthRangeSet(await getEntityManager(), 999999)).toBeNull();
   });
 });
-
 
 const CASES: [number | null, number | null, number | null][] = [
   [0, 5, 0],
