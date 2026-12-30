@@ -27,7 +27,6 @@ function makeSample(overrides: Partial<SoilDataSample> = {}): SoilDataSample {
     sampling_date: '2023-01-15',
     min_depth: 0,
     max_depth: 30,
-    depth_range: { min_depth: 0, max_depth: 30 },
     resolution_m: null,
     reference_period_start: null,
     reference_period_stop: null,

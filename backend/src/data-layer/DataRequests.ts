@@ -90,7 +90,7 @@ export const stageObservations = async (
     filter.parameters,
     p,
     { dataset: 'ds', layer: 'layer', soilProperty: 'sp', license: 'license' },
-    { includeVisibility: true, depthRangeSet: filter.depthRangeSet },
+    { includeVisibility: true },
   );
   if (soilPropertySlugs !== undefined) {
     whereClauses.push(`sp.slug = ANY(${p(soilPropertySlugs)}::text[])`);

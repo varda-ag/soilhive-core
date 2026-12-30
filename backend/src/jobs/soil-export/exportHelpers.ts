@@ -80,10 +80,10 @@ async function getFilterString(requestData: RequestData, filterEntity: FilterCri
     parts.push(`Depth: to ${filterEntity.max_depth} cm`);
   } else if (filterEntity.depth_ranges) {
     const ranges = filterEntity.depth_ranges.map(range => {
-      if (range === null) return 'no depth range';
+      if (range === null) return 'no recorded depth';
       return range.max_depth === null ? `deeper than ${range.min_depth} cm` : `${range.min_depth}-${range.max_depth} cm`;
     });
-    parts.push(`Depth ranges: ${ranges.join(', ')} (version ${filterEntity.depth_range_set_id})`);
+    parts.push(`Depth ranges: ${ranges.join(', ')}`);
   }
 
   const horizons = filterEntity.horizons?.filter((h): h is string => h !== null && h !== undefined);

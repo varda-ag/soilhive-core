@@ -11,7 +11,8 @@ import { addDatasetLayer, addLayer, addObservations, addSyntheticData, synthetic
  * A Filter's depth_ranges select the same Layers in every vector consumer: GET /soil-data, coverage, /datasets and
  * /layers (the DAI is in DaiStats.test.ts). Each Layer has its own Soil Property, so the properties a consumer
  * shows are the Layers it matched. The Dataset's soil_depth is 0–10. Under the starting set {0,30,100,200}:
- *   p_0_10 (0–10) → 0–30;  p_20_60 (20–60) → 30–100;  p_0_300 (0–300) → none;  p_no_depth → the Dataset's, 0–30.
+ *   p_0_10 (0–10) → 0–30;  p_20_60 (20–60) → 30–100;  p_0_300 (0–300) → none (spread);  p_no_depth → the Dataset's, 0–30.
+ * A Filter's null matches only no recorded depth on the Layer nor its Dataset, so here nothing until soil_depth is cleared.
  */
 
 const AOI = getPolygonFromBbox([0, 0, 1, 1]);
@@ -38,6 +39,18 @@ const addLayers = async (): Promise<string> => {
   await add(pNoDepth!.id);
   return synthetic.dataset.slug;
 };
+
+const activateSet = async (edges: string): Promise<number> => {
+  const entityManager = await getEntityManager();
+  await entityManager.query(`UPDATE depth_range_sets SET is_active = false, superseded_at = now() WHERE is_active`);
+  const [{ id }] = await entityManager.query(
+    `INSERT INTO depth_range_sets (edges, is_active, activated_at) VALUES ($1, true, now()) RETURNING id`,
+    [edges],
+  );
+  return id;
+};
+
+const clearDatasetDepth = async () => (await getEntityManager()).query(`UPDATE datasets SET soil_depth = NULL`);
 
 const postFilter = async (parameters: FilterCriteria): Promise<string> => {
   const res = await request(app)
@@ -76,79 +89,49 @@ describe('depth_ranges in the vector consumers', () => {
   it.each([
     ['0–30, a Layer with no depth taking its Dataset range', [R(0, 30)], ['p_0_10', 'p_no_depth']],
     ['30–100', [R(30, 100)], ['p_20_60']],
-    ['null, a Layer with depth but no range', [null], ['p_0_300']],
+    ['null: nothing, as every Layer or its Dataset has a depth; the spread 0–300 matches no range', [null], []],
     ['100–200', [R(100, 200)], []],
-    ['0–30 and null', [R(0, 30), null], ['p_0_10', 'p_0_300', 'p_no_depth']],
+    ['0–30 and null', [R(0, 30), null], ['p_0_10', 'p_no_depth']],
   ])('match %s', async (_, depthRanges, properties) => {
     const datasetSlug = await addLayers();
     const filterId = await postFilter({ depth_ranges: depthRanges });
     expectEverywhere(await matched(filterId, datasetSlug), properties, datasetSlug);
   });
 
-  it("keep a Filter's ranges after another set becomes active", async () => {
+  it('match null for a Layer with no depth in a Dataset with none', async () => {
+    const datasetSlug = await addLayers();
+    await clearDatasetDepth();
+    const filterId = await postFilter({ depth_ranges: [null] });
+    expectEverywhere(await matched(filterId, datasetSlug), ['p_no_depth'], datasetSlug);
+  });
+
+  it("keep a Filter's ranges after another set becomes active, and match a range of the new set", async () => {
     const datasetSlug = await addLayers();
     const onStartingSet = await postFilter({ depth_ranges: [R(30, 100)] });
-
-    const entityManager = await getEntityManager();
-    await entityManager.query(`UPDATE depth_range_sets SET is_active = false, superseded_at = now() WHERE is_active`);
-    await entityManager.query(`INSERT INTO depth_range_sets (edges, is_active, activated_at) VALUES ('{0,50}', true, now())`);
+    await activateSet('{0,50}');
 
     expectEverywhere(await matched(onStartingSet, datasetSlug), ['p_20_60'], datasetSlug);
-    // Under {0,50}: 0–10, 20–60 and the no-depth Layer (0–10) are in 0–50, and 0–300 is in 50+
+    // 0–10, 20–60 and the no-depth Layer (0–10) hold more than half in 0–50; 0–300 doesn't
     const onNewSet = await postFilter({ depth_ranges: [R(0, 50)] });
     expectEverywhere(await matched(onNewSet, datasetSlug), ['p_0_10', 'p_20_60', 'p_no_depth'], datasetSlug);
   });
 
-  it('fail rather than drop the criterion when a stored Filter names a missing set', async () => {
-    const datasetSlug = await addLayers();
-    const filterId = await postFilter({ depth_ranges: [R(0, 30)] });
-    // No write path stores this: the trigger keeps sets and writes are checked. Only a direct edit can.
-    const entityManager = await getEntityManager();
-    await entityManager.query(
-      `UPDATE data_filters SET filter = jsonb_set(filter, '{parameters,depth_range_set_id}', '999') WHERE id = $1`,
-      [filterId],
-    );
-    const res = await request(app).get(`/soil-data?filterId=${filterId}&datasets=${datasetSlug}`);
-    expect(res.statusCode).toBe(StatusCodes.INTERNAL_SERVER_ERROR);
-    expect((await request(app).get(`/data-filters/${filterId}/coverage`)).statusCode).toBe(StatusCodes.INTERNAL_SERVER_ERROR);
-  });
-
-  describe('labels', () => {
-    const activateSet = async (edges: string): Promise<number> => {
-      const entityManager = await getEntityManager();
-      await entityManager.query(`UPDATE depth_range_sets SET is_active = false, superseded_at = now() WHERE is_active`);
-      const [{ id }] = await entityManager.query(
-        `INSERT INTO depth_range_sets (edges, is_active, activated_at) VALUES ($1, true, now()) RETURNING id`,
-        [edges],
-      );
-      return id;
-    };
-    const rowRanges = async (filterId: string, datasetSlug: string) => {
-      const res = await request(app).get(`/soil-data?filterId=${filterId}&datasets=${datasetSlug}&limit=100`).expect(StatusCodes.OK);
+  describe('labels, always under the active set', () => {
+    const layerRanges = async (filterId: string) => {
+      const layers = await request(app).get(`/data-filters/${filterId}/layers`).expect(StatusCodes.OK);
       return Object.fromEntries(
-        res.body.map((row: { soil_property: string; depth_range: unknown }) => [row.soil_property, row.depth_range]),
+        layers.body.map((layer: { soil_property: string; depth_ranges: unknown }) => [layer.soil_property, layer.depth_ranges]),
       );
     };
 
-    it('give each row and Dataset the effective ranges, and coverage the set they are under', async () => {
-      const datasetSlug = await addLayers();
+    it('give each Dataset and Filter Layer the effective ranges, leaving out a spread Layer, and coverage the set', async () => {
+      await addLayers();
       const filterId = await postFilter({});
 
-      expect(await rowRanges(filterId, datasetSlug)).toEqual({
-        p_0_10: R(0, 30),
-        p_20_60: R(30, 100),
-        p_0_300: null,
-        p_no_depth: R(0, 30),
-      });
       const coverage = await request(app).get(`/data-filters/${filterId}/coverage`).expect(StatusCodes.OK);
-      expect(coverage.body.datasets[0].depth_ranges).toEqual([null, R(0, 30), R(30, 100)]);
-      expect(coverage.body.depth_range_set).toEqual({ id: 1, edges: [0, 30, 100, 200], active: true });
-      const layers = await request(app).get(`/data-filters/${filterId}/layers`).expect(StatusCodes.OK);
-      expect(
-        Object.fromEntries(
-          layers.body.map((layer: { soil_property: string; depth_ranges: unknown }) => [layer.soil_property, layer.depth_ranges]),
-        ),
-      ).toEqual({
+      expect(coverage.body.datasets[0].depth_ranges).toEqual([R(0, 30), R(30, 100)]);
+      expect(coverage.body.depth_range_set).toEqual({ id: 1, edges: [0, 30, 100, 200] });
+      expect(await layerRanges(filterId)).toEqual({
         p_0_10: [R(0, 30)],
         p_20_60: [R(30, 100)],
         p_0_300: [],
@@ -156,30 +139,30 @@ describe('depth_ranges in the vector consumers', () => {
       });
     });
 
-    it("stay under a Filter's own set after another becomes active, and follow the active set without depth_ranges", async () => {
-      const datasetSlug = await addLayers();
-      const withRanges = await postFilter({ depth_ranges: [R(0, 30), R(30, 100), null] });
-      const withoutRanges = await postFilter({});
+    it('list null first for a Layer with no recorded depth on it nor its Dataset', async () => {
+      await addLayers();
+      await clearDatasetDepth();
+      const filterId = await postFilter({});
+      const coverage = await request(app).get(`/data-filters/${filterId}/coverage`).expect(StatusCodes.OK);
+      expect(coverage.body.datasets[0].depth_ranges).toEqual([null, R(0, 30), R(30, 100)]);
+      // A Filter Layer lists ranges only
+      expect((await layerRanges(filterId))['p_no_depth']).toEqual([]);
+    });
+
+    it("follow the active set, whatever set a Filter's ranges come from", async () => {
+      await addLayers();
+      const filterId = await postFilter({ depth_ranges: [R(0, 30), R(30, 100)] });
       const newSetId = await activateSet('{0,50}');
 
-      expect(await rowRanges(withRanges, datasetSlug)).toEqual({
-        p_0_10: R(0, 30),
-        p_20_60: R(30, 100),
-        p_0_300: null,
-        p_no_depth: R(0, 30),
+      const coverage = await request(app).get(`/data-filters/${filterId}/coverage`).expect(StatusCodes.OK);
+      expect(coverage.body.depth_range_set).toEqual({ id: newSetId, edges: [0, 50] });
+      // The matching Layers 0–10, 20–60 and the no-depth Layer (0–10) all take 0–50
+      expect(coverage.body.datasets[0].depth_ranges).toEqual([R(0, 50)]);
+      expect(await layerRanges(filterId)).toEqual({
+        p_0_10: [R(0, 50)],
+        p_20_60: [R(0, 50)],
+        p_no_depth: [R(0, 50)],
       });
-      const old = await request(app).get(`/data-filters/${withRanges}/coverage`).expect(StatusCodes.OK);
-      expect(old.body.depth_range_set).toEqual({ id: 1, edges: [0, 30, 100, 200], active: false });
-
-      expect(await rowRanges(withoutRanges, datasetSlug)).toEqual({
-        p_0_10: R(0, 50),
-        p_20_60: R(0, 50),
-        p_0_300: R(50, null),
-        p_no_depth: R(0, 50),
-      });
-      const current = await request(app).get(`/data-filters/${withoutRanges}/coverage`).expect(StatusCodes.OK);
-      expect(current.body.depth_range_set).toEqual({ id: newSetId, edges: [0, 50], active: true });
-      expect(current.body.datasets[0].depth_ranges).toEqual([R(0, 50), R(50, null)]);
     });
   });
 

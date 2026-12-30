@@ -1,5 +1,4 @@
 import { GISDataType } from '../types/data';
-import { DepthRange } from './DatasetFilter';
 
 export interface SoilDataSample {
   id: string;
@@ -18,9 +17,6 @@ export interface SoilDataSample {
   sampling_date: string | null;
   min_depth: number | null;
   max_depth: number | null;
-  // The Standard Depth Range the row's Layer takes, its Dataset's when the Layer has no depth, under the Filter's set
-  // (the active set without depth_ranges); null for no range or no depth
-  depth_range: DepthRange | null;
   // Raster rows only: the Raster Layer's pixel size in metres. Null on vector rows.
   resolution_m: number | null;
   // Raster rows only: the Raster Layer's reference period, as YYYY, YYYY-MM or YYYY-MM-DD. Null on vector rows.

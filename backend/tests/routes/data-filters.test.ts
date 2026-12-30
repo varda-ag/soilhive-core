@@ -989,9 +989,9 @@ describe('Testing /data-filters routes', () => {
           { min_depth: 100, max_depth: 200 },
         ];
         expect(res.body[0].depth_ranges).toEqual(ranges);
-        // Coverage lists null too, for the Layer that takes no range
-        expect(coverage.body.datasets[0].depth_ranges).toEqual([null, ...ranges]);
-        expect(coverage.body.depth_range_set).toEqual({ id: 1, edges: [0, 30, 100, 200], active: true });
+        // Coverage lists no null for the spread Layer
+        expect(coverage.body.datasets[0].depth_ranges).toEqual(ranges);
+        expect(coverage.body.depth_range_set).toEqual({ id: 1, edges: [0, 30, 100, 200] });
       });
 
       it('drops the ranges of the Layers a max_depth criterion excludes', async () => {

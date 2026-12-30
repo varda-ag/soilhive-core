@@ -3,7 +3,6 @@ import {
   DepthRange,
   depthRangeCaseSql,
   depthRangeMatchSql,
-  depthRangeNullSql,
   depthRangeOf,
   depthRangesFromStarts,
   depthRangeStartingAt,
@@ -12,7 +11,7 @@ import {
   effectiveDepthRangeStartTextSql,
   filterDepthRangeSql,
   getActiveDepthRangeSet,
-  getDepthRangeSet,
+  getDepthRangeSets,
   parseDepthRangeStarts,
   rangesOf,
   standardDepthRangeOf,
@@ -92,33 +91,31 @@ describe('the SQL builders', () => {
   it.each([[EDGES], [FINE_EDGES]])('agree with depthRangeOf for every depth pair (edges %j)', async edges => {
     const ranges = rangesOf(edges);
     const matches = ranges.map(range => depthRangeMatchSql('p.min_depth', 'p.max_depth', range)).join(', ');
-    const rows: { min_depth: number; max_depth: number; start: number | null; matches: boolean[]; no_range: boolean }[] = await (
+    const rows: { min_depth: number; max_depth: number; start: number | null; matches: boolean[] }[] = await (
       await getDataSource()
     ).query(
       `SELECT p.min_depth, p.max_depth,
               ${depthRangeCaseSql('p.min_depth', 'p.max_depth', edges)} AS start,
-              ARRAY[${matches}] AS matches,
-              ${depthRangeNullSql('p.min_depth', 'p.max_depth', edges)} AS no_range
+              ARRAY[${matches}] AS matches
        FROM (${ALL_PAIRS_SQL}) AS p`,
     );
     expect(rows.length).toBe(allPairs().length);
-    const wrong = rows.filter(({ min_depth, max_depth, start, matches: hits, no_range }) => {
+    const wrong = rows.filter(({ min_depth, max_depth, start, matches: hits }) => {
       const expected = depthRangeOf(min_depth, max_depth, edges);
-      return start !== expected || no_range !== (expected === null) || hits.some((hit, i) => hit !== (ranges[i]!.start === expected));
+      return start !== expected || hits.some((hit, i) => hit !== (ranges[i]!.start === expected));
     });
     expect(wrong).toEqual([]);
   });
 
-  it('give no range for a missing depth: the CASE is NULL, null matches, and no range matches', async () => {
+  it('give no range for a missing depth: the CASE is NULL and no range matches', async () => {
     const [row] = await (
       await getDataSource()
     ).query(
       `SELECT ${depthRangeCaseSql('p.min_depth', 'p.max_depth', EDGES)} AS start,
-              ${depthRangeNullSql('p.min_depth', 'p.max_depth', EDGES)} AS no_range,
               (${depthRangeMatchSql('p.min_depth', 'p.max_depth', { start: 0, end: 30 })}) IS TRUE AS takes_first
        FROM (VALUES (NULL::smallint, 30::smallint)) AS p(min_depth, max_depth)`,
     );
-    expect(row).toEqual({ start: null, no_range: true, takes_first: false });
+    expect(row).toEqual({ start: null, takes_first: false });
   });
 });
 
@@ -143,7 +140,7 @@ describe('effectiveDepthRangeMatchSql', () => {
       await getDataSource()
     ).query(
       `SELECT v.name FROM (VALUES ${values}) AS v(name, min_depth, max_depth, soil_depth)
-       WHERE ${effectiveDepthRangeMatchSql('v', 'v', selected, EDGES)}`,
+       WHERE ${effectiveDepthRangeMatchSql('v', 'v', selected)}`,
       LAYERS.flat(),
     );
     return rows.map(row => row.name).sort();
@@ -153,8 +150,23 @@ describe('effectiveDepthRangeMatchSql', () => {
     expect(await matching([TOPSOIL])).toEqual(['min depth only, Dataset 0–30', 'no depth, Dataset 0–30', 'own 0–20']);
   });
 
-  it('matches null for a Layer with depth but no range, and for no depth anywhere, never using the Dataset for a Layer with depth', async () => {
-    expect(await matching([null])).toEqual(['no depth, Dataset 0–300', 'no depth, no Dataset depth', 'own 0–300']);
+  it('matches null only for no recorded depth on the Layer nor its Dataset; a spread Layer or Dataset matches nothing', async () => {
+    expect(await matching([null])).toEqual(['no depth, no Dataset depth']);
+    expect(await matching([null, TOPSOIL])).toEqual([
+      'min depth only, Dataset 0–30',
+      'no depth, Dataset 0–30',
+      'no depth, no Dataset depth',
+      'own 0–20',
+    ]);
+  });
+
+  it('matches a range of any set by its own start and end: 0–50 of {0, 50}', async () => {
+    expect(await matching([{ start: 0, end: 50 }])).toEqual([
+      'min depth only, Dataset 0–30',
+      'no depth, Dataset 0–30',
+      'own 0–20',
+      'own 20–40',
+    ]);
   });
 
   it('matches any of several ranges', async () => {
@@ -167,14 +179,14 @@ describe('effectiveDepthRangeMatchSql', () => {
   });
 
   it('refuses an empty selection', () => {
-    expect(() => effectiveDepthRangeMatchSql('l', 'ds', [], EDGES)).toThrow('at least one range');
+    expect(() => effectiveDepthRangeMatchSql('l', 'ds', [])).toThrow('at least one range');
   });
 
-  it('labels each Layer with the effective range it matches: effectiveDepthRangeCaseSql and its text form', async () => {
+  it("labels each Layer with its effective range; the text form gives 'null' for no recorded depth and leaves out a spread Layer", async () => {
     const values = LAYERS.map(
       (_, i) => `($${4 * i + 1}::text, $${4 * i + 2}::smallint, $${4 * i + 3}::smallint, $${4 * i + 4}::jsonb)`,
     ).join(', ');
-    const rows: { name: string; start: number | null; text: string }[] = await (
+    const rows: { name: string; start: number | null; text: string | null }[] = await (
       await getDataSource()
     ).query(
       `SELECT v.name, ${effectiveDepthRangeCaseSql('v', 'v', EDGES)} AS start, ${effectiveDepthRangeStartTextSql('v', 'v', EDGES)} AS text
@@ -184,32 +196,24 @@ describe('effectiveDepthRangeMatchSql', () => {
     expect(Object.fromEntries(rows.map(row => [row.name, [row.start, row.text]]))).toEqual({
       'own 0–20': [0, '0'],
       'own 20–40': [30, '30'],
-      'own 0–300': [null, 'null'],
+      'own 0–300': [null, null],
       'no depth, Dataset 0–30': [0, '0'],
       'min depth only, Dataset 0–30': [0, '0'],
-      'no depth, Dataset 0–300': [null, 'null'],
+      'no depth, Dataset 0–300': [null, null],
       'no depth, no Dataset depth': [null, 'null'],
     });
   });
 });
 
 describe('filterDepthRangeSql', () => {
-  const set = { id: 1, edges: EDGES, isActive: true };
-
-  it('gives nothing for a Filter without depth_ranges, whatever the set', () => {
-    expect(filterDepthRangeSql('l', 'ds', { min_depth: 0 }, undefined)).toBeNull();
+  it('gives nothing for a Filter without depth_ranges', () => {
+    expect(filterDepthRangeSql('l', 'ds', { min_depth: 0 })).toBeNull();
   });
 
-  it("matches a Filter's ranges under its set", () => {
-    expect(filterDepthRangeSql('l', 'ds', { depth_ranges: [{ min_depth: 0, max_depth: 30 }], depth_range_set_id: 1 }, set)).toBe(
-      effectiveDepthRangeMatchSql('l', 'ds', [{ start: 0, end: 30 }], EDGES),
+  it("matches a Filter's ranges, null included", () => {
+    expect(filterDepthRangeSql('l', 'ds', { depth_ranges: [{ min_depth: 200, max_depth: null }, null] })).toBe(
+      effectiveDepthRangeMatchSql('l', 'ds', [{ start: 200, end: null }, null]),
     );
-  });
-
-  it('throws rather than drop depth_ranges whose set was not loaded, or another set was', () => {
-    const parameters = { depth_ranges: [null], depth_range_set_id: 1 };
-    expect(() => filterDepthRangeSql('l', 'ds', parameters, null)).toThrow('Depth Range Set 1');
-    expect(() => filterDepthRangeSql('l', 'ds', parameters, { ...set, id: 2 })).toThrow('Depth Range Set 1');
   });
 });
 
@@ -233,15 +237,15 @@ describe('range starts read back from SQL', () => {
   });
 });
 
-describe('getActiveDepthRangeSet and getDepthRangeSet', () => {
+describe('getActiveDepthRangeSet and getDepthRangeSets', () => {
   it('read the starting set, which clearDatabase puts back before each test', async () => {
     const em = await getEntityManager();
     const expected = { id: STARTING_DEPTH_RANGE_SET.id, edges: EDGES, isActive: true };
     expect(await getActiveDepthRangeSet(em)).toEqual(expected);
-    expect(await getDepthRangeSet(em, STARTING_DEPTH_RANGE_SET.id)).toEqual(expected);
+    expect(await getDepthRangeSets(em)).toEqual([expected]);
   });
 
-  it('follow an activation, and keep reading the old set by id', async () => {
+  it('follow an activation, and keep reading the old set', async () => {
     const dataSource = await getDataSource();
     const id = await dataSource.transaction(async em => {
       await em.query(`UPDATE depth_range_sets SET is_active = false, superseded_at = now() WHERE is_active`);
@@ -252,15 +256,10 @@ describe('getActiveDepthRangeSet and getDepthRangeSet', () => {
     });
     const em = await getEntityManager();
     expect(await getActiveDepthRangeSet(em)).toEqual({ id, edges: [0, 50, 150], isActive: true });
-    expect(await getDepthRangeSet(em, STARTING_DEPTH_RANGE_SET.id)).toEqual({
-      id: STARTING_DEPTH_RANGE_SET.id,
-      edges: EDGES,
-      isActive: false,
-    });
-  });
-
-  it('give null for a set that does not exist', async () => {
-    expect(await getDepthRangeSet(await getEntityManager(), 999999)).toBeNull();
+    expect(await getDepthRangeSets(em)).toEqual([
+      { id: STARTING_DEPTH_RANGE_SET.id, edges: EDGES, isActive: false },
+      { id, edges: [0, 50, 150], isActive: true },
+    ]);
   });
 });
 
