@@ -346,6 +346,25 @@ describe('usePluginContext', () => {
     expect(result.current.fetchFilterLayerTile).toBe(fetchFilterLayerTile);
   });
 
+  it('exposes formatArea, which writes the area of geometries as the host does', () => {
+    const { result } = renderHook(() => usePluginContext());
+
+    const square = (lon: number, lat: number) => ({
+      type: 'Polygon' as const,
+      coordinates: [
+        [
+          [lon, lat],
+          [lon + 1, lat],
+          [lon + 1, lat + 1],
+          [lon, lat + 1],
+          [lon, lat],
+        ],
+      ],
+    });
+    // 12,308.78 km² at the equator and 7,556.57 km² at 52°N, as PostGIS measures them
+    expect(result.current.formatArea?.([square(30, 0), square(5, 52)])).toBe('19,865.34');
+  });
+
   it("exposes usePluginApi for calling the plugin's own backend", () => {
     const { result } = renderHook(() => usePluginContext());
 

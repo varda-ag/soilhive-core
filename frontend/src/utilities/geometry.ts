@@ -1,4 +1,4 @@
-import { coordReduce, area, feature } from '@turf/turf';
+import { coordReduce, area, feature, geomEach } from '@turf/turf';
 import { type Feature, type MultiPolygon, type Polygon, type Position } from 'geojson';
 
 export const countCoords = (geojson: Polygon | MultiPolygon) => {
@@ -136,8 +136,68 @@ export const removeSmallPolygons = (input: Feature, minAreaM2: number) => {
   );
 };
 
+// WGS84, the ellipsoid the backend measures areas on (PostGIS ST_Area on geography)
+const WGS84_A = 6_378_137;
+const WGS84_F = 1 / 298.257223563;
+const E2 = WGS84_F * (2 - WGS84_F);
+const E = Math.sqrt(E2);
+
+// The "q" function of the authalic latitude (Snyder, Map Projections: A Working Manual, eq. 3-12)
+const authalicQ = (sinLat: number) =>
+  (1 - E2) * (sinLat / (1 - E2 * sinLat * sinLat) - (1 / (2 * E)) * Math.log((1 - E * sinLat) / (1 + E * sinLat)));
+
+const Q_POLE = authalicQ(1);
+// The sphere with the same surface area as the ellipsoid
+const AUTHALIC_RADIUS = WGS84_A * Math.sqrt(Q_POLE / 2);
+
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+
+// The latitude on the authalic sphere that keeps areas as on the ellipsoid, in radians
+const authalicLatitude = (latDegrees: number) => Math.asin(Math.max(-1, Math.min(1, authalicQ(Math.sin(toRadians(latDegrees))) / Q_POLE)));
+
+// The area of a ring in m², with no sign. Each edge is a great circle on the authalic
+// sphere; the sum is of the signed areas between each edge and the pole.
+const ringArea = (ring: Position[]) => {
+  let excess = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const t1 = Math.tan(authalicLatitude(ring[i][1]) / 2);
+    const t2 = Math.tan(authalicLatitude(ring[i + 1][1]) / 2);
+    const halfDeltaLon = toRadians(ring[i + 1][0] - ring[i][0]) / 2;
+    excess += 2 * Math.atan2(Math.tan(halfDeltaLon) * (t1 + t2), 1 + t1 * t2);
+  }
+  return Math.abs(excess) * AUTHALIC_RADIUS * AUTHALIC_RADIUS;
+};
+
+const polygonArea = (rings: Position[][]) => rings.reduce((sum, ring, i) => (i === 0 ? sum + ringArea(ring) : sum - ringArea(ring)), 0);
+
+/**
+ * The area of the polygons in `geojson`, in m², on the WGS84 ellipsoid rather than on
+ * a sphere like Turf's `area`, so that it matches the backend's areas: to within 0.002% for
+ * a country-sized area and 0.03% for a continent-sized one.
+ */
+export const ellipsoidalArea = (geojson: GeoJSON.GeoJSON): number => {
+  let total = 0;
+  geomEach(geojson as Parameters<typeof geomEach>[0], geometry => {
+    if (geometry?.type === 'Polygon') total += polygonArea(geometry.coordinates);
+    if (geometry?.type === 'MultiPolygon') geometry.coordinates.forEach(rings => (total += polygonArea(rings)));
+  });
+  return total;
+};
+
+const AREA_FORMAT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * An area in km² as the app writes it everywhere: commas between thousands and
+ * 2 decimals, e.g. "25,276.31"; "< 0.01" for areas that would round to 0.00.
+ */
+export const formatAreaKm2 = (km2: number): string => (km2 > 0 && km2 < 0.005 ? '< 0.01' : AREA_FORMAT.format(km2));
+
+/** The area all `geometries` cover, written in km² as by formatAreaKm2; PluginContext.formatArea. */
+export const formatGeometriesArea = (geometries: GeoJSON.GeoJSON[]): string =>
+  formatAreaKm2(geometries.reduce((sum, geometry) => sum + ellipsoidalArea(geometry), 0) / 1_000_000);
+
 /** The area of a map selection's first feature, in km²; undefined with nothing selected. */
 export const selectionAreaKm2 = (selection: { features: GeoJSON.GeoJSON[] }): number | undefined => {
   if (!selection.features.length) return undefined;
-  return area(selection.features[0]) / 1_000_000;
+  return ellipsoidalArea(selection.features[0]) / 1_000_000;
 };

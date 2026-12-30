@@ -94,13 +94,13 @@ describe('MySavedSearchesTable', () => {
     expect(names()).toEqual(['Nitrogen in Tanzania', 'Vineyards', 'Austria trees']);
     const [first, second] = bodyRows();
     expect(within(first).getByText('Tanzania')).toBeInTheDocument();
-    // Whole km², with dots between thousands
-    expect(within(first).getByText('945.087 km²')).toBeInTheDocument();
+    // Commas between thousands and 2 decimals, as everywhere in the app
+    expect(within(first).getByText('945,087.40 km²')).toBeInTheDocument();
     expect(within(first).getByText('pH, Nitrogen, Phosphorus, Solisols')).toBeInTheDocument();
     expect(within(first).getByText('17 Nov 2026')).toBeInTheDocument();
     expect(within(first).getByText('13:09:21')).toBeInTheDocument();
     expect(within(second).getByText('My polygon')).toBeInTheDocument();
-    expect(within(second).getByText('< 1 km²')).toBeInTheDocument();
+    expect(within(second).getByText('0.40 km²')).toBeInTheDocument();
     expect(within(second).getByText('No filters')).toHaveClass('NoFilters');
   });
 
