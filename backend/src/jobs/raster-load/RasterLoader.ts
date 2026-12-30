@@ -24,9 +24,8 @@ import { updateRasterDatasetMetadata } from './UpdateDatasetMetadata';
 import { StagedLayerAssets, syncRasterLayerAssets } from './LoadLayerAssets';
 import { statusAfterLoad } from '../LoadStatus';
 import { hasRasterFileToLoad } from '../../data-layer/DatasetJobs';
-import { jobRequestData } from '../jobRequestData';
+import { jobEditor, jobRequestData } from '../jobRequestData';
 import { markLoadsFiles, progressReporter } from '../../services/PgBoss';
-import { getSubject } from '../../utils/auth';
 import { rasterWgs84Envelope } from '../../utils/raster';
 import type { Envelope } from '../../utils/GdalCLI';
 
@@ -168,12 +167,10 @@ export async function processRasterLoad(job: Job<RasterLoadJob>): Promise<void> 
       ]);
     }
 
-    // Calculate new dataset metadata and update status. getSubject resolves to the job's sub
-    // today (the token carries only that) but upgrades automatically if jobs ever carry an email;
-    // it throws when there is no sub at all, so a job without an owner records none.
+    // Calculate new dataset metadata and update status.
     await reportProgress(LOAD_PROGRESS_CEILING, 'Computing dataset metadata...');
     await recordWideFileBboxes(entityManager, dataset.id, new Set(ingestPlans.map(plan => plan.file.id)));
-    const updatedBy = data.created_by ? getSubject(requestData) : null;
+    const updatedBy = await jobEditor(entityManager, jobId, data);
     await updateRasterDatasetMetadata(entityManager, dataset.id, statusAfterLoad(previousStatus), updatedBy);
     await saveCleaningReports(entityManager, dataset.id, cleaningReports);
     // Removing layers from a PUBLISHED Dataset changes the data its readers get

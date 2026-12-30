@@ -385,11 +385,12 @@ export async function updateJobState(jobId: string, update: object): Promise<voi
   ]);
 }
 
+/** A job with no row counts as cancelled: a deleted person's jobs are cancelled, then deleted (docs/adr/0097). */
 export async function isJobCancelled(jobId: string): Promise<boolean> {
   const boss = getPgBoss();
   const db = boss.getDb();
   const result = await db.executeSql(`SELECT state FROM ${PG_BOSS_SCHEMA}.job WHERE id = $1`, [jobId]);
-  return result.rows[0]?.state === 'cancelled';
+  return !result.rows[0] || result.rows[0].state === 'cancelled';
 }
 
 /**

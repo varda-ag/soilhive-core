@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from '@jest/globals';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 import path from 'path';
 import { EntityManager } from 'typeorm';
 import { Job } from 'pg-boss';
@@ -71,7 +72,7 @@ const loadedFile = async (file: FileEntity, datasetId: string, isRaster: boolean
 
 const rasterLoadJob = (dataset_id: string) =>
   ({
-    id: `job-${(counter += 1)}`,
+    id: randomUUID(),
     name: JobQueues.RASTER_LOAD,
     expireInSeconds: 600,
     signal: AbortSignal.timeout(600000),

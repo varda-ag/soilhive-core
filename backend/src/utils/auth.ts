@@ -4,6 +4,7 @@ import { RequestData } from '../interfaces/RequestData';
 import { Token } from '../interfaces/Token';
 import { IngestionStatus } from '../types/data';
 import { Capability } from '../types/enums';
+import { DELETED_USER } from '../constants/constants';
 
 /**
  * Whether the caller acts under a privileged token scope — internal-request, data-admin or
@@ -97,6 +98,14 @@ export const needsSignInEmail = (token: Token): boolean => !isMachineCaller(toke
 export const personEmail = (token?: Token): string | undefined =>
   isMachineCaller(token) ? undefined : (emailClaim(token) ?? token?.signInEmail);
 
+/** Refuses the deleted-user marker as a Subject: whoever held it would own what deleted people left (docs/adr/0097). */
+const refuseMarker = (subject: string): string => {
+  if (subject === DELETED_USER) {
+    throw new ErrorResponse('This identity is reserved', StatusCodes.UNAUTHORIZED);
+  }
+  return subject;
+};
+
 /**
  * Resolves the caller's Subject: Entitlements and every `created_by` will take this value:
  * - A **Machine caller** (`gty` equals client-credentials grant) is its `client_id`.
@@ -108,9 +117,9 @@ export const personEmail = (token?: Token): string | undefined =>
 export const getSubject = (requestData: RequestData): string => {
   const sub = requireSub(requestData);
   if (isMachineCaller(requestData.token)) {
-    return normalizeSubject(requestData.token!.client_id ?? sub);
+    return refuseMarker(normalizeSubject(requestData.token!.client_id ?? sub));
   }
-  return personEmail(requestData.token) ?? normalizeSubject(sub);
+  return refuseMarker(personEmail(requestData.token) ?? normalizeSubject(sub));
 };
 
 /**
@@ -129,7 +138,7 @@ export const requireEmailSubject = (requestData: RequestData, action: string): s
       { email_required: true },
     );
   }
-  return email;
+  return refuseMarker(email);
 };
 
 /**

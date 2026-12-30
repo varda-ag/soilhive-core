@@ -1,0 +1,217 @@
+openapi: 3.0.3
+info:
+  title: Me API
+  version: 1.0.0
+  description: >-
+    What a caller reads, sets and deletes about themselves: their Sign-in email (docs/adr/0086),
+    their preferences and their personal data (docs/adr/0097). Merged into openapi.yaml at startup,
+    and complete on its own.
+servers:
+  - url: /api/v1
+  - url: /
+tags:
+  - name: auth
+    description: Who the caller is
+
+paths:
+  /me:
+    get:
+      x-eov-operation-handler: controllers/me
+      x-eov-operation-id: getMe
+      x-plugin-token-denied: true
+      summary: Get the caller's email
+      description: >-
+        The caller's email, which is also their Subject: the access token's `email`, else their
+        Sign-in email (docs/adr/0086). Null for a Machine caller, and for a person with neither.
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      responses:
+        '200':
+          description: The caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      x-eov-operation-handler: controllers/me
+      x-eov-operation-id: putMe
+      summary: Record the caller's Sign-in email
+      description: >-
+        The frontend sends its id_token after sign-in, and after a renew that brings a new one,
+        before any other request (docs/adr/0086). Its email, or none, becomes the caller's Sign-in
+        email. A 400 unless the identity provider signed the id_token for this app (`aud` is
+        OIDC_CLIENT_ID), it hasn't expired, and its `sub` is the access token's. A 403 in other
+        auth modes and for Machine callers.
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - id_token
+              properties:
+                id_token:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: The caller, with the email just recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      x-eov-operation-handler: controllers/me
+      x-eov-operation-id: deleteMe
+      summary: Delete the caller's personal data
+      description: >-
+        Deletes what is only the caller's: entitlements, filters, saved searches, user requests,
+        invites sent to them, jobs with their downloads, preferences and Sign-in email, and the
+        plugin config items nobody else can read. What other people rely on stays, with the caller's
+        name replaced by `deleted-user` (docs/adr/0097). The sign-in account at the identity provider
+        is not touched. Calling it again is a 204 too. In auth modes without an identity provider it is
+        a 404.
+      security:
+        - bearerAuth: []
+        # Lets a call without a token reach the handler: a 404 in the other auth modes, else a 401
+        - {}
+      tags:
+        - auth
+      responses:
+        '204':
+          description: The caller's personal data is deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            Refused. The body has `recent_login_required` when the access token was issued more than 5
+            minutes ago, `auth_time_missing` when it doesn't say when, and
+            `super_admin_cannot_self_delete` for a super-admin. A Machine caller gets none of these.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: >-
+            Not finished within ACCOUNT_DELETION_TIMEOUT_MS (default 10 seconds), with
+            `account_deletion_incomplete` in the body. Jobs already cancelled, and downloads and Soil
+            Index scores already deleted, stay so. Everything else is as it was. Call it again to finish.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /me/preferences:
+    get:
+      x-eov-operation-handler: controllers/me
+      x-eov-operation-id: getMyPreferences
+      x-plugin-token-denied: true
+      summary: What the caller chose for themselves
+      description: >-
+        Only the keys the caller has set, so `{}` for a new person. A 403 Forbidden with
+        `email_required` for a Machine caller, and for a person with no email (docs/adr/0081).
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      responses:
+        '200':
+          description: The caller's preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      x-eov-operation-handler: controllers/me
+      x-eov-operation-id: updateMyPreferences
+      summary: Change some of the caller's preferences
+      description: >-
+        Changes the keys in the body and keeps the others. A 400 Bad Request for an unknown key, a
+        wrong value or no body. A 403 Forbidden for the same callers as on GET.
+      security:
+        - bearerAuth: []
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preferences'
+      responses:
+        '200':
+          description: The caller's preferences after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../src/openapi.yaml#/components/securitySchemes/bearerAuth'
+
+  responses:
+    BadRequest:
+      $ref: '../src/openapi.yaml#/components/responses/BadRequest'
+    Unauthorized:
+      $ref: '../src/openapi.yaml#/components/responses/Unauthorized'
+    Forbidden:
+      $ref: '../src/openapi.yaml#/components/responses/Forbidden'
+    NotFound:
+      $ref: '../src/openapi.yaml#/components/responses/NotFound'
+
+  schemas:
+    ErrorResponse:
+      $ref: '../src/openapi.yaml#/components/schemas/ErrorResponse'
+
+    Me:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          nullable: true
+          description: The caller's email, which is also their Subject, or null when they have none (docs/adr/0086)
+
+    # No `default` on a key: the validator would write it into every PATCH body that leaves the key out
+    Preferences:
+      type: object
+      additionalProperties: false
+      description: What a person chose for themselves. A key they never set is absent.
+      properties:
+        notification_emails:
+          type: boolean
+          description: >-
+            Whether the person gets the Notification Emails about their own requests. Absent means true. It never stops the emails an Admin Recipient gets.

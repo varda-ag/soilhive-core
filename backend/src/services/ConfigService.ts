@@ -173,6 +173,23 @@ export default class ConfigService {
     return true;
   };
 
+  /**
+   * Account Deletion's rule for a plugin item that `person` holds a grant on (docs/adr/0097). Deletes
+   * the item and its content, unless someone else can read it; EVERYONE counts as someone else.
+   * Returns whether it did. The caller then destroys what is attached, as after deleteConfig.
+   */
+  deleteUnlessShared = async (requestData: RequestData, id: string, person: string[]): Promise<boolean> => {
+    // As in leaveConfig, so the last two holders leaving at once can't both keep it
+    await requestData.entityManager.query(`SELECT 1 FROM "jsonstorage" WHERE "id" = $1 FOR UPDATE`, [id]);
+    const holders = await entitlementService.configHolders(requestData, id);
+    if (holders.some(holder => !person.includes(holder))) {
+      return false;
+    }
+    await this.removeConfig(requestData, id);
+    await requestData.entityManager.query(`DELETE FROM "jsonstorage" WHERE "id" = $1`, [id]);
+    return true;
+  };
+
   // A plugin item's grants go with it, for every subject; a host item keeps them, so deleting and
   // re-saving `theme` doesn't drop EVERYONE's read (ADR 0037).
   private removeConfig = async (requestData: RequestData, id: string): Promise<void> => {

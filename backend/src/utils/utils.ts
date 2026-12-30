@@ -229,6 +229,13 @@ export const getExportLimitsCheckTimeoutMs = (): number => {
   return Number(process.env.EXPORT_LIMITS_CHECK_TIMEOUT_MS) || 5000;
 };
 
+/**
+ * How long DELETE /me may take before it gives up and rolls back. See docs/adr/0097.
+ */
+export const getAccountDeletionTimeoutMs = (): number => {
+  return Number(process.env.ACCOUNT_DELETION_TIMEOUT_MS) || 10000;
+};
+
 export const getJobLocalConcurrency = (): number => {
   return Number(process.env.JOB_LOCAL_CONCURRENCY) || 3;
 };

@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { randomUUID } from 'crypto';
 import * as path from 'path';
 import * as fs from 'fs';
 import { writeArrayBuffer } from 'geotiff';
-import { mergeGPKG } from '../../../src/jobs/soil-export/storageHelpers';
+import { generateDownloadPath, isDownloadPath, mergeGPKG } from '../../../src/jobs/soil-export/storageHelpers';
 import { GdalCLI } from '../../../src/utils/GdalCLI';
 import { workerOutputDir } from '../../assets';
 
@@ -84,5 +85,21 @@ describe('mergeGPKG', () => {
     }
     // gdalinfo itself must not have written a sidecar either
     expect(fs.readdirSync(TEST_OUTPUT_DIR)).toEqual(['export.gpkg']);
+  });
+});
+
+describe('isDownloadPath', () => {
+  it('takes the paths generateDownloadPath gives', () => {
+    expect(isDownloadPath(generateDownloadPath(randomUUID()))).toBe(true);
+  });
+
+  it.each([
+    'raw/soils.csv',
+    '../exports/2026/12/2026-12-30_10-00-00_0b7a4a52-54a5-4a3e-9d0f-0d8a9c1b2e3f.zip',
+    'exports/2026/12/../../raw/soils.zip',
+    'exports/2026/12/2026-12-30_10-00-00_soils.zip',
+    '',
+  ])('refuses %j', storagePath => {
+    expect(isDownloadPath(storagePath)).toBe(false);
   });
 });
