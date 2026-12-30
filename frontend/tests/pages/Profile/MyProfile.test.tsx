@@ -1,10 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MyProfile } from '../../../src/pages/Profile/MyProfile/MyProfile';
 import { useAuthContext } from '../../../src/auth/AuthContextProvider';
-import { refreshAccessToken } from '../../../src/auth/tokenRefresher';
 
 jest.mock('../../../src/auth/AuthContextProvider', () => ({ useAuthContext: jest.fn() }));
-jest.mock('../../../src/auth/tokenRefresher', () => ({ refreshAccessToken: jest.fn() }));
 
 let mockLinks: { edit?: string; password?: string; delete?: string } = {};
 jest.mock('utilities/environmentVariables', () => ({
@@ -62,47 +60,42 @@ describe('MyProfile', () => {
       password: 'https://idp.example.com/password',
       delete: 'https://idp.example.com/delete',
     };
+    const openAccountPage = jest.fn();
 
-    beforeEach(() => {
-      (useAuthContext as jest.Mock).mockReturnValue({ user: { profile: PROFILE } });
-    });
+    const renderSignedIn = (links: typeof mockLinks) => {
+      mockLinks = links;
+      (useAuthContext as jest.Mock).mockReturnValue({ user: { profile: PROFILE }, openAccountPage });
+      render(<MyProfile />);
+    };
 
     // The server gives '' for a variable that is not set
-    it.each([{}, { edit: '', password: '', delete: '' }])('shows no link and renews nothing with none set: %j', links => {
-      mockLinks = links;
-      render(<MyProfile />);
+    it.each([{}, { edit: '', password: '', delete: '' }])('shows none with none set: %j', links => {
+      renderSignedIn(links);
 
-      expect(screen.queryAllByRole('link')).toHaveLength(0);
-      expect(refreshAccessToken).not.toHaveBeenCalled();
+      expect(screen.queryAllByRole('button')).toHaveLength(0);
     });
 
-    it('opens each link in the same tab', () => {
+    it('shows none without a sign-in at an identity provider', () => {
       mockLinks = LINKS;
+      (useAuthContext as jest.Mock).mockReturnValue({ user: { profile: PROFILE } });
       render(<MyProfile />);
 
-      expect(screen.getByRole('link', { name: 'Edit my personal data' })).toHaveAttribute('href', LINKS.edit);
-      expect(screen.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', LINKS.password);
-      expect(screen.getByRole('link', { name: 'Delete account' })).toHaveAttribute('href', LINKS.delete);
-      screen.getAllByRole('link').forEach(link => expect(link).not.toHaveAttribute('target'));
+      expect(screen.queryAllByRole('button')).toHaveLength(0);
     });
 
     it.each([
       ['edit', 'Edit my personal data'],
       ['password', 'Change password'],
       ['delete', 'Delete account'],
-    ] as const)('shows only the %s link when only that one is set', (key, name) => {
-      mockLinks = { [key]: LINKS[key] };
-      render(<MyProfile />);
+    ] as const)('opens the %s link, shown alone when only that one is set', (key, name) => {
+      renderSignedIn({ [key]: LINKS[key] });
 
-      expect(screen.getAllByRole('link')).toEqual([screen.getByRole('link', { name })]);
-    });
+      const button = screen.getByRole('button', { name });
+      expect(screen.getAllByRole('button')).toEqual([button]);
+      expect(openAccountPage).not.toHaveBeenCalled();
 
-    it('renews the sign-in once when the data can be edited, to show the new values', () => {
-      mockLinks = { edit: LINKS.edit };
-      const { rerender } = render(<MyProfile />);
-      rerender(<MyProfile />);
-
-      expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+      fireEvent.click(button);
+      expect(openAccountPage.mock.calls).toEqual([[LINKS[key]]]);
     });
   });
 });

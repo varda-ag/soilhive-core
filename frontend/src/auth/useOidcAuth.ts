@@ -12,6 +12,7 @@ import { getCurrentPath, type SigninState } from './signinReturnTo';
 import { type SigninPageState } from './signinPageState';
 import { useSignOutInOtherTab } from './useSignOutInOtherTab';
 import { useSignInInOtherTab } from './useSignInInOtherTab';
+import { openAccountPage, useAccountPageReturn } from './useAccountPageReturn';
 
 const isOidcUserKey = (key: string) => key.startsWith('oidc.user:');
 
@@ -172,6 +173,14 @@ export function useOidcAuth(userManager: UserManager): AuthContext {
   // unknown; hiding the app for the others would remount it and lose page state.
   const isRestoringSession = reactOidcAuth.isLoading && !reactOidcAuth.activeNavigator;
 
+  const isReturningFromAccountPage = useAccountPageReturn({
+    userManager,
+    user: reactOidcAuth.user,
+    error: reactOidcAuth.error,
+    isRestoringSession,
+    signOutHere,
+  });
+
   // Keep below the effect that saves validToken: PUT /me sends the saved token. The backend says
   // whether the Subject is an email, as the access token may have none (docs/adr/0086). If not, no
   // grant a data admin types reaches anyone, and the Admin Portal says so. False until it answers.
@@ -249,7 +258,7 @@ export function useOidcAuth(userManager: UserManager): AuthContext {
   const value: AuthContext = {
     isAuthenticated,
     // The first PUT /me holds the app too, so no request goes out under the bare `sub`
-    isLoading: isRestoringSession || signInEmail.isHoldingApp,
+    isLoading: isRestoringSession || signInEmail.isHoldingApp || isReturningFromAccountPage,
     error: reactOidcAuth.error,
     // react-oidc-context keeps an expired user restored from storage. Expose it only while
     // authenticated, like the other providers, or callers gating on `user` send token-less
@@ -258,6 +267,7 @@ export function useOidcAuth(userManager: UserManager): AuthContext {
     login: pageState => startSignin(pageState),
     signup: pageState => startSignin(pageState, { isSignup: true }),
     logout: () => void logout(),
+    openAccountPage,
     authMode: AuthModes.OIDC,
     isEmailBasedAuth,
   };

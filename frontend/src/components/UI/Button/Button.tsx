@@ -14,8 +14,6 @@ export interface Props {
   size?: ComponentSizeType;
   to?: string;
   href?: string;
-  /** With `href`: opens it in this tab, not a new one */
-  isSameTab?: boolean;
   form?: string;
   isIconOnly?: boolean;
   isDanger?: boolean;
@@ -39,7 +37,6 @@ export function Button({
   size = 'small',
   to,
   href,
-  isSameTab,
   form,
   isIconOnly,
   isDanger,
@@ -106,7 +103,7 @@ export function Button({
         {...analyticsAttributes}
         href={href}
         className={composedClassNames}
-        target={isSameTab ? undefined : '_blank'}
+        target="_blank"
         rel="noreferrer"
         aria-label={ariaLabel}
         title={title}

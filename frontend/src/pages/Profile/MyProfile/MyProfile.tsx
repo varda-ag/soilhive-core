@@ -1,11 +1,9 @@
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import EditIcon from 'assets/icons/edit-icon.svg?react';
 import { Button, TextInput } from 'components/UI';
 import { IDP_LINK_CHANGE_PASSWORD, IDP_LINK_DELETE_ACCOUNT, IDP_LINK_EDIT_PERSONAL_DATA } from 'utilities/environmentVariables';
 import { useAuthContext } from '../../../auth/AuthContextProvider';
-import { refreshAccessToken } from '../../../auth/tokenRefresher';
 
 import styles from './MyProfile.module.scss';
 
@@ -14,13 +12,14 @@ import styles from './MyProfile.module.scss';
 // left empty, with no example to type over.
 export function MyProfile() {
   const { t } = useTranslation('profile');
-  const { user } = useAuthContext();
+  const { user, openAccountPage } = useAuthContext();
   const profile = user?.profile;
 
-  // The edit page sends the person back here, and only a renewed sign-in has the new values
-  useEffect(() => {
-    if (IDP_LINK_EDIT_PERSONAL_DATA) void refreshAccessToken();
-  }, []);
+  // None without a sign-in at an identity provider, or when the deployment does not set the link
+  const opener = (link?: string) => (openAccountPage && link ? () => openAccountPage(link) : undefined);
+  const editPersonalData = opener(IDP_LINK_EDIT_PERSONAL_DATA);
+  const changePassword = opener(IDP_LINK_CHANGE_PASSWORD);
+  const deleteAccount = opener(IDP_LINK_DELETE_ACCOUNT);
 
   const field = (name: 'name' | 'surname' | 'company' | 'email', value?: string, type?: 'text' | 'email') => (
     <TextInput
@@ -39,16 +38,16 @@ export function MyProfile() {
       <section className={styles.Card}>
         <div className={styles.Header}>
           <h1 className={styles.Title}>{t('my_profile.personal_data.title')}</h1>
-          {IDP_LINK_EDIT_PERSONAL_DATA && (
-            <a
-              href={IDP_LINK_EDIT_PERSONAL_DATA}
-              rel="noreferrer"
-              className={styles.EditLink}
+          {editPersonalData && (
+            <button
+              type="button"
+              className={styles.EditButton}
               aria-label={t('my_profile.personal_data.edit')}
               title={t('my_profile.personal_data.edit')}
+              onClick={editPersonalData}
             >
               <EditIcon aria-hidden />
-            </a>
+            </button>
           )}
         </div>
         <div className={styles.Fields}>
@@ -57,15 +56,15 @@ export function MyProfile() {
           {field('company', profile?.user_organisation)}
           {field('email', profile?.email, 'email')}
         </div>
-        {(IDP_LINK_CHANGE_PASSWORD || IDP_LINK_DELETE_ACCOUNT) && (
+        {(changePassword || deleteAccount) && (
           <div className={styles.Links}>
-            {IDP_LINK_CHANGE_PASSWORD && (
-              <Button href={IDP_LINK_CHANGE_PASSWORD} isSameTab type="tertiary">
+            {changePassword && (
+              <Button type="tertiary" onClick={changePassword}>
                 {t('my_profile.sign_in_account.change_password')}
               </Button>
             )}
-            {IDP_LINK_DELETE_ACCOUNT && (
-              <Button href={IDP_LINK_DELETE_ACCOUNT} isSameTab type="tertiary" isDanger>
+            {deleteAccount && (
+              <Button type="tertiary" isDanger onClick={deleteAccount}>
                 {t('my_profile.sign_in_account.delete_account')}
               </Button>
             )}
