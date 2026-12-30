@@ -134,6 +134,9 @@ window._env_ = {
   GTM_CONTAINER_ID: '',      // optional Google Tag Manager container ID
   COOKIE_DOMAIN: '',         // optional cookie domain override
   FEATURE_FLAGS: '',         // optional feature flags
+  IDP_LINK_EDIT_PERSONAL_DATA: '', // optional links on My profile (frontend/setup.md)
+  IDP_LINK_CHANGE_PASSWORD: '',
+  IDP_LINK_DELETE_ACCOUNT: '',
 };
 ```
 

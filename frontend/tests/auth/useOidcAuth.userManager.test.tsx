@@ -5,12 +5,15 @@
 //   - getUser() sets the accessTokenExpired event to fire again 1 s later for an expired user, so an
 //     expiry handler that renewed on every event renewed every second while the login server was out of reach;
 //   - which errors the real UserManager throws decides whether Log in may leave the page, and whether a
-//     Log in or Log out that cannot reach the IdP says so.
+//     Log in or Log out that cannot reach the IdP says so;
+//   - it refuses a renewed user whose `auth_time` changed, so coming back from one of the IdP's account
+//     pages takes a new sign-in, and its error says whether the account is gone.
 import { type ReactNode } from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { AuthProvider } from 'react-oidc-context';
-import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { OidcClient, User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
 import { useOidcAuth } from '../../src/auth/useOidcAuth';
+import { ACCOUNT_PAGE_OPENED_KEY } from '../../src/auth/useAccountPageReturn';
 
 const mockShowNotification = jest.fn();
 jest.mock('hooks/useNotifications', () => ({
@@ -119,6 +122,8 @@ afterEach(() => {
   jest.restoreAllMocks();
   global.fetch = originalFetch;
   localStorage.clear();
+  sessionStorage.clear();
+  window.history.replaceState({}, '', '/');
 });
 
 describe('useOidcAuth with a real UserManager', () => {
@@ -164,6 +169,165 @@ describe('useOidcAuth with a real UserManager', () => {
     expect(result.current.isAuthenticated).toBe(false);
     expect(localStorage.getItem(USER_KEY)).toBeNull();
     expect(mockShowNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'signed_out_on_this_device' }));
+  });
+
+  describe('coming back from an account page of the IdP', () => {
+    const isLeftForAccountPage = () => [sessionStorage, localStorage].map(store => store.getItem(ACCOUNT_PAGE_OPENED_KEY) !== null);
+
+    const leaveForAccountPage = async () => {
+      storeUser({ expired: false });
+      window.history.replaceState({}, '', '/profile/my-profile');
+      const { result, unmount } = renderHook(() => useOidcAuth(buildUserManager()), {
+        wrapper: ({ children }: { children: ReactNode }) => <AuthProvider userManager={buildUserManager()}>{children}</AuthProvider>,
+      });
+      await advanceSeconds(1);
+      // Only the hash changes: jsdom can't leave the page
+      act(() => result.current.openAccountPage?.('#account-page'));
+      expect(window.location.hash).toBe('#account-page');
+      unmount();
+    };
+
+    const loadApp = async (url: string, userManager = buildUserManager()) => {
+      window.history.replaceState({}, '', url);
+      const signinRedirect = jest.spyOn(userManager, 'signinRedirect').mockReturnValue(new Promise(() => {}));
+      const result = renderUseOidcAuth(userManager);
+      await advanceSeconds(1);
+      return { result, signinRedirect };
+    };
+
+    // The state that signinRedirect() stores before it leaves the page
+    const startSignin = async (returnTo: string) => {
+      const { settings } = buildUserManager();
+      const { state } = await new OidcClient({ ...settings, disablePKCE: true }).createSigninRequest({
+        request_type: 'si:r',
+        state: { returnTo },
+      });
+      return state.id;
+    };
+
+    it('signs in again without a page, holding the app, and drops what the IdP added to the address', async () => {
+      await leaveForAccountPage();
+      const { result, signinRedirect } = await loadApp('/profile/my-profile?session_state=s&iss=i');
+
+      expect(signinRedirect.mock.calls).toEqual([
+        [{ prompt: 'none', redirectMethod: 'replace', state: { returnTo: '/profile/my-profile' } }],
+      ]);
+      expect(result.current.isLoading).toBe(true);
+    });
+
+    it('comes back to the page the user opened, when it is another one', async () => {
+      await leaveForAccountPage();
+      const { signinRedirect } = await loadApp('/dashboards/abc?tab=2');
+
+      expect(signinRedirect).toHaveBeenCalledWith(expect.objectContaining({ state: { returnTo: '/dashboards/abc?tab=2' } }));
+    });
+
+    // A tab opened while the user is still on the account page signs in again too early
+    it('still signs in again after another tab has', async () => {
+      await leaveForAccountPage();
+      localStorage.removeItem(ACCOUNT_PAGE_OPENED_KEY);
+
+      expect((await loadApp('/profile/my-profile')).signinRedirect).toHaveBeenCalledTimes(1);
+    });
+
+    it('signs in again in another tab too', async () => {
+      await leaveForAccountPage();
+      sessionStorage.clear();
+
+      expect((await loadApp('/')).signinRedirect).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when nobody opened an account page', async () => {
+      storeUser({ expired: false });
+      const { result, signinRedirect } = await loadApp('/profile/my-profile');
+
+      expect(signinRedirect).not.toHaveBeenCalled();
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    it('does nothing when the user has signed out since', async () => {
+      await leaveForAccountPage();
+      localStorage.removeItem(USER_KEY);
+      const { result, signinRedirect } = await loadApp('/');
+
+      expect(signinRedirect).not.toHaveBeenCalled();
+      expect(result.current.isLoading).toBe(false);
+      expect(isLeftForAccountPage()).toEqual([false, false]);
+    });
+
+    it('keeps the user when the IdP cannot be reached, and tries again at the next load', async () => {
+      await leaveForAccountPage();
+      window.history.replaceState({}, '', '/profile/my-profile');
+      const result = renderUseOidcAuth(buildUserManager({ knowsIdpConfig: false }));
+      await advanceSeconds(1);
+
+      expect(result.current).toMatchObject({ isLoading: false, isAuthenticated: true });
+      expect(isLeftForAccountPage()).toEqual([true, true]);
+    });
+
+    it('takes the new user of that sign-in', async () => {
+      await leaveForAccountPage();
+      const stateId = await startSignin('/profile/my-profile');
+      const encode = (part: object) => Buffer.from(JSON.stringify(part)).toString('base64url');
+      const claims = { sub: 'user-1', iss: AUTHORITY, aud: CLIENT_ID, exp: 0, iat: 0, auth_time: 2, family_name: 'Changed' };
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map([['Content-Type', 'application/json']]),
+        text: async () =>
+          JSON.stringify({
+            access_token: 'new-token',
+            token_type: 'Bearer',
+            expires_in: 300,
+            id_token: `${encode({ alg: 'none' })}.${encode(claims)}.x`,
+          }),
+      });
+      const { result, signinRedirect } = await loadApp(`/?code=abc&state=${stateId}`);
+
+      expect(signinRedirect).not.toHaveBeenCalled();
+      expect(result.current).toMatchObject({ isLoading: false, isAuthenticated: true });
+      expect(result.current.user?.profile?.family_name).toBe('Changed');
+      expect(isLeftForAccountPage()).toEqual([false, false]);
+    });
+
+    it('signs out when the IdP answers that there is no session, and goes back to the page', async () => {
+      await leaveForAccountPage();
+      const stateId = await startSignin('/dashboards/abc?tab=2');
+      const { result, signinRedirect } = await loadApp(`/?error=login_required&state=${stateId}`);
+
+      expect(signinRedirect).not.toHaveBeenCalled();
+      expect(result.current).toMatchObject({ isLoading: false, isAuthenticated: false });
+      expect(localStorage.getItem(USER_KEY)).toBeNull();
+      expect(localStorage.getItem('token')).toBeNull();
+      expect(window.location.pathname + window.location.search).toBe('/dashboards/abc?tab=2');
+      expect(isLeftForAccountPage()).toEqual([false, false]);
+    });
+
+    // The user still has a session, so they must not be signed out
+    it.each(['interaction_required', 'consent_required', 'account_selection_required'])(
+      'signs in with a page when the IdP answers %s',
+      async error => {
+        await leaveForAccountPage();
+        const stateId = await startSignin('/profile/my-profile');
+        const { result, signinRedirect } = await loadApp(`/?error=${error}&state=${stateId}`);
+
+        // No prompt=none, and nothing left behind, so this happens only once
+        expect(signinRedirect.mock.calls).toEqual([[{ redirectMethod: 'replace', state: { returnTo: '/profile/my-profile' } }]]);
+        expect(isLeftForAccountPage()).toEqual([false, false]);
+        expect(result.current.isLoading).toBe(true);
+        expect(localStorage.getItem(USER_KEY)).toContain('valid-token');
+      },
+    );
+
+    it('asks again at the next load when that sign-in fails without an answer', async () => {
+      await leaveForAccountPage();
+      const stateId = await startSignin('/profile/my-profile');
+      const { result } = await loadApp(`/?code=abc&state=${stateId}`);
+
+      expect(result.current.isLoading).toBe(false);
+      expect(localStorage.getItem(USER_KEY)).toContain('valid-token');
+      expect(isLeftForAccountPage()).toEqual([true, true]);
+    });
   });
 
   describe('Log in after a failed renew', () => {

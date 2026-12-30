@@ -100,6 +100,10 @@ _Avoid_: Service account (the identity provider's own record for it), bot, API u
 A person using the frontend with a live session. A deployment with no identity system has none, so every visitor there is anonymous.
 _Avoid_: Authenticated (also names the deployment's auth mode), logged in, auth
 
+**Sign-in account**:
+A person's account at the identity provider, which holds their name, email and password. The platform never changes or deletes one, and deleting it leaves everything the platform holds under the person's **Subject**.
+_Avoid_: Account on its own (also read as what the platform holds about the person), user account, Keycloak account, profile (the frontend's id_token profile)
+
 **Sign-in email**:
 The email a person's identity provider gave the app the last time they signed in to it, stored against their `sub`. If the provider gave none, that `sub` has no Sign-in email. Several `sub`s may share one Sign-in email. Taken only from a sign-in, never from an access token. If the provider's email changes, the new one replaces the old, and nothing held under the old email moves.
 _Avoid_: Registration, registered email (registration is the identity provider's sign-up), user, user table, profile (the frontend's id_token profile)
