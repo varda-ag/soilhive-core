@@ -7,7 +7,7 @@ import { JobError } from '../errors/JobError';
 import { log } from '../utils/logger';
 import { round3 } from '../utils/utils';
 import { nothingToStage, StagedVariable, stageVariable } from './DataRequests';
-import { bucketKeys, depthStartSql, valueCount, yearStartSql } from './Buckets';
+import { bucketKeys, depthEdgesFor, depthStartSql, valueCount, yearStartSql } from './Buckets';
 import { generateClasses, percentilesFor } from '../jobs/data-requests/generateClasses';
 import { UnitRanks } from './UnitMembership';
 
@@ -81,11 +81,13 @@ export const computeClassDistribution = async (
     await em.query(`SET LOCAL work_mem = '${options.workMem}'`);
     await em.query(`SET LOCAL statement_timeout = ${Math.trunc(options.statementTimeoutMs)}`);
 
+    const depthEdges = await depthEdgesFor(em, depthRanges);
     await stageVariable(em, {
       filter,
       unitIds,
       splitAoi,
       datasetSlugs,
+      depthEdges,
       variable,
       onPhase: progress,
       assertNotCancelled: checkCancelled,
@@ -180,13 +182,18 @@ export const computeClassDistribution = async (
     );
     await progress('Computed class distribution', 90);
 
-    const results = rawRows.map(raw => toRow(raw, classes, options));
+    const results = rawRows.map(raw => toRow(raw, classes, options, depthEdges));
     log.info('Class distribution computed', { rows: results.length, units: unitIds.length, classes: classes.length });
     return { classes, observedMin: round3(extremes.min), observedMax: round3(extremes.max), rows: results };
   });
 };
 
-const toRow = (raw: RawRow, classes: ClassDefinition[], options: ClassDistributionOptions): ClassDistributionRow => {
+const toRow = (
+  raw: RawRow,
+  classes: ClassDefinition[],
+  options: ClassDistributionOptions,
+  depthEdges: readonly number[] | undefined,
+): ClassDistributionRow => {
   const { timeAggregation, depthRanges, valueType } = options;
   // Scores have no Dataset and no Feature.
   const scores = 'soilIndexRun' in options.variable;
@@ -203,7 +210,7 @@ const toRow = (raw: RawRow, classes: ClassDefinition[], options: ClassDistributi
   return {
     ...(scores ? {} : { dataset_id: raw.dataset_slug }),
     unit_id: raw.unit_id,
-    ...bucketKeys(raw.year_start, raw.depth_start, timeAggregation, depthRanges),
+    ...bucketKeys(raw.year_start, raw.depth_start, timeAggregation, depthRanges, depthEdges),
     ...(raw.depth_min !== null ? { depth_min: raw.depth_min } : {}),
     ...(raw.depth_max !== null ? { depth_max: raw.depth_max } : {}),
     ...valueCount(raw.count, scores),

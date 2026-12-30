@@ -215,8 +215,8 @@ export const getActiveDepthRangeSet = async (em: EntityManager): Promise<DepthRa
 };
 
 /*
- * The midpoint rule over the GlobalSoilMap ranges (STANDARD_DEPTH_RANGES), used by data requests and
- * complex unit conversion.
+ * The midpoint rule over the GlobalSoilMap ranges (STANDARD_DEPTH_RANGES), still used by complex unit conversion
+ * until it moves to the Depth Range Sets.
  */
 
 /**
@@ -230,18 +230,3 @@ export function standardDepthRangeOf(minDepth: number | null | undefined, maxDep
   const range = STANDARD_DEPTH_RANGES.find(({ end }) => end === null || midpoint < end);
   return range!.start;
 }
-
-/**
- * The SQL twin of standardDepthRangeOf, over two SQL expressions for the depths: an int, or NULL.
- * @deprecated Use depthRangeCaseSql with a Depth Range Set's edges.
- */
-export const standardDepthRangeSql = (minDepth: string, maxDepth: string): string => {
-  const bounded = STANDARD_DEPTH_RANGES.filter(range => range.end !== null);
-  const last = STANDARD_DEPTH_RANGES[STANDARD_DEPTH_RANGES.length - 1]!;
-  const branches = bounded.map(range => `WHEN (${minDepth} + ${maxDepth}) / 2.0 < ${range.end} THEN ${range.start}`).join('\n        ');
-  return `CASE
-        WHEN ${minDepth} IS NULL OR ${maxDepth} IS NULL THEN NULL
-        ${branches}
-        ELSE ${last.start}
-      END`;
-};

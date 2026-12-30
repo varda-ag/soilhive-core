@@ -15,7 +15,6 @@ import {
   parseDepthRangeStarts,
   rangesOf,
   standardDepthRangeOf,
-  standardDepthRangeSql,
 } from '../../src/utils/standardDepthRange';
 import { getDataSource, getEntityManager } from '../../src/utils/data-source';
 import { STARTING_DEPTH_RANGE_SET } from '../helper';
@@ -283,13 +282,5 @@ const CASES: [number | null, number | null, number | null][] = [
 describe('standardDepthRangeOf', () => {
   it.each(CASES)('puts %s–%s cm in the range starting at %s', (minDepth, maxDepth, start) => {
     expect(standardDepthRangeOf(minDepth, maxDepth)).toBe(start);
-  });
-
-  it('agrees with its SQL twin', async () => {
-    const dataSource = await getDataSource();
-    for (const [minDepth, maxDepth, start] of CASES) {
-      const [row] = await dataSource.query(`SELECT ${standardDepthRangeSql('$1::int', '$2::int')} AS start`, [minDepth, maxDepth]);
-      expect({ minDepth, maxDepth, start: row.start }).toEqual({ minDepth, maxDepth, start });
-    }
   });
 });
