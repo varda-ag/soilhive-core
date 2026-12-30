@@ -74,6 +74,29 @@ describe('FileService.fileToDB — CRS', () => {
   });
 });
 
+describe('FileService.fileToDB — removed records', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // The preview saves the key even with no record removed
+  it.each([[[]], [[3, 7]]])('processes a file again when its mapping has drop_records %j', async dropRecords => {
+    const fileService = new FileService();
+    const entityManager = makeEntityManagerWithMapping({ col1: 'mapped_col1', col2: 'mapped_col2', drop_records: dropRecords });
+    jest.spyOn(fileService, 'getFile').mockResolvedValue(makeFileEntity());
+    jest.spyOn(FileService, 'getMainFilePath').mockResolvedValue({ mainFilePath: '/tmp/test.gpkg', tempZipExtractPath: null });
+    const ogr2ogr = jest.spyOn(GdalCLI, 'ogr2ogr').mockResolvedValue(undefined as any);
+
+    await fileService.fileToDB({ entityManager, entitlements: {} }, 'file-id');
+
+    const args = ogr2ogr.mock.calls[0]!.flat() as string[];
+    const sql = args[args.indexOf('-sql') + 1];
+    expect(sql).toContain('"col1"');
+    expect(sql).toContain('"col2"');
+    expect(sql).not.toContain('drop_records');
+  });
+});
+
 describe('FileService.fileToDB — JobError surfacing', () => {
   let fileService: FileService;
 

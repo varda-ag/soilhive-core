@@ -1107,7 +1107,10 @@ export default class FileService {
     const originalGeomFields = [mappingGeomFields.geomField, mappingGeomFields.lonField, mappingGeomFields.latField].map(item =>
       item?.toLowerCase(),
     );
-    const mappingNonGeomFields = Object.keys(mapping).filter(item => !originalGeomFields.includes(item.toLowerCase()));
+    // `drop_records` holds the records removed in the preview, not a column of the File
+    const mappingNonGeomFields = Object.keys(mapping).filter(
+      item => item !== 'drop_records' && !originalGeomFields.includes(item.toLowerCase()),
+    );
     let selectClause = mappingNonGeomFields.map(field => `"${field}" AS ${sanitizeField(field)}`).join(', ');
 
     try {
