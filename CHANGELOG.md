@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.12.0 (2026-12-31)
+
+## What's Changed
+* fix: conversion vocab filename broken references by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1072
+* fix(fe): sp-6178 keep closed accordion content out of the tab order by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1075
+* feat(fe): sp-6149 name the map's area and describe its Filter by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1074
+* feat: sp-6147 saved searches CRUD endpoints by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1071
+* feat: sp-6150 - save search on the map by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1077
+* feat: sp-6150 - save search in sidebar background by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1078
+* fix(fe): sp-6158 cap the filter info card so long descriptions scroll by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1079
+* fix(be): sp-6183 show who created and edited a dataset to admins only by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1080
+* feat: sp-6151 list and manage saved searches in the profile by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1076
+* fix(fe): sp-6151 keep the saved search map icon black once visited by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1082
+* fix(be): sp-6182 keep people's emails and ids out of logs by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1081
+* feat(be): sp-6160 send notification emails from a queue by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1083
+* feat: sp-6065 plugin context hooks for filter layers and their tiles by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1084
+* feat: sp-6202 - create my profile page by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1086
+* feat(be): sp-6161 email settings endpoints for super-admins by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1085
+* feat(be): sp-6164 store user preferences and let users turn off notification emails by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1087
+* feat(be): sp-6163 email admins about loads and user requests by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1088
+* feat: sp-5893 fix unused sql param bug, test numpy dep on docker build by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1092
+* feat(be): sp-6166 email people about their requests by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1090
+* fix(be): sp-6231 save nothing of a request whose connection dropped by @cristbello in https://github.com/varda-ag/soilhive-core/pull/1093
+* feat: sp-6078 crs and raster mapping for many files by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1091
+* fix: sp-6065 filter layers list only the years their data was sampled in by @VardAlb in https://github.com/varda-ag/soilhive-core/pull/1094
+* feat: sp-6200 data explorer selection count and grouped filters by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1095
+* feat: sp-6078 load every raster or vector file of a zip by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1089
+* fix(be): sp-6204 stop a cancelled export without logging an error by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1096
+* fix: sp-6199 - the same area shows the same km everywhere by @oleksiivarda in https://github.com/varda-ag/soilhive-core/pull/1097
+* feat(fe): sp-6243 link my profile to the identity provider's account pages by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1098
+* fix(be): sp-6236 process a file again after its preview was saved by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1100
+* feat(data-model): add % unit for total P and total K by @mirkodevivo in https://github.com/varda-ag/soilhive-core/pull/1104
+* fix(be): sp-6248 load the swagger page again by @svaccari in https://github.com/varda-ag/soilhive-core/pull/1105
+* feat(be): standard depth ranges (sp-6226) by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1099
+* fix: added 5min statement timeout sweepOrphanRows by @d-rom in https://github.com/varda-ag/soilhive-core/pull/1106
+
+## New Contributors
+* @mirkodevivo made their first contribution in https://github.com/varda-ag/soilhive-core/pull/1104
+
+**Full Changelog**: https://github.com/varda-ag/soilhive-core/compare/v1.11.0...v1.12.0
+
 ## 1.11.0 (2026-12-18)
 
 ## What's Changed
