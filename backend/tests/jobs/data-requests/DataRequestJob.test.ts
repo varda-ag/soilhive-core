@@ -1201,7 +1201,7 @@ describe('processDataRequest', () => {
       const [record] = await entityManager.query(`SELECT * FROM data_requests WHERE id = $1`, [jobId]);
       expect(record.status).toBe('completed');
       expect(record.request).toMatchObject({ variable_x: { id: clay.slug }, variable_y: { id: soc.slug }, measure: 'mean' });
-      const keys = { dataset_id: dataset.slug, year_start: 2020, year_end: 2020, depth_start: 15, depth_end: 30 };
+      const keys = { dataset_id: dataset.slug, year_start: 2020, year_end: 2020, depth_start: 0, depth_end: 30 };
       const figures = { n_points: 10, pearson_r: 1, spearman_rho: 1, r_squared: 1, slope: 3, intercept: 0 };
       expect(record.data).toMatchObject({
         x: { soil_property: clay.slug, standard_unit: '%' },

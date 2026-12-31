@@ -273,7 +273,7 @@ An **Aggregation Unit** made from one pixel value of a **Raster Filter**: the pi
 _Avoid_: Class (a **Class Distribution**'s interval), label unit (several Units may share a label), land-cover unit (one use, not the concept), mask (a Raster Filter as a criterion hides Features; as a source of Units it sorts them)
 
 **Soil Statistics**:
-Count, extremes, mean, spread, percentiles (p05–p95) and **Outliers** of one variable's values (a **Soil Property**'s Observations or a **Soil Index** **Run**'s scores), with no histogram, reported per **Aggregation Unit**, **Dataset**, **Year Window** and depth bucket, like a **Class Distribution**. Raster **Datasets** never contribute, because their measurements are pixels rather than Observations. This is the `descriptive` **Statistics Type**, and it is not the only product computed over Aggregation Units — so "Soil Statistics" names *this* product, never whatever a **Run** happens to have produced. It is a *payload*, not a record: what persists it is the **Data Request** the Run answers.
+Count, extremes, mean, spread, percentiles (p05–p95) and **Outliers** of one variable's values (a **Soil Property**'s Observations or a **Soil Index** **Run**'s scores), with no histogram, reported per **Aggregation Unit**, **Dataset**, **Year Window** and **Standard Depth Range**, like a **Class Distribution**. Raster **Datasets** never contribute, because their measurements are pixels rather than Observations. This is the `descriptive` **Statistics Type**, and it is not the only product computed over Aggregation Units — so "Soil Statistics" names *this* product, never whatever a **Run** happens to have produced. It is a *payload*, not a record: what persists it is the **Data Request** the Run answers.
 _Avoid_: Soil data stats (already means the ingest **Cleaning Report** — see Flagged ambiguities), summary, metrics, aggregates, **Data Request** (the record that carries this payload, and carries the other Statistics Types too), "the data-requests output" (which Statistics Type?)
 
 **Outlier**:
@@ -289,7 +289,7 @@ How Classes are generated when the caller gives only their number: `equal-interv
 _Avoid_: Optimal classes (optimal for which chart?), binning, auto-classes, classification scheme
 
 **Class Distribution**:
-The share or number of a variable's values in each **Class**, per **Aggregation Unit**, **Dataset**, **Year Window** and depth bucket: the `class-distribution` **Statistics Type**. The variable is a **Soil Property**'s Observations (counted, not weighted by **Feature** or area) or one **Soil Index** **Run**'s scores, each belonging to the units containing its representative point.
+The share or number of a variable's values in each **Class**, per **Aggregation Unit**, **Dataset**, **Year Window** and **Standard Depth Range**: the `class-distribution` **Statistics Type**. The variable is a **Soil Property**'s Observations (counted, not weighted by **Feature** or area) or one **Soil Index** **Run**'s scores, each belonging to the units containing its representative point.
 _Avoid_: Histogram (system-chosen bins, not caller-named Classes), classification, breakdown, variable distribution ("variable" is the parameter's name, not a domain term)
 
 **Year Window**:
@@ -297,8 +297,12 @@ N consecutive sampling years aligned to multiples of N (for N = 3: 2016–2018, 
 _Avoid_: Period, epoch, time bucket, time aggregation (the parameter that sets N, not the window)
 
 **Standard Depth Range**:
-One of the GlobalSoilMap ranges (0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm, deeper than 200). An Observation belongs to the one range holding its Layer's depth midpoint, so a 0–30 cm composite is reported at 15–30 cm. A vector record of `/data-filters/{filterId}/layers` lists instead every range its Layers overlap, because a **Filter** matches depth by overlap.
+One range of a **Depth Range Set**; the starting set is 0–30, 30–100, 100–200 cm and deeper than 200. A **Layer** or **Raster Layer** takes at most one range: the one holding more than half of its depth interval; failing that, when its midpoint is on an edge, the range below that edge; otherwise none (a spread Layer). A Layer with zero thickness takes the range holding its depth. So a 0–30 cm composite is reported at 0–30, a 0–60 at 30–100, and a 0–300 at none. Worked out when a query runs, from the edges of the set it uses, and stored on no Layer. A **DatasetLayer** takes the range of its effective depths: each bound the Layer's, or its **Dataset**'s `soil_depth` bound when the Layer recorded none (the **Dataset fallback**, bound by bound), in matching and in grouping alike; a Layer that has a depth but no range stays without one, and so does one whose bounds cross (a Layer from 50 cm in a 0–30 cm Dataset). A Filter's `depth_ranges` match the Layers that take one of its ranges, and its `null` matches Layers with no recorded depth: a bound missing on the Layer and on its Dataset; so `depth_ranges` never pick a spread Layer (`min_depth`/`max_depth` still do, by overlap). A vector record of `/data-filters/{filterId}/layers` lists the range each matched Layer takes under the active set (ADR 0096). A **Data Request** with `depth_ranges: standard` groups by the ranges of the set active when it runs, and records no set: its rows carry `depth_start` and `depth_end`.
 _Avoid_: Depth interval (a Layer's own `min_depth`–`max_depth`), horizon (a pedological layer, not a fixed range), depth bucket, depth aggregation
+
+**Depth Range Set**:
+One version of the **Standard Depth Ranges**, kept as its edges in cm: `{0,30,100,200}` is 0–30, 30–100, 100–200 and deeper than 200, each range ending at the next edge and the last one open. Exactly one set is active, and a super-admin changes the ranges by making a new set active. A set is never changed or deleted. A **Filter** stores no set: a range matches the same Layers under any set, so a saved search keeps its ranges, and its meaning, after another set becomes active, and may hold the ranges of an older set. Responses label ranges under the active set, and a **Data Request** groups by the set active when it runs. Shown as "version N".
+_Avoid_: Depth range config (a set is never edited), scheme
 
 **Value Range**:
 How many values of one variable match, at how many **Features**, and their lowest and highest: the `value-range` **Statistics Type**. Reported request-wide across all years (each value counted once), per **Year Window**, and per **Dataset** and Year Window; over a **Soil Index** **Run**'s scores, without Datasets.
@@ -601,8 +605,8 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 > **Dev:** "I split my farm by land cover. A sampling point sits exactly on the edge between a cropland pixel and a grassland pixel. Does it count in both?"
 > **Domain expert:** "No. Those are **Raster Filter Units**, and they split the **AOI**: the point goes to the lower pixel value, and a soil polygon goes to the Unit it overlaps most. Overlapping fields are different, because they are two places. Two land covers are two answers about one place, and only one can be right."
 
-> **Dev:** "The farm only sampled 0–30 cm, so why is there nothing at 0–5 or 5–15?"
-> **Domain expert:** "A 0–30 composite's midpoint is 15, so it lands in 15–30. The row's `depth_min`/`depth_max` of 0–30 show it's a composite."
+> **Dev:** "One farm sampled 0–30 cm and another 0–60. Why is the 0–60 one under 30–100, not 0–30?"
+> **Domain expert:** "Each takes the **Standard Depth Range** holding more than half of it. 0–60 has exactly half on each side of 30, so it goes to the deeper range. A 0–300 sample has no range holding half of it, so it has none. The row's `depth_min`/`depth_max` still show what was sampled."
 
 > **Dev:** "My three pH **Classes** add up to 94%. Where's the rest?"
 > **Domain expert:** "In `unclassified`: values outside every Class. It counts toward the whole, so a field whose values mostly miss your Classes doesn't look like one where none do."

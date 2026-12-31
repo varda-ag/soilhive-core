@@ -147,13 +147,19 @@ function DownloadPreview() {
         }
       : undefined;
 
-  const { min_sampling_date, max_sampling_date, min_depth, max_depth } = availabilitySelectedFilters?.filter.parameters ?? {};
+  const { min_sampling_date, max_sampling_date, min_depth, max_depth, depth_ranges } = availabilitySelectedFilters?.filter.parameters ?? {};
 
   const fixedCalendarRange =
     min_sampling_date && max_sampling_date
       ? [backendToLocalFrontendDate(min_sampling_date), backendToLocalFrontendDate(max_sampling_date)]
       : null;
-  const fixedDepthRange: Nullable<[number, number]> = min_depth && max_depth ? [min_depth, max_depth] : null;
+  // The opening Filter's depth locks the dropdown. Its depth_ranges must: the dropdown sends min_depth/max_depth, and the
+  // API refuses a Filter with both (until the dropdown picks Standard Depth Ranges itself)
+  const fixedDepth: Nullable<string> = depth_ranges
+    ? (depthRange({ depth_ranges }) ?? null)
+    : min_depth != null && max_depth != null
+      ? `${min_depth}cm - ${max_depth}cm`
+      : null;
 
   const { globalDateStart, globalDateEnd /*globalMinDepth, globalMaxDepth*/ } = computeDatasetSummary(availableFixedDatasets);
   const calendarMinMaxRange: [Date | undefined, Date | undefined] =
@@ -261,7 +267,7 @@ function DownloadPreview() {
             calendarMinMaxRange={calendarMinMaxRange}
             fixedCalendarRange={fixedCalendarRange}
             depthMinMaxRange={depthMinMaxRange}
-            fixedDepthRange={fixedDepthRange}
+            fixedDepth={fixedDepth}
             filters={filters}
             onFiltersChange={setFilters}
             data={allData}

@@ -7,7 +7,7 @@ export type ValueCount = { n_observations: number; n_scores?: never } | { n_scor
 export interface BucketKeys {
   year_start?: number | null;
   year_end?: number | null;
-  /** Only with `depth_ranges: standard`; `depth_end` alone is null for > 200 cm. */
+  /** Only with `depth_ranges: standard`, under the active Depth Range Set; `depth_end` alone is null for the last, open range. */
   depth_start?: number | null;
   depth_end?: number | null;
 }

@@ -1,4 +1,4 @@
-import type { FilterCriteria, License, RasterFilterCategory, SoilProperty } from 'types/backend';
+import type { FilterCriteria, FilterDepthRange, License, RasterFilterCategory, SoilProperty } from 'types/backend';
 import { DATA_ACCESS_ITEMS, DATA_TYPE_ITEMS } from '../configuration/filters';
 import type { SoilhiveMapSelectionType } from '../components/Map/SoilhiveMapSelectionChangeEvent';
 
@@ -48,13 +48,13 @@ export type FilterGroups = {
 
 // Horizons have no place on the map's panel (only a Filter made through the API has them): they go with the soil properties
 export function groupFilter(criteria: FilterCriteria, names: FilterNames): FilterGroups {
-  const depth = depthRange(criteria);
+  const depth = depthLabels(criteria);
   const period = samplingPeriod(criteria);
   const dataTypes = (criteria.data_types ?? []).map(type => DATA_TYPE_ITEMS.find(item => item.id === type)?.label ?? type);
   const access = criteria.visibility ? [DATA_ACCESS_ITEMS.find(item => item.id === criteria.visibility)?.label ?? criteria.visibility] : [];
 
   return {
-    dataScope: unique([...(depth ? [depth] : []), ...dataTypes, ...(period ? [period] : []), ...access, ...licenseNames(criteria, names)]),
+    dataScope: unique([...depth, ...dataTypes, ...(period ? [period] : []), ...access, ...licenseNames(criteria, names)]),
     soilParameters: unique([...soilPropertyNames(criteria, names), ...(criteria.horizons ?? [])]),
     landEnvironment: unique(rasterClassNames(criteria, names)),
   };
@@ -80,14 +80,35 @@ function licenseNames(criteria: FilterCriteria, { licenses }: FilterNames): stri
 
 // The map has no depth filter: only a Filter made through the API, or stored with one, has a depth.
 // Also the Data Explorer's depth, so the sidebar writes a depth one way.
-export function depthRange({ min_depth, max_depth }: FilterCriteria): string | undefined {
+export function depthRange(criteria: FilterCriteria): string | undefined {
+  const labels = depthLabels(criteria);
+  return labels.length ? labels.join(', ') : undefined;
+}
+
+/**
+ * A Filter's depth, one label per Standard Depth Range (by depth, no recorded depth last), as the export writes
+ * them; or one label for its min_depth/max_depth. Empty with no depth criterion.
+ */
+export function depthLabels({ min_depth, max_depth, depth_ranges }: FilterCriteria): string[] {
+  if (depth_ranges) return uniqueRanges(depth_ranges).map(depthRangeLabel);
   const hasMin = min_depth !== undefined && min_depth !== null;
   const hasMax = max_depth !== undefined && max_depth !== null;
-  if (hasMin && hasMax) return `${min_depth}-${max_depth} cm`;
-  if (hasMin) return `≥ ${min_depth} cm`;
-  if (hasMax) return `≤ ${max_depth} cm`;
-  return undefined;
+  if (hasMin && hasMax) return [`${min_depth}-${max_depth} cm`];
+  if (hasMin) return [`≥ ${min_depth} cm`];
+  if (hasMax) return [`≤ ${max_depth} cm`];
+  return [];
 }
+
+const depthRangeLabel = (range: FilterDepthRange | null): string => {
+  if (range === null) return 'no recorded depth';
+  return range.max_depth === null ? `deeper than ${range.min_depth} cm` : `${range.min_depth}-${range.max_depth} cm`;
+};
+
+/** The ranges without repeats, by depth, null (no recorded depth) last. */
+const uniqueRanges = (ranges: readonly (FilterDepthRange | null)[]): (FilterDepthRange | null)[] => {
+  const byKey = new Map(ranges.map(range => [range === null ? null : `${range.min_depth}-${range.max_depth ?? ''}`, range]));
+  return [...byKey.values()].sort((a, b) => (a === null ? 1 : b === null ? -1 : a.min_depth - b.min_depth));
+};
 
 // As the period's pill shows it. Only a Filter made through the API has a single bound.
 function samplingPeriod({ min_sampling_date, max_sampling_date }: FilterCriteria): string | undefined {

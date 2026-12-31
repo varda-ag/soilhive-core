@@ -10,6 +10,7 @@ import { DataRequestParameters } from '../interfaces/DataRequest';
 import { DataRequestJob } from '../interfaces/Job';
 import { SamplingRange, samplingRangeOf, yearInSamplingRangeSql } from '../jobs/soil-indexes/samplingRange';
 import { UnitRanks, unitMembershipSql, unitPiecesSql, unitRanksParams, unitRanksSql } from './UnitMembership';
+import { effectiveDepthRangeCaseSql } from '../utils/standardDepthRange';
 
 /** One row per Observation (or score), before any fan-out across units. */
 const SST_OBS_DDL = `CREATE TEMP TABLE sst_obs (
@@ -21,6 +22,7 @@ const SST_OBS_DDL = `CREATE TEMP TABLE sst_obs (
     year int,
     min_depth int,
     max_depth int,
+    depth_range_start int,
     horizon text,
     sampling_date text,
     laboratory_method text,
@@ -37,6 +39,11 @@ export interface StageObservationsOptions {
   datasetSlugs: string[];
   /** Narrows to these Soil Properties, in addition to the Filter's own criteria. */
   soilPropertySlugs?: [string, ...string[]];
+  /**
+   * The edges of the Depth Range Set to stage each Observation's range under: the Layer's own, or its Dataset's
+   * when the Layer has no recorded depth. Without them, `depth_range_start` is NULL.
+   */
+  depthEdges?: readonly number[] | undefined;
   onPhase: (description: string, percentage: number) => Promise<void>;
   assertNotCancelled: () => Promise<void>;
 }
@@ -100,7 +107,7 @@ export const stageObservations = async (
 
   await em.query(
     `INSERT INTO sst_obs (feature_id, layer_id, dataset_slug, soil_property_slug, standard_unit, year,
-                          min_depth, max_depth, horizon, sampling_date, laboratory_method, value)
+                          min_depth, max_depth, depth_range_start, horizon, sampling_date, laboratory_method, value)
      SELECT
        dl.feature_id,
        dl.layer_id,
@@ -112,6 +119,7 @@ export const stageObservations = async (
        CASE WHEN layer.sampling_date ~ '^[0-9]{4}' THEN LEFT(layer.sampling_date, 4)::int END,
        layer.min_depth,
        layer.max_depth,
+       ${options.depthEdges ? effectiveDepthRangeCaseSql('layer', 'ds', options.depthEdges) : 'NULL'},
        layer.horizon,
        layer.sampling_date,
        lab_method.name,
@@ -215,6 +223,8 @@ export interface StageVariableOptions {
   splitAoi?: UnitRanks | undefined;
   /** Ignored for a Soil Index Run. */
   datasetSlugs: string[];
+  /** See StageObservationsOptions. Ignored for a Soil Index Run: scores have no depth. */
+  depthEdges?: readonly number[] | undefined;
   variable: StagedVariable;
   onPhase: (description: string, percentage: number) => Promise<void>;
   assertNotCancelled: () => Promise<void>;

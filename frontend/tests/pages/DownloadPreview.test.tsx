@@ -8,6 +8,7 @@ import { useIsSignInRequiredToDownload } from 'hooks/useIsSignInRequiredToDownlo
 import { useDataFilterQuery } from 'hooks/useDataFilterQuery';
 import { useFilteredCoverageQuery } from 'hooks/useFilteredCoverageQuery';
 import DownloadDataSummary from 'components/DownloadDataSummary/DownloadDataSummary';
+import DownloadPreviewDataSection from 'components/DownloadPreview/DownloadPreviewDataSection/DownloadPreviewDataSection';
 
 jest.mock('hooks/useDevice');
 
@@ -48,7 +49,7 @@ jest.mock('components/DownloadDataSummary/DownloadDataSummary', () => {
 });
 
 jest.mock('components/DownloadPreview/DownloadPreviewDataSection/DownloadPreviewDataSection', () => {
-  const DownloadPreviewDataSection = () => <div>Mock DownloadPreviewDataSection</div>;
+  const DownloadPreviewDataSection = jest.fn(() => <div>Mock DownloadPreviewDataSection</div>);
   return DownloadPreviewDataSection;
 });
 
@@ -71,6 +72,8 @@ jest.mock('hooks/useDownloadPreview', () => {
 
 // The sidebar's props on the last render
 const lastSummaryProps = () => (DownloadDataSummary as unknown as jest.Mock).mock.lastCall[0];
+// The data section's props on the last render
+const lastDataSectionProps = () => (DownloadPreviewDataSection as unknown as jest.Mock).mock.lastCall[0];
 
 describe('DownloadPreview', () => {
   const defaultPreview = (useDownloadPreview as jest.Mock)();
@@ -265,6 +268,33 @@ describe('DownloadPreview', () => {
       render(<DownloadPreview />);
 
       expect(lastSummaryProps().currentSelection).toBeUndefined();
+    });
+  });
+  describe("the opening Filter's depth", () => {
+    const openWith = (parameters: object) =>
+      (useDownloadPreview as jest.Mock).mockReturnValue({ ...defaultPreview, availabilitySelectedFilters: { filter: { parameters } } });
+
+    // The dropdown sends min_depth/max_depth, which the API refuses next to depth_ranges
+    it('locks the depth dropdown on its depth ranges, named as the export names them', () => {
+      openWith({ depth_ranges: [{ min_depth: 200, max_depth: null }, { min_depth: 0, max_depth: 30 }, null] });
+      render(<DownloadPreview />);
+      expect(lastDataSectionProps().fixedDepth).toBe('0-30 cm, deeper than 200 cm, no recorded depth');
+    });
+
+    it('locks it on a min and max depth, a surface min included', () => {
+      openWith({ min_depth: 0, max_depth: 30 });
+      render(<DownloadPreview />);
+      expect(lastDataSectionProps().fixedDepth).toBe('0cm - 30cm');
+    });
+
+    it('leaves it free with no depth, or a single bound', () => {
+      openWith({});
+      render(<DownloadPreview />);
+      expect(lastDataSectionProps().fixedDepth).toBeNull();
+
+      openWith({ min_depth: 30 });
+      render(<DownloadPreview />);
+      expect(lastDataSectionProps().fixedDepth).toBeNull();
     });
   });
 });

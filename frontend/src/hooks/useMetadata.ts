@@ -9,6 +9,8 @@ import { hasTextContent } from 'utilities/validation';
 
 export type SaveCallbacks = { onSuccess: () => void; onError: (error: Error) => void };
 
+const DEPTH_FIELDS = ['soil_depth_min', 'soil_depth_max'];
+
 export function useMetadata(datasetId: string | undefined) {
   const { data: rawDataset, isLoading: isDatasetLoading, isError: isDatasetError } = useDataset(datasetId);
   const updateDataset = useUpdateDatasetMutation(datasetId!);
@@ -70,8 +72,14 @@ export function useMetadata(datasetId: string | undefined) {
 
     if (!inferredProperties.has('soil_depth')) {
       const depth = dataset.soil_depth as { min?: number; max?: number } | null;
-      if (depth?.min == null) errors.add('soil_depth_min');
-      if (depth?.max == null) errors.add('soil_depth_max');
+      // Whole cm, not negative, min shallower than max: the API refuses anything else
+      const isDepth = (value: number | undefined): value is number => value != null && Number.isInteger(value) && value >= 0;
+      if (!isDepth(depth?.min)) errors.add('soil_depth_min');
+      if (!isDepth(depth?.max)) errors.add('soil_depth_max');
+      if (isDepth(depth?.min) && isDepth(depth?.max) && depth.min >= depth.max) {
+        errors.add('soil_depth_min');
+        errors.add('soil_depth_max');
+      }
     }
     if (!inferredProperties.has('reference_period_start') && !raw['reference_period_start']?.trim()) {
       errors.add('reference_period_start');
@@ -112,10 +120,12 @@ export function useMetadata(datasetId: string | undefined) {
   const handleFieldChange = useCallback(
     (property: string, value: string | string[]) => {
       updateField(property, value);
+      // The depth bounds are checked together (min shallower than max), so changing either clears both
+      const cleared = DEPTH_FIELDS.includes(property) ? DEPTH_FIELDS : [property];
       setFieldErrors(prev => {
-        if (!prev.has(property)) return prev;
+        if (!cleared.some(field => prev.has(field))) return prev;
         const next = new Set(prev);
-        next.delete(property);
+        cleared.forEach(field => next.delete(field));
         return next;
       });
     },

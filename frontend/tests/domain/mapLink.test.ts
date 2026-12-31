@@ -257,6 +257,34 @@ describe('isSameFilterContent', () => {
     ).toBe(true);
   });
 
+  // A Filter made through the API can list its depth ranges in any order; the backend hashes them as a set
+  it('ignores the order of the depth ranges, and their repeats', () => {
+    expect(
+      isSameFilterContent(
+        {
+          geometries: [nakuru],
+          parameters: { depth_ranges: [{ min_depth: 30, max_depth: 100 }, null, { min_depth: 200, max_depth: null }] },
+        },
+        {
+          geometries: [nakuru],
+          parameters: {
+            depth_ranges: [{ max_depth: null, min_depth: 200 }, { min_depth: 30, max_depth: 100 }, null, { min_depth: 30, max_depth: 100 }],
+          },
+        },
+      ),
+    ).toBe(true);
+  });
+
+  it('tells apart different depth ranges, and no recorded depth from none at all', () => {
+    const with30 = { geometries: [nakuru], parameters: { depth_ranges: [{ min_depth: 0, max_depth: 30 }] } };
+    expect(isSameFilterContent(with30, { geometries: [nakuru], parameters: { depth_ranges: [{ min_depth: 0, max_depth: 50 }] } })).toBe(
+      false,
+    );
+    expect(
+      isSameFilterContent(with30, { geometries: [nakuru], parameters: { depth_ranges: [{ min_depth: 0, max_depth: 30 }, null] } }),
+    ).toBe(false);
+  });
+
   it('tells apart an empty list, which matches nothing, from none at all', () => {
     expect(isSameFilterContent({ geometries: [nakuru], parameters: { data_types: [] } }, { geometries: [nakuru], parameters: {} })).toBe(
       false,
