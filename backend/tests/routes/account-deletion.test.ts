@@ -492,6 +492,7 @@ describe('DELETE /me in OIDC mode', () => {
       await query(`INSERT INTO preferences (subject) VALUES ($1)`, [JANE]);
       await addSavedSearch(JANE, filterId);
       const running = await addJob(JobQueues.EXPORT, { created_by: JANE }, 'active');
+      const warn = jest.spyOn(fresh.log.log, 'warn');
       const blocker = (await getDataSource()).createQueryRunner();
       await blocker.startTransaction();
       try {
@@ -506,6 +507,10 @@ describe('DELETE /me in OIDC mode', () => {
         await blocker.rollbackTransaction();
         await blocker.release();
       }
+      expect(warn).toHaveBeenCalledWith(
+        'Account not deleted',
+        expect.objectContaining({ stopped_at: 'filters', saved_searches_ms: expect.any(Number), filters_ms: expect.any(Number) }),
+      );
       expect((await filterOf(filterId)).owner).toBe(JANE);
       expect(await query(`SELECT 1 FROM saved_searches`)).toHaveLength(1);
       expect(await query(`SELECT 1 FROM preferences`)).toHaveLength(1);
@@ -534,14 +539,14 @@ describe('DELETE /me in OIDC mode', () => {
     });
   });
 
-  it('logs counts, never who it was', async () => {
+  it('logs counts and step times, never who it was', async () => {
     await addFilter(JANE);
     const info = jest.spyOn(fresh.log.log, 'info');
 
     await deleteMe();
 
     const [entry] = info.mock.calls.filter(([message]) => message === 'Account deleted');
-    expect(entry![1]).toMatchObject({ filters_anonymized: 1, jobs: 0 });
+    expect(entry![1]).toMatchObject({ filters_anonymized: 1, jobs: 0, filters_ms: expect.any(Number), jobs_ms: expect.any(Number) });
     expect(JSON.stringify(entry)).not.toContain('jane');
   });
 });

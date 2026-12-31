@@ -36,7 +36,7 @@ const MAX_TOKEN_AGE_S = 300;
 
 const BUNDLE_DELETE_CONCURRENCY = 10;
 
-// Postgres: query_canceled, raised when a statement outlasts the statement_timeout that checkTime sets
+// Postgres: query_canceled, raised when a statement outlasts the statement_timeout that startStep sets
 const STATEMENT_TIMEOUT_CODE = '57014';
 
 const incomplete = (): ErrorResponse =>
@@ -44,8 +44,30 @@ const incomplete = (): ErrorResponse =>
     account_deletion_incomplete: true,
   });
 
-/** Throws once the time is up. Called between steps and batches. */
-type CheckTime = () => Promise<void>;
+/** Called at each step and batch, with the step's name for the logs. Throws once the time is up. */
+type StartStep = (name: string) => Promise<void>;
+
+/** How long each step took. Starting one ends the one before, and one started again adds to its time. */
+class StepTimes {
+  running?: string;
+  private startedAt = 0;
+  private ended: Record<string, number> = {};
+
+  start(name: string): void {
+    this.ended = this.read();
+    this.running = name;
+    this.startedAt = Date.now();
+  }
+
+  /** As `<step>_ms`, with the running step's time so far: the time can run out in the middle of it. */
+  read(): Record<string, number> {
+    if (!this.running) {
+      return {};
+    }
+    const key = `${this.running}_ms`;
+    return { ...this.ended, [key]: (this.ended[key] ?? 0) + Date.now() - this.startedAt };
+  }
+}
 
 /** Deletes what the platform holds about a person, on their own request (docs/adr/0097). */
 export default class AccountDeletionService {
@@ -57,19 +79,21 @@ export default class AccountDeletionService {
   /**
    * `DELETE /me`, in the request's transaction. When it runs out of time, everything rolls back but
    * the jobs it cancelled and the Bundles and Soil Index scores it deleted. A retry does the rest.
-   * Logs counts only, never who it was.
+   * Logs counts and step times only, never who it was.
    */
   deleteMe = async (requestData: RequestData): Promise<void> => {
     this.assertMayDelete(requestData);
 
     const timeoutMs = getAccountDeletionTimeoutMs();
     const deadline = Date.now() + timeoutMs;
-    const checkTime: CheckTime = async () => {
+    const times = new StepTimes();
+    const startStep: StartStep = async name => {
       const left = deadline - Date.now();
       if (left <= 0) {
         throw incomplete();
       }
       await requestData.entityManager.query(`SET LOCAL statement_timeout = ${left}`);
+      times.start(name);
     };
 
     // For storage, and pg-boss on its own connections, which the statement timeout doesn't cover
@@ -78,12 +102,17 @@ export default class AccountDeletionService {
       timer = setTimeout(() => reject(incomplete()), timeoutMs);
     });
     try {
-      const counts = await Promise.race([this.deleteEverything(requestData, checkTime), timedOut]);
-      log.info('Account deleted', counts);
+      const counts = await Promise.race([this.deleteEverything(requestData, startStep), timedOut]);
+      log.info('Account deleted', { ...counts, ...times.read() });
     } catch (error) {
       const isTimeout = error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === STATEMENT_TIMEOUT_CODE;
       const failure = isTimeout ? incomplete() : error;
-      log.warn('Account not deleted', { status: failure instanceof ErrorResponse ? failure.status : undefined, timeout_ms: timeoutMs });
+      log.warn('Account not deleted', {
+        status: failure instanceof ErrorResponse ? failure.status : undefined,
+        timeout_ms: timeoutMs,
+        stopped_at: times.running,
+        ...times.read(),
+      });
       throw failure;
     } finally {
       clearTimeout(timer);
@@ -113,27 +142,34 @@ export default class AccountDeletionService {
   };
 
   /** Each step runs before the ones that rely on it (docs/adr/0097). */
-  private deleteEverything = async (requestData: RequestData, checkTime: CheckTime): Promise<Record<string, number>> => {
+  private deleteEverything = async (requestData: RequestData, startStep: StartStep): Promise<Record<string, number>> => {
     const manager = requestData.entityManager;
-    await checkTime();
+    await startStep('find_person');
     const person = await findPerson(manager, getSubject(requestData), requireSub(requestData));
 
-    await this.cancelJobs((await findPersonJobs(manager, person)).filter(job => job.unfinished));
+    await startStep('find_jobs');
+    const unfinished = (await findPersonJobs(manager, person)).filter(job => job.unfinished);
+    await startStep('cancel_jobs');
+    await this.cancelJobs(unfinished);
     // Read again: an Export may have recorded its Bundle just before it was cancelled
+    await startStep('find_jobs');
     const jobs = await findPersonJobs(manager, person);
-    const bundles = await this.deleteBundles(jobs, checkTime);
+    const bundles = await this.deleteBundles(jobs, startStep);
 
     // Before the grants are deleted, as they say who else holds an item, and before this transaction locks any job
-    const configs = await this.deleteConfigs(requestData, person, checkTime);
+    const configs = await this.deleteConfigs(requestData, person, startStep);
 
     // Before the grants: an Invite can still give one
-    await checkTime();
+    await startStep('invites');
     const invites = await deleteInvites(manager, person);
+    await startStep('user_requests');
     const userRequests = await deleteUserRequests(manager, person);
+    await startStep('saved_searches');
     const savedSearches = await deleteSavedSearches(manager, person);
+    await startStep('filters');
     const filters = await anonymizeFilters(manager, person);
 
-    await checkTime();
+    await startStep('find_runs');
     const runs = await findUnattachedRuns(
       manager,
       jobs.filter(({ queue }) => queue === JobQueues.DATA_REQUESTS || queue === JobQueues.SOIL_INDEXES).map(({ id }) => id),
@@ -141,18 +177,20 @@ export default class AccountDeletionService {
     const named = new Set(await findNamedInPluginConfigs(manager, [...runs.dataRequests, ...runs.soilIndexRuns]));
     const isUnnamed = (id: string) => !named.has(id);
 
+    await startStep('data_requests');
     const dataRequests = await deleteDataRequests(manager, runs.dataRequests.filter(isUnnamed));
     const soilIndexRuns = runs.soilIndexRuns.filter(isUnnamed);
     for (const run of soilIndexRuns) {
-      await checkTime();
+      await startStep('soil_index_runs');
       await destroySoilIndexRun(manager, run);
       forgetSoilIndexTiling(run);
     }
 
-    await checkTime();
+    await startStep('editors');
     const anonymized = await anonymizeEditors(manager, person);
+    await startStep('identity');
     await deleteIdentity(manager, person);
-    await checkTime();
+    await startStep('jobs');
     const jobsDeleted = await deleteJobs(manager, person);
 
     return {
@@ -183,7 +221,7 @@ export default class AccountDeletionService {
    * Runs before the commit, because the jobs deleted in this transaction are the only record of where
    * the Bundles are. One that can't be deleted stops everything; one already gone counts as deleted.
    */
-  private deleteBundles = async (jobs: PersonJob[], checkTime: CheckTime): Promise<number> => {
+  private deleteBundles = async (jobs: PersonJob[], startStep: StartStep): Promise<number> => {
     const paths = jobs.flatMap(({ queue, download_path }) =>
       queue === JobQueues.EXPORT && download_path && isDownloadPath(download_path) ? [download_path] : [],
     );
@@ -192,7 +230,7 @@ export default class AccountDeletionService {
     }
     const storage = FileService.getStorageEngine();
     for (let start = 0; start < paths.length; start += BUNDLE_DELETE_CONCURRENCY) {
-      await checkTime();
+      await startStep('bundles');
       try {
         await Promise.all(paths.slice(start, start + BUNDLE_DELETE_CONCURRENCY).map(path => storage.deleteFile(path)));
       } catch (error) {
@@ -204,12 +242,15 @@ export default class AccountDeletionService {
   };
 
   /** Deletes the plugin config items nobody else can read, and what is attached to them, as controllers/configs does. */
-  private deleteConfigs = async (requestData: RequestData, person: string[], checkTime: CheckTime): Promise<number> => {
+  private deleteConfigs = async (requestData: RequestData, person: string[], startStep: StartStep): Promise<number> => {
     let deleted = 0;
+    await startStep('configs');
     for (const id of await findGrantedPluginConfigs(requestData.entityManager, person)) {
-      await checkTime();
+      await startStep('configs');
       if (await this.configService.deleteUnlessShared(requestData, id, person)) {
+        await startStep('config_data_requests');
         await this.dataRequestService.deleteAttachedDataRequests(requestData, id);
+        await startStep('config_soil_index_runs');
         await this.soilIndexRunService.deleteAttachedSoilIndexRuns(requestData, id);
         deleted++;
       }

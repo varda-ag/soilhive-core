@@ -59,7 +59,7 @@ Emails are sent by the [`notification-email`](async.md#notification-email) job. 
 
 - `JSON_PAYLOAD_LIMIT` (default `100kb`): the largest JSON body the server takes. A larger one gets a 413 Payload Too Large. Set it to `4MB`: a save of the email settings holds every changed Email Template, up to 100,000 characters each.
 - `REQUEST_TIMEOUT_MS` (default `43200000`, 12 hours): how long the server keeps a request open before terminating it (`server.requestTimeout`). Node's own default is 5 minutes, which a large or slow-network file upload can exceed well before the client finishes sending data, failing the request with a 408 rather than a storage or application error.
-- `ACCOUNT_DELETION_TIMEOUT_MS` (default `10000`): how long `DELETE /me` may take before it rolls back with a 503 Service Unavailable (ADR 0097). Keep it below the timeout of any proxy in front of the server.
+- `ACCOUNT_DELETION_TIMEOUT_MS` (default `10000`): how long `DELETE /me` may take before it rolls back with a 503 Service Unavailable (ADR 0097). Keep it below the timeout of any proxy in front of the server. The log lines `Account deleted` and `Account not deleted` say how long each step took, and the second one names the step it stopped at.
 
 ## Asynchronous jobs
 
