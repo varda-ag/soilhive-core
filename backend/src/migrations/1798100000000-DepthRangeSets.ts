@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
- * Depth Range Sets: each version of the Standard Depth Ranges, as their edges. One set is active. 
- * A Layer's range is worked out at query time from a set's edges, never stored, so a set is never 
+ * Depth Range Sets: each version of the Standard Depth Ranges, as their edges. One set is active.
+ * A Layer's range is worked out at query time from a set's edges, never stored, so a set is never
  * changed or deleted: Filters name it by id from inside their jsonb, where no foreign key can protect it.
  */
 export class DepthRangeSets1798100000000 implements MigrationInterface {
@@ -71,9 +71,7 @@ export class DepthRangeSets1798100000000 implements MigrationInterface {
     );
 
     // The starting set: 0–30, 30–100, 100–200 and 200+ cm.
-    await queryRunner.query(
-      `INSERT INTO "depth_range_sets" ("edges", "is_active", "activated_at") VALUES ('{0,30,100,200}', true, now())`,
-    );
+    await queryRunner.query(`INSERT INTO "depth_range_sets" ("edges", "is_active", "activated_at") VALUES ('{0,30,100,200}', true, now())`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

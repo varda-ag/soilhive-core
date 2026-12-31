@@ -32,11 +32,16 @@ import { GISDataType } from '../types/data';
 import { getEntityManager } from '../utils/data-source';
 import { vectorLayerId } from '../utils/filterLayers';
 import { listedDatasetStatuses, subjectOf } from '../utils/auth';
-import { depthRangeSetSummary, getActiveDepthRangeSet, getDepthRangeSets, rangesOf } from '../utils/standardDepthRange';
+import {
+  depthRangeKey,
+  depthRangeSetSummary,
+  getActiveDepthRangeSet,
+  getDepthRangeSets,
+  rangesOf,
+  uniqueDepthRanges,
+} from '../utils/standardDepthRange';
 
 const sds = new SoilDataStorage();
-
-const depthRangeKey = (range: DepthRange | null): string | null => (range === null ? null : `${range.min_depth}-${range.max_depth ?? ''}`);
 
 const sortedUnique = <T extends string | number | null>(values: T[]): T[] =>
   [...new Set(values)].sort((a, b) => {
@@ -115,6 +120,13 @@ export const checkDepthRanges = async (em: EntityManager, parameters: FilterCrit
     );
   }
 };
+
+/**
+ * The parameters as stored: `depth_ranges` without repeats. Filters with the same ranges share one row, so repeats
+ * kept from the first submission would reach everyone who sends the same Filter later.
+ */
+const parametersToStore = (parameters: FilterCriteria): FilterCriteria =>
+  parameters.depth_ranges === undefined ? parameters : { ...parameters, depth_ranges: uniqueDepthRanges(parameters.depth_ranges) };
 
 /** Where a Derived Filter's UserGeometries came from: a File's geometries, or a Raster Filter's pixel values (docs/adr/0086). */
 export type DerivedFilterSource = { fileId: string } | { rasterFilterId: string };
@@ -199,8 +211,8 @@ export default class FilterService {
     const filterHash = computeFilterHash(geometryIds, filter.parameters);
     const schema = process.env.POSTGRES_SCHEMA;
     // Upsert on canonical content identity: resubmitting an equivalent filter returns
-    // the existing row (with its originally submitted raw DTO, which may differ
-    // byte-wise from the current submission). Unlike user_geometries — where DO NOTHING
+    // the existing row (with its originally submitted DTO, raw but for repeated depth_ranges,
+    // which may differ byte-wise from the current submission). Unlike user_geometries — where DO NOTHING
     // is mandatory because geom_hash derives from stored bytes — DO UPDATE is safe here:
     // filter_hash is computed from canonical inputs and cannot drift. Bumping updated_at
     // gives it "last used" semantics, so an age-based cleanup of non-persistent filters
@@ -211,7 +223,7 @@ export default class FilterService {
        ON CONFLICT ("owner", "filter_hash") WHERE deleted_at IS NULL AND filter_hash IS NOT NULL
        DO UPDATE SET updated_at = now()
        RETURNING id, created_at, updated_at, deleted_at, filter, persistent, name`,
-      [JSON.stringify(filter), filterHash, owner],
+      [JSON.stringify({ ...filter, parameters: parametersToStore(filter.parameters) }), filterHash, owner],
     );
     const savedFilter = rows[0]!;
 
@@ -261,7 +273,12 @@ export default class FilterService {
        ON CONFLICT ("owner", "filter_hash") WHERE deleted_at IS NULL AND filter_hash IS NOT NULL
        DO UPDATE SET updated_at = now()
        RETURNING id, created_at, updated_at, deleted_at, filter, persistent, name`,
-      [JSON.stringify({ geometries: [], parameters, ...derivedFilterSourceKey(source) }), filterHash, owner, name ?? null],
+      [
+        JSON.stringify({ geometries: [], parameters: parametersToStore(parameters), ...derivedFilterSourceKey(source) }),
+        filterHash,
+        owner,
+        name ?? null,
+      ],
     );
     const savedFilter = rows[0]!;
 

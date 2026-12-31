@@ -4346,6 +4346,7 @@ components:
         depth_ranges:
           type: array
           minItems: 1
+          maxItems: 100
           description: >-
             Standard Depth Ranges (cm) to filter by, each a range of the active Depth Range Set or of an older one.
             A layer matches a range it takes (the range holding more than half of its depth interval, or the deeper
