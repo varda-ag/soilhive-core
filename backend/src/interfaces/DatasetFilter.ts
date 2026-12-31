@@ -13,8 +13,8 @@ export interface FilterCriteria {
   soil_properties?: string[]; // slugs
   raster_filters?: Record<string, number[]>; // Map <table_name, raster_values>
   visibility?: 'public' | 'private';
-  // Standard Depth Ranges, each a range of some Depth Range Set; null matches no recorded depth (on the Layer nor
-  // its Dataset). Not with min_depth/max_depth.
+  // Standard Depth Ranges, each a range of some Depth Range Set; null matches no recorded depth (a bound missing on
+  // the Layer and on its Dataset). Not with min_depth/max_depth.
   depth_ranges?: (DepthRange | null)[];
 }
 

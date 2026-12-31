@@ -127,6 +127,13 @@ describe('effectiveDepthRangeMatchSql', () => {
     ['own 0–300', 0, 300, '{"min":0,"max":30}'],
     ['no depth, Dataset 0–30', null, null, '{"min":0,"max":30}'],
     ['min depth only, Dataset 0–30', 0, null, '{"min":0,"max":30}'],
+    // 0–60 with the Dataset's min: on edge 30, so 30–100, where the Dataset's own 0–30 would give 0–30
+    ['max depth 60 only, Dataset 0–30', null, 60, '{"min":0,"max":30}'],
+    // 40–20: the bounds cross, so no range, although the doubled midpoint 60 sits on edge 30
+    ['min depth 40 only, Dataset 0–20', 40, null, '{"min":0,"max":20}'],
+    // 0–30: each bound from wherever it was recorded
+    ['max depth 30 only, Dataset min only', null, 30, '{"min":0}'],
+    ['min depth only, no Dataset depth', 20, null, null],
     ['no depth, Dataset 0–300', null, null, '{"min":0,"max":300}'],
     ['no depth, no Dataset depth', null, null, null],
   ];
@@ -145,14 +152,21 @@ describe('effectiveDepthRangeMatchSql', () => {
     return rows.map(row => row.name).sort();
   };
 
-  it("takes the Layer's own range, or its Dataset's when the Layer has no recorded depth", async () => {
-    expect(await matching([TOPSOIL])).toEqual(['min depth only, Dataset 0–30', 'no depth, Dataset 0–30', 'own 0–20']);
+  it("takes the range of the Layer's depths, each bound its Dataset's when the Layer recorded none", async () => {
+    expect(await matching([TOPSOIL])).toEqual([
+      'max depth 30 only, Dataset min only',
+      'min depth only, Dataset 0–30',
+      'no depth, Dataset 0–30',
+      'own 0–20',
+    ]);
   });
 
-  it('matches null only for no recorded depth on the Layer nor its Dataset; a spread Layer or Dataset matches nothing', async () => {
-    expect(await matching([null])).toEqual(['no depth, no Dataset depth']);
+  it('matches null only when a bound is missing on the Layer and its Dataset; a spread Layer or Dataset matches nothing', async () => {
+    expect(await matching([null])).toEqual(['min depth only, no Dataset depth', 'no depth, no Dataset depth']);
     expect(await matching([null, TOPSOIL])).toEqual([
+      'max depth 30 only, Dataset min only',
       'min depth only, Dataset 0–30',
+      'min depth only, no Dataset depth',
       'no depth, Dataset 0–30',
       'no depth, no Dataset depth',
       'own 0–20',
@@ -161,6 +175,8 @@ describe('effectiveDepthRangeMatchSql', () => {
 
   it('matches a range of any set by its own start and end: 0–50 of {0, 50}', async () => {
     expect(await matching([{ start: 0, end: 50 }])).toEqual([
+      'max depth 30 only, Dataset min only',
+      'max depth 60 only, Dataset 0–30',
       'min depth only, Dataset 0–30',
       'no depth, Dataset 0–30',
       'own 0–20',
@@ -170,11 +186,18 @@ describe('effectiveDepthRangeMatchSql', () => {
 
   it('matches any of several ranges', async () => {
     expect(await matching([TOPSOIL, { start: 30, end: 100 }])).toEqual([
+      'max depth 30 only, Dataset min only',
+      'max depth 60 only, Dataset 0–30',
       'min depth only, Dataset 0–30',
       'no depth, Dataset 0–30',
       'own 0–20',
       'own 20–40',
     ]);
+  });
+
+  it('gives no range to bounds that cross, and does not count them as no recorded depth', async () => {
+    expect(await matching([{ start: 30, end: 100 }])).not.toContain('min depth 40 only, Dataset 0–20');
+    expect(await matching([null])).not.toContain('min depth 40 only, Dataset 0–20');
   });
 
   it('refuses an empty selection', () => {
@@ -198,6 +221,10 @@ describe('effectiveDepthRangeMatchSql', () => {
       'own 0–300': [null, null],
       'no depth, Dataset 0–30': [0, '0'],
       'min depth only, Dataset 0–30': [0, '0'],
+      'max depth 60 only, Dataset 0–30': [30, '30'],
+      'min depth 40 only, Dataset 0–20': [null, null],
+      'max depth 30 only, Dataset min only': [0, '0'],
+      'min depth only, no Dataset depth': [null, 'null'],
       'no depth, Dataset 0–300': [null, null],
       'no depth, no Dataset depth': [null, 'null'],
     });

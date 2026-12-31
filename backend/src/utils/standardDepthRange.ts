@@ -16,8 +16,9 @@ import type { DepthRange as FilterDepthRange, DepthRangeSetSummary, FilterCriter
  *
  * Whether a Layer takes a given range depends only on that range's start and end, never on the other edges of
  * its set. So a Filter's `depth_ranges` match the same Layers under any set and store no set. A Filter's `null`
- * means no recorded depth (on the Layer, nor on its Dataset), so it doesn't depend on a set either; a spread
- * Layer matches no Filter range and no `null` (ADR 0096). Only labels in responses use a set: the active one.
+ * means no recorded depth (a depth bound missing on the Layer and on its Dataset), so it doesn't depend on a set
+ * either; a spread Layer matches no Filter range and no `null` (ADR 0096). Only labels in responses use a set: the
+ * active one.
  */
 
 /** Depths are stored as smallint (migration DepthColumnsSmallint1798100010000). */
@@ -97,48 +98,64 @@ export const depthRangeCaseSql = (minDepth: string, maxDepth: string, edges: rea
       END`;
 };
 
-/** SQL that is true when Layer `layer` (any alias with `min_depth`/`max_depth`) has no recorded depth. Never NULL. */
-const layerNoDepthSql = (layer: string): string => `(${layer}.min_depth IS NULL OR ${layer}.max_depth IS NULL)`;
+/**
+ * SQL that is true when Layer `layer` (any alias with `min_depth`/`max_depth`) lacks a depth bound, so its Dataset
+ * supplies it.  Never NULL.
+ */
+const layerLacksDepthSql = (layer: string): string => `(${layer}.min_depth IS NULL OR ${layer}.max_depth IS NULL)`;
 
-/** The depths of Dataset `ds` (its `soil_depth`), as SQL ints or NULL. */
-const datasetDepthsSql = (ds: string): [string, string] => [`(${ds}.soil_depth->>'min')::int`, `(${ds}.soil_depth->>'max')::int`];
+/**
+ * The effective depths of Layer `layer` within Dataset `ds`, as SQL ints or NULL: each bound the Layer's, or its
+ * Dataset's (`soil_depth`) when the Layer recorded none. The Dataset fallback, bound by bound, as effectiveLayer in
+ * SoilDataStorage gives it to `min_depth`/`max_depth` criteria.
+ */
+const effectiveDepthsSql = (layer: string, ds: string): [string, string] => [
+  `COALESCE(${layer}.min_depth, (${ds}.soil_depth->>'min')::int)`,
+  `COALESCE(${layer}.max_depth, (${ds}.soil_depth->>'max')::int)`,
+];
 
-/** SQL that is true when neither Layer `layer` nor its Dataset `ds` has a recorded depth: what a Filter's `null` matches. */
+/**
+ * SQL that is true when effective depths can take a range: both present, and the top no deeper than the bottom.
+ * Stored Layers always pass (cleaning drops min ≥ max), but bounds from two places can cross: a Layer from 50 cm
+ * in a 0–30 cm Dataset. Such a Layer takes no range, like a spread one.
+ */
+const inOrderSql = ([min, max]: [string, string]): string => `${min} <= ${max}`;
+
+/** SQL that is true when Layer `layer` within Dataset `ds` has no recorded depth: a bound missing on both. */
 const noEffectiveDepthSql = (layer: string, ds: string): string => {
-  const [dsMin, dsMax] = datasetDepthsSql(ds);
-  return `(${layerNoDepthSql(layer)} AND (${dsMin} IS NULL OR ${dsMax} IS NULL))`;
+  const [min, max] = effectiveDepthsSql(layer, ds);
+  return `(${min} IS NULL OR ${max} IS NULL)`;
 };
 
 /**
  * SQL that is true when the effective range of Layer `layer` (vector or raster) within Dataset `ds` is one of
- * `selected`, where null means no recorded depth on the Layer nor on its Dataset. The effective range is the Layer's
- * own, or its Dataset's when the Layer has no recorded depth. A spread Layer (depth but no range) matches nothing.
+ * `selected`, where null means no recorded depth. The effective range is the range of the effective depths (each
+ * bound the Layer's, or its Dataset's when the Layer has none). A spread Layer (depth but no range) matches nothing.
  *
- * Written as `(own match OR no depth) AND (has depth OR Dataset match)`, which is the same thing, so that the first
- * part reads only `layers` and can combine IDX_layers_depth_mid with IDX_layers_no_depth.
+ * Written as `(own match OR lacks a bound) AND (has both OR effective match)`, which is the same thing, so that
+ * the first part reads only `layers` and can combine IDX_layers_depth_mid with IDX_layers_no_depth.
  */
 export const effectiveDepthRangeMatchSql = (layer: string, ds: string, selected: ReadonlyArray<DepthRange | null>): string => {
   if (selected.length === 0) throw new Error('effectiveDepthRangeMatchSql needs at least one range');
   const ranges = selected.filter((range): range is DepthRange => range !== null);
-  const [dsMin, dsMax] = datasetDepthsSql(ds);
-  const noDepth = layerNoDepthSql(layer);
-  const own = ranges.map(range => depthRangeMatchSql(`${layer}.min_depth`, `${layer}.max_depth`, range));
-  const dataset = ranges.map(range => depthRangeMatchSql(dsMin, dsMax, range));
-  if (selected.includes(null)) dataset.push(`${dsMin} IS NULL OR ${dsMax} IS NULL`);
+  const effective = effectiveDepthsSql(layer, ds);
+  const lacks = layerLacksDepthSql(layer);
   const anyOf = (terms: string[]) => (terms.length === 0 ? 'FALSE' : terms.join(' OR '));
-  return `((${anyOf(own)}) OR ${noDepth}) AND (NOT ${noDepth} OR (${anyOf(dataset)}))`;
+  const own = ranges.map(range => depthRangeMatchSql(`${layer}.min_depth`, `${layer}.max_depth`, range));
+  const fallback = ranges.map(range => depthRangeMatchSql(effective[0], effective[1], range));
+  const fallbackTerms = fallback.length > 0 ? [`(${inOrderSql(effective)} AND (${anyOf(fallback)}))`] : [];
+  if (selected.includes(null)) fallbackTerms.push(noEffectiveDepthSql(layer, ds));
+  return `((${anyOf(own)}) OR ${lacks}) AND (NOT ${lacks} OR (${anyOf(fallbackTerms)}))`;
 };
 
 /**
  * SQL for the start of the effective range of Layer `layer` (vector or raster) within Dataset `ds` under `edges`,
- * or NULL: the Layer's own, or its Dataset's when the Layer has no recorded depth. NULL for no recorded depth and
- * for a spread Layer alike. What responses label a Layer with, under the active set.
+ * or NULL: the range of its effective depths (each bound the Layer's, or its Dataset's when the Layer has none).
+ * NULL for no recorded depth and for a spread Layer alike. What responses label a Layer with, under the active set.
  */
 export const effectiveDepthRangeCaseSql = (layer: string, ds: string, edges: readonly number[]): string => {
-  const [dsMin, dsMax] = datasetDepthsSql(ds);
-  const own = depthRangeCaseSql(`${layer}.min_depth`, `${layer}.max_depth`, edges);
-  const dataset = depthRangeCaseSql(dsMin, dsMax, edges);
-  return `(CASE WHEN ${layerNoDepthSql(layer)} THEN ${dataset} ELSE ${own} END)`;
+  const effective = effectiveDepthsSql(layer, ds);
+  return `(CASE WHEN ${inOrderSql(effective)} THEN ${depthRangeCaseSql(effective[0], effective[1], edges)} END)`;
 };
 
 /**

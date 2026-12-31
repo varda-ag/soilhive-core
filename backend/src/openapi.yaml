@@ -4349,8 +4349,8 @@ components:
           description: >-
             Standard Depth Ranges (cm) to filter by, each a range of the active Depth Range Set or of an older one.
             A layer matches a range it takes (the range holding more than half of its depth interval, or the deeper
-            one when it sits exactly on an edge), with its dataset's depth when it has none. null matches layers
-            with no recorded depth, on the layer nor on its dataset. A layer that takes no range (such as 0-300)
+            one when it sits exactly on an edge), taking each depth bound it didn't record from its dataset. null
+            matches layers with no recorded depth: a bound missing on the layer and on its dataset. A layer that takes no range (such as 0-300)
             matches neither. Cannot be combined with min_depth or max_depth.
           items:
             type: object
@@ -4488,8 +4488,8 @@ components:
           type: array
           description: >-
             The Standard Depth Range each matching layer takes (the range holding more than half of its depth
-            interval, or the deeper one when it sits exactly on an edge), sorted by min_depth; a layer with no depth
-            takes its dataset's, and a layer that takes no range or has no depth adds none. Under the active
+            interval, or the deeper one when it sits exactly on an edge), sorted by min_depth; a depth bound the layer
+            didn't record is its dataset's, and a layer that takes no range or has no depth adds none. Under the active
             Depth Range Set.
           items:
             $ref: '#/components/schemas/DepthRange'
@@ -4599,8 +4599,8 @@ components:
               type: array
               description: >-
                 The Standard Depth Ranges its matching layers take, under `depth_range_set` (the active set),
-                sorted by min_depth; null first when some have no recorded depth, on the layer nor on its dataset.
-                A layer with no depth takes its dataset's. A layer that takes no range adds none.
+                sorted by min_depth; null first when some have no recorded depth (a bound missing on the layer and on its dataset).
+                A depth bound the layer didn't record is its dataset's. A layer that takes no range adds none.
               items:
                 type: object
                 nullable: true
@@ -4941,6 +4941,16 @@ components:
         soil_depth:
           type: object
           nullable: true
+          description: >-
+            The Dataset's depth interval in cm, which its layers fall back to bound by bound when they
+            recorded none. Each bound is a whole number: queries read them as integers.
+          properties:
+            min:
+              type: integer
+              nullable: true
+            max:
+              type: integer
+              nullable: true
         status:
           type: string
           enum: [PUBLISHED]

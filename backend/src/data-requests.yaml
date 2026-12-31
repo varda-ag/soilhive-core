@@ -116,8 +116,8 @@ components:
             every depth into one bucket, which mixes horizons. `standard` sorts each observation
             into the active standard depth range (by default 0-30, 30-100, 100-200 cm and deeper
             than 200) holding more than half of its layer's depth interval, or, when the midpoint is
-            on an edge, the deeper one. A layer with no recorded depth takes its dataset's depth. A
-            layer spread over ranges (such as 0-300 cm), or with no depth on it nor its dataset, goes
+            on an edge, the deeper one. A depth bound the layer didn't record is its dataset's. A
+            layer spread over ranges (such as 0-300 cm), or missing a bound on it and its dataset, goes
             in the null bucket. The ranges can change; a request uses the ones active when it runs,
             and its rows carry depth_start and depth_end.
         value_type:
@@ -552,7 +552,7 @@ components:
           description: >-
             Present only when depth_ranges is `standard`: the shallow edge of the active standard
             depth range, in cm, included. Null, together with depth_end, for layers with no range:
-            no recorded depth on them nor their dataset, or a depth spread over ranges.
+            a depth bound missing on them and their dataset, or a depth spread over ranges.
         depth_end:
           type: integer
           nullable: true

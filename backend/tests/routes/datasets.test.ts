@@ -361,6 +361,20 @@ describe('Testing /datasets routes', () => {
       expect(res.body.author).toBe(updatePayload.author);
     });
 
+    it('takes whole-number soil_depth bounds and refuses decimals (400)', async () => {
+      const token = await getDataAdminToken();
+      const postRes = await request(app).post('/datasets').set('Authorization', `Bearer ${token}`).send({ name: 'depth-bounds' });
+      const patch = (soil_depth: object) =>
+        request(app).patch(`/datasets/${postRes.body.id}`).set('Authorization', `Bearer ${token}`).send({ soil_depth });
+
+      const whole = await patch({ min: 0, max: 30 });
+      expect(whole.statusCode).toBe(StatusCodes.OK);
+      expect(whole.body.soil_depth).toEqual({ min: 0, max: 30 });
+
+      expect((await patch({ min: 0, max: 30.5 })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect((await patch({ min: 12.5, max: 30 })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+    });
+
     it('should update status to PUBLISHED successfully (200)', async () => {
       const token = await getDataAdminToken();
       const postRes = await request(app).post('/datasets').set('Authorization', `Bearer ${token}`).send({ name: 'dataset-to-publish' });
