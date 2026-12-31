@@ -583,6 +583,44 @@ describe('Testing /soil-data routes', () => {
     });
   });
 
+  describe('Loading depths (stored as smallint)', () => {
+    const loadWithDepths = async (min_depth: number, max_depth: number) => {
+      const { dataset, datasetFileMapping } = await addSyntheticIngestionData({ ...syntheticIngestionDataOptions, createTable: false });
+      const payload = [
+        {
+          sampling_date: null,
+          license: 'test_license_raw_data',
+          horizon: null,
+          min_depth,
+          max_depth,
+          bdfi33: '1',
+          bdfiod: '8',
+          geometry: { type: 'Point', coordinates: [-148.0432434, 64.814888] },
+        },
+      ];
+      return request(app)
+        .post(`/datasets/${dataset.slug}/dataset-file-mapping/${datasetFileMapping.id}/soil-data`)
+        .set('Authorization', `Bearer ${await getDataAdminToken()}`)
+        .send(payload);
+    };
+
+    // Only the named field is out of bounds, so the 400 can only be for it
+    it.each([
+      ['max_depth', 0, 32768],
+      ['min_depth', 32768, 30],
+    ])('refuses a %s deeper than 32,767 cm with a 400 and loads nothing', async (field, minDepth, maxDepth) => {
+      const res = await loadWithDepths(minDepth, maxDepth);
+      expect(res.statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect(res.body.detail).toContain(field);
+      expect((await getLoadedDataCount()).n_observations).toBe(0);
+    });
+
+    it('loads a max_depth of exactly 32,767 cm', async () => {
+      const res = await loadWithDepths(0, 32767);
+      expect(res.statusCode).toBe(StatusCodes.CREATED);
+    });
+  });
+
   describe('Datasets that are not Published (docs/adr/0057)', () => {
     const addDatasetAt = async (id: number, status: IngestionStatus, visibility: 'public' | 'private' = 'public') => {
       const { dataset } = await addSyntheticData({ ...syntheticDataOptions, id, soilPropertyNames: [`ph_${id}`], featureCount: 2 });

@@ -91,6 +91,14 @@ describe('depthRange', () => {
     expect(depthRange({ max_depth: 30 })).toBe('≤ 30 cm');
     expect(depthRange({})).toBeUndefined();
   });
+
+  it("names a Filter's depth ranges by depth, no recorded depth last, as the export does", () => {
+    expect(
+      depthRange({
+        depth_ranges: [null, { min_depth: 200, max_depth: null }, { min_depth: 0, max_depth: 30 }, { min_depth: 0, max_depth: 30 }],
+      }),
+    ).toBe('0-30 cm, deeper than 200 cm, no recorded depth');
+  });
 });
 
 describe('groupFilter', () => {
@@ -126,6 +134,20 @@ describe('groupFilter', () => {
     expect(groupFilter({ min_depth: 30 }, NAMES).dataScope).toEqual(['≥ 30 cm']);
     expect(groupFilter({ max_depth: 30 }, NAMES).dataScope).toEqual(['≤ 30 cm']);
     expect(groupFilter({ min_depth: 0 }, NAMES).dataScope).toEqual(['≥ 0 cm']);
+  });
+
+  it('names each depth range of a Filter made through the API', () => {
+    expect(
+      groupFilter(
+        {
+          depth_ranges: [
+            { min_depth: 30, max_depth: 100 },
+            { min_depth: 0, max_depth: 30 },
+          ],
+        },
+        NAMES,
+      ).dataScope,
+    ).toEqual(['0-30 cm', '30-100 cm']);
   });
 
   it('leaves the Filter description as it was', () => {

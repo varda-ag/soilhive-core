@@ -13,6 +13,9 @@ export interface FilterCriteria {
   soil_properties?: string[]; // slugs
   raster_filters?: Record<string, number[]>; // Map <table_name, raster_values>
   visibility?: 'public' | 'private';
+  // Standard Depth Ranges, each a range of some Depth Range Set; null matches no recorded depth (a bound missing on
+  // the Layer and on its Dataset). Not with min_depth/max_depth.
+  depth_ranges?: (DepthRange | null)[];
 }
 
 export interface DataFilterDTO {
@@ -68,9 +71,17 @@ export interface VectorFilterLayerRow {
   procedure: string | null;
 }
 
+/** A Depth Range Set as responses show it: its version and edges. */
+export interface DepthRangeSetSummary {
+  id: number;
+  edges: number[];
+}
+
 export interface FilteredData {
   datasets: FilteredDatasetSummary[];
   raster_filters: Record<string, number[]>;
+  // The set the Datasets' depth_ranges are labelled under: always the active one
+  depth_range_set: DepthRangeSetSummary;
 }
 
 export interface FilteredDataset {
@@ -113,7 +124,8 @@ export interface VectorFilterLayer {
   max_depth: number | null;
   min_sampling_date: string | null;
   max_sampling_date: string | null;
-  // The Standard Depth Ranges a matching Layer overlaps (effective depth)
+  // The Standard Depth Range each matching Layer takes (effective depth), under the active set; a Layer with no
+  // recorded depth or no range adds none
   depth_ranges: DepthRange[];
   // The years a matching Layer's period overlaps (effective period)
   years: number[];

@@ -760,7 +760,7 @@ export async function ingestRaster(opts: IngestRasterOptions): Promise<string> {
      )
      SELECT
        $1::uuid, $2::uuid, $3::int, sp.id, $6::int,
-       $7, ST_SetSRID(ST_GeomFromGeoJSON($8), 4326), proc.id, $9::int, $10::int,
+       $7, ST_SetSRID(ST_GeomFromGeoJSON($8), 4326), proc.id, $9::smallint, $10::smallint,
        $11, $12,
        -- Wrapped rather than stored as a bare jsonb string so the column keeps saying what is in
        -- it and a second descriptive facet is an added key (docs/adr/0019).

@@ -187,7 +187,7 @@ describe('computeSoilStatistics — buckets', () => {
     expect(pooled.results[0]).not.toHaveProperty('year_start');
   });
 
-  it('sorts into Standard Depth Ranges by midpoint, reporting the span behind each row', async () => {
+  it('sorts into the Standard Depth Ranges of the active set, reporting the span behind each row', async () => {
     const { dataset, soilProperty, sample } = await seed();
     await sample([5], { minDepth: 0, maxDepth: 30 });
     await sample([6], { minDepth: 30, maxDepth: 60 });
@@ -202,10 +202,50 @@ describe('computeSoilStatistics — buckets', () => {
     });
 
     expect(results.map(row => [row.depth_start, row.depth_end, row.depth_min ?? null, row.depth_max ?? null])).toEqual([
-      [15, 30, 0, 30],
-      [30, 60, 30, 60],
+      [0, 30, 0, 30],
+      [30, 100, 30, 60],
       [null, null, null, null],
     ]);
+  });
+
+  it("gives a Layer with no depth its Dataset's range, and a spread Layer none", async () => {
+    const { dataset, soilProperty, sample } = await seed();
+    await (await getEntityManager()).query(`UPDATE datasets SET soil_depth = '{"min": 0, "max": 30}' WHERE id = $1`, [dataset.id]);
+    await sample([5]);
+    await sample([6], { minDepth: 0, maxDepth: 300 });
+    const unitId = await bboxUnit([0, 0, 2, 2]);
+
+    const { results } = await run({
+      unitIds: [unitId],
+      datasetSlugs: [dataset.slug],
+      soilPropertySlug: soilProperty.slug,
+      depthRanges: DepthRanges.STANDARD,
+    });
+
+    expect(results.map(row => [row.depth_start, row.depth_end, row.n_observations])).toEqual([
+      [0, 30, 1],
+      [null, null, 1],
+    ]);
+  });
+
+  it('groups under the set active when it runs', async () => {
+    const { dataset, soilProperty, sample } = await seed();
+    await sample([5], { minDepth: 0, maxDepth: 30 });
+    await sample([6], { minDepth: 30, maxDepth: 60 });
+    const entityManager = await getEntityManager();
+    await entityManager.query(`UPDATE depth_range_sets SET is_active = false, superseded_at = now() WHERE is_active`);
+    await entityManager.query(`INSERT INTO depth_range_sets (edges, is_active, activated_at) VALUES ('{0,50}', true, now())`);
+    const unitId = await bboxUnit([0, 0, 2, 2]);
+
+    const { results } = await run({
+      unitIds: [unitId],
+      datasetSlugs: [dataset.slug],
+      soilPropertySlug: soilProperty.slug,
+      depthRanges: DepthRanges.STANDARD,
+    });
+
+    // 30–60 holds more than half in 0–50 under {0, 50}
+    expect(results.map(row => [row.depth_start, row.depth_end, row.n_observations])).toEqual([[0, 50, 2]]);
   });
 });
 

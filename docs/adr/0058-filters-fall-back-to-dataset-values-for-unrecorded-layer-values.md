@@ -1,5 +1,7 @@
 # Filters fall back to Dataset values where a Layer recorded none
 
+> **Amended by docs/adr/0096.** Standard Depth Ranges now take the Dataset fallback in grouping as well as in matching: a DatasetLayer whose Layer recorded no depth takes its Dataset's range. Everything else below still stands.
+
 A Layer with no `sampling_date`, depth bound or licence never matched a bounded Filter criterion, so a Dataset whose provider gave those values only at Dataset level could not be found by date, depth or licence at all. We decided that, wherever Filter criteria are applied (coverage, datasets, `/soil-data`, Export, Data Requests, the live DAI path), a DatasetLayer missing one of these values matches on its Dataset's `reference_period_*`, `soil_depth` bound or `licenses` instead — the **Dataset fallback** (CONTEXT.md). It is per DatasetLayer, not per Layer, because a Layer is shared across Datasets.
 
 ## Considered options

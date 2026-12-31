@@ -23,7 +23,7 @@ export interface PluginRasterFilterLayer extends PluginFilterLayerBase {
 // One Soil Property and procedure of a vector Dataset a Filter matches.
 export interface PluginVectorFilterLayer extends PluginFilterLayerBase {
   data_type: 'point' | 'polygonal';
-  depth_ranges: { min_depth: number; max_depth: number | null }[]; // Standard Depth Ranges the layer overlaps
+  depth_ranges: { min_depth: number; max_depth: number | null }[]; // Standard Depth Ranges each matched layer takes
   years: number[]; // years with a recorded sampling date; undated data adds none
 }
 

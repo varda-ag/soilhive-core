@@ -161,9 +161,9 @@ describe('computeCorrelation — statistics', () => {
     const { overall, results } = await run({ unitIds: [unitId], datasetSlugs: [dataset.slug], x: x.slug, y: y.slug });
 
     const figures = { n_points: 12, pearson_r: 1, spearman_rho: 1, r_squared: 1, slope: 2, intercept: 1 };
-    expect(overall).toEqual([{ dataset_id: dataset.slug, depth_start: 0, depth_end: 5, ...figures }]);
+    expect(overall).toEqual([{ dataset_id: dataset.slug, depth_start: 0, depth_end: 30, ...figures }]);
     expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({ dataset_id: dataset.slug, unit_id: unitId, depth_start: 0, depth_end: 5, ...figures });
+    expect(results[0]).toMatchObject({ dataset_id: dataset.slug, unit_id: unitId, depth_start: 0, depth_end: 30, ...figures });
     expect(results[0]!.points_truncated).toBe(false);
     expect(results[0]).not.toHaveProperty('year_start');
     // x[i] and y[i] stay one location.
@@ -242,9 +242,16 @@ describe('computeCorrelation — statistics', () => {
 
     const { overall, results } = await run({ unitIds: [unitId], datasetSlugs: [dataset.slug], x: x.slug, y: y.slug });
 
-    expect(overall).toEqual([{ dataset_id: dataset.slug, depth_start: 0, depth_end: 5, n_points: 9 }]);
+    expect(overall).toEqual([{ dataset_id: dataset.slug, depth_start: 0, depth_end: 30, n_points: 9 }]);
     const { x: xs, y: ys, ...rest } = results[0]!;
-    expect(rest).toEqual({ dataset_id: dataset.slug, unit_id: unitId, depth_start: 0, depth_end: 5, n_points: 9, points_truncated: false });
+    expect(rest).toEqual({
+      dataset_id: dataset.slug,
+      unit_id: unitId,
+      depth_start: 0,
+      depth_end: 30,
+      n_points: 9,
+      points_truncated: false,
+    });
     expect(xs).toHaveLength(9);
     expect(ys).toHaveLength(9);
   });
@@ -258,7 +265,7 @@ describe('computeCorrelation — statistics', () => {
 
     const [row] = (await run({ unitIds: [unitId], datasetSlugs: [dataset.slug], x: x.slug, y: y.slug })).overall;
 
-    expect(row).toEqual({ dataset_id: dataset.slug, depth_start: 0, depth_end: 5, n_points: 12 });
+    expect(row).toEqual({ dataset_id: dataset.slug, depth_start: 0, depth_end: 30, n_points: 12 });
   });
 
   it('samples a row over max_points with a fixed seed, and computes on every point', async () => {
@@ -305,19 +312,19 @@ describe('computeCorrelation — pairing', () => {
     expect(overall).toHaveLength(2);
   });
 
-  it('pairs layers whose midpoints share a Standard Depth Range, and leaves out layers without depth', async () => {
+  it('pairs layers that share a Standard Depth Range, and leaves out layers without depth', async () => {
     const { dataset, x, y, location } = await seed();
-    // Clay 0–30 (midpoint 15) pairs with soc 10–30 (midpoint 20), both in 15–30.
+    // Clay 0–30 pairs with soc 10–30, both in 0–30.
     await location({ x: [1], y: [2] }, { x: { minDepth: 0, maxDepth: 30 }, y: { minDepth: 10, maxDepth: 30 } });
-    // Clay 0–30 does not pair with soc 0–10 (midpoint 5, in 5–15).
-    await location({ x: [3], y: [4] }, { x: { minDepth: 0, maxDepth: 30 }, y: { minDepth: 0, maxDepth: 10 } });
+    // Clay 0–30 does not pair with soc 30–60 (in 30–100).
+    await location({ x: [3], y: [4] }, { x: { minDepth: 0, maxDepth: 30 }, y: { minDepth: 30, maxDepth: 60 } });
     // No depth: left out.
     await location({ x: [5], y: [6] }, { x: { minDepth: null, maxDepth: null }, y: { minDepth: null, maxDepth: null } });
     const unitId = await bboxUnit([0, 0, 2, 2]);
 
     const { results } = await run({ unitIds: [unitId], datasetSlugs: [dataset.slug], x: x.slug, y: y.slug });
 
-    expect(results.map(row => [row.depth_start, row.depth_end, row.x, row.y])).toEqual([[15, 30, [1], [2]]]);
+    expect(results.map(row => [row.depth_start, row.depth_end, row.x, row.y])).toEqual([[0, 30, [1], [2]]]);
   });
 
   it('puts a location in every overlapping unit, but once in overall', async () => {

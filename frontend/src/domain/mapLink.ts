@@ -194,8 +194,8 @@ export function buildRequestMapLinkSearch({
 }
 
 // The criteria the backend compares as sets when it deduplicates a Filter (computeFilterHash,
-// docs/adr/0007). It hands back the Filter as first sent, so their order says nothing about the
-// content: two visitors who ticked the same soil properties in another order share one Filter.
+// docs/adr/0007), depth_ranges included. It hands back the Filter as first sent, so their order says
+// nothing about the content: two visitors who ticked the same soil properties in another order share one Filter.
 const LIST_CRITERIA = ['data_types', 'licenses', 'horizons', 'soil_properties'] as const;
 
 const sortedUnique = <T extends string | number>(values: readonly T[]): T[] =>
@@ -212,6 +212,12 @@ function canonicalCriteria(parameters: FilterCriteria = {}): FilterCriteria {
     canonical.raster_filters = Object.fromEntries(
       Object.entries(parameters.raster_filters).map(([table, values]) => [table, sortedUnique(values ?? [])]),
     );
+  }
+  if (parameters.depth_ranges) {
+    // Keyed as the backend's depthRangeKey keys them: `0-30`, `200-` for an open range, null for no recorded depth
+    const byKey = new Map(parameters.depth_ranges.map(range => [range && `${range.min_depth}-${range.max_depth ?? ''}`, range]));
+    const keys = [...byKey.keys()].sort((a, b) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1));
+    canonical.depth_ranges = keys.map(key => byKey.get(key) ?? null);
   }
   return canonical;
 }

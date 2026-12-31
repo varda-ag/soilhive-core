@@ -15,7 +15,7 @@ export const countAppliedFilterCriteria = (parameters: FilterCriteria | undefine
     (parameters.licenses?.length ?? 0) +
     rasterValues +
     (parameters.min_sampling_date || parameters.max_sampling_date ? 1 : 0) +
-    (parameters.min_depth != null || parameters.max_depth != null ? 1 : 0) +
+    (parameters.min_depth != null || parameters.max_depth != null || parameters.depth_ranges !== undefined ? 1 : 0) +
     (parameters.visibility ? 1 : 0)
   );
 };
