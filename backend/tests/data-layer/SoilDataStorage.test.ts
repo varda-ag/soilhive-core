@@ -150,10 +150,7 @@ describe('SoilDataStorage class', () => {
           max_depth: 10,
           min_sampling_date: '2021-01-01',
           max_sampling_date: '2021-01-01',
-          depth_ranges: [
-            { min_depth: 0, max_depth: 5 },
-            { min_depth: 5, max_depth: 15 },
-          ],
+          depth_ranges: [{ min_depth: 0, max_depth: 30 }],
           years: [2021],
         },
         {
@@ -163,10 +160,7 @@ describe('SoilDataStorage class', () => {
           max_depth: 20,
           min_sampling_date: '2021-01-01',
           max_sampling_date: '2021-01-01',
-          depth_ranges: [
-            { min_depth: 5, max_depth: 15 },
-            { min_depth: 15, max_depth: 30 },
-          ],
+          depth_ranges: [{ min_depth: 0, max_depth: 30 }],
           years: [2021],
         },
       ]);
@@ -308,11 +302,7 @@ describe('SoilDataStorage class', () => {
         soil_property: 'prop_b',
         min_depth: 0,
         max_depth: 20,
-        depth_ranges: [
-          { min_depth: 0, max_depth: 5 },
-          { min_depth: 5, max_depth: 15 },
-          { min_depth: 15, max_depth: 30 },
-        ],
+        depth_ranges: [{ min_depth: 0, max_depth: 30 }],
       });
     });
   });

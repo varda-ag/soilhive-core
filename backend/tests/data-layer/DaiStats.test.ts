@@ -12,6 +12,7 @@ import JobService from '../../src/services/JobService';
 import { RequestData } from '../../src/interfaces/RequestData';
 import { Token } from '../../src/interfaces/Token';
 import { IngestionStatus } from '../../src/types/data';
+import { FilterCriteria } from '../../src/interfaces/DatasetFilter';
 import { addRasterFilterData, addRasterFilterMappings, makeFilter } from '../helper';
 
 const worldBbox: [number, number, number, number] = [0, 0, 1, 1];
@@ -58,6 +59,8 @@ describe('isPrecomputableDaiParameters', () => {
     expect(isPrecomputableDaiParameters({ horizons: [null] })).toBe(false);
     expect(isPrecomputableDaiParameters({ licenses: ['cc-by'] })).toBe(false);
     expect(isPrecomputableDaiParameters({ visibility: 'public' })).toBe(false);
+    expect(isPrecomputableDaiParameters({ depth_ranges: [{ min_depth: 0, max_depth: 30 }] })).toBe(false);
+    expect(isPrecomputableDaiParameters({ depth_ranges: [null] })).toBe(false);
   });
 });
 
@@ -276,6 +279,73 @@ describe('getDaiPointDataPrecomputed with raster filters', () => {
     const aoi = getPolygonFromBbox(bboxQuery);
     const legacy = await sds.getDaiPointData(entityManager, await makeFilter(entityManager, aoi, { raster_filters }), bboxQuery);
     expect(precomputed).toEqual(legacy);
+  });
+});
+
+describe('getDaiPointData with depth_ranges', () => {
+  /**
+   * One feature, one Soil Property per Layer, so num_soil_properties counts the Layers that match. The Dataset's
+   * soil_depth is 0–10 (one synthetic depth layer). Under the starting set {0,30,100,200}:
+   *   p_0_10 (0–10) → 0–30;  p_20_60 (20–60) → 30–100;  p_0_300 (0–300) → none (spread);  p_no_depth → the Dataset's, 0–30.
+   */
+  const addLayers = async () => {
+    const synthetic = await addSyntheticData({
+      ...syntheticDataOptions,
+      id: 1,
+      featureCount: 1,
+      featureCoordinates: [[0.5, 0.5]],
+      depthLayers: 1,
+      soilPropertyNames: ['p_0_10', 'p_20_60', 'p_0_300', 'p_no_depth'],
+    });
+    const feature = synthetic.features![0]!;
+    const [, p2060, p0300, pNoDepth] = synthetic.soilProperties;
+    const add = async (propertyId: string, minDepth?: number, maxDepth?: number) => {
+      const layer = await addLayer(undefined, '2021-01-01', minDepth, maxDepth);
+      await addDatasetLayer(synthetic.dataset.id, layer.id, feature.id, propertyId);
+    };
+    await add(p2060!.id, 20, 60);
+    await add(p0300!.id, 0, 300);
+    await add(pNoDepth!.id);
+  };
+
+  const propertyCount = async (parameters: FilterCriteria): Promise<number> => {
+    const entityManager = await getEntityManager();
+    const rows = await new SoilDataStorage().getDaiPointData(
+      entityManager,
+      await makeFilter(entityManager, worldPolygon, parameters),
+      worldBbox,
+    );
+    return rows[0]?.num_soil_properties ?? 0;
+  };
+
+  const R = (min_depth: number, max_depth: number | null) => ({ min_depth, max_depth });
+
+  it.each([
+    ['0–30, a Layer with no depth taking its Dataset range', [R(0, 30)], 2],
+    ['30–100', [R(30, 100)], 1],
+    ['null: no Layer, as each has a depth or its Dataset has; the spread 0–300 matches nothing', [null], 0],
+    ['100–200', [R(100, 200)], 0],
+    ['0–30 and null', [R(0, 30), null], 2],
+    // 0–10, 20–60 and the no-depth Layer (0–10) hold more than half in 0–50; 0–300 doesn't
+    ['0–50, a range of another set, with no set loaded', [R(0, 50)], 3],
+  ])('matches %s', async (_, depthRanges, expected) => {
+    await addLayers();
+    expect(await propertyCount({ depth_ranges: depthRanges })).toBe(expected);
+  });
+
+  it('matches null for a Layer with no depth in a Dataset with none', async () => {
+    await addLayers();
+    await (await getEntityManager()).query(`UPDATE datasets SET soil_depth = NULL`);
+    expect(await propertyCount({ depth_ranges: [null] })).toBe(1);
+    expect(await propertyCount({ depth_ranges: [R(0, 30)] })).toBe(1);
+  });
+
+  it('matches the same Layers after another set becomes active', async () => {
+    await addLayers();
+    const entityManager = await getEntityManager();
+    await entityManager.query(`UPDATE depth_range_sets SET is_active = false, superseded_at = now() WHERE is_active`);
+    await entityManager.query(`INSERT INTO depth_range_sets (edges, is_active, activated_at) VALUES ('{0,50}', true, now())`);
+    expect(await propertyCount({ depth_ranges: [R(30, 100)] })).toBe(1);
   });
 });
 

@@ -33,4 +33,8 @@ describe('countAppliedFilterCriteria', () => {
   it('counts a depth range starting at the surface', () => {
     expect(countAppliedFilterCriteria({ min_depth: 0 })).toBe(1);
   });
+
+  it('counts depth ranges once, however many', () => {
+    expect(countAppliedFilterCriteria({ depth_ranges: [{ min_depth: 0, max_depth: 30 }, null] })).toBe(1);
+  });
 });

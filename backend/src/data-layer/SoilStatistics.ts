@@ -7,7 +7,7 @@ import { JobError } from '../errors/JobError';
 import { log } from '../utils/logger';
 import { round3 } from '../utils/utils';
 import { nothingToStage, StagedVariable, stageVariable } from './DataRequests';
-import { bucketKeys, depthStartSql, valueCount, yearStartSql } from './Buckets';
+import { bucketKeys, depthEdgesFor, depthStartSql, valueCount, yearStartSql } from './Buckets';
 import { UnitRanks } from './UnitMembership';
 
 export interface SoilStatisticsOptions {
@@ -128,7 +128,17 @@ export const computeSoilStatistics = async (
     await em.query(`SET LOCAL work_mem = '${options.workMem}'`);
     await em.query(`SET LOCAL statement_timeout = ${Math.trunc(options.statementTimeoutMs)}`);
 
-    await stageVariable(em, { filter, unitIds, splitAoi, datasetSlugs, variable, onPhase: progress, assertNotCancelled: checkCancelled });
+    const depthEdges = await depthEdgesFor(em, depthRanges);
+    await stageVariable(em, {
+      filter,
+      unitIds,
+      splitAoi,
+      datasetSlugs,
+      depthEdges,
+      variable,
+      onPhase: progress,
+      assertNotCancelled: checkCancelled,
+    });
 
     const columns = `o.*, ${yearStartSql(timeAggregation)} AS year_start, ${depthStartSql(depthRanges)} AS depth_start`;
     // `overall` reads pre-fan-out, so overlapping units don't count a value twice.
@@ -162,20 +172,20 @@ export const computeSoilStatistics = async (
       ORDER BY dataset_slug, unit_id, year_start NULLS LAST, depth_start NULLS LAST`);
     await progress('Computed per-area statistics', 90);
 
-    const toRow = (raw: RawRow) => toStatisticsRow(raw, options);
+    const toRow = (raw: RawRow) => toStatisticsRow(raw, options, depthEdges);
     log.info('Soil statistics computed', { overall: overallRows.length, results: unitRows.length, units: unitIds.length });
     return { overall: overallRows.map(toRow), results: unitRows.map(toRow) };
   });
 };
 
-const toStatisticsRow = (raw: RawRow, options: SoilStatisticsOptions): SoilStatisticsRow => {
+const toStatisticsRow = (raw: RawRow, options: SoilStatisticsOptions, depthEdges: readonly number[] | undefined): SoilStatisticsRow => {
   // Scores have no Dataset, Feature, Layer, method or horizon.
   const scores = 'soilIndexRun' in options.variable;
   const [p05, p25, median, p75, p95] = raw.percentiles.map(round3) as [number, number, number, number, number];
   return {
     ...(scores ? {} : { dataset_id: raw.dataset_slug }),
     ...(raw.unit_id !== undefined ? { unit_id: raw.unit_id } : {}),
-    ...bucketKeys(raw.year_start, raw.depth_start, options.timeAggregation, options.depthRanges),
+    ...bucketKeys(raw.year_start, raw.depth_start, options.timeAggregation, options.depthRanges, depthEdges),
     ...valueCount(raw.count, scores),
     ...(scores ? {} : { n_features: raw.n_features }),
     min: round3(raw.min),

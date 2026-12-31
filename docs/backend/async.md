@@ -330,7 +330,7 @@ Checked on submission (`400` on failure):
   - `class_count` (3-20, total) + `class_method` generates them once per request from the matching observations (each counted once). The first and last classes are open-ended. `equal-interval` uses equal readable widths (`4.0-4.8`) over the 1st-99th percentile range, which suits histograms. `quantile` gives about equal counts per class. Equal edges merge, so fewer classes may come back.
 - **`value_type`** (required): `percentage` or `count`.
 - **`time_aggregation`** (required, 1-10 or `"none"`): years per window, aligned to multiples (with 3, 2019 is always in 2019-2021). Undated observations get `year_start`/`year_end` `null`; `"none"` pools every year and drops the year keys.
-- **`depth_ranges`** (default `none`): `none` pools all depths. `standard` uses the GlobalSoilMap range holding each layer's depth midpoint, so a 0-30 cm composite lands in 15-30. Layers with no depth get their own bucket.
+- **`depth_ranges`** (default `none`): `none` pools all depths. `standard` groups by the Standard Depth Ranges of the active Depth Range Set (0-30, 30-100, 100-200 cm and deeper than 200 by default; super-admins can change them, docs/adr/0096). A layer takes the range holding more than half of its depth interval, or, when its midpoint is on an edge, the deeper one: a 0-30 cm composite lands in 0-30, a 0-60 in 30-100. A depth bound the layer didn't record is its dataset's (`soil_depth`). A layer with no range goes in the null bucket: a bound missing on it and its dataset, or a depth spread over ranges (0-300 cm). Each request uses the set active when it runs and records none: read the ranges from `depth_start`/`depth_end`, never hard-code them.
 
 **Output**: one flat row per distribution, with `classes` ready for recharts:
 
@@ -350,7 +350,7 @@ Checked on submission (`400` on failure):
       "dataset_id": "lucas-2018",
       "unit_id": "…",
       "year_start": 2016, "year_end": 2018,
-      "depth_start": 15, "depth_end": 30,   // only with depth_ranges standard; depth_end null for > 200 cm
+      "depth_start": 0, "depth_end": 30,    // only with depth_ranges standard; depth_end null alone for the last, open range; both null: no range
       "depth_min": 0, "depth_max": 30,      // span of the layers behind the row
       "n_observations": 57, "n_features": 41,
       "classes": [
@@ -428,11 +428,11 @@ POST /data-requests
   "min_points": 10,
   "max_points": 1000,
   "overall": [                                     // per dataset × window × depth range, each location once
-    { "dataset_id": "lucas-2018", "year_start": 2018, "year_end": 2020, "depth_start": 0, "depth_end": 5,
+    { "dataset_id": "lucas-2018", "year_start": 2018, "year_end": 2020, "depth_start": 0, "depth_end": 30,
       "n_points": 1240, "pearson_r": -0.412, "spearman_rho": -0.398, "r_squared": 0.17, "slope": -0.21, "intercept": 31.5 }
   ],
   "results": [                                     // the same per area, with the points
-    { "dataset_id": "lucas-2018", "unit_id": "<uuid>", "year_start": 2018, "year_end": 2020, "depth_start": 0, "depth_end": 5,
+    { "dataset_id": "lucas-2018", "unit_id": "<uuid>", "year_start": 2018, "year_end": 2020, "depth_start": 0, "depth_end": 30,
       "n_points": 1240, "pearson_r": -0.412, "spearman_rho": -0.398, "r_squared": 0.17, "slope": -0.21, "intercept": 31.5,
       "points_truncated": true, "x": [12.1, 30.4, "…"], "y": [25.3, 18.9, "…"] }
   ]
@@ -440,7 +440,7 @@ POST /data-requests
 ```
 
 - **Rules.** Both variables must be soil properties (soil indexes are a `400`), exist, be admitted by the filter's `soil_properties`, and be different (an old slug and the current slug of one property are the same property). `measure` (`mean` or `median`) and `depth_ranges: "standard"` are required.
-- **Pairs.** Per dataset, location, year window and standard depth range, each property's values are reduced with `measure`, then x and y are paired. A location with only one of the two gives no point. Layers pair by midpoint, so clay at 0–30 cm pairs with soc at 10–30 cm (both in 15–30), not with soc at 0–10 cm. Layers without depth are left out; undated layers go to the null year window. Datasets are never pooled.
+- **Pairs.** Per dataset, location, year window and standard depth range, each property's values are reduced with `measure`, then x and y are paired. A location with only one of the two gives no point. Layers pair by Standard Depth Range (as `depth_ranges: standard` above), so clay at 0–30 cm pairs with soc at 0–10 and 10–30 cm (all in 0–30), not with soc at 30–60 cm. A depth bound a layer didn't record is its dataset's; layers with no range (a bound missing on them and their dataset, or spread over ranges) are left out; undated layers go to the null year window. Datasets are never pooled.
 - **Statistics.** `n_points` is always present. `pearson_r`, `spearman_rho` (Pearson of average ranks), `r_squared` (`pearson_r²`), and `slope`/`intercept` (least squares of y on x) are absent together below `min_points` or when x or y does not vary. `slope` and `intercept` keep 3 significant digits, so a small slope (mg/kg against %) is not rounded to 0, and are 0 when they are within floating-point error of 0 for the scale of the data (an exact y = 3x has intercept 0, not 2.84e-15); the other statistics and the points are rounded to 3 decimals.
 - **Points.** `x[i]` and `y[i]` are one location; their order has no meaning. A `results` row sends at most `max_points`. Above it `points_truncated` is `true` and the points are a fixed-seed sample (the same request gives the same sample); the statistics still use every point. `overall` rows carry no points.
 - **Overlapping areas.** A location is in each area's row, and counts once in `overall`.

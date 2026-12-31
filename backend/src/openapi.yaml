@@ -4343,6 +4343,30 @@ components:
         visibility:
           type: string
           enum: [public, private]
+        depth_ranges:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: >-
+            Standard Depth Ranges (cm) to filter by, each a range of the active Depth Range Set or of an older one.
+            A layer matches a range it takes (the range holding more than half of its depth interval, or the deeper
+            one when it sits exactly on an edge), taking each depth bound it didn't record from its dataset. null
+            matches layers with no recorded depth: a bound missing on the layer and on its dataset. A layer that takes no range (such as 0-300)
+            matches neither. Cannot be combined with min_depth or max_depth.
+          items:
+            type: object
+            nullable: true
+            required:
+              - min_depth
+              - max_depth
+            properties:
+              min_depth:
+                type: integer
+                minimum: 0
+              max_depth:
+                type: integer
+                nullable: true
+                description: Null for the open, deepest range
 
     DataFilter:
       type: object
@@ -4464,20 +4488,12 @@ components:
         depth_ranges:
           type: array
           description: >-
-            Standard Depth Ranges (cm) that at least one matching layer overlaps, sorted by min_depth; a layer with no
-            depth takes its dataset's
+            The Standard Depth Range each matching layer takes (the range holding more than half of its depth
+            interval, or the deeper one when it sits exactly on an edge), sorted by min_depth; a depth bound the layer
+            didn't record is its dataset's, and a layer that takes no range or has no depth adds none. Under the active
+            Depth Range Set.
           items:
-            type: object
-            required:
-              - min_depth
-              - max_depth
-            properties:
-              min_depth:
-                type: number
-              max_depth:
-                type: number
-                nullable: true
-                description: Null for the open range (more than 200 cm)
+            $ref: '#/components/schemas/DepthRange'
         years:
           type: array
           description: >-
@@ -4580,6 +4596,25 @@ components:
             dataset_layer_count:
               type: integer
               description: Number of features matching the filter in this dataset
+            depth_ranges:
+              type: array
+              description: >-
+                The Standard Depth Ranges its matching layers take, under `depth_range_set` (the active set),
+                sorted by min_depth; null first when some have no recorded depth (a bound missing on the layer and on its dataset).
+                A depth bound the layer didn't record is its dataset's. A layer that takes no range adds none.
+              items:
+                type: object
+                nullable: true
+                required:
+                  - min_depth
+                  - max_depth
+                properties:
+                  min_depth:
+                    type: integer
+                  max_depth:
+                    type: integer
+                    nullable: true
+                    description: Null for the open, deepest range
           required:
             - id
             - name
@@ -4605,6 +4640,10 @@ components:
 
     FilteredData:
       type: object
+      required:
+        - datasets
+        - raster_filters
+        - depth_range_set
       properties:
         datasets:
           $ref: '#/components/schemas/FilteredDatasetsList'
@@ -4614,6 +4653,40 @@ components:
             type: array
             items:
               type: number
+        depth_range_set:
+          $ref: '#/components/schemas/DepthRangeSetSummary'
+
+    DepthRange:
+      type: object
+      description: A Standard Depth Range, in cm
+      required:
+        - min_depth
+        - max_depth
+      properties:
+        min_depth:
+          type: integer
+        max_depth:
+          type: integer
+          nullable: true
+          description: Null for the open, deepest range
+
+    DepthRangeSetSummary:
+      type: object
+      description: >-
+        The Depth Range Set (version of the Standard Depth Ranges) the response's ranges are labelled under:
+        always the active set. A filter's depth_ranges may come from an older set; they match the same layers.
+      required:
+        - id
+        - edges
+      properties:
+        id:
+          type: integer
+          description: The version
+        edges:
+          type: array
+          description: Range starts in cm; each range ends at the next edge and the last one is open
+          items:
+            type: integer
 
     SoilDataSample:
       type: object
@@ -4869,6 +4942,19 @@ components:
         soil_depth:
           type: object
           nullable: true
+          description: >-
+            The Dataset's depth interval in cm, which its layers fall back to bound by bound when they
+            recorded none. Each bound is a whole number of 0 or more (queries read them as integers),
+            and min must be shallower than max, as for a layer.
+          properties:
+            min:
+              type: integer
+              minimum: 0
+              nullable: true
+            max:
+              type: integer
+              minimum: 0
+              nullable: true
         status:
           type: string
           enum: [PUBLISHED]
@@ -5180,9 +5266,12 @@ components:
           nullable: true
         max_depth:
           type: number
+          maximum: 32767
           nullable: true
+          description: Depths are stored as smallint, so 32,767 cm is the deepest a record can have.
         min_depth:
           type: number
+          maximum: 32767
           nullable: true
         geometry:
           $ref: '#/components/schemas/Geometry'

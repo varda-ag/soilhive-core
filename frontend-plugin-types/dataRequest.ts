@@ -81,7 +81,7 @@ export interface PluginResultRowKeys {
   year_start?: number | null;
   year_end?: number | null;
   depth_start?: number | null;
-  depth_end?: number | null; // null alone: deeper than 200 cm
+  depth_end?: number | null; // null alone: the last, open depth range
   depth_min?: number;
   depth_max?: number;
 }

@@ -27,7 +27,7 @@ function DownloadPreviewFilters({
   fixedCalendarRange = null,
   calendarMinMaxRange = [undefined, undefined],
   depthMinMaxRange = [undefined, undefined],
-  fixedDepthRange = null,
+  fixedDepth = null,
   selectedDatasets,
   onDatasetsChange,
   isLoading = true,
@@ -41,7 +41,8 @@ function DownloadPreviewFilters({
   calendarMinMaxRange?: [Date | undefined, Date | undefined];
   fixedCalendarRange?: Nullable<Array<Date | null>>;
   depthMinMaxRange?: [number | undefined, number | undefined];
-  fixedDepthRange?: Nullable<[number, number]>;
+  // The opening Filter's depth, as a label: the dropdown shows it, locked
+  fixedDepth?: Nullable<string>;
   selectedDatasets?: string[];
   onDatasetsChange?: (datasets: string[]) => void;
   isLoading?: boolean;
@@ -84,14 +85,12 @@ function DownloadPreviewFilters({
     setSelectedDateRange(null);
   }, [fixedCalendarRange, filters]);
 
-  const depths = [
-    ...Array.from({ length: Math.ceil((depthMinMaxRange?.[1] ?? 150) / 15) }, (_, i) => ({
-      name: `${i * 15}cm - ${i * 15 + 15}cm`,
-      id: `${i * 15}-${i * 15 + 15}`,
-      range: [i * 15, i * 15 + 15],
-    })),
-    ...(fixedDepthRange ? [{ name: `${fixedDepthRange[0]}cm - ${fixedDepthRange[1]}cm`, id: 'fixed-range', range: fixedDepthRange }] : []),
-  ];
+  const depths = Array.from({ length: Math.ceil((depthMinMaxRange?.[1] ?? 150) / 15) }, (_, i) => ({
+    name: `${i * 15}cm - ${i * 15 + 15}cm`,
+    id: `${i * 15}-${i * 15 + 15}`,
+    range: [i * 15, i * 15 + 15],
+  }));
+  const depthOptions = [...depths, ...(fixedDepth ? [{ name: fixedDepth, id: 'fixed-range' }] : [])];
 
   const { min_depth, max_depth } = filters;
   const selectedDepth =
@@ -198,14 +197,14 @@ function DownloadPreviewFilters({
       <Dropdown
         className={styles.Dropdown}
         panelClassName={styles.DropdownPanel}
-        value={fixedDepthRange ? 'fixed-range' : selectedDepth}
+        value={fixedDepth ? 'fixed-range' : selectedDepth}
         onChange={onDepthRangeDropdownChange}
-        options={depths}
+        options={depthOptions}
         optionLabel="name"
         optionValue="id"
         placeholder={t('download_preview.select_depth')}
         showClear
-        disabled={isLoading || !!fixedDepthRange}
+        disabled={isLoading || !!fixedDepth}
       />
       <Calendar
         className={styles.Calendar}

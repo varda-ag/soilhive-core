@@ -114,9 +114,12 @@ components:
             `descriptive`, `class-distribution` and `correlation` only; `correlation` requires
             `standard`. `none` (the default) pools
             every depth into one bucket, which mixes horizons. `standard` sorts each observation
-            into the GlobalSoilMap range (0-5, 5-15, 15-30, 30-60, 60-100, 100-200 cm, and deeper
-            than 200) holding its layer's depth midpoint, so a 0-30 cm composite is reported at
-            15-30 cm.
+            into the active standard depth range (by default 0-30, 30-100, 100-200 cm and deeper
+            than 200) holding more than half of its layer's depth interval, or, when the midpoint is
+            on an edge, the deeper one. A depth bound the layer didn't record is its dataset's. A
+            layer spread over ranges (such as 0-300 cm), or missing a bound on it and its dataset, goes
+            in the null bucket. The ranges can change; a request uses the ones active when it runs,
+            and its rows carry depth_start and depth_end.
         value_type:
           type: string
           enum: [percentage, count]
@@ -547,14 +550,15 @@ components:
           type: integer
           nullable: true
           description: >-
-            Present only when depth_ranges is `standard`: the shallow edge of the standard range,
-            in cm, included. Null, together with depth_end, for layers with no recorded depth.
+            Present only when depth_ranges is `standard`: the shallow edge of the active standard
+            depth range, in cm, included. Null, together with depth_end, for layers with no range:
+            a depth bound missing on them and their dataset, or a depth spread over ranges.
         depth_end:
           type: integer
           nullable: true
           description: >-
-            Present only when depth_ranges is `standard`: the deep edge of the standard range, in
-            cm, excluded. Null on its own for the range deeper than 200 cm.
+            Present only when depth_ranges is `standard`: the deep edge of the active standard depth
+            range, in cm, excluded. Null on its own for the last range, which has no deep edge.
         depth_min:
           type: integer
           description: >-
@@ -754,11 +758,13 @@ components:
           nullable: true
         depth_start:
           type: integer
-          description: Standard depth range holding the layer's midpoint. Layers without depth are left out.
+          description: >-
+            The active standard depth range the layers take (see depth_ranges). Layers with no range
+            are left out.
         depth_end:
           type: integer
           nullable: true
-          description: Null for the range deeper than 200 cm.
+          description: Null for the last range, which has no deep edge.
         n_points:
           type: integer
           description: Locations with both values in this row.

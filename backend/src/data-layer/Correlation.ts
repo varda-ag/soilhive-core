@@ -14,7 +14,7 @@ import { JobError } from '../errors/JobError';
 import { log } from '../utils/logger';
 import { round3 } from '../utils/utils';
 import { stageObservations } from './DataRequests';
-import { bucketKeys, depthStartSql, yearStartSql } from './Buckets';
+import { bucketKeys, depthEdgesFor, depthStartSql, yearStartSql } from './Buckets';
 import { UnitRanks } from './UnitMembership';
 
 export interface CorrelationOptions {
@@ -113,12 +113,14 @@ export const computeCorrelation = async (entityManager: EntityManager, options: 
     await em.query(`SET LOCAL work_mem = '${options.workMem}'`);
     await em.query(`SET LOCAL statement_timeout = ${Math.trunc(options.statementTimeoutMs)}`);
 
+    const depthEdges = await depthEdgesFor(em, DepthRanges.STANDARD);
     await stageObservations(em, {
       filter,
       unitIds,
       splitAoi,
       datasetSlugs,
       soilPropertySlugs: [x, y],
+      depthEdges,
       onPhase: progress,
       assertNotCancelled: checkCancelled,
     });
@@ -191,9 +193,9 @@ export const computeCorrelation = async (entityManager: EntityManager, options: 
 
     log.info('Correlation computed', { overall: overallRows.length, results: unitRows.length, units: unitIds.length, points });
     return {
-      overall: overallRows.map(raw => ({ ...rowKeys(raw, timeAggregation), ...statisticsOf(raw) })),
+      overall: overallRows.map(raw => ({ ...rowKeys(raw, timeAggregation, depthEdges), ...statisticsOf(raw) })),
       results: unitRows.map(raw => ({
-        ...rowKeys(raw, timeAggregation),
+        ...rowKeys(raw, timeAggregation, depthEdges),
         unit_id: raw.unit_id,
         ...statisticsOf(raw),
         points_truncated: raw.n_points > CORRELATION_MAX_POINTS,
@@ -204,8 +206,8 @@ export const computeCorrelation = async (entityManager: EntityManager, options: 
   });
 };
 
-const rowKeys = (raw: RawStatistics, timeAggregation: TimeAggregation): CorrelationRowKeys => {
-  const { depth_end, ...yearKeys } = bucketKeys(raw.year_start, raw.depth_start, timeAggregation, DepthRanges.STANDARD);
+const rowKeys = (raw: RawStatistics, timeAggregation: TimeAggregation, depthEdges: readonly number[] | undefined): CorrelationRowKeys => {
+  const { depth_end, ...yearKeys } = bucketKeys(raw.year_start, raw.depth_start, timeAggregation, DepthRanges.STANDARD, depthEdges);
   return { dataset_id: raw.dataset_slug, ...yearKeys, depth_start: raw.depth_start, depth_end: depth_end ?? null };
 };
 

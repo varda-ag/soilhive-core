@@ -65,6 +65,14 @@ describe('DownloadPreviewFilters', () => {
     await act(async () => applyButton.click());
     expect(setDialogOpenFn).not.toHaveBeenCalled();
   });
+  it("shows the opening Filter's depth, locked", () => {
+    render(<DownloadPreviewFilters isLoading={false} fixedDepth="0-30 cm, no recorded depth" />);
+    const depth = mockDropdownProps.mock.calls.slice(-3)[2][0];
+    expect(depth.value).toBe('fixed-range');
+    expect(depth.disabled).toBe(true);
+    expect(depth.options).toContainEqual({ name: '0-30 cm, no recorded depth', id: 'fixed-range' });
+  });
+
   describe('usage analytics', () => {
     // The dropdowns of the last render: datasets, soil property, depth
     const dropdowns = () => mockDropdownProps.mock.calls.slice(-3).map(([props]) => props);

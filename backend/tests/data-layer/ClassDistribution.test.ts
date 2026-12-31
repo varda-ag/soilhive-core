@@ -212,15 +212,15 @@ describe('computeClassDistribution — Year Windows', () => {
 describe('computeClassDistribution — depth', () => {
   const seedDepths = async () => {
     const seeded = await seed();
-    await seeded.sample([5], { minDepth: 0, maxDepth: 30 }); // midpoint 15 → 15–30
-    await seeded.sample([6], { minDepth: 0, maxDepth: 10 }); // midpoint 5 → 5–15
-    await seeded.sample([7], { minDepth: 30, maxDepth: 60 }); // midpoint 45 → 30–60
-    await seeded.sample([8], { minDepth: 150, maxDepth: 300 }); // midpoint 225 → deeper than 200
+    await seeded.sample([5], { minDepth: 0, maxDepth: 30 }); // → 0–30
+    await seeded.sample([6], { minDepth: 0, maxDepth: 10 }); // → 0–30
+    await seeded.sample([7], { minDepth: 30, maxDepth: 60 }); // → 30–100
+    await seeded.sample([8], { minDepth: 150, maxDepth: 300 }); // 100 of its 150 cm deeper than 200 → 200+
     await seeded.sample([9]); // no recorded depth
     return seeded;
   };
 
-  it('sorts each Observation into the one Standard Depth Range holding its midpoint', async () => {
+  it('sorts each Observation into the one Standard Depth Range of the active set holding more than half of it', async () => {
     const { dataset, soilProperty } = await seedDepths();
     const unitId = await bboxUnit([0, 0, 2, 2]);
 
@@ -232,16 +232,15 @@ describe('computeClassDistribution — depth', () => {
     });
 
     expect(rows.map(row => [row.depth_start, row.depth_end, row.n_observations])).toEqual([
-      [5, 15, 1],
-      [15, 30, 1],
-      [30, 60, 1],
+      [0, 30, 2],
+      [30, 100, 1],
       [200, null, 1],
       [null, null, 1],
     ]);
-    // A 0–30 composite lands in 15–30, and its span says so.
-    const composite = rows.find(row => row.depth_start === 15)!;
-    expect(composite.depth_min).toBe(0);
-    expect(composite.depth_max).toBe(30);
+    // 0–30 and 0–10 share 0–30, and its span says so.
+    const topsoil = rows.find(row => row.depth_start === 0)!;
+    expect(topsoil.depth_min).toBe(0);
+    expect(topsoil.depth_max).toBe(30);
     const undepthed = rows.find(row => row.depth_start === null)!;
     expect(undepthed).not.toHaveProperty('depth_min');
     expect(undepthed).not.toHaveProperty('depth_max');

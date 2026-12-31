@@ -21,7 +21,7 @@ function DownloadPreviewDataSection({
   calendarMinMaxRange = [undefined, undefined],
   fixedCalendarRange = null,
   depthMinMaxRange = [undefined, undefined],
-  fixedDepthRange = null,
+  fixedDepth = null,
   onFiltersChange,
   datasets = [],
   selectedDatasets,
@@ -37,7 +37,7 @@ function DownloadPreviewDataSection({
   calendarMinMaxRange?: [Date | undefined, Date | undefined];
   fixedCalendarRange?: Nullable<Array<Date | null>>;
   depthMinMaxRange?: [number | undefined, number | undefined];
-  fixedDepthRange?: Nullable<[number, number]>;
+  fixedDepth?: Nullable<string>;
   filters?: PreviewFilters;
   onFiltersChange?: (newFilters: PreviewFilters) => void;
   datasets?: { id: string; name: string }[];
@@ -88,7 +88,7 @@ function DownloadPreviewDataSection({
           calendarMinMaxRange={calendarMinMaxRange}
           fixedCalendarRange={fixedCalendarRange}
           depthMinMaxRange={depthMinMaxRange}
-          fixedDepthRange={fixedDepthRange}
+          fixedDepth={fixedDepth}
           selectedDatasets={selectedDatasets}
           onDatasetsChange={datasets => {
             resetPagination();
