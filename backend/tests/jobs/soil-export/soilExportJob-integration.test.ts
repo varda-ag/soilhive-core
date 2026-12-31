@@ -25,6 +25,7 @@ import { RasterFileWriter } from '../../../src/jobs/soil-export/RasterFileWriter
 import { StatusCodes } from 'http-status-codes';
 import { SoilDataSample } from '../../../src/interfaces/SoilDataSample';
 import * as exportHelpers from '../../../src/jobs/soil-export/exportHelpers';
+import * as storageHelpers from '../../../src/jobs/soil-export/storageHelpers';
 import * as submissionCheck from '../../../src/jobs/soil-export/submissionCheck';
 import DatasetEntity from '../../../src/entities/Dataset';
 import RasterLayerEntity from '../../../src/entities/RasterLayer';
@@ -738,6 +739,33 @@ describe('Soil Export Job Integration Test', () => {
         expect(warnings).toEqual([]);
         expect(job.status).toBe('cancelled');
         expect(job.data.download_path).toBeUndefined();
+      } finally {
+        jest.restoreAllMocks();
+      }
+    });
+
+    it('deletes the Bundle when cancelled while it is uploaded', async () => {
+      const realMove = storageHelpers.moveToDownloadFolder;
+      const moveSpy = jest.spyOn(storageHelpers, 'moveToDownloadFolder');
+
+      try {
+        const { job, errors } = await runCancelledExport(
+          cancel =>
+            moveSpy.mockImplementation(async (...args) => {
+              const storedAt = await realMove(...args);
+              await cancel();
+              return storedAt;
+            }),
+          [dataset!.slug],
+          [VectorFileFormat.CSV],
+          filterPolygon,
+        );
+
+        expect(errors).toEqual([]);
+        expect(job.status).toBe('cancelled');
+        expect(job.data.download_path).toBeUndefined();
+        const [, bundle] = moveSpy.mock.calls[0]!;
+        expect(fs.existsSync(path.join(process.env.LOCAL_STORAGE_ROOT_FOLDER!, bundle))).toBe(false);
       } finally {
         jest.restoreAllMocks();
       }

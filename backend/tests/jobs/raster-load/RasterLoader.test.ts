@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import { execFileSync } from 'child_process';
+import { randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -55,9 +56,12 @@ const ALASKA_FILE = 'alaska_albers_1b.tif';
 let datasetCounter = 0;
 const uniqueName = (suffix: string): string => `test-raster-load-${(datasetCounter += 1)}-${suffix}`;
 
+// A uuid with no job row
+const JOB_ID = randomUUID();
+
 const getJob = (dataset_id: string, options?: Pick<RasterLoadJob, 'delete_source_files'>): Job<RasterLoadJob> =>
   ({
-    id: 'mock-id',
+    id: JOB_ID,
     name: 'mock-job',
     expireInSeconds: 600,
     signal: AbortSignal.timeout(600000),
@@ -1514,7 +1518,7 @@ describe('RasterLoader', () => {
       const { dataset, file } = await setUpRasterLoad(uniqueName('marks-job'), slug => ({ '1': bandEntry(slug, 0, 5) }));
       try {
         await processRasterLoad(getJob(dataset.slug));
-        expect(mark.mock.calls).toEqual([['mock-id']]);
+        expect(mark.mock.calls).toEqual([[JOB_ID]]);
 
         await (await getDataSource()).query(`UPDATE files SET deleted_at = now() WHERE id = $1`, [file.id]);
         await processRasterLoad(getJob(dataset.slug));

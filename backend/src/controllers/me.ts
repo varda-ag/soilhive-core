@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
+import AccountDeletionService from '../services/AccountDeletionService';
 import PreferencesService from '../services/PreferencesService';
 import SignInEmailService from '../services/SignInEmailService';
 import { ErrorResponse } from '../utils/error';
 
 const signInEmailService = new SignInEmailService();
 const preferencesService = new PreferencesService();
+const accountDeletionService = new AccountDeletionService();
 
 export const getMe = (req: Request, res: Response): void => {
   res.json(signInEmailService.getMe(req.customData));
@@ -13,6 +15,11 @@ export const getMe = (req: Request, res: Response): void => {
 
 export const putMe = async (req: Request, res: Response): Promise<void> => {
   res.json(await signInEmailService.putMe(req.customData, req.body.id_token));
+};
+
+export const deleteMe = async (req: Request, res: Response): Promise<void> => {
+  await accountDeletionService.deleteMe(req.customData);
+  res.sendStatus(StatusCodes.NO_CONTENT);
 };
 
 export const getMyPreferences = async (req: Request, res: Response): Promise<void> => {

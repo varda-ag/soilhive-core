@@ -167,6 +167,11 @@ export async function processExportJob(job: Job<ExportJob>): Promise<void> {
       download_path: final_storage_path,
       download_filename: generateDownloadFilename(),
     });
+
+    // A job cancelled during the upload gives no download, and once its row is gone nothing says where the Bundle is
+    if (await isJobCancelled(jobId)) {
+      await FileService.getStorageEngine().deleteFile(final_storage_path);
+    }
   } catch (error) {
     // For example cancelled while counting, then found over a limit: nobody waits for it any more, so not a failure
     if (await isJobCancelled(jobId).catch(() => false)) {

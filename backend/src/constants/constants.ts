@@ -4,6 +4,8 @@ export const MAX_PROPERTY_LEVEL = 2;
 export const DATA_PREVIEW_SIZE = 20;
 export const OUTSIDE_LOD_VALUE = -999;
 export const EVERYONE = 'everyone';
+/** Replaces a deleted person's Subject in records that other people rely on. No caller can act under it (docs/adr/0097). */
+export const DELETED_USER = 'deleted-user';
 export const FRONTEND_LOGO_CONFIG_ID = 'frontend-logo';
 export const THEME_CONFIG_ID = 'theme';
 export const CSV_HASHES_CONFIG_ID = 'vocabulary-csv-hashes';

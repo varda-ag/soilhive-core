@@ -5,6 +5,7 @@ import { processVersionPublish } from '../../../src/jobs/version/VersionPublishJ
 import * as UpdateDatasetMetadataModule from '../../../src/jobs/bulk-load/UpdateDatasetMetadata';
 import * as DatasetVersionsModule from '../../../src/data-layer/DatasetVersions';
 import * as DaiStatsModule from '../../../src/data-layer/DaiStats';
+import { DELETED_USER } from '../../../src/constants/constants';
 import { getPgBoss, PG_BOSS_SCHEMA } from '../../../src/services/PgBoss';
 import DatasetVersionService from '../../../src/services/DatasetVersionService';
 import DataMappingService from '../../../src/services/DataMappingService';
@@ -402,6 +403,23 @@ describe('version-publish', () => {
       await processVersionPublish(job);
 
       expect((await savedData(job.id)).published_file_ids).toEqual([file.id]);
+    });
+
+    it('records who submitted it', async () => {
+      const { v1, v2 } = await setUpVersion('publish-editor', 313);
+
+      await processVersionPublish(await sent(publishJob(v1.slug, v2.slug)));
+
+      expect((await getDataset(v1.id))!.updated_by).toBe(adminToken.email);
+    });
+
+    it('records the marker once the job is gone with the person (docs/adr/0097)', async () => {
+      const { v1, v2 } = await setUpVersion('publish-editor-gone', 314);
+
+      // No job row, as after the person's deletion
+      await processVersionPublish(publishJob(v1.slug, v2.slug));
+
+      expect((await getDataset(v1.id))!.updated_by).toBe(DELETED_USER);
     });
 
     it('runs only the steps after the commit when an earlier attempt committed', async () => {

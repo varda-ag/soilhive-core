@@ -144,6 +144,14 @@ describe('getSubject', () => {
     expect(getSubject(buildRequestData({ sub: 'sa', client_id: 'Svc@Tenant', gty: 'client_credentials' }))).toBe('svc@tenant');
   });
 
+  it.each([
+    ['a sub', { sub: 'deleted-user' }],
+    ['a client_id', { sub: 'sa', client_id: 'deleted-user', gty: 'client_credentials' }],
+    ['an email claim', { sub: 'auth|123', email: 'deleted-user' }],
+  ])('should refuse the deleted-user marker as %s (docs/adr/0097)', (_label, token) => {
+    expect(() => getSubject(buildRequestData(token))).toThrow(expect.objectContaining({ status: StatusCodes.UNAUTHORIZED }));
+  });
+
   it('should throw a 401 ErrorResponse when the token sub is missing', () => {
     const requestData = buildRequestData({ sub: undefined, email: 'user@example.com' });
     expect(() => getSubject(requestData)).toThrow(ErrorResponse);
@@ -183,6 +191,10 @@ describe('requireEmailSubject', () => {
 
   it('should throw a 401 when the token is missing', () => {
     expect(statusOf(buildRequestData())).toBe(StatusCodes.UNAUTHORIZED);
+  });
+
+  it('should throw a 401 for the deleted-user marker', () => {
+    expect(statusOf(buildRequestData({ sub: 'auth|123', email: 'deleted-user' }))).toBe(StatusCodes.UNAUTHORIZED);
   });
 });
 

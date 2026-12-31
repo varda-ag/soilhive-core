@@ -84,6 +84,17 @@ export function generateDownloadPath(filterId: string): string {
   return path.join(EXPORT_CONFIG.EXPORTS_BASE_PATH, String(year), month, `${dateTimeString}_${filterId}.zip`);
 }
 
+const DOWNLOAD_PATH = new RegExp(
+  `^${EXPORT_CONFIG.EXPORTS_BASE_PATH}/\\d{4}/\\d{2}/\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}_[0-9a-f-]{36}\\.zip$`,
+  'i',
+);
+
+/**
+ * Whether a path is one generateDownloadPath gives. Check it before deleting the file a job's
+ * `download_path` names: job data starts as the request's body, so a caller can put any path there.
+ */
+export const isDownloadPath = (storagePath: string): boolean => DOWNLOAD_PATH.test(storagePath);
+
 /**
  * Copies every per-layer GeoPackage in `tempDir` into one `globalFilename` as its own raster table,
  * then deletes the per-layer file.

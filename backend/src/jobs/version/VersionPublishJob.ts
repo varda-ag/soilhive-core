@@ -14,11 +14,10 @@ import EntitlementService from '../../services/EntitlementService';
 import InviteService from '../../services/InviteService';
 import FileService from '../../services/FileService';
 import { EntitlementScope } from '../../types/Entitlements';
-import { jobRequestData } from '../jobRequestData';
+import { jobEditor, jobRequestData } from '../jobRequestData';
 import { MixedDataTypesError, updateDatasetMetadata } from '../bulk-load/UpdateDatasetMetadata';
 import { updateRasterDatasetMetadata } from '../raster-load/UpdateDatasetMetadata';
 import { deleteSourceFiles } from '../raster-load/RasterLoader';
-import { getSubject } from '../../utils/auth';
 import { log } from '../../utils/logger';
 import { getErrorMessage } from '../../utils/error';
 import { PG_BOSS_SCHEMA } from '../../services/PgBoss';
@@ -67,7 +66,6 @@ export async function processVersionPublish(job: Job<VersionPublishJob>): Promis
   if (mixed) {
     throw mixedDataTypesError(version, dataset, mixed);
   }
-  const updatedBy = data.created_by ? getSubject(requestData) : null;
 
   let fileIds: string[];
   try {
@@ -85,6 +83,7 @@ export async function processVersionPublish(job: Job<VersionPublishJob>): Promis
         await entitlementService.setEntityEntitlements(managerRequestData, EntitlementScope.DATASETS, dataset.slug, data.entitlements);
       }
 
+      const updatedBy = await jobEditor(manager, job.id, data);
       await manager.query(
         `UPDATE datasets v1
          SET version_number = v2.version_number,

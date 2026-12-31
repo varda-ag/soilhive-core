@@ -74,6 +74,7 @@ export const setupTestEnv = () => {
     SMTP_PASSWORD: undefined,
     SMTP_FROM: undefined,
     EXPORT_BATCH_SIZE: 100,
+    ACCOUNT_DELETION_TIMEOUT_MS: undefined,
   };
   for (const [key, value] of Object.entries(env)) {
     if (value) {

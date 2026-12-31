@@ -13,6 +13,7 @@ declare namespace NodeJS {
     readonly EXPORT_BATCH_SIZE?: string;
     readonly EXPORT_XLSX_MAX_RECORDS?: string;
     readonly EXPORT_LIMITS_CHECK_TIMEOUT_MS?: string;
+    readonly ACCOUNT_DELETION_TIMEOUT_MS?: string;
     // Postgres connection env vars
     readonly POSTGRES_HOST?: string;
     readonly POSTGRES_PORT?: string;

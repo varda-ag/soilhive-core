@@ -87,7 +87,8 @@ If neither `OIDC_ISSUER` nor `OIDC_AUTHORITY` is set, every identity provider to
 ## Token claims
 
 Beyond signature and scope validation, the platform reads three claims off the **access token** to
-decide what identity a caller acts under (its *Subject*). The Subject is what entitlements are
+decide what identity a caller acts under (its *Subject*), and `iat` for
+[deleting personal data](#deleting-personal-data). The Subject is what entitlements are
 granted to and what every `created_by` record holds, so an identity provider that does not emit
 these claims will authenticate callers correctly and still fail to authorise them as intended.
 
@@ -143,3 +144,16 @@ logs. The app calls `PUT /me` at sign-in, after a renew that brings a new id_tok
 so one person can cause many warnings: their number is not a number of people. Check the logs for
 the warning before removing the claim. If it's there, at least one person's Subject would change:
 compare the email that the identity provider puts in access tokens with the one in id_tokens.
+
+### Deleting personal data
+
+`DELETE /me` deletes what the platform holds about the caller. In their filters, and in records that
+other people rely on, it replaces the caller's name with `deleted-user` (`docs/adr/0097`). It works in
+`oidc` mode only, and doesn't touch the person's account at the identity provider.
+
+- The access token must have been issued at most 5 minutes ago, so it needs the standard `iat`
+  claim. An older token gets a 403 Forbidden with `recent_login_required`, and one without `iat`
+  a 403 with `auth_time_missing`.
+- A silent renew gives a token with a new `iat`, so a recent `iat` doesn't prove that the person has
+  just typed their password. The app must send them to sign in again first.
+- Super-admins and machine callers get a 403 Forbidden.

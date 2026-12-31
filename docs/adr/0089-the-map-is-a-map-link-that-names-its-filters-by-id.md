@@ -19,7 +19,7 @@ Home's URL must give anyone who opens it, signed in or not, the map as it was: t
 ## Consequences
 
 - Every format ever written must keep working, since links get pasted into emails and documents.
-- A Map link works only while its Filters exist. Account Deletion removes a person's Filters and so breaks their links. A future age-based cleanup of Filters (ADR 0007) can't judge by `updated_at` alone, since opening a link only reads its Filters.
+- A Map link works only while its Filters exist. Account Deletion keeps a person's Filters, without their name, so it breaks no link (ADR 0097). A future age-based cleanup of Filters (ADR 0007) can't judge by `updated_at` alone, since opening a link only reads its Filters.
 - Anyone with a Map link can read its AOI shape, as with `/explore` links.
 - "Select all" is a flag, so the visitor gets every Dataset they can tick. Single ticks they can't use stay in the URL with no effect, and count once a sign-in grants access.
 - Amends ADR 0075: on Home, a sign-in brings the state back through the URL it returns to, not `pageState`, so the header's Log in keeps it too. `/explore` and `/download` put only the Home URL in `pageState`, for Back after a sign-in. The Download Summary's own `pageState` is unchanged.
