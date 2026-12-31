@@ -4944,13 +4944,16 @@ components:
           nullable: true
           description: >-
             The Dataset's depth interval in cm, which its layers fall back to bound by bound when they
-            recorded none. Each bound is a whole number: queries read them as integers.
+            recorded none. Each bound is a whole number of 0 or more (queries read them as integers),
+            and min must be shallower than max, as for a layer.
           properties:
             min:
               type: integer
+              minimum: 0
               nullable: true
             max:
               type: integer
+              minimum: 0
               nullable: true
         status:
           type: string

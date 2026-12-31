@@ -70,9 +70,14 @@ export function useMetadata(datasetId: string | undefined) {
 
     if (!inferredProperties.has('soil_depth')) {
       const depth = dataset.soil_depth as { min?: number; max?: number } | null;
-      // Whole cm only: the API refuses decimals
-      if (depth?.min == null || !Number.isInteger(depth.min)) errors.add('soil_depth_min');
-      if (depth?.max == null || !Number.isInteger(depth.max)) errors.add('soil_depth_max');
+      // Whole cm, not negative, min shallower than max: the API refuses anything else
+      const isDepth = (value: number | undefined): value is number => value != null && Number.isInteger(value) && value >= 0;
+      if (!isDepth(depth?.min)) errors.add('soil_depth_min');
+      if (!isDepth(depth?.max)) errors.add('soil_depth_max');
+      if (isDepth(depth?.min) && isDepth(depth?.max) && depth.min >= depth.max) {
+        errors.add('soil_depth_min');
+        errors.add('soil_depth_max');
+      }
     }
     if (!inferredProperties.has('reference_period_start') && !raw['reference_period_start']?.trim()) {
       errors.add('reference_period_start');

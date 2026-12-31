@@ -375,6 +375,27 @@ describe('Testing /datasets routes', () => {
       expect((await patch({ min: 12.5, max: 30 })).statusCode).toBe(StatusCodes.BAD_REQUEST);
     });
 
+    it('refuses a soil_depth min that is not shallower than its max, or a negative bound (400)', async () => {
+      const token = await getDataAdminToken();
+      const postRes = await request(app).post('/datasets').set('Authorization', `Bearer ${token}`).send({ name: 'depth-order' });
+      const patch = (soil_depth: object) =>
+        request(app).patch(`/datasets/${postRes.body.id}`).set('Authorization', `Bearer ${token}`).send({ soil_depth });
+
+      const crossed = await patch({ min: 50, max: 20 });
+      expect(crossed.statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect(crossed.body.detail).toContain('must be shallower than its max');
+      expect((await patch({ min: 30, max: 30 })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+      expect((await patch({ min: -10, max: 30 })).statusCode).toBe(StatusCodes.BAD_REQUEST);
+      // One bound alone has nothing to compare with
+      expect((await patch({ min: 50 })).statusCode).toBe(StatusCodes.OK);
+
+      const created = await request(app)
+        .post('/datasets')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'depth-order-on-create', soil_depth: { min: 50, max: 20 } });
+      expect(created.statusCode).toBe(StatusCodes.BAD_REQUEST);
+    });
+
     it('should update status to PUBLISHED successfully (200)', async () => {
       const token = await getDataAdminToken();
       const postRes = await request(app).post('/datasets').set('Authorization', `Bearer ${token}`).send({ name: 'dataset-to-publish' });

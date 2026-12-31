@@ -68,6 +68,7 @@ export default class DatasetService {
   createDataset = async (requestData: RequestData, data: CreateDatasetInput): Promise<DatasetEntity> => {
     const repo = requestData.entityManager.getRepository(DatasetEntity);
 
+    this.assertSoilDepth(data.soil_depth);
     const subject = getSubject(requestData);
     const dataset = repo.create({
       ...data,
@@ -106,6 +107,7 @@ export default class DatasetService {
     if (dataset.version_of) {
       this.assertVersionInfoUnchanged(dataset, data);
     }
+    this.assertSoilDepth(data.soil_depth);
 
     const existingSteps = (dataset.processing_steps ?? {}) as ProcessingSteps;
     const nextProcessingSteps: ProcessingSteps | null = data.preprocessing_steps
@@ -154,6 +156,18 @@ export default class DatasetService {
    * and its descriptive metadata is v1's, which is edited on v1. Sending a field unchanged is accepted,
    * so a form that posts every field still saves.
    */
+  /**
+   * Refuses a soil_depth whose min isn't shallower than its max, as cleaning drops such a Layer and the Raster Load
+   * such a Band. The schema checks each bound alone (whole, not negative). A sent soil_depth replaces the stored
+   * one whole, so the sent value is the one to check.
+   */
+  private assertSoilDepth = (soilDepth: object | null | undefined): void => {
+    const { min, max } = (soilDepth ?? {}) as { min?: number | null; max?: number | null };
+    if (min != null && max != null && min >= max) {
+      throw new ErrorResponse(`soil_depth min (${min} cm) must be shallower than its max (${max} cm)`, StatusCodes.BAD_REQUEST);
+    }
+  };
+
   private assertVersionInfoUnchanged = (version: DatasetEntity, data: UpdateDatasetInput): void => {
     const current: Record<string, unknown> = {
       name: version.name,
