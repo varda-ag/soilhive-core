@@ -9,8 +9,8 @@ import { VersionDiscardJob } from '../../interfaces/Job';
 // Rows deleted per batch, each batch in a transaction of its own
 export const SWEEP_BATCH_SIZE = 1000;
 
-// Per batch, instead of the connection's 20 s. dataset_layers has no index on layer_id, so a layers batch reads
-// all of it to find unreferenced rows, and again in each deleted row's foreign key check
+// Per batch, instead of the connection's 20 s. Each batch checks its rows against dataset_layers, through
+// idx_dataset_layers_feature or idx_dataset_layers_layer, to find unreferenced ones and in each delete's foreign key check
 export const SWEEP_STATEMENT_TIMEOUT = '5min';
 
 // Postgres: foreign_key_violation
