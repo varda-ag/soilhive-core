@@ -22,7 +22,7 @@ const SST_OBS_DDL = `CREATE TEMP TABLE sst_obs (
     year int,
     min_depth int,
     max_depth int,
-    depth_range_start int, -- not depth_start: readers select o.* next to the depth_start bucket key
+    depth_range_start int,
     horizon text,
     sampling_date text,
     laboratory_method text,

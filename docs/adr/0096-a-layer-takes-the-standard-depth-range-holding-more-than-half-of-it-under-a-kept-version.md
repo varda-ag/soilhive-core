@@ -30,7 +30,7 @@ From production, Observations per range under the starting set:
 | 200+ | 138,778 | 1.8% |
 | none (spread over ranges) | 1,933 | 0.03% |
 
-Another 22,178 have no depth. A Filter can pick no spread Observation by depth.
+Another 22,178 have no depth. A Filter's `depth_ranges` pick no spread Observation; `min_depth`/`max_depth` still do, by overlap.
 
 ## Considered options
 
@@ -48,5 +48,5 @@ Another 22,178 have no depth. A Filter can pick no spread Observation by depth.
 - **Data Requests with `depth_ranges: standard` give 4 buckets instead of 7,** and a vector record of `/data-filters/{filterId}/layers` lists the range each matched Layer takes, not every range it overlaps. These and the Filter criterion switch to the new rule in one release, so plugins never see two rules at once.
 - **The range test runs per row at query time.** Its first line (twice the midpoint inside twice the range) can use the index; the rest only removes step-3 Layers. Edges are written into the SQL as numbers, after a check that each is a whole number, so Postgres plans with the real values.
 - **Matching a Filter needs no set,** so a read loads none. Only labels load the active set.
-- **Spread Layers can't be picked by depth.** A Filter with `depth_ranges` leaves out the 0.03% of Observations that take no range; only a Filter without depth criteria shows them.
+- **Spread Layers can't be picked by `depth_ranges`.** A Filter with `depth_ranges` leaves out the 0.03% of Observations that take no range; a Filter with `min_depth`/`max_depth`, or with no depth criteria, shows them.
 - **Making another set active bumps the query cache epoch,** because coverage and `/layers` label ranges under the active set.
