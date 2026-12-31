@@ -87,6 +87,7 @@ describe('depth_ranges on write', () => {
       ['an empty list', { depth_ranges: [] }],
       ['a depth that is not a whole number', { depth_ranges: [{ min_depth: 0, max_depth: 30.5 }] }],
       ['a range without max_depth', { depth_ranges: [{ min_depth: 0 }] }],
+      ['more than 100 ranges, repeats included', { depth_ranges: Array(101).fill(RANGE_0_30) }],
     ])('refuses %s', async (_, parameters) => {
       expect((await post(parameters)).statusCode).toBe(StatusCodes.BAD_REQUEST);
     });
@@ -110,6 +111,16 @@ describe('depth_ranges on write', () => {
       expect(fewer.body.id).not.toBe(first.body.id);
     });
 
+    it('stores each range once, in the order first sent', async () => {
+      const res = await post({ depth_ranges: [RANGE_30_100, null, ...Array(97).fill(RANGE_30_100), null] });
+      expect(res.statusCode).toBe(StatusCodes.CREATED);
+      expect(res.body.filter.parameters).toEqual({ depth_ranges: [RANGE_30_100, null] });
+      const em = await getEntityManager();
+      expect(await em.query(`SELECT filter->'parameters' AS parameters FROM data_filters`)).toEqual([
+        { parameters: { depth_ranges: [RANGE_30_100, null] } },
+      ]);
+    });
+
     it('gives back the same Filter for the same ranges after another set becomes active', async () => {
       const before = await post({ depth_ranges: [RANGE_0_30] });
       await activateSet([0, 30, 60]);
@@ -127,6 +138,11 @@ describe('depth_ranges on write', () => {
   describe('createDerivedFilter', () => {
     it('stores the ranges as given', async () => {
       const filter = await derive({ depth_ranges: [RANGE_0_30, null] });
+      expect(filter.filter.parameters).toEqual({ depth_ranges: [RANGE_0_30, null] });
+    });
+
+    it('stores each range once', async () => {
+      const filter = await derive({ depth_ranges: [RANGE_0_30, null, RANGE_0_30, null] });
       expect(filter.filter.parameters).toEqual({ depth_ranges: [RANGE_0_30, null] });
     });
 

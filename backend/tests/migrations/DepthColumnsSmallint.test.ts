@@ -1,4 +1,4 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 import { QueryRunner } from 'typeorm';
 import { DepthColumnsSmallint1798100010000 } from '../../src/migrations/1798100010000-DepthColumnsSmallint';
 import { getDataSource } from '../../src/utils/data-source';
@@ -62,6 +62,20 @@ describe('DepthColumnsSmallint migration', () => {
       expect(await queryRunner.query(`SELECT min_depth, max_depth FROM layers WHERE id = $1`, [id])).toEqual([
         { min_depth: 10, max_depth: 32767 },
       ]);
+    });
+  });
+
+  it('runs with no statement_timeout, both ways: waiting for the lock on layers and rewriting it can take over 20 s', async () => {
+    await inRolledBackTransaction(async queryRunner => {
+      for (const direction of ['down', 'up'] as const) {
+        await queryRunner.query(`SET LOCAL statement_timeout = '20s'`);
+        const query = jest.spyOn(queryRunner, 'query');
+        await migration[direction](queryRunner);
+        // Before any other statement, or that one would still have the limit
+        expect(query.mock.calls[0]).toEqual(['SET LOCAL statement_timeout = 0']);
+        query.mockRestore();
+        expect(await queryRunner.query(`SHOW statement_timeout`)).toEqual([{ statement_timeout: '0' }]);
+      }
     });
   });
 

@@ -188,9 +188,27 @@ export const getDepthRangeSets = async (em: EntityManager): Promise<DepthRangeSe
   return rows.map(toDepthRangeSet);
 };
 
-/** A Filter's `depth_ranges` as the builders take them. */
+/** A Filter's range as text, the same for equal ranges: `0-30`, `200-` for an open one, null for null. */
+export const depthRangeKey = (range: FilterDepthRange | null): string | null =>
+  range === null ? null : `${range.min_depth}-${range.max_depth ?? ''}`;
+
+/** A Filter's `depth_ranges` without repeats, in the order each first appears. */
+export const uniqueDepthRanges = (ranges: ReadonlyArray<FilterDepthRange | null>): (FilterDepthRange | null)[] => {
+  const seen = new Set<string | null>();
+  return ranges.filter(range => {
+    const key = depthRangeKey(range);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+/**
+ * A Filter's `depth_ranges` as the builders take them, without repeats: the builders write about 900 bytes of SQL
+ * for each range, so thousands of copies of one would make Postgres use gigabytes of memory.
+ */
 export const selectedDepthRanges = (ranges: ReadonlyArray<FilterDepthRange | null>): (DepthRange | null)[] =>
-  ranges.map(range => (range === null ? null : { start: range.min_depth, end: range.max_depth }));
+  uniqueDepthRanges(ranges).map(range => (range === null ? null : { start: range.min_depth, end: range.max_depth }));
 
 /**
  * The SQL for a Filter's `depth_ranges` over Layer `layer` (vector or raster: any alias with `min_depth`/`max_depth`)

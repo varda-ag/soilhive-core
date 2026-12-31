@@ -214,6 +214,12 @@ describe('filterDepthRangeSql', () => {
       effectiveDepthRangeMatchSql('l', 'ds', [{ start: 200, end: null }, null]),
     );
   });
+
+  it('writes each range once, however often the Filter repeats it', () => {
+    const once = [{ min_depth: 0, max_depth: 30 }, null, { min_depth: 200, max_depth: null }];
+    const repeated = Array.from({ length: 1000 }, () => once.map(range => range && { ...range })).flat();
+    expect(filterDepthRangeSql('l', 'ds', { depth_ranges: repeated })).toBe(filterDepthRangeSql('l', 'ds', { depth_ranges: once }));
+  });
 });
 
 describe('range starts read back from SQL', () => {

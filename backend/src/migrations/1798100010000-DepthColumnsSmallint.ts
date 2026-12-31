@@ -5,11 +5,18 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * Changing the type rewrites `layers` and rebuilds its indexes, the unique one on its depths included, under an
  * ACCESS EXCLUSIVE lock: reads and writes on `layers` wait until the migrations commit.
+ *
+ * Both ways lift the connection's 20 s statement_timeout, which counts the wait for that lock as well as the
+ * rewrite: a long query on `layers` during a deploy, or a big table, would otherwise stop the backend from starting.
+ * SET LOCAL lasts until the transaction ends, so migrations that run after this one in the same transaction have no
+ * limit either.
  */
 export class DepthColumnsSmallint1798100010000 implements MigrationInterface {
   name = 'DepthColumnsSmallint1798100010000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`SET LOCAL statement_timeout = 0`);
+
     await queryRunner.query(`DROP INDEX IF EXISTS "idx_layers_depthrange"`);
 
     // A depth outside smallint would make the type change fail halfway with a bare "out of range" error.
@@ -58,6 +65,8 @@ export class DepthColumnsSmallint1798100010000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`SET LOCAL statement_timeout = 0`);
+
     await queryRunner.query(`DROP INDEX IF EXISTS "IDX_layers_no_depth"`);
     await queryRunner.query(`DROP INDEX IF EXISTS "IDX_layers_depth_mid"`);
     await queryRunner.query(
