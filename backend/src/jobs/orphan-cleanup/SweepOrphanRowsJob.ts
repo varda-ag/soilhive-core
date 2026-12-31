@@ -6,11 +6,17 @@ import { getPgBoss, PG_BOSS_SCHEMA } from '../../services/PgBoss';
 import { JobQueues } from '../../types/enums';
 import { VersionDiscardJob } from '../../interfaces/Job';
 
-// Rows deleted per statement, each in a transaction of its own
+// Rows deleted per batch, each batch in a transaction of its own
 export const SWEEP_BATCH_SIZE = 1000;
+
+// Per batch, instead of the connection's 20 s. dataset_layers has no index on layer_id, so a layers batch reads
+// all of it to find unreferenced rows, and again in each deleted row's foreign key check
+export const SWEEP_STATEMENT_TIMEOUT = '5min';
 
 // Postgres: foreign_key_violation
 const FOREIGN_KEY_VIOLATION_CODE = '23503';
+// Postgres: query_canceled, raised when a statement runs past its statement_timeout
+const STATEMENT_TIMEOUT_CODE = '57014';
 
 /**
  * The shared rows a Dataset's data references, and what references them. Licences are left out:
@@ -39,7 +45,8 @@ export const queueOrphanSweep = async (): Promise<void> => {
  * resetting or discarding a Version. Scheduled, and queued after each of them.
  *
  * A load that has just referenced a row in a batch makes that batch fail its foreign key check when
- * the load commits first. The sweep then stops, and the next run retries: safe, only slower.
+ * the load commits first. The sweep then stops, and the next run retries: safe, only slower. A batch
+ * that runs past SWEEP_STATEMENT_TIMEOUT fails the job; the batches before it stay deleted.
  */
 export async function processSweepOrphanRows(): Promise<void> {
   const entityManager = await getEntityManager();
@@ -94,22 +101,30 @@ const sweepTable = async (entityManager: EntityManager, table: string, unreferen
   while (true) {
     let deleted: number;
     try {
-      // SKIP LOCKED leaves the rows another sweep, or a statement already holding them, has locked
-      const [, count]: [unknown, number] = await entityManager.query(
-        `WITH batch AS (
-           SELECT t.id FROM ${table} t
-           WHERE ${unreferenced}
-           LIMIT $1
-           FOR UPDATE SKIP LOCKED
-         )
-         DELETE FROM ${table} WHERE id IN (SELECT id FROM batch)`,
-        [SWEEP_BATCH_SIZE],
-      );
-      deleted = count;
+      // A transaction per batch: SET LOCAL needs one, and a failed batch undoes only itself
+      deleted = await entityManager.transaction(async manager => {
+        await manager.query(`SET LOCAL statement_timeout = '${SWEEP_STATEMENT_TIMEOUT}'`);
+        // SKIP LOCKED leaves the rows another sweep, or a statement already holding them, has locked
+        const [, count]: [unknown, number] = await manager.query(
+          `WITH batch AS (
+             SELECT t.id FROM ${table} t
+             WHERE ${unreferenced}
+             LIMIT $1
+             FOR UPDATE SKIP LOCKED
+           )
+           DELETE FROM ${table} WHERE id IN (SELECT id FROM batch)`,
+          [SWEEP_BATCH_SIZE],
+        );
+        return count;
+      });
     } catch (error) {
-      if (error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === FOREIGN_KEY_VIOLATION_CODE) {
+      const code = error instanceof QueryFailedError ? (error.driverError as { code?: string })?.code : undefined;
+      if (code === FOREIGN_KEY_VIOLATION_CODE) {
         log.info('Orphan sweep stopped by a concurrent load, the next run retries', { table });
         return total;
+      }
+      if (code === STATEMENT_TIMEOUT_CODE) {
+        log.warn('Orphan sweep batch ran past its statement timeout', { table, deleted: total, timeout: SWEEP_STATEMENT_TIMEOUT });
       }
       throw error;
     }
