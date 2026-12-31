@@ -481,6 +481,15 @@ const useReplaceRequest = (context: PluginContext, dashboardId: string) => {
 
 A result is never recomputed, so `created_at` tells how old the figures are. `request.units` gives each `unit_id` in the results its label and area.
 
+#### Depth ranges
+
+`depth_ranges: 'standard'` groups the results by Standard Depth Range. Rows carry the range as `depth_start` and `depth_end`.
+
+- **The ranges can change.** By default they are 0–30, 30–100, 100–200 cm and deeper than 200, but a super-admin can replace them. A request uses the ranges active when it runs, and an older result keeps the ones it was computed with. Label rows from `depth_start`/`depth_end`. Don't hard-code the ranges or assume two results share them.
+- **One range per layer.** A layer takes the range holding more than half of its depth interval. When its midpoint is on an edge, it takes the deeper range. So a 0–30 cm sample is in 0–30, and a 0–60 cm one is in 30–100.
+- **A missing depth bound comes from the dataset.** When a layer didn't record its top or bottom depth, the dataset's `soil_depth` supplies it.
+- **Some layers take no range.** Two cases: a layer whose depth is spread over ranges, such as 0–300 cm, and a layer missing a bound on it and on its dataset. In `descriptive` and `class-distribution`, these layers form a row with `depth_start` and `depth_end` both `null`. `depth_end` alone is `null` for the last, open range.
+
 #### Correlation
 
 A `correlation` request compares two soil properties, `variable_x` and `variable_y`, location by location. It is the data for a scatter plot. Soil indexes are not supported.
@@ -497,14 +506,14 @@ const submission: PluginDataRequestSubmission = {
 };
 ```
 
-- **One point is one location of one dataset.** An x value and a y value pair when they have the same dataset, location, standard depth range and period. A location that has only one of the two properties gives no point. Layers without depth are left out.
+- **One point is one location of one dataset.** An x value and a y value pair when they have the same dataset, location, standard depth range and period. A location that has only one of the two properties gives no point. Layers with no range are left out (see **Depth ranges** above).
 - **`measure`** (`mean` or `median`) reduces several values of one property at one location, depth range and period to one value.
 - **Statistics are per dataset.** Each `overall` row is one dataset × period × depth range, with the units combined. Each `results` row is one dataset × period × depth range × unit. Datasets are never pooled. A location in two overlapping units shows in both units' rows, and counts once in `overall`.
 - **A statistic can be absent.** `n_points` is always there. `pearson_r`, `spearman_rho`, `r_squared`, `slope` and `intercept` are absent when `n_points` is below `min_points`, or when they cannot be computed: for example, 500 points that all have `clay = 20` have no variance in x, so they have no `pearson_r` and no `slope`. Show "not enough data", not "r = undefined".
 - **Points are two columns.** `x[i]` and `y[i]` are one location. A row has at most `max_points` points. When it has more, `points_truncated` is `true` and `x`/`y` are a fixed-seed sample; the statistics still use all `n_points`.
 - **A chart can have more than `max_points` points.** `max_points` limits one row. A chart that combines N datasets or units can have up to N × `max_points` points, so plan how to draw them.
 - **A request can be too large.** When the whole reply would send more than 500,000 points, the request fails with a message that says how to make it smaller (fewer areas or datasets, or `time_aggregation: 'none'`).
-- **A missing `results` row means no points.** `depth_start` is never `null`; `depth_end` is `null` for deeper than 200 cm.
+- **A missing `results` row means no points.** `depth_start` is never `null`; `depth_end` is `null` for the last, open range (deeper than 200 cm by default).
 - **Take the statistics from the row that matches the view.** For one unit, use its `results` row: the statistics and the points. For "all units", use the `overall` row with the same dataset, period and depth range, and draw the fit line from its `slope` and `intercept`. The per-unit statistics cannot be combined into the overall ones. The points for "all units" are the `x`/`y` of those `results` rows put together. They can contain a location twice (overlapping units), or be a sample (`points_truncated`), so the plotted count can differ from `overall.n_points`.
 
 ### Computing a soil index (Soil Index Runs)
@@ -603,7 +612,7 @@ This draws scored points and cells, which are points at every zoom. If the Run s
 
 A **Filter Layer** is one Raster Layer, or one vector Dataset's Soil Property and procedure, inside a stored Filter (see `CONTEXT.md` and ADR 0091). Four optional members cover them. They are undefined on a host older than this feature, so check them first.
 
-- `context.useFilterLayers(filterId)` lists the Filter Layers of a stored Filter (`PluginFilterLayer[]`). `data_type` tells a raster layer from a vector one. Pass `undefined` to skip fetching. It never toasts: show your own error when `isError` is true.
+- `context.useFilterLayers(filterId)` lists the Filter Layers of a stored Filter (`PluginFilterLayer[]`). `data_type` tells a raster layer from a vector one. A vector layer's `depth_ranges` are the Standard Depth Ranges its matched layers take under the active set (see **Depth ranges** under Data Requests); a layer with no range adds none. Pass `undefined` to skip fetching. It never toasts: show your own error when `isError` is true.
 - `context.useProcedures()` lists every procedure (`PluginProcedure[]`). Use it to show a readable name for a layer's `procedure`, which is a slug. It never toasts. A host can have `useFilterLayers` but not `useProcedures`, so check each one, and show the slug when there is no name.
 - `context.filterLayerTileSource(filterId, layerId)` returns a MapLibre vector source, ready to spread into `<Source>`. Its tile URLs use the `soilhive-filter-layer://` scheme, so MapLibre cannot fetch them by itself. It is a plain function, not a hook.
 - `context.fetchFilterLayerTile(url, signal)` fetches one of those tiles. Register it once per page with `maplibregl.addProtocol`, not once per map or per layer: MapLibre keeps one global handler per scheme, shared by every map on the page, so a map or layer that removes it on unmount breaks the others. Mount the register step in your plugin's root, not inside a map. It resolves to the tile's bytes, or to an empty buffer for an empty tile. It rejects a `403` and every URL that is not a Filter Layer tile.

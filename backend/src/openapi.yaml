@@ -5266,9 +5266,12 @@ components:
           nullable: true
         max_depth:
           type: number
+          maximum: 32767
           nullable: true
+          description: Depths are stored as smallint, so 32,767 cm is the deepest a record can have.
         min_depth:
           type: number
+          maximum: 32767
           nullable: true
         geometry:
           $ref: '#/components/schemas/Geometry'

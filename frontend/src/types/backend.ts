@@ -27,6 +27,12 @@ export interface BackendStoredDataFilter {
 }
 
 // THE FOLLOWING DEFINITIONS DO NOT CORRESPOND TO THE BACKEND ONES
+/** A Standard Depth Range as a Filter names it, in cm; `max_depth` is null for the last, open range. */
+export interface FilterDepthRange {
+  min_depth: number;
+  max_depth: number | null;
+}
+
 export interface FilterCriteria {
   data_types?: GISDataType[];
   licenses?: string[];
@@ -38,6 +44,8 @@ export interface FilterCriteria {
   soil_properties?: string[];
   raster_filters?: Record<string, number[]>; // server side is Map <table_name, raster_values>, but on FE this can lead to React equality checks errors
   visibility?: 'public' | 'private';
+  // null: no recorded depth. Not with min_depth/max_depth. Only a Filter made through the API has them for now
+  depth_ranges?: (FilterDepthRange | null)[];
 }
 
 export interface DataFilterDTO {

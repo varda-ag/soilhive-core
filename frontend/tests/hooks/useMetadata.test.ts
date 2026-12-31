@@ -449,9 +449,16 @@ describe('useMetadata', () => {
       expect(result.current.fieldErrors.has('soil_depth_max')).toBe(false);
     });
 
-    it('does not add soil_depth errors when min and max are 0 (falsy but valid)', () => {
+    // The API refuses these too: whole cm, none negative, min shallower than max
+    it.each([
+      ['min deeper than max', { min: 50, max: 20 }, true, true],
+      ['min equal to max', { min: 30, max: 30 }, true, true],
+      ['a decimal min', { min: 12.5, max: 30 }, true, false],
+      ['a negative min', { min: -10, max: 30 }, true, false],
+      ['a decimal max', { min: 0, max: 30.5 }, false, true],
+    ])('adds soil_depth errors for %s', (_, soil_depth, minError, maxError) => {
       mockUseDataset.mockReturnValue({
-        data: { ...fullDataset, soil_depth: { min: 0, max: 0 } } as unknown as Dataset,
+        data: { ...fullDataset, soil_depth } as unknown as Dataset,
         isLoading: false,
         isError: false,
       });
@@ -461,8 +468,8 @@ describe('useMetadata', () => {
         result.current.validate();
       });
 
-      expect(result.current.fieldErrors.has('soil_depth_min')).toBe(false);
-      expect(result.current.fieldErrors.has('soil_depth_max')).toBe(false);
+      expect(result.current.fieldErrors.has('soil_depth_min')).toBe(minError);
+      expect(result.current.fieldErrors.has('soil_depth_max')).toBe(maxError);
     });
 
     it('adds reference_period_start to fieldErrors when null and not inferred', () => {
@@ -613,6 +620,28 @@ describe('useMetadata', () => {
 
       expect(result.current.fieldErrors.has('name')).toBe(false);
       expect(result.current.fieldErrors.has('full_name')).toBe(true);
+    });
+
+    it.each(['soil_depth_min', 'soil_depth_max'])('clears both depth errors when %s changes, as they are checked together', field => {
+      mockUseDataset.mockReturnValue({
+        data: { ...baseDataset, name: 'DS1', licenses: [], soil_depth: { min: 50, max: 20 } } as unknown as Dataset,
+        isLoading: false,
+        isError: false,
+      });
+      const { result } = renderHook(() => useMetadata('abc'));
+
+      act(() => {
+        result.current.validate();
+      });
+      expect(result.current.fieldErrors.has('soil_depth_min')).toBe(true);
+      expect(result.current.fieldErrors.has('soil_depth_max')).toBe(true);
+
+      act(() => {
+        result.current.handleFieldChange(field, '10');
+      });
+
+      expect(result.current.fieldErrors.has('soil_depth_min')).toBe(false);
+      expect(result.current.fieldErrors.has('soil_depth_max')).toBe(false);
     });
 
     it('does not update the fieldErrors reference when field was not in the error set', () => {

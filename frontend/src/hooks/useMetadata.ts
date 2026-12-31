@@ -9,6 +9,8 @@ import { hasTextContent } from 'utilities/validation';
 
 export type SaveCallbacks = { onSuccess: () => void; onError: (error: Error) => void };
 
+const DEPTH_FIELDS = ['soil_depth_min', 'soil_depth_max'];
+
 export function useMetadata(datasetId: string | undefined) {
   const { data: rawDataset, isLoading: isDatasetLoading, isError: isDatasetError } = useDataset(datasetId);
   const updateDataset = useUpdateDatasetMutation(datasetId!);
@@ -118,10 +120,12 @@ export function useMetadata(datasetId: string | undefined) {
   const handleFieldChange = useCallback(
     (property: string, value: string | string[]) => {
       updateField(property, value);
+      // The depth bounds are checked together (min shallower than max), so changing either clears both
+      const cleared = DEPTH_FIELDS.includes(property) ? DEPTH_FIELDS : [property];
       setFieldErrors(prev => {
-        if (!prev.has(property)) return prev;
+        if (!cleared.some(field => prev.has(field))) return prev;
         const next = new Set(prev);
-        next.delete(property);
+        cleared.forEach(field => next.delete(field));
         return next;
       });
     },
