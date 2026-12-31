@@ -10,7 +10,7 @@ import { VersionDiscardJob } from '../../interfaces/Job';
 export const SWEEP_BATCH_SIZE = 1000;
 
 // Per batch, instead of the connection's 20 s. Each batch checks its rows against dataset_layers, through
-// idx_dataset_layers_feature or idx_dataset_layers_layer, to find unreferenced ones and in each delete's foreign key check
+// idx_dataset_layers_feature or IDX_dataset_layers_layer_id, to find unreferenced ones and in each delete's foreign key check
 export const SWEEP_STATEMENT_TIMEOUT = '5min';
 
 // Postgres: foreign_key_violation
