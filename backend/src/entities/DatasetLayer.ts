@@ -20,6 +20,7 @@ export default class DatasetLayerEntity extends BaseEntity {
   @JoinColumn({ name: 'dataset_id' })
   dataset: DatasetEntity;
 
+  @Index()
   @Column({ type: 'uuid' })
   layer_id: string;
 
