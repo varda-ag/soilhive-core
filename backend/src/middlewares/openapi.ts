@@ -69,6 +69,10 @@ export const getSwaggerDocument = async () => {
   return cachedSwaggerDocument!;
 };
 
+// swagger-ui-express inserts the spec into its script with String.replace, which gives "$`", "$'", "$&" and "$$"
+// a special meaning. Each "$" is doubled here, and that replace turns it back into one.
+export const getSwaggerUiDocument = async () => JSON.parse(JSON.stringify(await getSwaggerDocument()).replace(/\$/g, () => '$$'));
+
 export const getOpenApiMiddleware = async () => {
   const apiSpec = await getSwaggerDocument();
   const middlewares = OpenApiValidator({

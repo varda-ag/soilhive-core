@@ -4,7 +4,7 @@ import express, { Application } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { errorMiddleware } from './middlewares/error';
 import { loggingMiddleware } from './middlewares/logging';
-import { getOpenApiMiddleware, getSwaggerDocument } from './middlewares/openapi';
+import { getOpenApiMiddleware, getSwaggerUiDocument } from './middlewares/openapi';
 import { transactionMiddleware } from './middlewares/transaction';
 import { uploadSizeLimit } from './middlewares/uploadSizeLimit';
 import { initPgBoss, stopPgBoss } from './services/PgBoss';
@@ -87,7 +87,7 @@ export const initApp = async (app: Application) => {
 
   // Important: transaction middleware is active from this point and should be before errorMiddleware
   app.use(transactionMiddleware);
-  app.use('/docs', swaggerUi.serve, swaggerUi.setup(await getSwaggerDocument()));
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(await getSwaggerUiDocument()));
 
   app.use(await getOpenApiMiddleware());
   app.use(errorMiddleware);
