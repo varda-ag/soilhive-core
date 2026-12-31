@@ -83,12 +83,12 @@ paths:
       x-eov-operation-id: deleteMe
       summary: Delete the caller's personal data
       description: >-
-        Deletes what is only the caller's: entitlements, filters, saved searches, user requests,
-        invites sent to them, jobs with their downloads, preferences and Sign-in email, and the
-        plugin config items nobody else can read. What other people rely on stays, with the caller's
-        name replaced by `deleted-user` (docs/adr/0097). The sign-in account at the identity provider
-        is not touched. Calling it again is a 204 too. In auth modes without an identity provider it is
-        a 404.
+        Deletes what is only the caller's: entitlements, saved searches, user requests, invites sent
+        to them, jobs with their downloads, preferences and Sign-in email, and the plugin config
+        items nobody else can read. Their filters stay, and so does what other people rely on, with
+        the caller's name replaced by `deleted-user` (docs/adr/0097). The sign-in account at the
+        identity provider is not touched. Calling it again is a 204 too. In auth modes without an
+        identity provider it is a 404.
       security:
         - bearerAuth: []
         # Lets a call without a token reach the handler: a 404 in the other auth modes, else a 401

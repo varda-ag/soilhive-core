@@ -74,8 +74,8 @@ export const findGrantedPluginConfigs = async (manager: EntityManager, person: s
 };
 
 /**
- * The `ids` that appear anywhere in a plugin config item's value, as a dashboard names its Filter and
- * its Runs. It searches the whole value because the core doesn't know what a plugin keeps there.
+ * The `ids` that appear anywhere in a plugin config item's value, as a dashboard names its Runs. It
+ * searches the whole value because the core doesn't know what a plugin keeps there.
  */
 export const findNamedInPluginConfigs = async (manager: EntityManager, ids: string[]): Promise<string[]> => {
   if (ids.length === 0) {
@@ -133,48 +133,18 @@ export const findUnattachedRuns = async (
 export const deleteDataRequests = (manager: EntityManager, ids: string[]): Promise<number> =>
   affectedRows(manager, `DELETE FROM "data_requests" WHERE "id" = ANY($1::uuid[])`, [ids]);
 
-/** Locks the person's Filters, so nobody can save something that names one from here on. Returns their ids. */
-export const lockFilters = async (manager: EntityManager, person: string[]): Promise<string[]> => {
-  const rows: { id: string }[] = await manager.query(
-    `SELECT "id" FROM "data_filters" WHERE "owner" = ANY($1::text[]) ORDER BY "id" FOR UPDATE`,
-    [person],
-  );
-  return rows.map(({ id }) => id);
-};
-
 /**
- * The given Filters that are named by another person's Saved Search or User Request, or by a Run
- * attached to a config item. Call it after deleting the person's own.
+ * Takes the person's name off their Filters, which all stay. Each gets a random part of its own after
+ * the marker: the index on owner and hash (docs/adr/0007) would refuse two equal Filters under one
+ * owner, and one part for all would show which Filters were the same person's. Clears `name` too, as
+ * it can be the name of a file they uploaded.
  */
-export const findFiltersInUse = async (manager: EntityManager, ids: string[]): Promise<string[]> => {
-  const rows: { id: string }[] = await manager.query(
-    `SELECT f."id" FROM "data_filters" f
-     WHERE f."id" = ANY($1::uuid[]) AND (
-       EXISTS (SELECT 1 FROM "saved_searches" s WHERE s."filter_id" = f."id" OR s."coverage_filter_id" = f."id")
-       OR EXISTS (SELECT 1 FROM "user_requests" r WHERE r."filter_id" = f."id" OR r."coverage_filter_id" = f."id")
-       OR f."id"::text IN (
-         SELECT unnest(array["request"->>'filter_id', "request"->>'derived_filter_id'])
-         FROM "data_requests" WHERE "request"->>'config_id' IS NOT NULL
-         UNION
-         SELECT unnest(array["request"->>'filter_id', "request"->>'derived_filter_id'])
-         FROM "soil_index_runs" WHERE "request"->>'config_id' IS NOT NULL
-       )
-     )`,
-    [ids],
+export const anonymizeFilters = (manager: EntityManager, person: string[]): Promise<number> =>
+  affectedRows(
+    manager,
+    `UPDATE "data_filters" SET "owner" = $2::text || '-' || gen_random_uuid()::text, "name" = NULL WHERE "owner" = ANY($1::text[])`,
+    [person, DELETED_USER],
   );
-  return rows.map(({ id }) => id);
-};
-
-/**
- * Makes the deleted-user marker the owner of the Filters. Clears their hash, because two deleted
- * people's equal Filters would break the unique index on owner and hash (docs/adr/0007).
- */
-export const disownFilters = (manager: EntityManager, ids: string[]): Promise<number> =>
-  affectedRows(manager, `UPDATE "data_filters" SET "owner" = $2, "filter_hash" = NULL WHERE "id" = ANY($1::uuid[])`, [ids, DELETED_USER]);
-
-/** Their links to UserGeometries go by cascade. The shapes stay: they are shared by content, and name nobody. */
-export const deleteFilters = (manager: EntityManager, ids: string[]): Promise<number> =>
-  affectedRows(manager, `DELETE FROM "data_filters" WHERE "id" = ANY($1::uuid[])`, [ids]);
 
 /**
  * Puts the deleted-user marker where other people's records name the person, deleted records

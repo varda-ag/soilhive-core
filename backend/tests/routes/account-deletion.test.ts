@@ -52,6 +52,8 @@ const addFilter = async (owner: string, filterHash: string | null = null): Promi
   return id;
 };
 const filterOf = async (id: string) => (await query(`SELECT owner, filter_hash FROM data_filters WHERE id = $1`, [id]))[0];
+/** The owner a Filter gets when its person is deleted: the marker, then a random UUID. */
+const FILTER_MARKER = new RegExp(`^${DELETED_USER}-[0-9a-f-]{36}$`);
 
 const addSavedSearch = (owner: string, filterId: string) =>
   query(`INSERT INTO saved_searches (owner, name, filter_id, coverage_filter_id, bbox) VALUES ($1, 'Mine', $2, $2, '[0, 0, 1, 1]')`, [
@@ -203,11 +205,11 @@ describe('DELETE /me in OIDC mode', () => {
       ['a super-admin', () => ({ scope: 'openid super-admin' }), 'super_admin_cannot_self_delete'],
       ['a token older than 5 minutes', () => ({ iat: now() - 310 }), 'recent_login_required'],
     ])('refuses %s', async (_case, claims, code) => {
-      await addFilter(JANE);
+      const filterId = await addFilter(JANE);
       const res = await deleteMe(accessToken(claims()));
       expect(res.statusCode).toBe(StatusCodes.FORBIDDEN);
       expect(res.body[code]).toBe(true);
-      expect(await query(`SELECT 1 FROM data_filters`)).toHaveLength(1);
+      expect((await filterOf(filterId)).owner).toBe(JANE);
     });
 
     it('refuses a token that does not say when it was issued', async () => {
@@ -276,7 +278,7 @@ describe('DELETE /me in OIDC mode', () => {
         `INSERT INTO entitlements (id, data) VALUES ($1, '{"datasets": {"soils": ["preview"]}, "plugins": {"zones": ["read"]}}')`,
         [subject],
       );
-      const filterId = await addFilter(subject, 'same-hash');
+      const filterId = await addFilter(subject);
       await addSavedSearch(subject, filterId);
       const requestId = await addUserRequest(subject, filterId);
       const dataset = await addDataset(`asked-by-${sub}`, [0, 0, 1, 1]);
@@ -294,7 +296,6 @@ describe('DELETE /me in OIDC mode', () => {
     expect(await query(`SELECT sub, email FROM sign_in_emails`)).toEqual([{ sub: 'john-sub', email: JOHN }]);
     expect(await query(`SELECT subject FROM preferences`)).toEqual([{ subject: JOHN }]);
     expect(await query(`SELECT id FROM entitlements`)).toEqual([{ id: JOHN }]);
-    expect(await query(`SELECT owner FROM data_filters`)).toEqual([{ owner: JOHN }]);
     expect(await query(`SELECT owner FROM saved_searches`)).toEqual([{ owner: JOHN }]);
     expect(await query(`SELECT requested_by FROM user_requests`)).toEqual([{ requested_by: JOHN }]);
     expect(await query(`SELECT requested_by FROM user_request_items`)).toEqual([{ requested_by: JOHN }]);
@@ -307,12 +308,13 @@ describe('DELETE /me in OIDC mode', () => {
 
   it('finds the person by Sign-in email, and by the sub older rows hold', async () => {
     await query(`INSERT INTO sign_in_emails (sub, email) VALUES ($1, $2)`, [JANE_SUB, JANE]);
-    await addFilter(JANE);
-    await addFilter(JANE_SUB);
+    const filters = [await addFilter(JANE), await addFilter(JANE_SUB)];
 
     expect((await deleteMe(accessToken({ email: undefined }))).statusCode).toBe(StatusCodes.NO_CONTENT);
 
-    expect(await query(`SELECT 1 FROM data_filters`)).toEqual([]);
+    for (const id of filters) {
+      expect((await filterOf(id)).owner).toMatch(FILTER_MARKER);
+    }
     expect(await query(`SELECT 1 FROM sign_in_emails`)).toEqual([]);
   });
 
@@ -393,9 +395,7 @@ describe('DELETE /me in OIDC mode', () => {
       expect(await query(`SELECT id FROM entitlements ORDER BY id`)).toEqual([{ id: EVERYONE }, { id: JOHN }]);
     });
 
-    it('keeps the Filter and the Runs a kept one names', async () => {
-      const named = await addFilter(JANE, 'a-hash');
-      const unnamed = await addFilter(JANE);
+    it('keeps the Runs a kept one names', async () => {
       const [namedRun, unnamedRun] = [
         await addJob(JobQueues.DATA_REQUESTS, { created_by: JANE }, 'completed'),
         await addJob(JobQueues.DATA_REQUESTS, { created_by: JANE }, 'completed'),
@@ -410,30 +410,31 @@ describe('DELETE /me in OIDC mode', () => {
       await addSoilIndexRun(unnamedIndex);
       await grantConfig(JANE, SHARED);
       await grantConfig(JOHN, SHARED);
-      await addConfig(SHARED, { filter_id: named, widgets: [{ dataRequestId: namedRun }], soilIndexRunId: namedIndex });
+      await addConfig(SHARED, { widgets: [{ dataRequestId: namedRun }], soilIndexRunId: namedIndex });
 
       expect((await deleteMe()).statusCode).toBe(StatusCodes.NO_CONTENT);
 
-      expect(await filterOf(named)).toEqual({ owner: DELETED_USER, filter_hash: null });
-      expect(await filterOf(unnamed)).toBeUndefined();
       expect(await query(`SELECT id FROM data_requests`)).toEqual([{ id: namedRun }]);
       expect(await soilIndexRunsLeft(namedIndex, unnamedIndex)).toEqual([namedIndex]);
     });
   });
 
-  it("keeps a Filter that someone else's Saved Search, User Request or attached Run names", async () => {
-    // The same hash, as two people's equal Filters have. Both Filters end up under the marker
-    const filters = [await addFilter(JANE, 'a-hash'), await addFilter(JANE_SUB, 'a-hash'), await addFilter(JANE)];
-    await addSavedSearch(JOHN, filters[0]!);
-    await addUserRequest(JOHN, filters[1]);
-    await addDataRequest(randomUUID(), { config_id: 'plugin:dashboards:dashboards:johns', derived_filter_id: filters[2] });
+  it('keeps every Filter with its hash, each under a marker of its own and without its name', async () => {
+    // One person can have two equal Filters: one under their Subject, an older one under their sub
+    const filters = [await addFilter(JANE, 'a-hash'), await addFilter(JANE_SUB, 'a-hash'), await addFilter(JANE, 'b-hash')];
+    const johns = await addFilter(JOHN, 'a-hash');
+    await query(`UPDATE data_filters SET name = 'farm.shp'`);
 
     expect((await deleteMe()).statusCode).toBe(StatusCodes.NO_CONTENT);
 
-    for (const id of filters) {
-      expect(await filterOf(id)).toEqual({ owner: DELETED_USER, filter_hash: null });
+    const kept = await Promise.all(filters.map(filterOf));
+    expect(kept.map(({ filter_hash }) => filter_hash)).toEqual(['a-hash', 'a-hash', 'b-hash']);
+    for (const { owner } of kept) {
+      expect(owner).toMatch(FILTER_MARKER);
     }
-    expect(await query(`SELECT owner FROM saved_searches`)).toEqual([{ owner: JOHN }]);
+    expect(new Set(kept.map(({ owner }) => owner)).size).toBe(3);
+    expect(await filterOf(johns)).toEqual({ owner: JOHN, filter_hash: 'a-hash' });
+    expect(await query(`SELECT id FROM data_filters WHERE name IS NOT NULL`)).toEqual([{ id: johns }]);
   });
 
   describe('jobs', () => {
@@ -505,13 +506,14 @@ describe('DELETE /me in OIDC mode', () => {
         await blocker.rollbackTransaction();
         await blocker.release();
       }
+      expect((await filterOf(filterId)).owner).toBe(JANE);
       expect(await query(`SELECT 1 FROM saved_searches`)).toHaveLength(1);
       expect(await query(`SELECT 1 FROM preferences`)).toHaveLength(1);
       expect((await jobOf(running)).state).toBe('cancelled');
 
       delete process.env.ACCOUNT_DELETION_TIMEOUT_MS;
       expect((await deleteMe()).statusCode).toBe(StatusCodes.NO_CONTENT);
-      expect(await query(`SELECT 1 FROM data_filters`)).toEqual([]);
+      expect((await filterOf(filterId)).owner).toMatch(FILTER_MARKER);
       expect(await jobOf(running)).toBeUndefined();
     });
 
@@ -539,7 +541,7 @@ describe('DELETE /me in OIDC mode', () => {
     await deleteMe();
 
     const [entry] = info.mock.calls.filter(([message]) => message === 'Account deleted');
-    expect(entry![1]).toMatchObject({ filters: 1, filters_kept: 0, jobs: 0 });
+    expect(entry![1]).toMatchObject({ filters_anonymized: 1, jobs: 0 });
     expect(JSON.stringify(entry)).not.toContain('jane');
   });
 });

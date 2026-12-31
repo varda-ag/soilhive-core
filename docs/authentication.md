@@ -147,9 +147,9 @@ compare the email that the identity provider puts in access tokens with the one 
 
 ### Deleting personal data
 
-`DELETE /me` deletes what the platform holds about the caller. In records that other people rely on,
-it replaces the caller's name with `deleted-user` (`docs/adr/0097`). It works in `oidc` mode only, and
-doesn't touch the person's account at the identity provider.
+`DELETE /me` deletes what the platform holds about the caller. In their filters, and in records that
+other people rely on, it replaces the caller's name with `deleted-user` (`docs/adr/0097`). It works in
+`oidc` mode only, and doesn't touch the person's account at the identity provider.
 
 - The access token must have been issued at most 5 minutes ago, so it needs the standard `iat`
   claim. An older token gets a 403 Forbidden with `recent_login_required`, and one without `iat`

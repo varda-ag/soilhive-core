@@ -105,11 +105,11 @@ A person's account at the identity provider, which holds their name, email and p
 _Avoid_: Account on its own (also read as what the platform holds about the person), user account, Keycloak account, profile (the frontend's id_token profile)
 
 **Account Deletion**:
-Deleting, at a person's own request, everything the platform holds that is only theirs. In records that other people rely on, **Deleted user** replaces their name. An admin can't ask for it on their behalf. Their **Sign-in account** stays, so they can sign in again, with nothing saved.
+Deleting, at a person's own request, everything the platform holds that is only theirs, except their **Filters**. In those, and in records that other people rely on, **Deleted user** replaces their name. An admin can't ask for it on their behalf. Their **Sign-in account** stays, so they can sign in again, with nothing saved.
 _Avoid_: Deactivation, erasure, closing an account
 
 **Deleted user** (`deleted-user`):
-The value that replaces a person's **Subject** in records after their **Account Deletion**. It is the same for everyone, so it doesn't tell two deleted people apart. No caller can act under it.
+The value that replaces a person's **Subject** in records after their **Account Deletion**. It is the same for everyone, so it doesn't tell two deleted people apart. As the owner of a **Filter** it is followed by a random value, a new one for each Filter. No caller can act under it.
 _Avoid_: Anonymous (a visitor without a session), system user
 
 **Sign-in email**:
@@ -489,7 +489,7 @@ _Avoid_: Hard delete, soft delete (see Flagged ambiguities), **Leave** (the item
 - A **Saved Search** keeps one **Map link** and names its two **Filters**, of any owner, which can't be deleted while it lasts. Deleting a Saved Search leaves its Filters
 - A **Saved Search** is its owner's alone: no other caller, a **Privileged caller** included, can read, change or delete it, and a **Plugin token** can't read it
 - A **Subject** keeps at most one **Saved Search** per full **Filter**, and at most 100 in all. Saving the same Filter again is refused with the saved one's id, so the map offers to update that one
-- An **Account Deletion** deletes a plugin config item only when no other **Subject**, nor `everyone`, can read it. It deletes a **Filter** unless another person's **Saved Search** or **User Request**, or a config item that stays, names it
+- An **Account Deletion** deletes a plugin config item only when no other **Subject**, nor `everyone`, can read it. It never deletes a **Filter**, so the **Map links** that name one keep working
 - A **Raster Load** is scoped to one **Dataset** and performs one **Raster Ingest** per **Band** named by each raster File's **Band Mapping**; a **Bulk Load** is the equivalent for point and polygonal **Datasets**
 - A PUBLISHED **Dataset** has at most one open **Dataset Version**; data is added to it only through one. Publishing the Version moves its **DatasetLayers**, **Raster Layers** and **Dataset File Mappings** into the Dataset and increments its **Revision**; a DatasetLayer both already have keeps the Dataset's row and gains the Version's Observations
 - A Spatial **File** has at most one **Georeference** and at most one **CRS**; it is georeferenced only with both, and a Georeference without a CRS cannot be placed on a map

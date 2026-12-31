@@ -2,21 +2,18 @@ import { StatusCodes } from 'http-status-codes';
 import { QueryFailedError } from 'typeorm';
 import {
   anonymizeEditors,
+  anonymizeFilters,
   deleteDataRequests,
-  deleteFilters,
   deleteIdentity,
   deleteInvites,
   deleteJobs,
   deleteSavedSearches,
   deleteUserRequests,
-  disownFilters,
-  findFiltersInUse,
   findGrantedPluginConfigs,
   findNamedInPluginConfigs,
   findPerson,
   findPersonJobs,
   findUnattachedRuns,
-  lockFilters,
   PersonJob,
 } from '../data-layer/AccountDeletion';
 import { destroySoilIndexRun } from '../data-layer/SoilIndexRuns';
@@ -129,19 +126,19 @@ export default class AccountDeletionService {
     // Before the grants are deleted, as they say who else holds an item, and before this transaction locks any job
     const configs = await this.deleteConfigs(requestData, person, checkTime);
 
-    // Before the grants and the Filters: an Invite can still give a grant, and the other two name Filters
+    // Before the grants: an Invite can still give one
     await checkTime();
     const invites = await deleteInvites(manager, person);
     const userRequests = await deleteUserRequests(manager, person);
     const savedSearches = await deleteSavedSearches(manager, person);
+    const filters = await anonymizeFilters(manager, person);
 
     await checkTime();
-    const filterIds = await lockFilters(manager, person);
     const runs = await findUnattachedRuns(
       manager,
       jobs.filter(({ queue }) => queue === JobQueues.DATA_REQUESTS || queue === JobQueues.SOIL_INDEXES).map(({ id }) => id),
     );
-    const named = new Set(await findNamedInPluginConfigs(manager, [...filterIds, ...runs.dataRequests, ...runs.soilIndexRuns]));
+    const named = new Set(await findNamedInPluginConfigs(manager, [...runs.dataRequests, ...runs.soilIndexRuns]));
     const isUnnamed = (id: string) => !named.has(id);
 
     const dataRequests = await deleteDataRequests(manager, runs.dataRequests.filter(isUnnamed));
@@ -151,17 +148,6 @@ export default class AccountDeletionService {
       await destroySoilIndexRun(manager, run);
       forgetSoilIndexTiling(run);
     }
-
-    await checkTime();
-    const inUse = new Set([...(await findFiltersInUse(manager, filterIds)), ...named]);
-    const filtersKept = await disownFilters(
-      manager,
-      filterIds.filter(id => inUse.has(id)),
-    );
-    const filters = await deleteFilters(
-      manager,
-      filterIds.filter(id => !inUse.has(id)),
-    );
 
     await checkTime();
     const anonymized = await anonymizeEditors(manager, person);
@@ -178,8 +164,7 @@ export default class AccountDeletionService {
       saved_searches: savedSearches,
       data_requests: dataRequests,
       soil_index_runs: soilIndexRuns.length,
-      filters,
-      filters_kept: filtersKept,
+      filters_anonymized: filters,
       anonymized,
       jobs: jobsDeleted,
     };
